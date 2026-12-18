@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Transmetteur VBAN</title>
+<style>
+  :root { --bg:#14161a; --card:#1e2127; --line:#2c3038; --txt:#e6e8eb; --mut:#8b929c; --ok:#3fb56b; --bad:#e5534b; --warn:#d9a43b; --acc:#4c8dff; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.45 system-ui,sans-serif; background:var(--bg); color:var(--txt); }
+  header { padding:16px 20px; border-bottom:1px solid var(--line); display:flex; align-items:center; gap:12px; }
+  h1 { font-size:18px; margin:0; font-weight:600; }
+  main { max-width:960px; margin:0 auto; padding:20px; display:grid; gap:16px; grid-template-columns:1fr 1fr; }
+  @media (max-width:760px){ main { grid-template-columns:1fr; } }
+  section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; }
+  section.wide { grid-column:1/-1; }
+  h2 { font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--mut); margin:0 0 12px; font-weight:600; }
+  .pill { padding:3px 10px; border-radius:99px; font-size:13px; font-weight:600; background:var(--line); }
+  .pill.ok { background:rgba(63,181,107,.18); color:var(--ok); }
+  .pill.bad { background:rgba(229,83,75,.18); color:var(--bad); }
+  .pill.warn { background:rgba(217,164,59,.18); color:var(--warn); }
+  dl { display:grid; grid-template-columns:auto 1fr; gap:6px 14px; margin:0; }
+  dt { color:var(--mut); } dd { margin:0; font-variant-numeric:tabular-nums; }
+  label { display:block; font-size:13px; color:var(--mut); margin:10px 0 4px; }
+  input, select { width:100%; padding:8px 10px; background:var(--bg); color:var(--txt); border:1px solid var(--line); border-radius:6px; font:inherit; }
+  .row { display:grid; grid-template-columns:1fr 1fr; gap:0 12px; }
+  button { padding:8px 14px; border-radius:6px; border:1px solid var(--line); background:var(--line); color:var(--txt); font:inherit; cursor:pointer; }
+  button.primary { background:var(--acc); border-color:var(--acc); color:#fff; }
+  .actions { display:flex; gap:8px; margin-top:14px; flex-wrap:wrap; }
+  pre { margin:0; font:12px/1.4 ui-monospace,monospace; white-space:pre-wrap; word-break:break-all; color:#c9cdd3; max-height:320px; overflow:auto; }
+  #msg { margin-left:auto; font-size:13px; color:var(--mut); }
+  .meter { display:grid; grid-template-columns:22px 1fr 150px; align-items:center; gap:10px; margin:8px 0; }
+  .meter b { color:var(--mut); font-weight:600; }
+  .bar { position:relative; height:22px; border-radius:4px; overflow:hidden;
+         background:linear-gradient(90deg,#1f5f36 0%,#2f8f50 70%,#9a7a22 80%,#a8352f 95%); }
+  .bar .mask { position:absolute; top:0; right:0; bottom:0; background:#101216; }
+  .bar .rms { position:absolute; left:0; top:7px; height:8px; background:rgba(255,255,255,.55); border-radius:2px; }
+  .bar .hold { position:absolute; top:0; bottom:0; width:2px; background:#fff; }
+  .vals { font:13px ui-monospace,monospace; color:var(--mut); display:flex; gap:8px; align-items:center; }
+  .clip { width:12px; height:12px; border-radius:50%; background:#3a2020; flex:none; }
+  .clip.on { background:var(--bad); box-shadow:0 0 8px var(--bad); }
+  .scale { display:grid; grid-template-columns:22px 1fr 150px; gap:10px; }
+  .scale div { position:relative; height:14px; font-size:11px; color:var(--mut); }
+  .scale span { position:absolute; transform:translateX(-50%); }
+  #vu-err { font-size:13px; color:var(--warn); min-height:18px; }
+  .hint { font-size:12px; color:var(--mut); margin-top:4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Transmetteur VBAN</h1>
+  <span id="state" class="pill">…</span>
+  <span id="msg"></span>
+</header>
+<main>
+  <section class="wide">
+    <h2>Niveau d'entrée</h2>
+    <div class="meter"><b>G</b><div class="bar"><div class="rms" id="rms-l"></div><div class="mask" id="mask-l"></div><div class="hold" id="hold-l"></div></div>
+      <div class="vals"><span class="clip" id="clip-l" title="Saturation"></span><span id="val-l">–</span></div></div>
+    <div class="meter"><b>D</b><div class="bar"><div class="rms" id="rms-r"></div><div class="mask" id="mask-r"></div><div class="hold" id="hold-r"></div></div>
+      <div class="vals"><span class="clip" id="clip-r" title="Saturation"></span><span id="val-r">–</span></div></div>
+    <div class="scale"><i></i><div id="scale"></div><i></i></div>
+    <div id="vu-err"></div>
+    <p class="hint">Barre : crête · trait clair : RMS · trait blanc : crête maintenue · voyant rouge : saturation (0 dBFS). Visez des crêtes vers −6 dBFS.</p>
+  </section>
+
+  <section>
+    <h2>Statut</h2>
+    <dl>
+      <dt>Service</dt><dd id="s-svc">–</dd>
+      <dt>Démarré le</dt><dd id="s-since">–</dd>
+      <dt>Redémarrages</dt><dd id="s-restarts">–</dd>
+      <dt>Paquets UDP/s</dt><dd id="s-pps">–</dd>
+      <dt>Erreurs envoi UDP</dt><dd id="s-err">–</dd>
+      <dt>Charge CPU</dt><dd id="s-load">–</dd>
+      <dt>Température</dt><dd id="s-temp">–</dd>
+    </dl>
+    <div class="actions">
+      <button onclick="act('restart')">Redémarrer</button>
+      <button onclick="act('stop')">Arrêter</button>
+      <button onclick="act('start')">Démarrer</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Configuration</h2>
+    <form id="cfg" onsubmit="save(event)">
+      <div class="row">
+        <div><label>IP de Music Assistant</label><input name="VBAN_IP" required></div>
+        <div><label>Port</label><input name="VBAN_PORT" type="number" min="1" max="65535" required></div>
+      </div>
+      <label>Nom du flux (16 caractères max)</label>
+      <input name="VBAN_STREAM" maxlength="16" required>
+      <label>Carte de capture (hw:…)</label>
+      <input name="VBAN_DEVICE" list="devices" required>
+      <datalist id="devices"></datalist>
+      <div class="row">
+        <div><label>Fréquence</label>
+          <select name="VBAN_RATE">
+            <option value="96000">96 000 Hz</option><option value="48000">48 000 Hz</option>
+            <option value="88200">88 200 Hz</option><option value="44100">44 100 Hz</option>
+          </select></div>
+        <div><label>Format</label>
+          <select name="VBAN_FORMAT"><option value="16I">16 bits</option><option value="24I">24 bits</option></select></div>
+      </div>
+      <div class="row">
+        <div><label>Canaux</label>
+          <select name="VBAN_CHANNELS"><option value="2">2 (stéréo)</option><option value="1">1 (mono)</option></select></div>
+        <div><label>Buffer ALSA</label>
+          <select name="VBAN_BUFSIZE"><option>256</option><option>512</option><option>1024</option><option>2048</option><option>4096</option></select></div>
+      </div>
+      <p class="hint">Quartz 24,576 MHz : 48 000 ou 96 000 Hz uniquement (selon le cavalier de la carte).</p>
+      <div class="actions"><button class="primary" type="submit">Enregistrer et redémarrer</button></div>
+    </form>
+  </section>
+
+  <section class="wide">
+    <h2>Flux de capture ALSA (valeurs réelles)</h2>
+    <pre id="s-capture">–</pre>
+  </section>
+
+  <section class="wide">
+    <h2>Journal</h2>
+    <pre id="s-log">–</pre>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const form = $('cfg');
+function msg(t){ $('msg').textContent = t; if (t) setTimeout(() => { if ($('msg').textContent === t) $('msg').textContent = ''; }, 4000); }
+
+async function loadConfig(){
+  const c = await (await fetch('/api/config')).json();
+  for (const el of form.elements) if (el.name && c[el.name] !== undefined) el.value = c[el.name];
+}
+
+async function save(e){
+  e.preventDefault();
+  const body = Object.fromEntries(new FormData(form));
+  const r = await fetch('/api/config', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
+  const j = await r.json();
+  msg(r.ok ? 'Enregistré, service redémarré' : (j.error || 'Erreur'));
+}
+
+async function act(a){
+  await fetch('/api/' + a, { method:'POST' });
+  msg('Commande envoyée : ' + a);
+  setTimeout(refresh, 800);
+}
+
+async function refresh(){
+  try {
+    const s = await (await fetch('/api/status')).json();
+    const sv = s.service || {};
+    const active = sv.ActiveState === 'active';
+    const st = $('state');
+    st.textContent = active ? 'En émission' : (sv.ActiveState || 'inconnu');
+    st.className = 'pill ' + (active ? 'ok' : (sv.ActiveState === 'activating' ? 'warn' : 'bad'));
+    $('s-svc').textContent = `${sv.ActiveState || '?'} (${sv.SubState || '?'}), PID ${sv.MainPID || '-'}`;
+    $('s-since').textContent = sv.ActiveEnterTimestamp || '–';
+    $('s-restarts').textContent = sv.NRestarts ?? '–';
+    const pps = s.udp_packets_per_s, exp = s.expected_packets_per_s;
+    let ppsTxt = pps === null ? 'mesure…' : pps;
+    if (pps !== null && exp) ppsTxt += `  (attendu ≈ ${exp}${Math.abs(pps - exp) > exp * 0.1 ? ' ⚠' : ' ✓'})`;
+    $('s-pps').textContent = ppsTxt;
+    $('s-err').textContent = s.udp_sndbuf_errors;
+    $('s-load').textContent = (s.load || []).join('  ');
+    $('s-temp').textContent = s.temp_c !== null ? s.temp_c + ' °C' : '–';
+    $('s-capture').textContent = s.capture.length
+      ? s.capture.map(c => `[${c.card}]\n${c.hw_params}`).join('\n\n')
+      : 'Aucune carte de capture détectée.\n\n' + s.cards;
+    $('s-log').textContent = s.log || '–';
+    $('devices').innerHTML = (s.devices || []).map(d => `<option value="${d.replace(/"/g,'')}">`).join('');
+  } catch (e) {
+    $('state').textContent = 'hors ligne'; $('state').className = 'pill bad';
+  }
+}
+
+// ---------- Vumètre ----------
+const MIN_DB = -60;
+const pct = db => Math.max(0, Math.min(100, (db - MIN_DB) / -MIN_DB * 100));
+const vu = { l:{peak:MIN_DB, hold:MIN_DB, holdT:0, clipT:0}, r:{peak:MIN_DB, hold:MIN_DB, holdT:0, clipT:0} };
+let target = null;
+
+$('scale').innerHTML = [-60,-48,-36,-24,-18,-12,-6,-3,0].map(d => `<span style="left:${pct(d)}%">${d}</span>`).join('');
+
+function connectLevel(){
+  const es = new EventSource('/api/level');
+  es.onmessage = e => {
+    const d = JSON.parse(e.data);
+    if (!d.ok) { $('vu-err').textContent = 'Vumètre indisponible : ' + d.error; target = null; return; }
+    $('vu-err').textContent = '';
+    target = d;
+  };
+  es.onerror = () => { $('vu-err').textContent = 'Connexion au vumètre perdue, nouvelle tentative…'; };
+}
+
+function draw(t){
+  for (const c of ['l','r']) {
+    const m = vu[c], d = target && target[c];
+    const p = d ? d.peak : MIN_DB;
+    // montée instantanée, retombée ~ 20 dB/s
+    m.peak = p > m.peak ? p : Math.max(p, m.peak - 0.35);
+    if (m.peak >= m.hold || t - m.holdT > 1500) { m.hold = m.peak; m.holdT = t; }
+    if (d && d.clip) m.clipT = t;
+    $('mask-' + c).style.width = (100 - pct(m.peak)) + '%';
+    $('rms-' + c).style.width = (d ? pct(d.rms) : 0) + '%';
+    $('hold-' + c).style.left = `calc(${pct(m.hold)}% - 2px)`;
+    $('clip-' + c).classList.toggle('on', t - m.clipT < 2000);
+    $('val-' + c).textContent = d ? `${d.peak.toFixed(1).padStart(6)} / ${d.rms.toFixed(1).padStart(6)} dB` : '–';
+  }
+  requestAnimationFrame(draw);
+}
+connectLevel();
+requestAnimationFrame(draw);
+
+loadConfig();
+refresh();
+setInterval(refresh, 2000);
+</script>
+</body>
+</html>

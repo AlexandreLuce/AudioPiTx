@@ -1,0 +1,52 @@
+// Overlay pour carte ADC WM8782 avec quartz (carte MAÎTRE, Raspberry esclave).
+// Le noyau Raspberry Pi n'inclut pas de pilote wm8782 : on utilise le codec générique
+// "adi,adau7002" (pilote sans registres, capture I2S seule), comme l'overlay officiel
+// adau7002-simple, mais avec les horloges fournies par la carte.
+// Compilation : dtc -@ -I dts -O dtb -o /boot/firmware/overlays/i2s-adc-slave.dtbo i2s-adc-slave.dts
+/dts-v1/;
+/plugin/;
+
+/ {
+    compatible = "brcm,bcm2835";
+
+    fragment@0 {
+        target = <&i2s_clk_consumer>;
+        __overlay__ { status = "okay"; };
+    };
+
+    fragment@1 {
+        target-path = "/";
+        __overlay__ {
+            adc_codec: wm8782-adc {
+                #sound-dai-cells = <0>;
+                compatible = "adi,adau7002";
+                status = "okay";
+            };
+        };
+    };
+
+    fragment@2 {
+        target = <&sound>;
+        sound_overlay: __overlay__ {
+            compatible = "simple-audio-card";
+            simple-audio-card,name = "I2S-ADC";
+            simple-audio-card,format = "i2s";
+            simple-audio-card,bitclock-master = <&codec_dai>;
+            simple-audio-card,frame-master = <&codec_dai>;
+            simple-audio-card,widgets = "Line", "Line In";
+            simple-audio-card,routing = "PDM_DAT", "Line In";
+            status = "okay";
+
+            simple-audio-card,cpu {
+                sound-dai = <&i2s_clk_consumer>;
+            };
+            codec_dai: simple-audio-card,codec {
+                sound-dai = <&adc_codec>;
+            };
+        };
+    };
+
+    __overrides__ {
+        card-name = <&sound_overlay>,"simple-audio-card,name";
+    };
+};
