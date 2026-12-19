@@ -2,12 +2,15 @@
 
 Transforme un Raspberry Pi 2 équipé d'une carte ADC I2S **WM8782** (avec quartz 24,576 MHz)
 en source audio réseau **VBAN**, reçue par le plugin *VBAN Receiver* de **Music Assistant**.
-Une page web permet de régler l'émetteur et de surveiller l'état du flux et le niveau d'entrée.
+Un égaliseur 3 bandes avec gain général et bypass corrige le son avant l'envoi, et une page web
+permet de tout régler, de surveiller le flux et les niveaux, et d'éteindre proprement le Pi.
 
 ```
  Source audio ──► ADC WM8782 ──I2S──► Raspberry Pi 2 ──VBAN/UDP 6980──► Music Assistant ──► lecteurs
- (ligne)          (maître, 96 kHz)    vban_emitter + page web :8080
+ (ligne)          (maître, 96 kHz)    vban_send (égaliseur) + page web :8080
 ```
+
+![Console : vumètres d'entrée et de sortie, égaliseur](docs/img/interface-console.png)
 
 ---
 
@@ -108,30 +111,77 @@ sudo reboot
 ```
 
 `install.sh` :
-- installe les dépendances et compile `vban_emitter`
-  ([quiniouben/vban](https://github.com/quiniouben/vban)) avec un correctif pour le 24 bits ;
+- installe les dépendances et compile l'émetteur `vban_send` (`emitter/vban_send.c`) ;
 - compile et active l'overlay `i2s-adc-slave` (Pi esclave I2S) ;
 - désactive l'audio intégré (jack/HDMI) ;
 - installe les services `vban-emitter` et `vban-web` (démarrage automatique).
+
+### Mise à jour
+
+Copier la nouvelle version du dépôt sur le Pi (comme ci-dessus), puis :
+```bash
+cd vban-pi && sudo ./install.sh
+```
+Les réglages (`/etc/default/vban-emitter`, `/etc/default/vban-eq`) sont conservés ; pas besoin de
+redémarrer le Pi. Depuis une version avec `vban_emitter`, le script retire l'ancien
+`/etc/asound.conf` (dsnoop), devenu inutile.
+
+> Les scripts doivent garder des fins de ligne LF : le fichier `.gitattributes` l'impose, même
+> pour un dépôt cloné sous Windows.
 
 ---
 
 ## 5. Configuration (page web)
 
-Ouvrir **http://vban.local:8080** (ou `http://IP-du-pi:8080`) :
+Ouvrir **http://vban.local:8080** (ou `http://IP-du-pi:8080`), onglet **Réglages** :
 
 1. **IP de Music Assistant** : l'adresse de la machine où tourne Music Assistant.
 2. **Port** : `6980` · **Nom du flux** : `Stream1` (à reprendre à l'identique dans MA).
 3. **Fréquence** : `96 000 Hz` · **Format** : `16 bits` pour commencer (puis `24 bits` si MA l'accepte).
-4. **Enregistrer et redémarrer**.
+4. **Enregistrer et redémarrer l'émetteur**.
 
-La page affiche :
-- **Vumètre** G/D : crête, RMS, crête maintenue, voyant de saturation. Visez des crêtes vers −6 dBFS.
-- **Statut** : service, paquets UDP/s (≈ 375/s attendus à 96 kHz), erreurs, CPU, température.
-- **Paramètres ALSA réels** de la capture (preuve que l'on capture bien à 96 kHz).
-- **Journal** du service et boutons Démarrer / Arrêter / Redémarrer.
+La page compte quatre onglets :
 
-Mot de passe (optionnel) :
+| Onglet       | Contenu                                                                                  |
+|--------------|------------------------------------------------------------------------------------------|
+| **Console**  | Vumètres **entrée** (ADC) et **sortie** (ce qui part sur le réseau) : crête, RMS, crête maintenue, voyant de saturation. Égaliseur. |
+| **Statut**   | Paquets VBAN/s (attendu ≈ 401,7/s à 96 kHz en 24 bits, 375/s en 16 bits), débit, CPU de l'émetteur, température, durée d'émission, incidents (envois UDP refusés, débordements ALSA), paramètres ALSA réels, journal. |
+| **Réglages** | Destination et paramètres audio (voir ci-dessus).                                        |
+| **Système**  | Démarrer / arrêter / redémarrer l'émetteur ; état du Pi (modèle, système, mémoire, carte SD, **alimentation** : sous-tension détectée) ; **redémarrer** ou **éteindre** le Pi. |
+
+Visez des crêtes d'entrée vers −6 dBFS ; en sortie, après égaliseur et gain, le voyant de
+saturation ne doit pas s'allumer.
+
+![Statut](docs/img/interface-statut.png)
+
+### Égaliseur
+
+| Bande            | Type     | Gain           | Fréquence        | Autre            |
+|------------------|----------|----------------|------------------|------------------|
+| **Graves**       | plateau  | −12 à +12 dB   | 30 à 500 Hz      |                  |
+| **Médiums**      | cloche   | −12 à +12 dB   | 150 Hz à 8 kHz   | largeur Q 0,3 à 5 |
+| **Aigus**        | plateau  | −12 à +12 dB   | 1,5 à 16 kHz     |                  |
+| **Gain général** |          | −24 à +12 dB   |                  |                  |
+
+- Boutons rotatifs : glisser vers le haut ou le bas, molette, flèches du clavier (Maj : réglage fin),
+  double-clic pour revenir à la valeur par défaut. Les pastilles **G**, **M**, **A** de la courbe
+  de réponse se déplacent aussi à la souris ou au doigt.
+- Les changements s'appliquent **en direct** (moins de 100 ms, avec des transitions lissées : pas de
+  clic) et sont **enregistrés automatiquement** 2 s après le dernier réglage
+  (`/etc/default/vban-eq`) : ils sont conservés au redémarrage.
+- **Bypass** : le signal est transmis sans aucun traitement, identique au bit près à ce que fournit
+  la carte (fondu de 20 ms au basculement).
+- **Remise à zéro** : bandes et gain général à 0 dB (les fréquences sont conservées).
+
+### Éteindre le Raspberry Pi
+
+Bouton ⏻ en haut à droite de la page (ou onglet **Système**) : **Éteindre** ou **Redémarrer**,
+après confirmation. Après l'extinction, attendre que la LED verte du Pi ne clignote plus avant de
+couper l'alimentation ; pour le rallumer, rebrancher l'alimentation (la page se recharge d'elle-même
+quand le Pi répond de nouveau).
+
+Mot de passe (optionnel, recommandé si le réseau n'est pas de confiance puisque la page permet
+d'éteindre le Pi) :
 ```bash
 sudo systemctl edit vban-web
 #   [Service]
@@ -158,9 +208,18 @@ essayez 48 kHz (cavalier de la carte + page web) pour isoler le problème.
 
 ```bash
 arecord -l                                   # la carte "I2S-ADC" doit apparaître
-arecord -D vu_in -f S16_LE -r 96000 -c 2 -d 5 test.wav   # enregistre 5 s (même pendant l'émission)
 systemctl status vban-emitter vban-web
 journalctl -u vban-emitter -f
+cat /dev/shm/vban-level                      # niveaux et compteurs publiés par l'émetteur (20/s)
+cat /etc/default/vban-eq                     # réglage enregistré de l'égaliseur
+
+# Enregistrer 5 s directement depuis la carte (l'émetteur l'occupe : l'arrêter d'abord)
+sudo systemctl stop vban-emitter
+arecord -D hw:CARD=I2SADC,DEV=0 -f S32_LE -r 96000 -c 2 -d 5 test.wav
+sudo systemctl start vban-emitter
+
+# Tests de l'égaliseur (sans carte son)
+gcc -O2 -o /tmp/test_dsp emitter/test_dsp.c -lasound -lm && /tmp/test_dsp
 ```
 
 ---
@@ -173,9 +232,12 @@ journalctl -u vban-emitter -f
 | `arecord` bloque / « Input/output error »        | Pas d'horloges : carte pas en **Master**, BCK/LRCK inversés, ou carte non alimentée |
 | Son trop rapide/lent ou haché                    | Fréquence de la page ≠ cavalier de la carte             |
 | Bruit fort, son « numérique »                    | Format I2S / left-justified mal réglé                   |
+| « Pas de signal I2S » sur la page                | Aucun échantillon depuis 1 s : carte pas en **Master**, non alimentée, BCK/LRCK mal branchés |
 | Vumètre au plancher, pas d'erreur                | DOUT mal branché (GPIO20 / broche 38) ou pas de signal  |
-| Craquements                                      | Buffer ALSA → 2048 ; utiliser l'Ethernet                |
+| Voyant de saturation en **sortie** seulement     | Égaliseur ou gain trop poussés : baisser le gain général |
+| Craquements, « débordements ALSA » qui augmentent | Tampon ALSA → 4096 ; utiliser l'Ethernet               |
 | Paquets UDP/s à 0                                | Service arrêté : voir le journal sur la page            |
+| Alimentation « sous-tension »                    | Alimentation 5 V trop faible ou câble trop fin          |
 
 ---
 
@@ -183,19 +245,34 @@ journalctl -u vban-emitter -f
 
 | Fichier                 | Rôle                                                          |
 |-------------------------|---------------------------------------------------------------|
-| `install.sh`            | Installation complète                                         |
+| `install.sh`            | Installation complète et mise à jour                          |
+| `emitter/vban_send.c`   | Émetteur : capture ALSA, égaliseur, paquets VBAN, niveaux     |
+| `emitter/test_dsp.c`    | Tests de l'égaliseur (réponse des bandes, gain, bypass)       |
 | `i2s-adc-slave.dts`     | Overlay I2S (carte maître, pilote générique `adau7002`)       |
 | `vban-emitter.conf`     | Configuration par défaut → `/etc/default/vban-emitter`        |
-| `vban-emitter.service`  | Service de l'émetteur (régénère `/etc/asound.conf`)           |
+| `vban-eq.conf`          | Égaliseur par défaut (plat) → `/etc/default/vban-eq`          |
+| `vban-emitter.service`  | Service de l'émetteur                                         |
 | `vban-web.service`      | Service de la page web (port 8080)                            |
 | `web/vban_web.py`       | Serveur web (Python standard, aucune dépendance)              |
-| `web/index.html`        | Page de configuration, statut et vumètre                      |
+| `web/index.html`        | Page web : console, statut, réglages, système                 |
 
 ### Détails techniques
 - Le noyau Raspberry Pi n'inclut pas de pilote `wm8782` : l'overlay utilise le codec générique
   `adau7002` (capture I2S sans registres), suffisant puisque la WM8782 se règle par cavaliers.
-- La carte est partagée par **dsnoop** (`/etc/asound.conf`, généré au démarrage du service) :
-  `vban_in` pour l'émetteur, `vu_in` pour le vumètre. Un fichier existant est sauvegardé en
-  `/etc/asound.conf.avant-vban`.
-- Correctif 24 bits : `vban_emitter` demande `S24_LE` (4 octets) à ALSA alors que VBAN transporte
-  3 octets par échantillon ; `install.sh` le remplace par `S24_3LE`.
+- **`vban_send`** remplace `vban_emitter` ([quiniouben/vban](https://github.com/quiniouben/vban)),
+  avec des paquets identiques (en-tête VBAN, 239 trames par paquet en 24 bits stéréo, 256 en 16 bits) :
+  - il lit la carte directement en `S32_LE`, sans dsnoop ni conversion, par périodes entières
+    (tampon ÷ 4) : le processus dort entre deux périodes. L'ancienne chaîne (`vban_emitter` sur
+    dsnoop + `arecord` pour le vumètre) attendait en boucle active et occupait **deux cœurs à 100 %** ;
+    `vban_send` utilise environ **13 % d'un cœur**, égaliseur compris ;
+  - égaliseur en double précision (filtres biquadratiques du *Audio EQ Cookbook*), réglages lissés
+    sur ~10 ms, fondu de 20 ms pour le bypass ; en bypass établi, les échantillons sont recopiés
+    tels quels ;
+  - réglage en cours lu dans `/dev/shm/vban-eq` (écrit par la page web, mémoire vive), sinon dans
+    `/etc/default/vban-eq` (écrit 2 s après le dernier changement, pour épargner la carte SD) ;
+  - niveaux d'entrée et de sortie, compteurs (paquets, erreurs d'envoi, débordements) publiés
+    20 fois par seconde dans `/dev/shm/vban-level`, lus par la page web : plus de second lecteur
+    audio pour le vumètre ;
+  - priorité temps réel modérée (`SCHED_FIFO` 20) pour ne pas déborder si le Pi est chargé.
+- Les commandes de la page (POST) exigent l'en-tête `X-VBAN` : un autre site ouvert dans le
+  navigateur ne peut pas éteindre le Pi à votre insu.

@@ -1,15 +1,21 @@
 #!/usr/bin/env python3
-"""Page web de configuration et de statut du transmetteur VBAN (stdlib uniquement)."""
-import array, base64, json, math, os, re, subprocess, sys, threading, time
+"""Page web du transmetteur VBAN : configuration, égaliseur, vumètre, statut, extinction.
+
+Bibliothèque standard uniquement. Le service tourne en root (systemctl, écriture de /etc).
+"""
+import base64, json, math, os, re, shutil, signal, subprocess, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+VERSION = "2.0.0"
 CONF = os.environ.get("VBAN_CONF", "/etc/default/vban-emitter")
+EQ_LIVE = os.environ.get("VBAN_EQ_LIVE", "/dev/shm/vban-eq")          # réglage en cours (tmpfs)
+EQ_SAVED = os.environ.get("VBAN_EQ_SAVED", "/etc/default/vban-eq")    # réglage conservé au redémarrage
+LEVEL = os.environ.get("VBAN_LEVEL", "/dev/shm/vban-level")           # niveaux publiés par vban_send
 SERVICE = "vban-emitter"
 HTML = os.path.join(os.path.dirname(os.path.abspath(__file__)), "index.html")
 PORT = int(os.environ.get("VBAN_WEB_PORT", "8080"))
 PASSWORD = os.environ.get("VBAN_WEB_PASSWORD", "")
-ASOUND = os.environ.get("VBAN_ASOUND", "/etc/asound.conf")
-MARKER = "# Généré par vban-web : ne pas modifier à la main"
+CLK_TCK = os.sysconf("SC_CLK_TCK")
 
 FIELDS = {
     "VBAN_IP":       r"^[A-Za-z0-9.\-]{1,253}$",
@@ -22,192 +28,265 @@ FIELDS = {
     "VBAN_BUFSIZE":  r"^(256|512|1024|2048|4096)$",
 }
 
-def run(*cmd):
+# clé JSON -> (clé du fichier, min, max, défaut) ; mêmes bornes que vban_send
+EQ = {
+    "bypass":    ("EQ_BYPASS", 0, 1, 0),
+    "gain":      ("EQ_GAIN", -24, 12, 0.0),
+    "low_gain":  ("EQ_LOW_GAIN", -12, 12, 0.0),
+    "low_freq":  ("EQ_LOW_FREQ", 30, 500, 120.0),
+    "mid_gain":  ("EQ_MID_GAIN", -12, 12, 0.0),
+    "mid_freq":  ("EQ_MID_FREQ", 150, 8000, 1000.0),
+    "mid_q":     ("EQ_MID_Q", 0.3, 5, 0.9),
+    "high_gain": ("EQ_HIGH_GAIN", -12, 12, 0.0),
+    "high_freq": ("EQ_HIGH_FREQ", 1500, 16000, 8000.0),
+}
+
+
+def run(*cmd, timeout=10):
     try:
-        return subprocess.run(cmd, capture_output=True, text=True, timeout=10).stdout
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout).stdout
     except Exception as e:
         return str(e)
 
-def read_conf():
-    conf = {}
+
+def read_file(path, default=""):
     try:
-        for line in open(CONF):
-            m = re.match(r"^\s*([A-Z_]+)=(.*)$", line)
-            if m:
-                conf[m.group(1)] = m.group(2).strip().strip('"')
-    except FileNotFoundError:
-        pass
-    return conf
+        with open(path) as f:
+            return f.read()
+    except OSError:
+        return default
+
+
+def read_kv(path):
+    kv = {}
+    for line in read_file(path).splitlines():
+        m = re.match(r"^\s*([A-Z_]+)=(.*)$", line)
+        if m:
+            kv[m.group(1)] = m.group(2).strip().strip('"')
+    return kv
+
+
+def write_atomic(path, txt):
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        f.write(txt)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
+
+
+def read_conf():
+    return read_kv(CONF)
+
 
 def write_conf(new):
     lines, seen = [], set()
-    try:
-        for line in open(CONF):
-            m = re.match(r"^\s*([A-Z_]+)=", line)
-            if m and m.group(1) in new:
-                lines.append(f"{m.group(1)}={new[m.group(1)]}\n"); seen.add(m.group(1))
-            else:
-                lines.append(line)
-    except FileNotFoundError:
-        pass
+    for line in read_file(CONF).splitlines(keepends=True):
+        m = re.match(r"^\s*([A-Z_]+)=", line)
+        if m and m.group(1) in new:
+            lines.append(f"{m.group(1)}={new[m.group(1)]}\n")
+            seen.add(m.group(1))
+        else:
+            lines.append(line)
     lines += [f"{k}={v}\n" for k, v in new.items() if k not in seen]
-    tmp = CONF + ".tmp"
-    with open(tmp, "w") as f:
-        f.writelines(lines)
-    os.replace(tmp, CONF)
+    write_atomic(CONF, "".join(lines))
 
-def hw_device(conf):
-    """Périphérique matériel de capture (plughw:... est ramené à hw:...)."""
-    dev = conf.get("VBAN_DEVICE", "hw:CARD=I2SADC,DEV=0")
-    return re.sub(r"^plughw:", "hw:", dev)
 
-def write_alsa_conf(conf=None):
-    """dsnoop : permet à vban_emitter ET au vumètre de lire la carte en même temps.
-    vban_emitter lit 'vban_in', le vumètre lit 'vu_in'."""
-    conf = conf or read_conf()
-    rate = conf.get("VBAN_RATE", "96000")
-    if os.path.exists(ASOUND) and MARKER not in open(ASOUND).read():
-        os.replace(ASOUND, ASOUND + ".avant-vban")
-    txt = f"""{MARKER}
-pcm.adc_snoop {{
-    type dsnoop
-    ipc_key 52801
-    ipc_perm 0666
-    slave {{
-        pcm "{hw_device(conf)}"
-        rate {rate}
-        format S32_LE
-        channels 2
-        period_size 1024
-        buffer_size 8192
-    }}
-}}
-pcm.vban_in {{ type plug; slave.pcm "adc_snoop" }}
-pcm.vu_in   {{ type plug; slave.pcm "adc_snoop" }}
-"""
-    with open(ASOUND + ".tmp", "w") as f:
-        f.write(txt)
-    os.replace(ASOUND + ".tmp", ASOUND)
+# ---------------------------------------------------------------- Égaliseur
 
-def dbfs(x):
-    return round(20 * math.log10(x / 32768), 1) if x > 0 else -120.0
-
-class LevelMeter:
-    """Lit 'vu_in' avec arecord uniquement quand une page est ouverte."""
-    def __init__(self):
-        self.lock = threading.Lock()
-        self.clients = 0
-        self.proc = None
-        self.level = {"ok": False, "error": "démarrage…"}
-        self.paused = False
-        threading.Thread(target=self._loop, daemon=True).start()
-
-    def add(self, n):
-        with self.lock:
-            self.clients += n
-
-    def pause(self):
-        self.paused = True
-        p = self.proc
-        if p:
-            p.kill()
-
-    def resume(self):
-        self.paused = False
-
-    def _loop(self):
-        while True:
-            if self.clients <= 0 or self.paused:
-                time.sleep(0.3)
-                continue
-            rate = int(read_conf().get("VBAN_RATE", "96000"))
-            chunk = rate // 20                        # 50 ms
-            try:
-                self.proc = subprocess.Popen(
-                    ["arecord", "-q", "-D", "vu_in", "-f", "S16_LE", "-c", "2", "-r", str(rate), "-t", "raw"],
-                    stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-            except Exception as e:
-                self.level = {"ok": False, "error": str(e)}
-                time.sleep(2)
-                continue
-            step = max(1, rate // 12000)              # décimation pour le RMS (économise le CPU du Pi 2)
-            while self.clients > 0 and not self.paused:
-                data = self.proc.stdout.read(chunk * 4)
-                if len(data) < 4:
-                    break
-                a = array.array("h", data[: len(data) // 4 * 4])
-                if sys.byteorder != "little":
-                    a.byteswap()
-                res = {"ok": True}
-                for name, ch in (("l", a[0::2]), ("r", a[1::2])):
-                    peak = max(max(ch), -min(ch))
-                    sub = ch[::step]
-                    rms = math.sqrt(sum(x * x for x in sub) / len(sub))
-                    res[name] = {"peak": dbfs(peak), "rms": dbfs(rms), "clip": peak >= 32700}
-                self.level = res
-            p, self.proc = self.proc, None
-            p.kill()
-            err = p.stderr.read().decode(errors="replace").strip()
-            p.wait()
-            if self.clients > 0 and not self.paused:
-                self.level = {"ok": False, "error": err or "capture interrompue"}
-                time.sleep(1)
-
-METER = LevelMeter()
-
-_last = {"t": None, "udp": None, "rx_err": None}
-
-def udp_counters():
-    rows = [l.split() for l in open("/proc/net/snmp") if l.startswith("Udp:")]
-    d = dict(zip(rows[0][1:], map(int, rows[1][1:])))
-    return d.get("OutDatagrams", 0), d.get("SndbufErrors", 0)
-
-def capture_params():
-    """Paramètres réels du flux de capture ALSA en cours (prouve le 96 kHz)."""
-    out = []
-    base = "/proc/asound"
-    if not os.path.isdir(base):
-        return out
-    for card in sorted(os.listdir(base)):
-        p = os.path.join(base, card, "pcm0c", "sub0", "hw_params")
-        if card.startswith("card") and os.path.exists(p):
-            txt = open(p).read().strip()
-            name = open(os.path.join(base, card, "id")).read().strip()
-            out.append({"card": name, "hw_params": txt})
+def eq_clean(src):
+    """Valeurs bornées ; une valeur absente ou invalide reprend sa valeur par défaut."""
+    out = {}
+    for k, (_, lo, hi, d) in EQ.items():
+        try:
+            v = float(src.get(k, d))
+        except (TypeError, ValueError):
+            v = d
+        if not math.isfinite(v):
+            v = d
+        v = min(hi, max(lo, v))
+        out[k] = int(v != 0) if k == "bypass" else round(v, 3)
     return out
 
-def status():
-    show = run("systemctl", "show", SERVICE, "--property=ActiveState,SubState,MainPID,NRestarts,ActiveEnterTimestamp")
-    svc = dict(l.split("=", 1) for l in show.splitlines() if "=" in l)
-    now = time.time()
-    out_dgrams, sndbuf_err = udp_counters()
-    pps = None
-    if _last["t"] and now > _last["t"]:
-        pps = round((out_dgrams - _last["udp"]) / (now - _last["t"]), 1)
-    _last.update(t=now, udp=out_dgrams)
-    conf = read_conf()
+
+def read_eq():
+    for path in (EQ_LIVE, EQ_SAVED):
+        if os.path.exists(path):
+            kv = read_kv(path)
+            return eq_clean({k: kv[f] for k, (f, *_) in EQ.items() if f in kv})
+    return eq_clean({})
+
+
+def eq_text(eq):
+    return ("# Égaliseur du transmetteur VBAN (modifié par la page web)\n"
+            + "".join(f"{EQ[k][0]}={eq[k]}\n" for k in EQ))
+
+
+class EqStore:
+    """Applique tout de suite (tmpfs, lu par vban_send en < 100 ms) et n'écrit sur la
+    carte SD que 2 s après le dernier changement : tourner un bouton ne l'use pas."""
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.timer = None
+
+    def set(self, eq):
+        with self.lock:
+            write_atomic(EQ_LIVE, eq_text(eq))
+            if self.timer:
+                self.timer.cancel()
+            self.timer = threading.Timer(2.0, self.flush)
+            self.timer.daemon = True
+            self.timer.start()
+
+    def flush(self):
+        with self.lock:
+            if self.timer:
+                self.timer.cancel()
+                self.timer = None
+            if not os.path.exists(EQ_LIVE):
+                return
+            txt = eq_text(read_eq())
+            if read_file(EQ_SAVED) != txt:
+                write_atomic(EQ_SAVED, txt)
+
+
+EQSTORE = EqStore()
+
+
+# ---------------------------------------------------------------- Mesures
+
+def read_level():
+    """Dernier relevé de vban_send, ou None s'il est absent ou périmé (émetteur arrêté)."""
     try:
-        expected = round(int(conf.get("VBAN_RATE", 0)) / 256, 1)  # 256 échantillons max par paquet VBAN
+        d = json.loads(read_file(LEVEL))
     except ValueError:
-        expected = None
+        return None
+    if not isinstance(d, dict) or time.time() - d.get("t", 0) > 2.5:
+        return None
+    return d
+
+
+def proc_ticks(pid):
     try:
-        temp = round(int(open("/sys/class/thermal/thermal_zone0/temp").read()) / 1000, 1)
-    except Exception:
+        f = read_file(f"/proc/{pid}/stat").rsplit(")", 1)[1].split()
+        return int(f[11]) + int(f[12])
+    except (IndexError, ValueError):
+        return None
+
+
+def udp_sndbuf_errors():
+    rows = [l.split() for l in read_file("/proc/net/snmp").splitlines() if l.startswith("Udp:")]
+    try:
+        return int(dict(zip(rows[0][1:], rows[1][1:])).get("SndbufErrors", 0))
+    except (IndexError, ValueError):
+        return None
+
+
+def capture_params():
+    """Paramètres réels du flux de capture ALSA en cours."""
+    out = []
+    base = "/proc/asound"
+    if os.path.isdir(base):
+        for card in sorted(os.listdir(base)):
+            p = os.path.join(base, card, "pcm0c", "sub0", "hw_params")
+            if card.startswith("card") and os.path.exists(p):
+                out.append({"card": read_file(os.path.join(base, card, "id")).strip(),
+                            "hw_params": read_file(p).strip()})
+    return out
+
+
+_STATIC = {}
+
+
+def host_info():
+    if not _STATIC:
+        osr = dict(re.findall(r'^(\w+)="?([^"\n]*)"?$', read_file("/etc/os-release"), re.M))
+        _STATIC.update(model=read_file("/proc/device-tree/model").strip("\x00\n ") or "Raspberry Pi",
+                       os=osr.get("PRETTY_NAME", "Linux"), kernel=os.uname().release, hostname=os.uname().nodename)
+    mem = dict(re.findall(r"^(\w+):\s+(\d+)", read_file("/proc/meminfo"), re.M))
+    du = shutil.disk_usage("/")
+    thr = re.search(r"0x([0-9a-fA-F]+)", run("vcgencmd", "get_throttled", timeout=3))
+    try:
+        temp = round(int(read_file("/sys/class/thermal/thermal_zone0/temp", "0")) / 1000, 1)
+    except ValueError:
         temp = None
+    return dict(_STATIC,
+                ip=(run("hostname", "-I").split() or [""])[0],
+                uptime_s=int(float(read_file("/proc/uptime", "0").split()[0])),
+                mem_total_mb=int(mem.get("MemTotal", 0)) // 1024,
+                mem_avail_mb=int(mem.get("MemAvailable", 0)) // 1024,
+                disk_total_gb=round(du.total / 1e9, 1), disk_free_gb=round(du.free / 1e9, 1),
+                throttled=int(thr.group(1), 16) if thr else None,
+                load=read_file("/proc/loadavg").split()[:3], temp_c=temp)
+
+
+_rates = {"t": None, "pk": None, "ticks": None, "pid": None, "pps": None, "cpu": None}
+_rates_lock = threading.Lock()
+
+
+def status():
+    show = run("systemctl", "show", SERVICE, "--property=ActiveState,SubState,MainPID,NRestarts,"
+               "ActiveEnterTimestamp,ActiveEnterTimestampMonotonic")
+    svc = dict(l.split("=", 1) for l in show.splitlines() if "=" in l)
+    lv = read_level()
+    pid = int(svc.get("MainPID") or 0)
+    now = time.monotonic()
+    with _rates_lock:                       # débit et CPU mesurés sur au moins 1 s
+        r = _rates
+        if r["t"] is None or now - r["t"] >= 1.0:
+            pk = lv["pk"] if lv else None
+            ticks = proc_ticks(pid) if pid else None
+            if r["t"] is not None:
+                dt = now - r["t"]
+                r["pps"] = (round((pk - r["pk"]) / dt, 1)
+                            if pk is not None and r["pk"] is not None and pk >= r["pk"] else None)
+                r["cpu"] = (round((ticks - r["ticks"]) / CLK_TCK / dt * 100, 1)
+                            if ticks is not None and r["ticks"] is not None and pid == r["pid"] else None)
+            r.update(t=now, pk=pk, ticks=ticks, pid=pid)
+        pps, cpu = r["pps"], r["cpu"]
+    host = host_info()
+    since = None
+    try:
+        mono = int(svc.get("ActiveEnterTimestampMonotonic") or 0)
+        if svc.get("ActiveState") == "active" and mono:
+            since = max(0, int(float(read_file("/proc/uptime", "0").split()[0]) - mono / 1e6))
+    except ValueError:
+        pass
+    emitter = None
+    if lv:
+        emitter = {k: lv.get(k) for k in ("version", "rate", "bits", "ch", "fpp", "period", "buffer", "fmt",
+                                          "pk", "err", "xrun", "stall", "eq_src")}
+        emitter["expected_pps"] = round(lv["rate"] / lv["fpp"], 1) if lv.get("fpp") else None
+        emitter["packet_bytes"] = 28 + lv["fpp"] * lv["ch"] * lv["bits"] // 8
     return {
+        "version": VERSION,
         "service": svc,
-        "udp_packets_per_s": pps,
-        "expected_packets_per_s": expected,
-        "udp_sndbuf_errors": sndbuf_err,
+        "since_s": since,
+        "emitter": emitter,
+        "pps": pps,
+        "cpu": cpu,
+        "udp_sndbuf_errors": udp_sndbuf_errors(),
+        "conf": read_conf(),
+        "host": host,
         "capture": capture_params(),
-        "cards": open("/proc/asound/cards").read() if os.path.exists("/proc/asound/cards") else "",
-        "devices": [l for l in run("arecord", "-L").splitlines() if re.match(r"^hw:", l)],
-        "load": open("/proc/loadavg").read().split()[:3],
-        "temp_c": temp,
-        "log": run("journalctl", "-u", SERVICE, "-n", "25", "--no-pager", "-o", "short-iso"),
+        "cards": read_file("/proc/asound/cards"),
+        "devices": [l for l in run("arecord", "-L").splitlines() if re.match(r"^(plug)?hw:", l)],
+        "log": run("journalctl", "-u", SERVICE, "-n", "30", "--no-pager", "-o", "short-iso"),
     }
 
+
+def power_later(action):
+    def go():
+        time.sleep(1.0)                     # laisse partir la réponse HTTP
+        run("systemctl", action)
+    threading.Thread(target=go, daemon=True).start()
+
+
+# ---------------------------------------------------------------- HTTP
+
 class H(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
     def log_message(self, *a):
         pass
 
@@ -236,79 +315,115 @@ class H(BaseHTTPRequestHandler):
             return True
         self.send_response(401)
         self.send_header("WWW-Authenticate", 'Basic realm="VBAN"')
+        self.send_header("Content-Length", "0")
         self.end_headers()
         return False
 
     def do_GET(self):
         if not self.guard():
             return
-        if self.path == "/":
-            self.send(200, open(HTML, "rb").read(), "text/html")
-        elif self.path == "/api/status":
+        path = self.path.split("?", 1)[0]
+        if path == "/":
+            self.send(200, read_file(HTML).encode(), "text/html")
+        elif path == "/api/status":
             try:
                 self.send(200, status())
             except Exception as e:
                 self.send(500, {"error": str(e)})
-        elif self.path == "/api/config":
+        elif path == "/api/config":
             self.send(200, read_conf())
-        elif self.path == "/api/level":
+        elif path == "/api/eq":
+            self.send(200, read_eq())
+        elif path == "/api/level":
             self.stream_level()
         else:
-            self.send(404, {"error": "not found"})
+            self.send(404, {"error": "introuvable"})
 
     def stream_level(self):
+        """Niveaux en continu (Server-Sent Events), 20 fois par seconde."""
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Cache-Control", "no-store")
+        self.send_header("Connection", "close")
         self.end_headers()
-        METER.add(1)
+        self.close_connection = True
+        last, last_t = None, 0.0
         try:
             while True:
-                self.wfile.write(b"data: " + json.dumps(METER.level).encode() + b"\n\n")
-                self.wfile.flush()
+                lv = read_level()
+                msg = json.dumps(lv, separators=(",", ":")) if lv else \
+                    '{"ok":false,"error":"Aucune mesure : émetteur arrêté ou en démarrage"}'
+                now = time.monotonic()
+                if msg != last or now - last_t > 5:
+                    self.wfile.write(b"data: " + msg.encode() + b"\n\n")
+                    self.wfile.flush()
+                    last, last_t = msg, now
                 time.sleep(0.05)
         except (BrokenPipeError, ConnectionResetError, OSError):
             pass
-        finally:
-            METER.add(-1)
 
     def do_POST(self):
         if not self.guard():
             return
-        length = int(self.headers.get("Content-Length", 0))
+        if self.headers.get("X-VBAN") != "1":       # bloque les requêtes venues d'un autre site
+            self.close_connection = True
+            return self.send(403, {"error": "en-tête X-VBAN manquant"})
+        length = int(self.headers.get("Content-Length", 0) or 0)
         try:
             body = json.loads(self.rfile.read(length) or b"{}")
+            if not isinstance(body, dict):
+                raise ValueError
         except ValueError:
             return self.send(400, {"error": "JSON invalide"})
+
         if self.path == "/api/config":
             new, errors = {}, []
             for k, rx in FIELDS.items():
                 v = str(body.get(k, "")).strip()
-                if not re.match(rx, v):
-                    errors.append(k)
-                else:
+                if re.match(rx, v):
                     new[k] = v
-            if not errors and not (1 <= int(new["VBAN_PORT"]) <= 65535):
+                else:
+                    errors.append(k)
+            if "VBAN_PORT" in new and not 1 <= int(new["VBAN_PORT"]) <= 65535:
                 errors.append("VBAN_PORT")
             if errors:
                 return self.send(400, {"error": "Valeurs invalides : " + ", ".join(errors)})
             write_conf(new)
-            run("systemctl", "stop", SERVICE)
-            METER.pause()                   # libère dsnoop pour changer de fréquence
-            time.sleep(0.5)
-            write_alsa_conf(new)
-            run("systemctl", "start", SERVICE)
-            METER.resume()
+            run("systemctl", "restart", SERVICE)
             return self.send(200, {"ok": True})
-        if self.path in ("/api/restart", "/api/stop", "/api/start"):
-            run("systemctl", self.path.rsplit("/", 1)[1], SERVICE)
+
+        if self.path == "/api/eq":
+            eq = read_eq()
+            eq.update({k: v for k, v in body.items() if k in EQ})
+            eq = eq_clean(eq)
+            EQSTORE.set(eq)
+            return self.send(200, eq)
+
+        if self.path == "/api/service":
+            action = body.get("action")
+            if action not in ("start", "stop", "restart"):
+                return self.send(400, {"error": "action inconnue"})
+            run("systemctl", action, SERVICE)
             return self.send(200, {"ok": True})
-        self.send(404, {"error": "not found"})
+
+        if self.path == "/api/power":
+            action = body.get("action")
+            if action not in ("poweroff", "reboot"):
+                return self.send(400, {"error": "action inconnue"})
+            EQSTORE.flush()
+            self.send(200, {"ok": True})
+            power_later(action)
+            return
+
+        self.send(404, {"error": "introuvable"})
+
 
 if __name__ == "__main__":
-    if "--write-alsa" in sys.argv:
-        write_alsa_conf()
-        sys.exit(0)
-    print(f"VBAN web sur le port {PORT}")
+    print(f"Page web VBAN {VERSION} sur le port {PORT}", flush=True)
+    signal.signal(signal.SIGTERM, lambda *a: sys.exit(0))   # arrêt du service : enregistre l'égaliseur
     ThreadingHTTPServer.daemon_threads = True
-    ThreadingHTTPServer(("0.0.0.0", PORT), H).serve_forever()
+    srv = ThreadingHTTPServer(("0.0.0.0", PORT), H)
+    try:
+        srv.serve_forever()
+    finally:
+        EQSTORE.flush()

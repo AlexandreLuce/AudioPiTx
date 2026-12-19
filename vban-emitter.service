@@ -1,16 +1,18 @@
 [Unit]
-Description=Transmetteur VBAN (entrée ADC I2S -> Music Assistant)
+Description=Transmetteur VBAN (entrée ADC I2S -> égaliseur -> Music Assistant)
 After=network-online.target sound.target
 Wants=network-online.target
 
 [Service]
 EnvironmentFile=/etc/default/vban-emitter
-# Regénère /etc/asound.conf (dsnoop) avec la fréquence et la carte de la config
-ExecStartPre=/usr/bin/python3 /opt/vban-web/vban_web.py --write-alsa
-ExecStart=/usr/local/bin/vban_emitter -b alsa -d vban_in -i ${VBAN_IP} -p ${VBAN_PORT} -s ${VBAN_STREAM} -r ${VBAN_RATE} -n ${VBAN_CHANNELS} -f ${VBAN_FORMAT} -x ${VBAN_BUFSIZE} -l 1
+# Égaliseur : /dev/shm/vban-eq (réglage en cours) sinon /etc/default/vban-eq (réglage enregistré)
+# Niveaux et compteurs pour la page web : /dev/shm/vban-level
+ExecStart=/usr/local/bin/vban_send -d ${VBAN_DEVICE} -i ${VBAN_IP} -p ${VBAN_PORT} -s ${VBAN_STREAM} -r ${VBAN_RATE} -n ${VBAN_CHANNELS} -f ${VBAN_FORMAT} -x ${VBAN_BUFSIZE}
 Restart=always
-RestartSec=5
-Nice=-10
+RestartSec=3
+# Priorité temps réel modérée : la capture ne déborde pas si le Pi est chargé
+CPUSchedulingPolicy=fifo
+CPUSchedulingPriority=20
 SupplementaryGroups=audio
 
 [Install]

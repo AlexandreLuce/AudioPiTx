@@ -1,0 +1,4 @@
+# Fichiers exécutés sur le Raspberry Pi : toujours en fins de ligne LF, même extraits sous Windows
+* text=auto eol=lf
+*.png binary
+*.jpg binary
