@@ -7,7 +7,7 @@ permet de tout régler, de surveiller le flux et les niveaux, et d'éteindre pro
 
 ```
  Source audio ──► ADC WM8782 ──I2S──► Raspberry Pi 2 ──VBAN/UDP 6980──► Music Assistant ──► lecteurs
- (ligne)          (maître, 96 kHz)    vban_send (égaliseur) + page web :8080
+ (ligne)          (maître, 96 kHz)    vban_send (égaliseur) + page web :80
 ```
 
 ![Console : vumètres d'entrée et de sortie, égaliseur](docs/img/interface-console.png)
@@ -133,7 +133,7 @@ redémarrer le Pi. Depuis une version avec `vban_emitter`, le script retire l'an
 
 ## 5. Configuration (page web)
 
-Ouvrir **http://vban.local:8080** (ou `http://IP-du-pi:8080`), onglet **Réglages** :
+Ouvrir **http://vban.local** (ou `http://IP-du-pi`), onglet **Réglages** :
 
 1. **IP de Music Assistant** : l'adresse de la machine où tourne Music Assistant.
 2. **Port** : `6980` · **Nom du flux** : `Stream1` (à reprendre à l'identique dans MA).
@@ -252,7 +252,7 @@ gcc -O2 -o /tmp/test_dsp emitter/test_dsp.c -lasound -lm && /tmp/test_dsp
 | `vban-emitter.conf`     | Configuration par défaut → `/etc/default/vban-emitter`        |
 | `vban-eq.conf`          | Égaliseur par défaut (plat) → `/etc/default/vban-eq`          |
 | `vban-emitter.service`  | Service de l'émetteur                                         |
-| `vban-web.service`      | Service de la page web (port 8080)                            |
+| `vban-web.service`      | Service de la page web (port 80)                            |
 | `web/vban_web.py`       | Serveur web (Python standard, aucune dépendance)              |
 | `web/index.html`        | Page web : console, statut, réglages, système                 |
 

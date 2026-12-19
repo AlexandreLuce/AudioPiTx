@@ -13,7 +13,7 @@ EQ_SAVED = os.environ.get("VBAN_EQ_SAVED", "/etc/default/vban-eq")    # réglage
 LEVEL = os.environ.get("VBAN_LEVEL", "/dev/shm/vban-level")           # niveaux publiés par vban_send
 SERVICE = "vban-emitter"
 HTML = os.path.join(os.path.dirname(os.path.abspath(__file__)), "index.html")
-PORT = int(os.environ.get("VBAN_WEB_PORT", "8080"))
+PORT = int(os.environ.get("VBAN_WEB_PORT", "80"))
 PASSWORD = os.environ.get("VBAN_WEB_PASSWORD", "")
 CLK_TCK = os.sysconf("SC_CLK_TCK")
 

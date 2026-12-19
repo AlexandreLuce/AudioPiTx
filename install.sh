@@ -34,7 +34,7 @@ if grep -qs "Généré par vban-web" /etc/asound.conf; then
     echo "Ancien /etc/asound.conf (dsnoop) retiré."
 fi
 
-# 6. Services et page web (port 8080)
+# 6. Services et page web (port 80)
 install -d /opt/vban-web
 install -m 644 web/vban_web.py web/index.html /opt/vban-web/
 cp vban-emitter.service vban-web.service /etc/systemd/system/
@@ -44,4 +44,4 @@ systemctl restart vban-emitter vban-web
 
 echo
 echo "OK. Première installation : redémarrez (sudo reboot)."
-echo "Page web : http://$(hostname -I | cut -d' ' -f1):8080"
+echo "Page web : http://$(hostname -I | cut -d' ' -f1)"

@@ -4,7 +4,7 @@ After=network-online.target
 
 [Service]
 # Port de la page web, et mot de passe optionnel (utilisateur quelconque, authentification HTTP Basic)
-Environment=VBAN_WEB_PORT=8080
+Environment=VBAN_WEB_PORT=80
 Environment=VBAN_WEB_PASSWORD=
 ExecStart=/usr/bin/python3 /opt/vban-web/vban_web.py
 Restart=always
