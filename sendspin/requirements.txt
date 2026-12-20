@@ -1,5 +1,5 @@
 # Passerelle Sendspin : aiosendspin, même version que Music Assistant 2.11.1, et ses dépendances.
-# Paquets précompilés pour le Raspberry Pi (armv7, Python 3.13) sur PyPI et piwheels.
+# Paquets précompilés pour Python 3.13 (Raspberry Pi OS trixie) : arm64 sur PyPI, armv7 (32 bits) sur PyPI et piwheels.
 aiosendspin==14.0.0
 aiohttp==3.14.5
 aiohappyeyeballs==2.7.1

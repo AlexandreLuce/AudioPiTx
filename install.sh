@@ -1,10 +1,22 @@
 #!/bin/bash
-# Installation et mise à jour d'AudioPiTx (émetteur audio réseau VBAN + Sendspin + DLNA + plugins) sur Raspberry Pi (Raspberry Pi OS Lite).
+# Installation et mise à jour d'AudioPiTx (émetteur audio réseau VBAN + Sendspin + DLNA + plugins) sur Raspberry Pi 2, 3, 4
+# ou 5 (et Pi 400, 500, Zero 2 W, modules CM3 à CM5), sous Raspberry Pi OS Lite trixie, 32 ou 64 bits.
 # Relancer ce script après un « git pull » met à jour l'émetteur et la page web ; les réglages
 # (/etc/default/audiopitx-emitter, -eq, -sendspin, -dlna) sont conservés.
 set -e
 [ "$(id -u)" = 0 ] || { echo "Lancer avec sudo"; exit 1; }
 cd "$(dirname "$0")"
+
+# Matériel et système : avertissement seulement (l'installation continue)
+MODEL=""; [ -r /proc/device-tree/model ] && MODEL=$(tr -d '\0' < /proc/device-tree/model)
+. /etc/os-release
+echo "Matériel : ${MODEL:-inconnu} · système : $PRETTY_NAME ($(dpkg --print-architecture))"
+case "$MODEL" in
+    "Raspberry Pi "[2345]*|"Raspberry Pi Zero 2"*|"Raspberry Pi Compute Module "[345]*) ;;
+    *) echo "ATTENTION : modèle non prévu ; AudioPiTx fonctionne sur Raspberry Pi 2 à 5 (connecteur GPIO à 40 broches, I2S)." ;;
+esac
+[ "$VERSION_CODENAME" = trixie ] \
+    || echo "ATTENTION : système « ${VERSION_CODENAME:-inconnu} » ; AudioPiTx est prévu pour Raspberry Pi OS trixie (Debian 13)."
 
 # 0. Migration depuis vban-pi (ancien nom du projet, services vban-*) : réglages, égaliseur en cours,
 #    identité Sendspin et environnement Python repris sous les noms audiopitx-*
@@ -42,13 +54,21 @@ gcc -O2 -Wall -o /tmp/audiopitx-emitter emitter/audiopitx_emitter.c -lasound -lm
 install -m 755 /tmp/audiopitx-emitter /usr/local/bin/audiopitx-emitter
 rm -f /tmp/audiopitx-emitter
 
-# 3. Overlay I2S (mode « carte maître »)
+# 3. Overlay I2S (mode « carte maître ») : le même pour tous les modèles. Il vise le contrôleur I2S esclave
+#    (i2s_clk_consumer) : celui du BCM2835 sur Pi 2 à 4, celui du RP1 sur Pi 5 ; broches GPIO 18 à 21 partout.
 BOOT=/boot/firmware; [ -d $BOOT/overlays ] || BOOT=/boot
-dtc -@ -I dts -O dtb -o $BOOT/overlays/i2s-adc-slave.dtbo i2s-adc-slave.dts
-grep -q '^dtparam=i2s=on' $BOOT/config.txt || echo 'dtparam=i2s=on' >> $BOOT/config.txt
-grep -q 'i2s-adc' $BOOT/config.txt || echo 'dtoverlay=i2s-adc-slave' >> $BOOT/config.txt
-# désactive l'audio jack/HDMI intégré pour que la carte I2S soit seule
-sed -i 's/^dtparam=audio=on/#dtparam=audio=on/' $BOOT/config.txt
+CFG=$BOOT/config.txt
+dtc -q -@ -I dts -O dtb -o $BOOT/overlays/i2s-adc-slave.dtbo i2s-adc-slave.dts
+# Ligne ajoutée dans une section [all] : placée après [pi4], [cm5]… elle ne vaudrait que pour ce modèle
+add_cfg() {
+    grep -Eq "^$1(,|\$)" $CFG && return 0
+    [ "$(grep '^\[' $CFG | tail -n 1)" = "[all]" ] || printf '\n[all]\n' >> $CFG
+    echo "$1" >> $CFG
+}
+add_cfg 'dtparam=i2s=on'
+add_cfg 'dtoverlay=i2s-adc-slave'
+# désactive l'audio intégré (jack ; il n'existe pas sur Pi 5) : la carte I2S est seule utilisée
+sed -i 's/^dtparam=audio=on/#dtparam=audio=on/' $CFG
 
 # 4. Configuration (jamais écrasée)
 [ -f /etc/default/audiopitx-emitter ] || cp audiopitx-emitter.conf /etc/default/audiopitx-emitter

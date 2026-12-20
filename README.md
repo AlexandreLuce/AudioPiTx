@@ -2,12 +2,14 @@
 
 [![Release](https://img.shields.io/github/v/release/AlexandreLuce/AudioPiTx?label=version)](https://github.com/AlexandreLuce/AudioPiTx/releases/latest)
 [![Licence MIT](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
-![Raspberry Pi 2](https://img.shields.io/badge/Raspberry%20Pi-2-c51a4a?logo=raspberrypi&logoColor=white)
+![Raspberry Pi 2 à 5](https://img.shields.io/badge/Raspberry%20Pi-2%20%C2%B7%203%20%C2%B7%204%20%C2%B7%205-c51a4a?logo=raspberrypi&logoColor=white)
+![Raspberry Pi OS trixie](https://img.shields.io/badge/Raspberry%20Pi%20OS-trixie%20%C2%B7%2032%20%2F%2064%20bits-a22846)
 ![Music Assistant](https://img.shields.io/badge/Music%20Assistant-VBAN%20%C2%B7%20Sendspin-18bcf2)
 ![DLNA / UPnP](https://img.shields.io/badge/DLNA%20%2F%20UPnP-WAV%20%C2%B7%20FLAC%20%C2%B7%20MP3-f472b6)
 ![96 kHz / 24 bits](https://img.shields.io/badge/audio-96%20kHz%20%2F%2024%20bits-2dd4bf)
 
-**AudioPiTx** transforme un Raspberry Pi 2 équipé d'une carte ADC I2S **WM8782** (avec quartz 24,576 MHz)
+**AudioPiTx** transforme un Raspberry Pi (**2, 3, 4 ou 5**, sous Raspberry Pi OS **trixie** 32 ou 64 bits)
+équipé d'une carte ADC I2S **WM8782** (avec quartz 24,576 MHz)
 en **entrée ligne réseau** pour **Music Assistant** : une platine, un préampli ou un lecteur CD branché
 au Pi devient une source écoutable sur tous les lecteurs de la maison, avec ou sans Music Assistant.
 
@@ -24,7 +26,7 @@ au Pi devient une source écoutable sur tous les lecteurs de la maison, avec ou 
   chacune dans un service isolé qui reçoit une copie du son.
 - **Léger** : émetteur en C, environ 15 % d'un cœur du Pi 2, égaliseur compris.
 
-> **In English:** AudioPiTx turns a Raspberry Pi 2 with a WM8782 I2S ADC board into a **network line input**
+> **In English:** AudioPiTx turns a Raspberry Pi (2, 3, 4 or 5) with a WM8782 I2S ADC board into a **network line input**
 > (turntable, preamp, CD player, tape deck, TV audio) for [Music Assistant](https://music-assistant.io/) and
 > Home Assistant, and for any DLNA/UPnP player. It streams the analog input at up to **96 kHz / 24-bit** over:
 > - **VBAN** (UDP, standard VBAN packets, for Music Assistant's *VBAN Receiver* provider);
@@ -38,10 +40,10 @@ au Pi devient une source écoutable sur tous les lecteurs de la maison, avec ou 
 > webhook for Home Assistant, WAV recorder, Discord voice channel bot, or your own: a `plugin.json` manifest plus a program that receives a
 > copy of the audio). The emitter is written in C (about 15 % of one Raspberry Pi 2 core, 2.7 ms capture
 > latency); the web server and the Sendspin and DLNA bridges are in Python; `install.sh` sets up everything on
-> Raspberry Pi OS Lite.
+> Raspberry Pi OS Lite trixie, 32 or 64-bit (Raspberry Pi 2, 3, 4, 5, 400, 500, Zero 2 W, CM3 to CM5).
 
 ```
- Source audio ──► ADC WM8782 ──I2S──► Raspberry Pi 2 ────────┬─ VBAN/UDP 6980 ───────────┬─► Music Assistant ──► lecteurs
+ Source audio ──► ADC WM8782 ──I2S──► Raspberry Pi 2–5 ──────┬─ VBAN/UDP 6980 ───────────┬─► Music Assistant ──► lecteurs
  (ligne)          (maître, 96 kHz)    audiopitx-emitter      ├─ Sendspin :8928 (option) ─┘
                                       (égaliseur)            └─ DLNA :8930 (option) ─────────► lecteurs DLNA
                                       + page web :80
@@ -53,10 +55,22 @@ au Pi devient une source écoutable sur tous les lecteurs de la maison, avec ou 
 
 ## 1. Matériel
 
-- Raspberry Pi 2 (v1.1 ou v1.2), alimentation 5 V / 2 A, carte microSD ≥ 8 Go
+- Un Raspberry Pi à connecteur GPIO 40 broches, avec son alimentation, et une carte microSD ≥ 8 Go :
+
+  | Modèle                              | Alimentation                                   | Système conseillé |
+  |-------------------------------------|------------------------------------------------|-------------------|
+  | Raspberry Pi 2 (v1.1 ou v1.2)       | 5 V / 2 A, micro-USB                           | 32 bits           |
+  | Raspberry Pi 3 (B, B+, A+)          | 5 V / 2,5 A, micro-USB                         | 64 bits           |
+  | Raspberry Pi 4, Pi 400              | 5 V / 3 A, USB-C                               | 64 bits           |
+  | Raspberry Pi 5, Pi 500              | 5 V / 5 A, USB-C (3 A suffit sans disque USB)  | 64 bits           |
+
+  Raspberry Pi Zero 2 W et modules CM3 à CM5 : même brochage I2S, même installation.
+  AudioPiTx a été développé et mesuré sur un Pi 2 (chiffres de charge de ce README) : les modèles
+  suivants, plus rapides, ont davantage de marge.
 - Carte ADC I2S WM8782 **avec quartz 24,576 MHz**
 - 5 fils Dupont femelle-femelle
-- Câble Ethernet (le Pi 2 n'a pas de Wi-Fi intégré)
+- Câble Ethernet conseillé (le Pi 2 n'a pas de Wi-Fi ; sur Pi 3, 4 et 5 le Wi-Fi fonctionne, l'Ethernet
+  évite les trous dans le flux)
 
 ---
 
@@ -64,7 +78,9 @@ au Pi devient une source écoutable sur tous les lecteurs de la maison, avec ou 
 
 ### Tableau
 
-| Carte WM8782          | Raspberry Pi 2       | Broche physique | Rôle                         |
+Brochage identique sur tous les modèles (Pi 2 à 5) : connecteur GPIO 40 broches, mêmes numéros.
+
+| Carte WM8782          | Raspberry Pi         | Broche physique | Rôle                         |
 |-----------------------|----------------------|-----------------|------------------------------|
 | **BCK** / BCLK / SCK  | GPIO18 (PCM_CLK)     | **12**          | Horloge bit (ADC → Pi)       |
 | **LRCK** / WS / LRCLK | GPIO19 (PCM_FS)      | **35**          | Horloge trame G/D (ADC → Pi) |
@@ -122,9 +138,12 @@ Variante : la masse peut aussi être prise en (39), à côté des signaux audio.
 
 ## 3. Système d'exploitation
 
-**Raspberry Pi OS Lite (32-bit)** (sans bureau), installé avec **Raspberry Pi Imager** :
+**Raspberry Pi OS Lite** (sans bureau), version **trixie** (Debian 13, celle que propose Raspberry Pi
+Imager), installé avec **Raspberry Pi Imager** :
 
-1. *Appareil* : Raspberry Pi 2 → *OS* : Raspberry Pi OS (other) → **Raspberry Pi OS Lite (32-bit)**.
+1. *Appareil* : votre modèle → *OS* : Raspberry Pi OS (other) → **Raspberry Pi OS Lite (64-bit)** sur
+   Pi 3, 4 et 5, **Raspberry Pi OS Lite (32-bit)** sur Pi 2. Le 32 bits fonctionne aussi sur Pi 3, 4 et 5 ;
+   `install.sh` s'adapte (il compile l'émetteur sur le Pi, et le même overlay sert à tous les modèles).
 2. *Modifier les réglages* : nom d'hôte `audiopitx`, utilisateur + mot de passe, **activer SSH**,
    fuseau horaire.
 3. Écrire la carte, la mettre dans le Pi, brancher l'**Ethernet**, puis l'alimentation.
@@ -149,9 +168,11 @@ sudo reboot
 ```
 
 `install.sh` :
+- affiche le modèle et le système détectés (avertit si ce n'est pas un Pi 2 à 5 sous trixie) ;
 - installe les dépendances et compile l'émetteur `audiopitx-emitter` (`emitter/audiopitx_emitter.c`) ;
-- compile et active l'overlay `i2s-adc-slave` (Pi esclave I2S) ;
-- désactive l'audio intégré (jack/HDMI) ;
+- compile et active l'overlay `i2s-adc-slave` (Pi esclave I2S), dans la section `[all]` de
+  `/boot/firmware/config.txt` : valable quel que soit le modèle ;
+- désactive l'audio intégré (jack) ;
 - installe les services `audiopitx-emitter` et `audiopitx-web` (démarrage automatique) ;
 - installe la passerelle Sendspin (`/opt/audiopitx-sendspin`, environnement Python séparé avec
   `aiosendspin`, téléchargé une fois : il faut un accès internet) ; son service `audiopitx-sendspin`
@@ -568,7 +589,8 @@ gcc -O2 -o /tmp/test_dsp emitter/test_dsp.c -lasound -lm && /tmp/test_dsp
 | Voyant de saturation en **sortie** seulement     | Égaliseur ou gain trop poussés : baisser le gain général |
 | Craquements, « débordements ALSA » qui augmentent | Tampon ALSA → 4096, période → 512 ; utiliser l'Ethernet |
 | Paquets UDP/s à 0                                | Service arrêté : voir le journal sur la page            |
-| Alimentation « sous-tension »                    | Alimentation 5 V trop faible ou câble trop fin          |
+| Alimentation « sous-tension »                    | Alimentation 5 V trop faible ou câble trop fin (voir § 1 pour chaque modèle) |
+| Pi 3, 4 ou 5 en Wi-Fi : trous dans le son        | Passer en Ethernet, ou couper l'économie d'énergie du Wi-Fi : `sudo iw wlan0 set power_save off` |
 | Sendspin « En attente de MA »                    | Music Assistant < 2.11, autre sous-réseau (mDNS non relayé), port 8928 filtré |
 | Sendspin « Non installé »                        | Relancer `sudo ./install.sh` avec un accès internet     |
 | Entrée Sendspin absente des sources de MA        | Entrée pas encore approuvée dans MA, ou *Appairage obligatoire* sans appairage |
@@ -615,6 +637,10 @@ gcc -O2 -o /tmp/test_dsp emitter/test_dsp.c -lasound -lm && /tmp/test_dsp
 ### Détails techniques
 - Le noyau Raspberry Pi n'inclut pas de pilote `wm8782` : l'overlay utilise le codec générique
   `adau7002` (capture I2S sans registres), suffisant puisque la WM8782 se règle par cavaliers.
+  L'overlay vise le contrôleur I2S esclave d'horloge (`i2s_clk_consumer`) : celui du BCM2835 sur Pi 2 à 4,
+  le second contrôleur I2S du RP1 (`rp1_i2s1`, pilote DesignWare) sur Pi 5 ; dans les deux cas sur les
+  GPIO 18 à 21 et sous le nom de carte `I2S-ADC`. Vérifié en l'appliquant (`fdtoverlay`) aux arbres
+  matériels de trixie : Pi 2, 3, 3 B+, Zero 2 W, 4, 400, CM4, 5, 500 et CM5.
 - **`audiopitx-emitter`** remplace `vban_emitter` ([quiniouben/vban](https://github.com/quiniouben/vban)),
   avec des paquets identiques (en-tête VBAN, 239 trames par paquet en 24 bits stéréo, 256 en 16 bits) :
   - il lit la carte directement en `S32_LE`, sans dsnoop ni conversion, par périodes entières de
