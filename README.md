@@ -1,15 +1,29 @@
-# AudioPiTx : émetteur audio réseau (Raspberry Pi 2 + ADC WM8782 → Music Assistant)
+# AudioPiTx : émetteur audio réseau VBAN et Sendspin pour Music Assistant (Raspberry Pi + ADC I2S)
 
 **AudioPiTx** transforme un Raspberry Pi 2 équipé d'une carte ADC I2S **WM8782** (avec quartz 24,576 MHz)
-en source audio réseau pour **Music Assistant** : en **VBAN** (plugin *VBAN Receiver*) et, en option,
-en **Sendspin** (le protocole natif de Music Assistant : le Pi y apparaît comme entrée ligne).
-Un égaliseur paramétrique 4 bandes (kill et bypass par bande, gain général, bypass général) corrige
-le son avant l'envoi, et une page web permet de tout régler, d'**écouter le flux** dans le navigateur,
-de surveiller le flux et les niveaux, et d'éteindre proprement le Pi.
+en **entrée ligne réseau** pour **Music Assistant** : une platine, un préampli ou un lecteur CD branché
+au Pi devient une source écoutable sur tous les lecteurs de la maison.
+
+- **Deux flux, utilisables ensemble** : **VBAN** (UDP, plugin *VBAN Receiver* de Music Assistant) et
+  **Sendspin** (protocole natif de Music Assistant 2.11+ : le Pi y apparaît comme entrée ligne, liaison chiffrée).
+- **Haute résolution** : 96 kHz / 24 bits stéréo (ou 48 kHz, 16 bits), transmis sans conversion.
+- **Égaliseur paramétrique 4 bandes** : gain, fréquence et largeur par bande, *kill* et bypass par bande,
+  gain général, bypass au bit près ; réglages en direct, sans clic.
+- **Page web** (port 80) : vumètres d'entrée et de sortie, **écoute du flux dans le navigateur**,
+  réglages par flux, statut, redémarrage et extinction propre du Pi.
+- **Léger** : émetteur en C, environ 15 % d'un cœur du Pi 2, égaliseur compris.
+
+> **In English:** AudioPiTx turns a Raspberry Pi 2 with a WM8782 I2S ADC board into a network line input for
+> [Music Assistant](https://music-assistant.io/). It streams the analog input at up to 96 kHz / 24-bit over
+> **VBAN** (UDP) and **Sendspin** (Music Assistant's native protocol, as an encrypted Live Input), through a
+> 4-band parametric equalizer with per-band kill and bypass. A built-in web interface (in French) shows input and
+> output level meters, lets you listen to the stream in the browser, and configures each stream. The emitter is
+> written in C (about 15 % of one core), the web server and the Sendspin bridge in Python; `install.sh` sets up
+> everything on Raspberry Pi OS Lite.
 
 ```
- Source audio ──► ADC WM8782 ──I2S──► Raspberry Pi 2 ──┬─ VBAN/UDP 6980 ───────────┬─► Music Assistant ──► lecteurs
- (ligne)          (maître, 96 kHz)    audiopitx-emitter        └─ Sendspin :8928 (option) ─┘
+ Source audio ──► ADC WM8782 ──I2S──► Raspberry Pi 2 ────────┬─ VBAN/UDP 6980 ───────────┬─► Music Assistant ──► lecteurs
+ (ligne)          (maître, 96 kHz)    audiopitx-emitter      └─ Sendspin :8928 (option) ─┘
                                       (égaliseur) + page web :80
 ```
 
@@ -102,9 +116,9 @@ Variante : la masse peut aussi être prise en (39), à côté des signaux audio.
 
 Depuis votre ordinateur :
 ```bash
-git clone git@github.com:<votre-compte>/<ce-depot>.git AudioPiTx
-scp -r AudioPiTx audiopitx@audiopitx.local:
-ssh audiopitx@audiopitx.local
+git clone https://github.com/AlexandreLuce/AudioPiTx.git
+scp -r AudioPiTx <utilisateur>@audiopitx.local:
+ssh <utilisateur>@audiopitx.local
 ```
 Sur le Pi :
 ```bash
@@ -128,8 +142,8 @@ Copier la nouvelle version du dépôt sur le Pi (comme ci-dessus), puis :
 ```bash
 cd AudioPiTx && sudo ./install.sh
 ```
-Les réglages (`/etc/default/audiopitx-emitter`, `/etc/default/audiopitx-eq`, `/etc/default/audiopitx-sendspin`) sont conservés ; pas besoin de
-redémarrer le Pi. Depuis une version avec `vban_emitter`, le script retire l'ancien
+Les réglages (`/etc/default/audiopitx-emitter`, `/etc/default/audiopitx-eq`,
+`/etc/default/audiopitx-sendspin`) sont conservés ; pas besoin de redémarrer le Pi. Depuis une version avec `vban_emitter`, le script retire l'ancien
 `/etc/asound.conf` (dsnoop), devenu inutile.
 
 Depuis **vban-pi** (ancien nom du projet, services `vban-*`), le script migre l'installation :
@@ -277,10 +291,10 @@ Sendspin est le protocole natif de Music Assistant (2.11 ou plus récent). Le Pi
 arecord -l                                   # la carte "I2S-ADC" doit apparaître
 systemctl status audiopitx-emitter audiopitx-web audiopitx-sendspin
 journalctl -u audiopitx-emitter -f
-journalctl -u audiopitx-sendspin -f               # passerelle Sendspin : connexion de MA, début/fin de flux
-cat /dev/shm/audiopitx-sendspin.json              # état de la passerelle Sendspin
-cat /dev/shm/audiopitx-level                      # niveaux et compteurs publiés par l'émetteur (20/s)
-cat /etc/default/audiopitx-eq                     # réglage enregistré de l'égaliseur
+journalctl -u audiopitx-sendspin -f          # passerelle Sendspin : connexion de MA, début/fin de flux
+cat /dev/shm/audiopitx-sendspin.json         # état de la passerelle Sendspin
+cat /dev/shm/audiopitx-level                 # niveaux et compteurs publiés par l'émetteur (20/s)
+cat /etc/default/audiopitx-eq                # réglage enregistré de l'égaliseur
 
 # Enregistrer 5 s directement depuis la carte (l'émetteur l'occupe : l'arrêter d'abord)
 sudo systemctl stop audiopitx-emitter
@@ -315,22 +329,22 @@ gcc -O2 -o /tmp/test_dsp emitter/test_dsp.c -lasound -lm && /tmp/test_dsp
 
 ## Fichiers
 
-| Fichier                 | Rôle                                                          |
-|-------------------------|---------------------------------------------------------------|
-| `install.sh`            | Installation complète et mise à jour                          |
-| `emitter/audiopitx_emitter.c`   | Émetteur : capture ALSA, égaliseur, paquets VBAN, niveaux     |
-| `emitter/test_dsp.c`    | Tests de l'égaliseur (bandes, kill, bypass, transitions)      |
-| `i2s-adc-slave.dts`     | Overlay I2S (carte maître, pilote générique `adau7002`)       |
-| `audiopitx-emitter.conf`     | Configuration par défaut → `/etc/default/audiopitx-emitter`        |
-| `audiopitx-eq.conf`          | Égaliseur par défaut (plat) → `/etc/default/audiopitx-eq`          |
-| `audiopitx-emitter.service`  | Service de l'émetteur                                         |
-| `audiopitx-web.service`      | Service de la page web (port 80)                              |
-| `sendspin/audiopitx_sendspin.py` | Passerelle Sendspin (rôle source, bibliothèque `aiosendspin`) |
-| `sendspin/requirements.txt` | Versions figées d'`aiosendspin` et de ses dépendances     |
-| `audiopitx-sendspin.conf`    | Réglages Sendspin par défaut (désactivé) → `/etc/default/audiopitx-sendspin` |
-| `audiopitx-sendspin.service` | Service de la passerelle Sendspin                             |
-| `web/audiopitx_web.py`       | Serveur web (Python standard, aucune dépendance)              |
-| `web/index.html`        | Page web : console (écoute, égaliseur), statut, réglages, système |
+| Fichier                          | Rôle                                                                   |
+|----------------------------------|------------------------------------------------------------------------|
+| `install.sh`                     | Installation complète, mise à jour et migration depuis vban-pi         |
+| `emitter/audiopitx_emitter.c`    | Émetteur : capture ALSA, égaliseur, paquets VBAN, niveaux, copies locales |
+| `emitter/test_dsp.c`             | Tests de l'égaliseur (bandes, kill, bypass, transitions)               |
+| `i2s-adc-slave.dts`              | Overlay I2S (carte maître, pilote générique `adau7002`)                |
+| `audiopitx-emitter.conf`         | Configuration par défaut → `/etc/default/audiopitx-emitter`            |
+| `audiopitx-eq.conf`              | Égaliseur par défaut (plat) → `/etc/default/audiopitx-eq`              |
+| `audiopitx-sendspin.conf`        | Réglages Sendspin par défaut (désactivé) → `/etc/default/audiopitx-sendspin` |
+| `audiopitx-emitter.service`      | Service de l'émetteur                                                  |
+| `audiopitx-web.service`          | Service de la page web (port 80)                                       |
+| `audiopitx-sendspin.service`     | Service de la passerelle Sendspin                                      |
+| `sendspin/audiopitx_sendspin.py` | Passerelle Sendspin (rôle source, bibliothèque `aiosendspin`)          |
+| `sendspin/requirements.txt`      | Versions figées d'`aiosendspin` et de ses dépendances                  |
+| `web/audiopitx_web.py`           | Serveur web (Python standard, aucune dépendance)                       |
+| `web/index.html`                 | Page web : console (écoute, égaliseur), statut, flux & réglages, système |
 
 ### Détails techniques
 - Le noyau Raspberry Pi n'inclut pas de pilote `wm8782` : l'overlay utilise le codec générique
