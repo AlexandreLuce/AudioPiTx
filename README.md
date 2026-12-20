@@ -512,7 +512,7 @@ de la page web :
   plugin, comme les autres zones : **Appliquer** redémarre le plugin), **boutons d'action**, **état** en direct,
   **journal**, lien vers **sa page** s'il en a une, **redémarrer**, **désinstaller** (réglages et données effacés).
 
-![Onglet Plugins : Alerte de signal et Enregistreur installés, ajout d'un plugin](docs/img/interface-plugins.png)
+![Onglet Plugins : Discord, Enregistreur et Alerte de signal installés, ajout d'un plugin](docs/img/interface-plugins.png)
 
 Plugins fournis :
 
