@@ -114,7 +114,8 @@ Variante : la masse peut aussi être prise en (39), à côté des signaux audio.
 
 ## 4. Installation
 
-Depuis votre ordinateur :
+Depuis votre ordinateur, cloner le dépôt (ou télécharger l'archive de la
+[dernière version](https://github.com/AlexandreLuce/AudioPiTx/releases/latest)) :
 ```bash
 git clone https://github.com/AlexandreLuce/AudioPiTx.git
 scp -r AudioPiTx <utilisateur>@audiopitx.local:
@@ -376,3 +377,12 @@ gcc -O2 -o /tmp/test_dsp emitter/test_dsp.c -lasound -lm && /tmp/test_dsp
   - priorité temps réel modérée (`SCHED_FIFO` 20) pour ne pas déborder si le Pi est chargé.
 - Les commandes de la page (POST) exigent l'en-tête `X-AudioPiTx` : un autre site ouvert dans le
   navigateur ne peut pas éteindre le Pi à votre insu.
+
+---
+
+## Licence
+
+[MIT](LICENSE). Bibliothèques utilisées, installées sur le Pi par `install.sh` (non incluses dans le dépôt) :
+- [alsa-lib](https://github.com/alsa-project/alsa-lib) (LGPL-2.1), pour la capture audio de l'émetteur ;
+- [aiosendspin](https://github.com/Sendspin/aiosendspin) (Apache-2.0) et ses dépendances, dont
+  `cpace` (Apache-2.0), `noiseprotocol` (MIT), `aiohttp` et `zeroconf`, pour la passerelle Sendspin.
