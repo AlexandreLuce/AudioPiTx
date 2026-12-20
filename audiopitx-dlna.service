@@ -1,0 +1,17 @@
+[Unit]
+Description=AudioPiTx : flux DLNA (serveur de médias et envoi vers les lecteurs DLNA)
+After=network-online.target audiopitx-emitter.service
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 /opt/audiopitx-dlna/audiopitx_dlna.py
+# identifiant UPnP et préférences des lecteurs (/var/lib/audiopitx-dlna)
+StateDirectory=audiopitx-dlna
+# Serveur ouvert au réseau local (protocole DLNA sans authentification) : utilisateur sans droits
+DynamicUser=yes
+Restart=always
+RestartSec=5
+Nice=-5
+
+[Install]
+WantedBy=multi-user.target

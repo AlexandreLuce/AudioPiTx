@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
-"""Page web d'AudioPiTx (émetteur audio réseau VBAN + Sendspin) : configuration, égaliseur, vumètre, écoute, Sendspin, statut, extinction.
+"""Page web d'AudioPiTx (émetteur audio réseau VBAN + Sendspin + DLNA) : configuration, égaliseur, vumètre, écoute,
+Sendspin, DLNA, plugins, statut, extinction.
 
 Bibliothèque standard uniquement. Le service tourne en root (systemctl, écriture de /etc).
 """
 import base64, json, math, os, queue, re, shutil, signal, socket, subprocess, sys, threading, time
+import urllib.error, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "2.4.0"
+import audiopitx_plugins as plugins
+
+VERSION = "2.7.0"
 CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 EQ_LIVE = os.environ.get("AUDIOPITX_EQ_LIVE", "/dev/shm/audiopitx-eq")          # réglage en cours (tmpfs)
 EQ_SAVED = os.environ.get("AUDIOPITX_EQ_SAVED", "/etc/default/audiopitx-eq")    # réglage conservé au redémarrage
@@ -24,6 +28,19 @@ SS_FIELDS = {
     "SENDSPIN_SIGNAL_DB": r"^-\d{1,2}$",
     "SENDSPIN_UNPAIRED":  r"^(0|1)$",
 }
+DL_SERVICE = "audiopitx-dlna"
+DL_CONF = os.environ.get("AUDIOPITX_DLNA_CONF", "/etc/default/audiopitx-dlna")
+DL_STATUS = "/dev/shm/audiopitx-dlna.json"              # état publié par le service DLNA
+DL_SCRIPT = "/opt/audiopitx-dlna/audiopitx_dlna.py"
+DL_PROFILES = ("wav", "wav16", "lpcm", "l16", "flac", "mp3")
+DL_LENGTHS = ("none", "chunked", "u32", "huge")
+DL_FIELDS = {
+    "DLNA_ENABLED": r"^(0|1)$",
+    "DLNA_NAME":    r'^[^\x00-\x1f"\\=<>&]{1,64}$',
+    "DLNA_SERVER":  r"^(0|1)$",
+    "DLNA_PROFILE": r"^(" + "|".join(DL_PROFILES) + r")$",
+    "DLNA_LENGTH":  r"^(" + "|".join(DL_LENGTHS) + r")$",
+}
 HTML = os.path.join(os.path.dirname(os.path.abspath(__file__)), "index.html")
 PORT = int(os.environ.get("AUDIOPITX_WEB_PORT", "80"))
 PASSWORD = os.environ.get("AUDIOPITX_WEB_PASSWORD", "")
@@ -38,6 +55,7 @@ FIELDS = {
     "VBAN_CHANNELS": r"^(1|2)$",
     "VBAN_FORMAT":   r"^(16I|24I)$",
     "VBAN_BUFSIZE":  r"^(256|512|1024|2048|4096)$",
+    "VBAN_PERIOD":   r"^(0|64|128|256|512|1024)$",
 }
 
 # Égaliseur paramétrique 4 bandes, mêmes bornes que audiopitx-emitter.
@@ -63,6 +81,34 @@ def run(*cmd, timeout=10):
         return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout).stdout
     except Exception as e:
         return str(e)
+
+
+_CACHE = {}
+
+
+def cached(key, ttl, fn):
+    """Résultat de fn() gardé ttl secondes : la page interroge le statut toutes les 2 s, et chaque
+    commande lancée coûte des dizaines de ms de processeur sur un Pi 2."""
+    now = time.monotonic()
+    hit = _CACHE.get(key)
+    if hit and now - hit[0] < ttl:
+        return hit[1]
+    val = fn()
+    _CACHE[key] = (now, val)
+    return val
+
+
+SVC_PROPS = "ActiveState,SubState,UnitFileState,MainPID,NRestarts,ActiveEnterTimestamp,ActiveEnterTimestampMonotonic"
+
+
+def services():
+    """État des trois services en un seul appel à systemctl (un bloc par service, dans l'ordre demandé)."""
+    units = (SERVICE, SS_SERVICE, DL_SERVICE)
+    blocks = run("systemctl", "show", *units, "--property=" + SVC_PROPS).strip().split("\n\n")
+    out = {}
+    for u, b in zip(units, blocks + [""] * len(units)):
+        out[u] = dict(l.split("=", 1) for l in b.splitlines() if "=" in l)
+    return out
 
 
 def read_file(path, default=""):
@@ -108,10 +154,8 @@ def write_conf(new, path=CONF):
     write_atomic(path, "".join(lines))
 
 
-def sendspin_info():
+def sendspin_info(svc):
     """Réglages, service et état de la passerelle Sendspin."""
-    show = run("systemctl", "show", SS_SERVICE, "--property=ActiveState,UnitFileState")
-    svc = dict(l.split("=", 1) for l in show.splitlines() if "=" in l)
     try:
         st = json.loads(read_file(SS_STATUS))
         if not isinstance(st, dict) or time.time() - st.get("t", 0) > 4:
@@ -120,6 +164,38 @@ def sendspin_info():
         st = None
     return {"installed": os.path.exists(SS_PYTHON), "conf": read_kv(SS_CONF),
             "service": svc.get("ActiveState", "inactive"), "status": st}
+
+
+def dlna_info(svc):
+    """Réglages, service et état du flux DLNA."""
+    try:
+        st = json.loads(read_file(DL_STATUS))
+        if not isinstance(st, dict) or time.time() - st.get("t", 0) > 4:
+            st = None
+    except ValueError:
+        st = None
+    return {"installed": os.path.exists(DL_SCRIPT), "conf": read_kv(DL_CONF),
+            "service": svc.get("ActiveState", "inactive"), "status": st}
+
+
+def dlna_cmd(cmd, timeout=20):
+    """Commande au service DLNA (lecture, arrêt, volume, recherche) ; renvoie (code HTTP, réponse)."""
+    try:
+        port = int(read_kv(DL_CONF).get("DLNA_PORT") or 8930)
+    except ValueError:
+        port = 8930
+    req = urllib.request.Request(f"http://127.0.0.1:{port}/local/cmd", data=json.dumps(cmd).encode(),
+                                 headers={"Content-Type": "application/json"}, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.status, json.loads(r.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        try:
+            return e.code, json.loads(e.read() or b"{}")
+        except ValueError:
+            return e.code, {"error": f"HTTP {e.code}"}
+    except (OSError, ValueError) as e:
+        return 503, {"error": f"service DLNA injoignable ({getattr(e, 'reason', e)})"}
 
 
 # ---------------------------------------------------------------- Égaliseur
@@ -314,13 +390,13 @@ def host_info():
                        os=osr.get("PRETTY_NAME", "Linux"), kernel=os.uname().release, hostname=os.uname().nodename)
     mem = dict(re.findall(r"^(\w+):\s+(\d+)", read_file("/proc/meminfo"), re.M))
     du = shutil.disk_usage("/")
-    thr = re.search(r"0x([0-9a-fA-F]+)", run("vcgencmd", "get_throttled", timeout=3))
+    thr = re.search(r"0x([0-9a-fA-F]+)", cached("throttled", 10, lambda: run("vcgencmd", "get_throttled", timeout=3)))
     try:
         temp = round(int(read_file("/sys/class/thermal/thermal_zone0/temp", "0")) / 1000, 1)
     except ValueError:
         temp = None
     return dict(_STATIC,
-                ip=(run("hostname", "-I").split() or [""])[0],
+                ip=(cached("ip", 30, lambda: run("hostname", "-I")).split() or [""])[0],
                 uptime_s=int(float(read_file("/proc/uptime", "0").split()[0])),
                 mem_total_mb=int(mem.get("MemTotal", 0)) // 1024,
                 mem_avail_mb=int(mem.get("MemAvailable", 0)) // 1024,
@@ -334,9 +410,8 @@ _rates_lock = threading.Lock()
 
 
 def status():
-    show = run("systemctl", "show", SERVICE, "--property=ActiveState,SubState,MainPID,NRestarts,"
-               "ActiveEnterTimestamp,ActiveEnterTimestampMonotonic")
-    svc = dict(l.split("=", 1) for l in show.splitlines() if "=" in l)
+    allsvc = services()
+    svc = {k: v for k, v in allsvc[SERVICE].items() if k != "UnitFileState"}
     lv = read_level()
     pid = int(svc.get("MainPID") or 0)
     now = time.monotonic()
@@ -376,13 +451,15 @@ def status():
         "cpu": cpu,
         "udp_sndbuf_errors": udp_sndbuf_errors(),
         "listeners": MONITOR_HUB.listeners() if MONITOR_HUB else 0,
-        "sendspin": sendspin_info(),
+        "sendspin": sendspin_info(allsvc[SS_SERVICE]),
+        "dlna": dlna_info(allsvc[DL_SERVICE]),
         "conf": read_conf(),
         "host": host,
         "capture": capture_params(),
         "cards": read_file("/proc/asound/cards"),
-        "devices": [l for l in run("arecord", "-L").splitlines() if re.match(r"^(plug)?hw:", l)],
-        "log": run("journalctl", "-u", SERVICE, "-n", "30", "--no-pager", "-o", "short-iso"),
+        "devices": cached("devices", 60, lambda: [l for l in run("arecord", "-L").splitlines()
+                                                  if re.match(r"^(plug)?hw:", l)]),
+        "log": cached("log", 3, lambda: run("journalctl", "-u", SERVICE, "-n", "30", "--no-pager", "-o", "short-iso")),
     }
 
 
@@ -397,6 +474,7 @@ def power_later(action):
 
 class H(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
+    disable_nagle_algorithm = True          # écoute et vumètres : chaque envoi part aussitôt
 
     def log_message(self, *a):
         pass
@@ -449,6 +527,17 @@ class H(BaseHTTPRequestHandler):
             self.stream_level()
         elif path == "/api/listen":
             self.stream_audio()
+        elif path == "/api/plugins":
+            try:
+                self.send(200, plugins.listing())
+            except Exception as e:
+                self.send(500, {"error": str(e)})
+        elif path == "/api/plugins/log":
+            q = dict(p.split("=", 1) for p in self.path.partition("?")[2].split("&") if "=" in p)
+            try:
+                self.send(200, {"log": plugins.log(q.get("id", ""))})
+            except KeyError:
+                self.send(404, {"error": "plugin inconnu"})
         else:
             self.send(404, {"error": "introuvable"})
 
@@ -488,7 +577,7 @@ class H(BaseHTTPRequestHandler):
             while True:
                 try:
                     chunk = [q.get(timeout=1.0)]
-                    time.sleep(0.02)            # laisse arriver ~8 paquets : un envoi par lot, moins de CPU
+                    time.sleep(0.01)            # laisse arriver ~4 paquets : un envoi par lot, moins de CPU
                 except queue.Empty:             # émetteur arrêté : garde la connexion vivante
                     chunk = [Monitor.KEEPALIVE]
                 while len(chunk) < 64:          # regroupe les paquets en attente
@@ -509,9 +598,11 @@ class H(BaseHTTPRequestHandler):
         if self.headers.get("X-AudioPiTx") != "1":       # bloque les requêtes venues d'un autre site
             self.close_connection = True
             return self.send(403, {"error": "en-tête X-AudioPiTx manquant"})
-        length = int(self.headers.get("Content-Length", 0) or 0)
+        if self.path == "/api/plugins/upload":           # archive ZIP d'un plugin, envoyée telle quelle
+            return self.plugin_upload()
         try:
-            body = json.loads(self.rfile.read(length) or b"{}")
+            length = int(self.headers.get("Content-Length", 0) or 0)
+            body = json.loads(self.rfile.read(min(max(length, 0), 1 << 16)) or b"{}")
             if not isinstance(body, dict):
                 raise ValueError
         except ValueError:
@@ -581,6 +672,50 @@ class H(BaseHTTPRequestHandler):
             write_atomic(SS_CMD, action + "\n")
             return self.send(200, {"ok": True})
 
+        if self.path == "/api/dlna":
+            new, errors = {}, []
+            for k, rx in DL_FIELDS.items():
+                v = str(body.get(k, "")).strip()
+                if re.match(rx, v) and len(v.encode()) <= 64:
+                    new[k] = v
+                else:
+                    errors.append(k)
+            if errors:
+                return self.send(400, {"error": "Valeurs invalides : " + ", ".join(errors)})
+            if new["DLNA_ENABLED"] == "1" and not os.path.exists(DL_SCRIPT):
+                return self.send(400, {"error": "Service DLNA non installé : relancer install.sh"})
+            was_on = read_kv(DL_CONF).get("DLNA_ENABLED") == "1"
+            if new["DLNA_ENABLED"] == "0" and was_on:
+                dlna_cmd({"action": "stopall"}, timeout=10)      # désactivé : les lecteurs s'arrêtent, sans reprise
+            write_conf(new, DL_CONF)
+            if new["DLNA_ENABLED"] == "1":
+                run("systemctl", "enable", DL_SERVICE)
+                run("systemctl", "restart", DL_SERVICE)
+            else:
+                run("systemctl", "disable", "--now", DL_SERVICE)
+            return self.send(200, {"ok": True})
+
+        if self.path == "/api/dlna/cmd":
+            action = body.get("action")
+            if action not in ("search", "play", "stop", "pref", "volume"):
+                return self.send(400, {"error": "action inconnue"})
+            cmd = {"action": action, "udn": str(body.get("udn", ""))[:200]}
+            if body.get("profile", "auto") not in DL_PROFILES + ("auto",) or body.get("length", "") not in DL_LENGTHS + ("",):
+                return self.send(400, {"error": "format inconnu"})
+            for k in ("profile", "length"):              # absents : préférences du lecteur conservées
+                if k in body:
+                    cmd[k] = body[k]
+            if action == "volume":
+                try:
+                    cmd["volume"] = max(0, min(100, int(body.get("volume"))))
+                except (TypeError, ValueError):
+                    return self.send(400, {"error": "volume invalide"})
+            code, res = dlna_cmd(cmd)
+            return self.send(code, res)
+
+        if self.path == "/api/plugins":
+            return self.plugin_cmd(body)
+
         if self.path == "/api/power":
             action = body.get("action")
             if action not in ("poweroff", "reboot"):
@@ -592,12 +727,71 @@ class H(BaseHTTPRequestHandler):
 
         self.send(404, {"error": "introuvable"})
 
+    def plugin_upload(self):
+        try:
+            length = int(self.headers.get("Content-Length", 0) or 0)
+        except ValueError:
+            length = -1
+        if not 0 < length <= plugins.MAX_ZIP:
+            self.close_connection = True
+            return self.send(413, {"error": f"archive vide ou trop grande ({plugins.MAX_ZIP >> 20} Mo max)"})
+        data, left = [], length
+        while left > 0:
+            buf = self.rfile.read(min(left, 1 << 16))
+            if not buf:
+                break
+            data.append(buf)
+            left -= len(buf)
+        if left:
+            self.close_connection = True
+            return self.send(400, {"error": "envoi interrompu"})
+        try:
+            plugins.start_install("zip", b"".join(data))
+        except (ValueError, RuntimeError) as e:
+            return self.send(409 if isinstance(e, RuntimeError) else 400, {"error": str(e)})
+        self.send(202, {"ok": True})
+
+    def plugin_cmd(self, body):
+        """Gestion des plugins : installation (catalogue, adresse), activation, réglages, actions, désinstallation."""
+        action, pid = body.get("action"), body.get("id")
+        try:
+            if action == "install":
+                if body.get("url"):
+                    plugins.start_install("url", str(body["url"]).strip())
+                else:
+                    plugins.start_install("catalog", pid)
+                return self.send(202, {"ok": True})
+            if action in ("enable", "disable"):
+                plugins.set_enabled(pid, action == "enable")
+                return self.send(200, {"ok": True})
+            if action == "restart":
+                plugins.restart(pid)
+                return self.send(200, {"ok": True})
+            if action == "settings":
+                return self.send(200, {"ok": True, "restarted": plugins.save_settings(pid, body.get("values"))})
+            if action == "command":
+                plugins.send_action(pid, body.get("command"))
+                return self.send(200, {"ok": True})
+            if action == "uninstall":
+                return self.send(200, {"ok": True, "name": plugins.uninstall(pid)})
+        except KeyError:
+            return self.send(404, {"error": "plugin inconnu"})
+        except RuntimeError as e:
+            return self.send(409, {"error": str(e)})
+        except (ValueError, OSError) as e:
+            return self.send(400, {"error": str(e)})
+        return self.send(400, {"error": "action inconnue"})
+
 
 if __name__ == "__main__":
     print(f"Page web AudioPiTx {VERSION} sur le port {PORT}", flush=True)
     signal.signal(signal.SIGTERM, lambda *a: sys.exit(0))   # arrêt du service : enregistre l'égaliseur
     ThreadingHTTPServer.daemon_threads = True
     MONITOR_HUB = Monitor()
+    try:
+        plugins.refresh_units()
+    except Exception as e:                  # la page web doit démarrer même si un plugin est abîmé
+        print("Plugins :", e, flush=True)
     srv = ThreadingHTTPServer(("0.0.0.0", PORT), H)
     try:
         srv.serve_forever()

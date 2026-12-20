@@ -7,7 +7,7 @@ Wants=network-online.target
 EnvironmentFile=/etc/default/audiopitx-emitter
 # Égaliseur : /dev/shm/audiopitx-eq (réglage en cours) sinon /etc/default/audiopitx-eq (réglage enregistré)
 # Niveaux et compteurs pour la page web : /dev/shm/audiopitx-level
-ExecStart=/usr/local/bin/audiopitx-emitter -d ${VBAN_DEVICE} -i ${VBAN_IP} -p ${VBAN_PORT} -s ${VBAN_STREAM} -r ${VBAN_RATE} -n ${VBAN_CHANNELS} -f ${VBAN_FORMAT} -x ${VBAN_BUFSIZE}
+ExecStart=/usr/local/bin/audiopitx-emitter -d ${VBAN_DEVICE} -i ${VBAN_IP} -p ${VBAN_PORT} -s ${VBAN_STREAM} -r ${VBAN_RATE} -n ${VBAN_CHANNELS} -f ${VBAN_FORMAT} -x ${VBAN_BUFSIZE} -P ${VBAN_PERIOD}
 Restart=always
 RestartSec=3
 # Priorité temps réel modérée : la capture ne déborde pas si le Pi est chargé

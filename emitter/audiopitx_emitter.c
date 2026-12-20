@@ -10,7 +10,7 @@
  * - Réglages de l'égaliseur relus à chaud (fichier surveillé toutes les 100 ms), avec
  *   transitions lissées : pas de clic quand on tourne un bouton ou que l'on bascule le bypass.
  * - Bypass : le signal est transmis tel quel, au bit près (stéréo).
- * - Écoute depuis la page web et pont Sendspin : tant qu'un fichier « moniteur » (tmpfs) est
+ * - Écoute depuis la page web, ponts Sendspin et DLNA : tant qu'un fichier « moniteur » (tmpfs) est
  *   rafraîchi, une copie de chaque paquet part aussi vers le port local qu'il indique.
  * - Publie 20 fois par seconde les niveaux d'entrée et de sortie et ses compteurs dans un
  *   petit fichier JSON (tmpfs) lu par la page web : plus besoin d'un second lecteur audio.
@@ -21,6 +21,7 @@
 #include <alsa/asoundlib.h>
 #include <errno.h>
 #include <getopt.h>
+#include <glob.h>
 #include <math.h>
 #include <netdb.h>
 #include <netinet/in.h>
@@ -35,7 +36,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define VERSION          "1.3"
+#define VERSION          "1.6"
 #define VBAN_HEADER      28
 #define VBAN_MAX_PACKET  1464
 #define VBAN_MAX_DATA    (VBAN_MAX_PACKET - VBAN_HEADER)
@@ -335,7 +336,9 @@ static void process(dsp_t *d, meters_t *m, const int32_t *in, int n, uint8_t *ou
 
 /* ------------------------------------------------------------------ ALSA */
 
-static snd_pcm_t *open_capture(const char *dev, unsigned rate, unsigned bufsize,
+/* Tampon (bufsize) : marge contre les débordements si le Pi est momentanément occupé. Période
+ * (persize) : quantité lue à chaque réveil, donc retard de capture ; les deux sont indépendants. */
+static snd_pcm_t *open_capture(const char *dev, unsigned rate, unsigned bufsize, unsigned persize,
                                snd_pcm_format_t *fmt, snd_pcm_uframes_t *period, snd_pcm_uframes_t *buffer)
 {
     static const snd_pcm_format_t fmts[] = { SND_PCM_FORMAT_S32_LE, SND_PCM_FORMAT_S24_LE, SND_PCM_FORMAT_S16_LE };
@@ -368,7 +371,7 @@ static snd_pcm_t *open_capture(const char *dev, unsigned rate, unsigned bufsize,
         logmsg("%s : fréquence %u Hz refusée (proposée : %u Hz)", dev, rate, r);
         goto fail;
     }
-    *period = bufsize / 4;
+    *period = persize;
     *buffer = bufsize;
     snd_pcm_hw_params_set_period_size_near(h, hw, period, 0);
     snd_pcm_hw_params_set_buffer_size_near(h, hw, buffer);
@@ -498,11 +501,14 @@ static int eq_poll(eqwatch_t *w, const char *live, const char *saved, double fs,
     return 1;
 }
 
-/* Copies locales du flux : écoute depuis la page web, pont Sendspin. Chaque demandeur écrit dans
- * son fichier (tmpfs) le port UDP local où il attend une copie des paquets, et le rafraîchit
- * chaque seconde tant qu'il en a besoin. Fichier absent ou plus vieux que 3 s : plus de copie. */
+/* Copies locales du flux : écoute depuis la page web, ponts Sendspin et DLNA, plugins. Chaque demandeur écrit
+ * dans son fichier (tmpfs) le port UDP local où il attend une copie des paquets, et le rafraîchit
+ * chaque seconde tant qu'il en a besoin. Fichier absent ou plus vieux que 3 s : plus de copie.
+ * Les fichiers des plugins (audiopitx-monitor-plugin-ID) sont découverts toutes les 0,5 s. */
 #define MAX_MONITORS 4
-typedef struct { const char *path; int sock, port; struct sockaddr_in addr; } monitor_t;
+#define MAX_PLUGIN_MONITORS 8
+#define PLUGIN_MONITORS "/dev/shm/audiopitx-monitor-plugin-*"
+typedef struct { const char *path; int sock, port, dyn; struct sockaddr_in addr; } monitor_t;
 
 static void monitor_poll(monitor_t *m)
 {
@@ -519,6 +525,10 @@ static void monitor_poll(monitor_t *m)
     }
     if (port == m->port)
         return;
+    if (!port && m->sock >= 0 && m->dyn) {          /* plugin parti : emplacement libéré après ce message */
+        close(m->sock);
+        m->sock = -1;
+    }
     if (port && m->sock < 0)
         m->sock = socket(AF_INET, SOCK_DGRAM, 0);
     if (port && m->sock < 0)
@@ -534,6 +544,45 @@ static void monitor_poll(monitor_t *m)
         logmsg("Copie du flux terminée (%s)", path);
 }
 
+/* Nouveaux fichiers de plugins : chacun prend un emplacement libre (path == NULL). */
+static void monitor_scan(monitor_t *dyn, int n, const char *pattern)
+{
+    glob_t g;
+    size_t i;
+    int k, have;
+
+    if (glob(pattern, GLOB_NOSORT, NULL, &g) != 0) {
+        globfree(&g);
+        return;
+    }
+    for (i = 0; i < g.gl_pathc; i++) {
+        for (have = 0, k = 0; k < n && !have; k++)
+            have = dyn[k].path && !strcmp(dyn[k].path, g.gl_pathv[i]);
+        for (k = 0; k < n && !have; k++)
+            if (!dyn[k].path && (dyn[k].path = strdup(g.gl_pathv[i])) != NULL) {
+                dyn[k].port = 0;
+                dyn[k].sock = -1;
+                have = 1;
+            }
+    }
+    globfree(&g);
+}
+
+/* Relit chaque demande ; un emplacement de plugin sans copie en cours est libéré (fichier périmé ou effacé). */
+static void monitors_poll(monitor_t *mon, int n)
+{
+    int m;
+    for (m = 0; m < n; m++) {
+        if (!mon[m].path)
+            continue;
+        monitor_poll(&mon[m]);
+        if (mon[m].dyn && !mon[m].port) {
+            free((char *)mon[m].path);
+            mon[m].path = NULL;
+        }
+    }
+}
+
 /* ------------------------------------------------------------------ Programme */
 
 static void usage(void)
@@ -546,20 +595,25 @@ static void usage(void)
            "  -r HZ       fréquence (48000)\n"
            "  -n 1|2      canaux transmis (2)\n"
            "  -f 16I|24I  format transmis (16I)\n"
-           "  -x TRAMES   tampon ALSA en trames (1024) ; période = tampon / 4\n"
+           "  -x TRAMES   tampon ALSA en trames (1024) : marge contre les débordements\n"
+           "  -P TRAMES   période ALSA en trames, lue à chaque réveil (0 = auto : 256, au plus tampon / 2) ;\n"
+           "              plus petite = moins de retard à la capture\n"
            "  -e FICHIER  réglage d'égaliseur en direct (/dev/shm/audiopitx-eq)\n"
            "  -E FICHIER  réglage d'égaliseur enregistré (/etc/default/audiopitx-eq)\n"
            "  -L FICHIER  niveaux et compteurs, JSON (/dev/shm/audiopitx-level)\n"
            "  -M FICHIER  demande de copie locale du flux, répétable\n"
-           "              (/dev/shm/audiopitx-monitor : page web, /dev/shm/audiopitx-monitor-sendspin : Sendspin)\n");
+           "              (/dev/shm/audiopitx-monitor : page web, /dev/shm/audiopitx-monitor-sendspin : Sendspin,\n"
+           "               /dev/shm/audiopitx-monitor-dlna : DLNA)\n"
+           "  -G MOTIF    demandes des plugins, découvertes au fil de l'eau (" PLUGIN_MONITORS ") ;\n"
+           "              « - » : aucune\n");
 }
 
 int main(int argc, char **argv)
 {
     const char *ip = NULL, *stream = NULL, *dev = "hw:CARD=I2SADC,DEV=0";
     const char *eq_live = "/dev/shm/audiopitx-eq", *eq_saved = "/etc/default/audiopitx-eq", *lvl = "/dev/shm/audiopitx-level";
-    const char *port = "6980";
-    unsigned rate = 48000, bufsize = 1024;
+    const char *port = "6980", *plugin_glob = PLUGIN_MONITORS;
+    unsigned rate = 48000, bufsize = 1024, persize = 0;
     int out_ch = 2, bits = 16, c, sr_idx = -1, sock, fpp, frame_bytes, pkt_frames = 0;
     struct addrinfo hints, *ai;
     struct sigaction sa;
@@ -574,14 +628,14 @@ int main(int argc, char **argv)
     meters_t meters;
     stats_t stats = { 0, 0, 0, 0, "default" };
     eqwatch_t watch;
-    monitor_t mon[MAX_MONITORS];
-    int n_mon = 0, m;
+    monitor_t mon[MAX_MONITORS + MAX_PLUGIN_MONITORS];
+    int n_mon = 0, n_all, m;
     eq_t eq;
-    long since_eq = 0, level_every, eq_every;
+    long since_eq = 0, level_every, eq_every, scans = 0;
     unsigned i;
 
     setvbuf(stderr, NULL, _IOLBF, 0);
-    while ((c = getopt(argc, argv, "i:p:s:d:r:n:f:x:e:E:L:M:l:b:h")) != -1) {
+    while ((c = getopt(argc, argv, "i:p:s:d:r:n:f:x:P:e:E:L:M:G:l:b:h")) != -1) {
         switch (c) {
         case 'i': ip = optarg; break;
         case 'p': port = optarg; break;
@@ -591,12 +645,14 @@ int main(int argc, char **argv)
         case 'n': out_ch = atoi(optarg) == 1 ? 1 : 2; break;
         case 'f': bits = !strcmp(optarg, "24I") ? 24 : 16; break;
         case 'x': bufsize = (unsigned)atoi(optarg); break;
+        case 'P': persize = (unsigned)atoi(optarg); break;   /* vide ou 0 : automatique */
         case 'e': eq_live = optarg; break;
         case 'E': eq_saved = optarg; break;
         case 'L': lvl = optarg; break;
         case 'M':
             if (n_mon < MAX_MONITORS) mon[n_mon++].path = optarg;
             break;
+        case 'G': plugin_glob = strcmp(optarg, "-") ? optarg : NULL; break;
         case 'l': case 'b': break;                   /* compatibilité avec vban_emitter */
         default: usage(); return 2;
         }
@@ -608,8 +664,13 @@ int main(int argc, char **argv)
     if (!n_mon) {
         mon[n_mon++].path = "/dev/shm/audiopitx-monitor";
         mon[n_mon++].path = "/dev/shm/audiopitx-monitor-sendspin";
+        mon[n_mon++].path = "/dev/shm/audiopitx-monitor-dlna";
     }
-    for (m = 0; m < n_mon; m++) {
+    n_all = n_mon + (plugin_glob ? MAX_PLUGIN_MONITORS : 0);
+    for (m = 0; m < n_all; m++) {
+        if (m >= n_mon)
+            mon[m].path = NULL;                      /* emplacement de plugin libre */
+        mon[m].dyn = m >= n_mon;
         mon[m].sock = -1;
         mon[m].port = 0;
     }
@@ -622,6 +683,9 @@ int main(int argc, char **argv)
     }
     if (bufsize < 256) bufsize = 256;
     if (bufsize > 16384) bufsize = 16384;
+    if (!persize) persize = 256;                     /* ~ un paquet VBAN : 2,7 ms à 96 kHz, 5,3 ms à 48 kHz */
+    if (persize < 64) persize = 64;
+    if (persize > bufsize / 2) persize = bufsize / 2;
 
     memset(&sa, 0, sizeof sa);
     sa.sa_handler = on_signal;                       /* sans SA_RESTART : interrompt l'attente ALSA */
@@ -643,7 +707,7 @@ int main(int argc, char **argv)
     }
     freeaddrinfo(ai);
 
-    pcm = open_capture(dev, rate, bufsize, &fmt, &period, &buffer);
+    pcm = open_capture(dev, rate, bufsize, persize, &fmt, &period, &buffer);
     if (!pcm)
         return 1;
 
@@ -693,8 +757,9 @@ int main(int argc, char **argv)
             write_levels(lvl, &meters, &dsp, &stats, rate, bits, out_ch, fpp, period, buffer, fmt);
             if (eq_poll(&watch, eq_live, eq_saved, rate, &eq, &stats.eq_src))
                 dsp.tgt = eq;
-            for (m = 0; m < n_mon; m++)
-                monitor_poll(&mon[m]);
+            if (plugin_glob)                         /* sans signal : réveil chaque seconde */
+                monitor_scan(mon + n_mon, MAX_PLUGIN_MONITORS, plugin_glob);
+            monitors_poll(mon, n_all);
             continue;
         }
         got = w < 0 ? w : snd_pcm_readi(pcm, raw, period);
@@ -729,7 +794,7 @@ int main(int argc, char **argv)
                         logmsg("Envoi UDP impossible (%lu) : %s", stats.send_err, strerror(errno));
                 } else
                     stats.packets++;
-                for (m = 0; m < n_mon; m++)          /* copies locales ; erreurs ignorées */
+                for (m = 0; m < n_all; m++)          /* copies locales ; erreurs ignorées */
                     if (mon[m].port)
                         sendto(mon[m].sock, pkt, VBAN_HEADER + fpp * frame_bytes, MSG_DONTWAIT,
                                (struct sockaddr *)&mon[m].addr, sizeof mon[m].addr);
@@ -743,8 +808,9 @@ int main(int argc, char **argv)
             since_eq = 0;
             if (eq_poll(&watch, eq_live, eq_saved, rate, &eq, &stats.eq_src))
                 dsp.tgt = eq;
-            for (m = 0; m < n_mon; m++)
-                monitor_poll(&mon[m]);
+            if (plugin_glob && scans++ % 5 == 0)     /* toutes les 0,5 s */
+                monitor_scan(mon + n_mon, MAX_PLUGIN_MONITORS, plugin_glob);
+            monitors_poll(mon, n_all);
         }
     }
 

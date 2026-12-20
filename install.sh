@@ -1,7 +1,7 @@
 #!/bin/bash
-# Installation et mise à jour d'AudioPiTx (émetteur audio réseau VBAN + Sendspin) sur Raspberry Pi (Raspberry Pi OS Lite).
+# Installation et mise à jour d'AudioPiTx (émetteur audio réseau VBAN + Sendspin + DLNA + plugins) sur Raspberry Pi (Raspberry Pi OS Lite).
 # Relancer ce script après un « git pull » met à jour l'émetteur et la page web ; les réglages
-# (/etc/default/audiopitx-emitter, /etc/default/audiopitx-eq, /etc/default/audiopitx-sendspin) sont conservés.
+# (/etc/default/audiopitx-emitter, -eq, -sendspin, -dlna) sont conservés.
 set -e
 [ "$(id -u)" = 0 ] || { echo "Lancer avec sudo"; exit 1; }
 cd "$(dirname "$0")"
@@ -30,6 +30,11 @@ fi
 # 1. Dépendances (seulement si elles manquent)
 PKGS="build-essential libasound2-dev alsa-utils device-tree-compiler python3 python3-venv"
 dpkg -s $PKGS >/dev/null 2>&1 || { apt-get update; apt-get install -y $PKGS; }
+# ffmpeg : formats DLNA FLAC, MP3 et 16 bits / 48 kHz (facultatif : sans lui, WAV et LPCM au format de la source)
+if ! dpkg -s ffmpeg >/dev/null 2>&1; then
+    { apt-get update -qq && apt-get install -y --no-install-recommends ffmpeg; } \
+        || echo "ATTENTION : ffmpeg non installé (accès internet ?) ; DLNA limité au WAV et au LPCM, relancer plus tard."
+fi
 
 # 2. Émetteur audiopitx-emitter (capture ALSA + égaliseur + VBAN)
 gcc -O2 -Wall -o /tmp/audiopitx-emitter emitter/audiopitx_emitter.c -lasound -lm
@@ -46,6 +51,8 @@ sed -i 's/^dtparam=audio=on/#dtparam=audio=on/' $BOOT/config.txt
 
 # 4. Configuration (jamais écrasée)
 [ -f /etc/default/audiopitx-emitter ] || cp audiopitx-emitter.conf /etc/default/audiopitx-emitter
+# période ALSA indépendante du tampon (avant : tampon / 4) : automatique, 256 trames
+grep -q '^VBAN_PERIOD=' /etc/default/audiopitx-emitter || echo 'VBAN_PERIOD=0' >> /etc/default/audiopitx-emitter
 # réglage de l'ancien égaliseur 3 bandes (EQ_LOW_..., sans EQ_B1_...) : conservé à côté, puis remis à plat
 if [ -f /etc/default/audiopitx-eq ] && ! grep -q '^EQ_B1_' /etc/default/audiopitx-eq; then
     mv /etc/default/audiopitx-eq /etc/default/audiopitx-eq.3bandes
@@ -54,6 +61,7 @@ if [ -f /etc/default/audiopitx-eq ] && ! grep -q '^EQ_B1_' /etc/default/audiopit
 fi
 [ -f /etc/default/audiopitx-eq ] || cp audiopitx-eq.conf /etc/default/audiopitx-eq
 [ -f /etc/default/audiopitx-sendspin ] || cp audiopitx-sendspin.conf /etc/default/audiopitx-sendspin
+[ -f /etc/default/audiopitx-dlna ] || cp audiopitx-dlna.conf /etc/default/audiopitx-dlna
 sed -i 's/^SENDSPIN_NAME=Transmetteur VBAN$/SENDSPIN_NAME=AudioPiTx/' /etc/default/audiopitx-sendspin   # ancien nom par défaut
 
 # 5. Ancienne version (vban_emitter + dsnoop) : la carte est maintenant lue directement
@@ -66,6 +74,7 @@ fi
 # 6. Passerelle Sendspin (environnement Python à part, réinstallé seulement si les versions changent)
 install -d /opt/audiopitx-sendspin
 install -m 644 sendspin/audiopitx_sendspin.py /opt/audiopitx-sendspin/
+rm -f /opt/audiopitx-sendspin/vban_sendspin.py          # ancien nom (vban-pi)
 if ! cmp -s sendspin/requirements.txt /opt/audiopitx-sendspin/requirements.txt; then
     if python3 -m venv /opt/audiopitx-sendspin/venv \
         && /opt/audiopitx-sendspin/venv/bin/python -m pip install -q --disable-pip-version-check -r sendspin/requirements.txt; then
@@ -75,10 +84,22 @@ if ! cmp -s sendspin/requirements.txt /opt/audiopitx-sendspin/requirements.txt; 
     fi
 fi
 
-# 7. Services et page web (port 80)
-install -d /opt/audiopitx-web
-install -m 644 web/audiopitx_web.py web/index.html /opt/audiopitx-web/
-cp audiopitx-emitter.service audiopitx-web.service audiopitx-sendspin.service /etc/systemd/system/
+# 7. Services, page web (port 80) et flux DLNA (Python standard, port 8930 et SSDP 1900)
+install -d /opt/audiopitx-web /opt/audiopitx-dlna
+install -m 644 web/audiopitx_web.py web/audiopitx_plugins.py web/index.html /opt/audiopitx-web/
+install -m 644 dlna/audiopitx_dlna.py /opt/audiopitx-dlna/
+# Plugins : bibliothèque des plugins, et catalogue des plugins fournis (installés depuis la page web, onglet Plugins ;
+# les plugins installés, dans /opt/audiopitx-plugins/ID, ne sont pas touchés)
+install -d /opt/audiopitx-plugins/lib
+install -m 644 plugins/sdk/audiopitx_plugin.py /opt/audiopitx-plugins/lib/
+rm -rf /opt/audiopitx-web/plugins
+install -d /opt/audiopitx-web/plugins
+for d in plugins/*/; do
+    [ -f "${d}plugin.json" ] && cp -r "${d%/}" /opt/audiopitx-web/plugins/
+done
+find /opt/audiopitx-web/plugins -name __pycache__ -prune -exec rm -rf {} +
+chmod -R u=rwX,go=rX /opt/audiopitx-web/plugins
+cp audiopitx-emitter.service audiopitx-web.service audiopitx-sendspin.service audiopitx-dlna.service /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable audiopitx-emitter audiopitx-web
 systemctl restart audiopitx-emitter audiopitx-web
@@ -88,6 +109,13 @@ if grep -q '^SENDSPIN_ENABLED=1' /etc/default/audiopitx-sendspin && [ -x /opt/au
     systemctl restart audiopitx-sendspin
 else
     systemctl disable --now audiopitx-sendspin 2>/dev/null || true
+fi
+# DLNA : actif seulement si activé (page web, onglet Flux & réglages)
+if grep -q '^DLNA_ENABLED=1' /etc/default/audiopitx-dlna; then
+    systemctl enable audiopitx-dlna
+    systemctl restart audiopitx-dlna
+else
+    systemctl disable --now audiopitx-dlna 2>/dev/null || true
 fi
 
 echo

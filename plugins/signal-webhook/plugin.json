@@ -1,0 +1,26 @@
+{
+  "id": "signal-webhook",
+  "name": "Alerte de signal",
+  "version": "1.0.0",
+  "author": "AudioPiTx",
+  "description": "Appelle une adresse web quand un son arrive sur l'entrée ligne, puis quand il s'arrête : allumer un ampli ou lancer une scène Home Assistant (webhook), envoyer une notification (ntfy.sh)…",
+  "exec": ["python3", "main.py"],
+  "settings": [
+    {"key": "URL_ON", "label": "Adresse appelée quand le son arrive", "type": "url",
+     "help": "Par exemple http://homeassistant.local:8123/api/webhook/audiopitx-on (vide : rien)"},
+    {"key": "URL_OFF", "label": "Adresse appelée quand le son s'arrête", "type": "url",
+     "help": "Vide : rien"},
+    {"key": "METHOD", "label": "Requête", "type": "select", "default": "POST",
+     "options": [["POST", "POST (corps JSON : événement et niveau)"], ["GET", "GET"]]},
+    {"key": "THRESHOLD_DB", "label": "Seuil de présence du son (dBFS)", "type": "number",
+     "min": -90, "max": -10, "step": 1, "default": -50},
+    {"key": "ON_DELAY", "label": "Son présent depuis (s)", "type": "number", "min": 0, "max": 60, "step": 0.5,
+     "default": 1, "help": "Évite de réagir à un bruit bref"},
+    {"key": "OFF_DELAY", "label": "Silence depuis (s)", "type": "number", "min": 1, "max": 3600, "step": 1,
+     "default": 120, "help": "Les blancs entre deux morceaux ne comptent pas"}
+  ],
+  "actions": [
+    {"id": "test_on", "label": "Tester « son présent »"},
+    {"id": "test_off", "label": "Tester « silence »"}
+  ]
+}

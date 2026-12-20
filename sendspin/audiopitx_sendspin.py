@@ -30,7 +30,7 @@ from aiosendspin.models.player import SupportedAudioFormat
 from aiosendspin.models.types import AudioCodec, Roles, SignalState
 from aiosendspin.noise import FileClientPairingStore, Identity, b64url_decode, b64url_encode
 
-VERSION = "1.0.2"
+VERSION = "1.0.3"
 CONF = os.environ.get("AUDIOPITX_SENDSPIN_CONF", "/etc/default/audiopitx-sendspin")
 EMITTER_CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 STATE_DIR = Path(os.environ.get("STATE_DIRECTORY", "/var/lib/audiopitx-sendspin"))
@@ -42,7 +42,7 @@ CMD = "/dev/shm/audiopitx-sendspin-cmd"              # demandes de la page web (
 SR_LIST = [6000, 12000, 24000, 48000, 96000, 192000, 384000, 8000, 16000, 32000, 64000, 128000,
            256000, 512000, 11025, 22050, 44100, 88200, 176400, 352800, 705600]
 CHUNK_MS = 20                   # durée des blocs envoyés (spécification : 5 à 150 ms)
-CAPTURE_LATENCY_US = 5_000      # retard estimé entre la capture et la réception d'un paquet
+DSP_LATENCY_US = 1_000          # traitement, réveil et envoi local d'un paquet par audiopitx-emitter
 SIGNAL_ATTACK_S = 0.5           # signal au-dessus du seuil pendant 0,5 s : « présent »
 SIGNAL_RELEASE_S = 5.0          # sous le seuil pendant 5 s : « absent »
 
@@ -114,6 +114,7 @@ class Bridge:
         self.buf_frames = 0
         self.buf_ts = 0
         self.next_ts = None              # horodatage (horloge client, µs) du prochain échantillon
+        self.period_us = 2_700           # période ALSA de l'émetteur (paquets envoyés par lots)
         self.signal = SignalState.ABSENT
         self.above = self.below = 0.0
         self.pair_code = None
@@ -225,6 +226,8 @@ class Bridge:
                 self.last_error = f"démarrage refusé : {err}"
                 return
             self.capture, self.fmt = capture, (rate, bits, ch)
+            lv = read_level()
+            self.period_us = (lv["period"] / rate * 1e6) if lv and lv.get("period") else 2_700
             self.buf.clear()
             self.buf_frames = 0
             self.next_ts = None
@@ -284,7 +287,9 @@ class Bridge:
         dur = ns * 1_000_000 / rate
         # Horloge d'échantillons continue, recalée en douceur sur l'heure d'arrivée des paquets :
         # gigue de réception lissée, dérive entre le quartz de l'ADC et l'horloge du Pi suivie.
-        est = self.client.now_us() - dur - CAPTURE_LATENCY_US
+        # Les paquets d'une période ALSA partent ensemble à sa fin : en moyenne, le début d'un paquet a
+        # été capturé (période + paquet) / 2 avant son arrivée, plus le temps de traitement.
+        est = self.client.now_us() - (self.period_us + dur) / 2 - DSP_LATENCY_US
         if self.next_ts is None or abs(est - self.next_ts) > 100_000:
             if self.next_ts is not None:
                 self.stats["resyncs"] += 1

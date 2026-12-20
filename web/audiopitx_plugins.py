@@ -1,0 +1,771 @@
+"""Plugins d'AudioPiTx : installation, réglages, service et état, pour la page web (audiopitx_web.py).
+
+Un plugin est un dossier avec un fichier plugin.json (voir le README) :
+- installé dans /opt/audiopitx-plugins/ID, en lecture seule pour lui (propriétaire root) ;
+- lancé par le service audiopitx-plugin-ID, généré ici : utilisateur sans droits créé par systemd
+  (DynamicUser), données dans /var/lib/private/audiopitx-plugin-ID, état dans /run/audiopitx-plugin-ID ;
+- réglages déclarés dans plugin.json, saisis dans la page web, enregistrés dans
+  /etc/default/audiopitx-plugin-ID et passés en variables d'environnement ;
+- dépendances Python éventuelles (requirements.txt) dans un environnement à part (.venv), installées
+  sous l'utilisateur nobody : le code téléchargé ne s'exécute jamais en root.
+
+Bibliothèque standard uniquement ; les opérations longues (téléchargement, pip) tournent en tâche de fond.
+"""
+import io, json, os, re, shutil, stat, subprocess, tempfile, threading, time, urllib.request, zipfile
+
+ROOT = os.environ.get("AUDIOPITX_PLUGINS", "/opt/audiopitx-plugins")          # plugins installés
+LIB = os.path.join(ROOT, "lib")                                                 # audiopitx_plugin.py
+CATALOG = os.environ.get("AUDIOPITX_PLUGIN_CATALOG", "/opt/audiopitx-web/plugins")  # fournis avec AudioPiTx
+CONF_DIR = os.environ.get("AUDIOPITX_PLUGIN_CONF_DIR", "/etc/default")
+UNIT_DIR = os.environ.get("AUDIOPITX_UNIT_DIR", "/etc/systemd/system")
+PREFIX = "audiopitx-plugin-"
+
+ID_RX = re.compile(r"^[a-z0-9][a-z0-9-]{1,31}$")
+KEY_RX = re.compile(r"^[A-Z][A-Z0-9_]{0,39}$")
+ACT_RX = re.compile(r"^[a-z0-9_-]{1,32}$")
+CMD_RX = re.compile(r"^[A-Za-z0-9._+-]{1,40}$")
+CTRL_RX = re.compile(r"[\x00-\x1f\x7f]")
+RESERVED = {"lib", "catalog"}
+ENV_RESERVED = {"PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LANGUAGE", "TZ", "PWD", "TERM", "TMPDIR",
+                "STATE_DIRECTORY", "RUNTIME_DIRECTORY", "INVOCATION_ID", "JOURNAL_STREAM", "NOTIFY_SOCKET"}
+ENV_PREFIXES = ("AUDIOPITX_", "PYTHON", "LD_", "LC_", "SYSTEMD_")
+GROUPS = ("audio", "gpio", "i2c", "spi", "dialout", "video")
+TYPES = ("text", "password", "number", "bool", "select", "url")
+INTERP = {"python3": "/usr/bin/python3", "sh": "/bin/sh", "bash": "/bin/bash"}
+MAX_ZIP = 20 << 20                  # archive envoyée ou téléchargée
+MAX_UNZIPPED = 64 << 20             # contenu décompressé
+MAX_FILES = 2000
+STATUS_MAX_AGE = 30                 # s : au-delà, l'état publié par le plugin est périmé
+
+LOCK = threading.RLock()            # une seule opération d'installation ou de modification à la fois
+JOB = {}                            # dernière installation : id, state (running/ok/error), msg, log, t
+
+
+def run(*cmd, timeout=30):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout).stdout
+    except Exception as e:
+        return str(e)
+
+
+def unit_name(pid):
+    return f"{PREFIX}{pid}.service"
+
+
+def conf_path(pid):
+    return os.path.join(CONF_DIR, PREFIX + pid)
+
+
+def write_atomic(path, txt, mode=0o644):
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(txt)
+        f.flush()
+        os.fsync(f.fileno())
+    os.chmod(tmp, mode)
+    os.replace(tmp, path)
+
+
+# ---------------------------------------------------------------- plugin.json
+
+def _txt(m, key, n, required=False):
+    v = m.get(key)
+    if v is None or v == "":
+        if required:
+            raise ValueError(f"plugin.json : « {key} » manquant")
+        return ""
+    if not isinstance(v, str) or len(v) > n or CTRL_RX.search(v):
+        raise ValueError(f"plugin.json : « {key} » invalide ({n} caractères max, sans retour à la ligne)")
+    return v
+
+
+def _num(v, what):
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        raise ValueError(f"plugin.json : {what} doit être un nombre")
+    return v
+
+
+def clean_value(spec, v):
+    """Valeur d'un réglage, vérifiée et mise sous forme de texte ; ValueError si elle est invalide."""
+    t, label = spec["type"], spec["label"]
+    if v is None:
+        v = ""
+    if t == "bool":
+        s = str(v).strip().lower()
+        if s in ("1", "true", "on", "oui", "yes"):
+            return "1"
+        if s in ("0", "false", "off", "non", "no", ""):
+            return "0"
+        raise ValueError(f"{label} : oui ou non")
+    s = str(v).strip() if not isinstance(v, bool) else ""
+    if s == "":
+        if spec.get("required"):
+            raise ValueError(f"{label} : obligatoire")
+        return ""
+    if t == "number":
+        try:
+            x = float(s.replace(",", "."))
+        except ValueError:
+            raise ValueError(f"{label} : nombre attendu") from None
+        if x != x or x in (float("inf"), float("-inf")):
+            raise ValueError(f"{label} : nombre attendu")
+        if "min" in spec and x < spec["min"] or "max" in spec and x > spec["max"]:
+            raise ValueError(f"{label} : entre {spec.get('min', '…')} et {spec.get('max', '…')}")
+        if float(spec.get("step", 1)).is_integer():
+            if not x.is_integer():
+                raise ValueError(f"{label} : nombre entier attendu")
+            return str(int(x))
+        return repr(x)
+    if t == "select":
+        if s not in [o[0] for o in spec["options"]]:
+            raise ValueError(f"{label} : choix inconnu")
+        return s
+    if len(s) > spec.get("maxlength", 200) or CTRL_RX.search(s):
+        raise ValueError(f"{label} : {spec.get('maxlength', 200)} caractères max, sans retour à la ligne")
+    if t == "url" and not re.match(r"^https?://[^\s\"'<>\\]+$", s):
+        raise ValueError(f"{label} : adresse http:// ou https:// attendue")
+    return s
+
+
+def _settings(raw):
+    if raw is None:
+        return []
+    if not isinstance(raw, list) or len(raw) > 40:
+        raise ValueError("plugin.json : « settings » doit être une liste (40 réglages max)")
+    out, seen = [], set()
+    for i, s in enumerate(raw, 1):
+        if not isinstance(s, dict):
+            raise ValueError(f"plugin.json : réglage n° {i} invalide")
+        key = s.get("key")
+        if not isinstance(key, str) or not KEY_RX.match(key) or key in seen:
+            raise ValueError(f"plugin.json : clé de réglage « {key} » invalide (MAJUSCULES_ET_CHIFFRES, unique)")
+        if key in ENV_RESERVED or key.startswith(ENV_PREFIXES):
+            raise ValueError(f"plugin.json : clé de réglage « {key} » réservée au système")
+        seen.add(key)
+        spec = {"key": key, "label": _txt(s, "label", 80) or key, "help": _txt(s, "help", 300),
+                "type": s.get("type", "text"), "required": bool(s.get("required"))}
+        if spec["type"] not in TYPES:
+            raise ValueError(f"plugin.json : type « {spec['type']} » inconnu ({', '.join(TYPES)})")
+        if spec["type"] == "number":
+            for k in ("min", "max", "step"):
+                if k in s:
+                    spec[k] = _num(s[k], f"« {k} » de {key}")
+            if spec.get("step", 1) <= 0:
+                raise ValueError(f"plugin.json : « step » de {key} doit être positif")
+        if spec["type"] in ("text", "password", "url"):
+            spec["maxlength"] = min(1000, max(1, int(_num(s.get("maxlength", 500 if spec["type"] == "url" else 200),
+                                                          f"« maxlength » de {key}"))))
+        if spec["type"] == "select":
+            opts = s.get("options")
+            if not isinstance(opts, list) or not 1 <= len(opts) <= 50:
+                raise ValueError(f"plugin.json : « options » de {key} : liste de 1 à 50 choix")
+            spec["options"] = []
+            for o in opts:
+                val, lab = (o, o) if isinstance(o, (str, int, float)) and not isinstance(o, bool) else \
+                    (o[0], o[1]) if isinstance(o, list) and len(o) == 2 else (None, None)
+                if val is None or CTRL_RX.search(str(val)) or CTRL_RX.search(str(lab)):
+                    raise ValueError(f"plugin.json : choix de {key} invalide (texte, ou [valeur, libellé])")
+                spec["options"].append([str(val)[:100], str(lab)[:100]])
+        default = s.get("default", spec["options"][0][0] if spec["type"] == "select" else "")
+        try:
+            spec["default"] = clean_value(dict(spec, required=False), default)
+        except ValueError as e:
+            raise ValueError(f"plugin.json : valeur par défaut de {key} : {e}") from None
+        out.append(spec)
+    return out
+
+
+def load_manifest(d):
+    """plugin.json du dossier d, vérifié ; ValueError avec un message lisible sinon."""
+    try:
+        with open(os.path.join(d, "plugin.json"), encoding="utf-8") as f:
+            m = json.load(f)
+    except FileNotFoundError:
+        raise ValueError("plugin.json absent") from None
+    except (OSError, ValueError) as e:
+        raise ValueError(f"plugin.json illisible : {e}") from None
+    if not isinstance(m, dict):
+        raise ValueError("plugin.json : objet JSON attendu")
+    pid = m.get("id")
+    if not isinstance(pid, str) or not ID_RX.match(pid) or pid in RESERVED:
+        raise ValueError("plugin.json : « id » invalide (2 à 32 caractères : a-z, 0-9, tiret)")
+    out = {"id": pid, "name": _txt(m, "name", 64, True), "version": _txt(m, "version", 32) or "0",
+           "description": _txt(m, "description", 500), "author": _txt(m, "author", 100),
+           "homepage": _txt(m, "homepage", 300)}
+    if out["homepage"] and not re.match(r"^https?://\S+$", out["homepage"]):
+        raise ValueError("plugin.json : « homepage » doit commencer par http:// ou https://")
+
+    exe = m.get("exec")
+    if isinstance(exe, str):
+        exe = [exe]
+    if not isinstance(exe, list) or not 1 <= len(exe) <= 16 \
+            or any(not isinstance(a, str) or not a or len(a) > 200 or CTRL_RX.search(a) for a in exe):
+        raise ValueError("plugin.json : « exec » invalide, par exemple [\"python3\", \"main.py\"]")
+    if exe[0] not in INTERP:
+        p = os.path.normpath(exe[0])
+        if os.path.isabs(p) or p.startswith("..") or not os.path.isfile(os.path.join(d, p)):
+            raise ValueError(f"plugin.json : programme « {exe[0]} » absent du plugin "
+                             f"(ou interpréteur : {', '.join(INTERP)})")
+    out["exec"] = exe
+
+    groups = m.get("groups") or []
+    if not isinstance(groups, list) or any(g not in GROUPS for g in groups):
+        raise ValueError(f"plugin.json : « groups » possibles : {', '.join(GROUPS)}")
+    out["groups"] = sorted(set(groups))
+    req = m.get("requires") or []
+    if not isinstance(req, list) or len(req) > 10 or any(not isinstance(c, str) or not CMD_RX.match(c) for c in req):
+        raise ValueError("plugin.json : « requires » : liste de commandes système (10 max)")
+    out["requires"] = req
+    out["settings"] = _settings(m.get("settings"))
+
+    acts = m.get("actions") or []
+    if not isinstance(acts, list) or len(acts) > 8:
+        raise ValueError("plugin.json : « actions » : liste de 8 boutons max")
+    out["actions"] = []
+    for a in acts:
+        if not isinstance(a, dict) or not isinstance(a.get("id"), str) or not ACT_RX.match(a["id"]):
+            raise ValueError("plugin.json : action invalide (id : a-z, 0-9, _ et -)")
+        out["actions"].append({"id": a["id"], "label": _txt(a, "label", 40) or a["id"],
+                               "confirm": _txt(a, "confirm", 200)})
+
+    wp = m.get("web_port")
+    if wp is not None and not (isinstance(wp, int) and not isinstance(wp, bool) and 1 <= wp <= 65535
+                               or isinstance(wp, str) and wp in [s["key"] for s in out["settings"]]):
+        raise ValueError("plugin.json : « web_port » : numéro de port, ou clé d'un réglage qui le contient")
+    out["web_port"] = wp
+    return out
+
+
+# ---------------------------------------------------------------- réglages (fichier d'environnement)
+
+def _esc(v):
+    return '"' + re.sub(r'([\\"`$])', r"\\\1", v) + '"'
+
+
+def read_conf(pid):
+    kv = {}
+    try:
+        with open(conf_path(pid), encoding="utf-8") as f:
+            for line in f:
+                mt = re.match(r'^([A-Z][A-Z0-9_]*)=(?:"((?:[^"\\]|\\.)*)"|(.*))\s*$', line.rstrip("\n"))
+                if mt:
+                    kv[mt.group(1)] = re.sub(r"\\(.)", r"\1", mt.group(2)) if mt.group(2) is not None \
+                        else mt.group(3).strip()
+    except OSError:
+        pass
+    return kv
+
+
+def write_conf(m, values):
+    lines = [f"# Réglages du plugin {m['name']} (AudioPiTx), modifiés par la page web\n"]
+    lines += [f"{s['key']}={_esc(values.get(s['key'], s['default']))}\n" for s in m["settings"]]
+    write_atomic(conf_path(m["id"]), "".join(lines), 0o600)     # mots de passe éventuels : root seul
+
+
+def merged_conf(m):
+    """Réglages enregistrés encore valides, complétés par les valeurs par défaut (nouveaux réglages)."""
+    old, out = read_conf(m["id"]), {}
+    for s in m["settings"]:
+        try:
+            out[s["key"]] = clean_value(s, old[s["key"]]) if s["key"] in old else s["default"]
+        except ValueError:
+            out[s["key"]] = s["default"]
+    return out
+
+
+# ---------------------------------------------------------------- service systemd
+
+def _q(a):
+    """Argument de ExecStart : entre guillemets, % et $ doublés (spécificateurs et variables systemd)."""
+    return '"' + a.replace("\\", "\\\\").replace('"', '\\"').replace("%", "%%").replace("$", "$$") + '"'
+
+
+def _groups_present(groups):
+    out = []
+    for g in groups:
+        try:
+            import grp
+            grp.getgrnam(g)
+            out.append(g)
+        except (ImportError, KeyError):
+            pass
+    return out
+
+
+def unit_text(m):
+    d = os.path.join(ROOT, m["id"])
+    exe = list(m["exec"])
+    if exe[0] == "python3" and os.path.exists(os.path.join(d, ".venv", "bin", "python")):
+        exe[0] = os.path.join(d, ".venv", "bin", "python")
+    elif exe[0] in INTERP:
+        exe[0] = INTERP[exe[0]]
+    else:
+        exe[0] = os.path.join(d, os.path.normpath(exe[0]))
+    groups = _groups_present(m["groups"])
+    name = m["name"].replace("%", "%%")
+    return f"""# Généré par la page web d'AudioPiTx à l'installation du plugin : ne pas modifier.
+[Unit]
+Description=AudioPiTx, plugin : {name}
+After=network-online.target audiopitx-emitter.service
+Wants=network-online.target
+StartLimitIntervalSec=120
+StartLimitBurst=5
+
+[Service]
+Environment=AUDIOPITX_PLUGIN_ID={m['id']}
+Environment=AUDIOPITX_PLUGIN_DIR={d}
+Environment=PYTHONPATH={LIB}
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+EnvironmentFile=-{conf_path(m['id'])}
+WorkingDirectory={d}
+ExecStart={' '.join(_q(a) for a in exe)}
+# Utilisateur sans droits créé par systemd, système en lecture seule sauf ses dossiers
+DynamicUser=yes
+StateDirectory={PREFIX}{m['id']}
+RuntimeDirectory={PREFIX}{m['id']}
+{"SupplementaryGroups=" + " ".join(groups) if groups else "PrivateDevices=yes"}
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryMax=300M
+# Moins prioritaire que l'émetteur et les flux
+Nice=5
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+"""
+
+
+def write_unit(m):
+    """Écrit le service s'il a changé ; renvoie True dans ce cas (daemon-reload à faire)."""
+    path = os.path.join(UNIT_DIR, unit_name(m["id"]))
+    txt = unit_text(m)
+    try:
+        with open(path, encoding="utf-8") as f:
+            if f.read() == txt:
+                return False
+    except OSError:
+        pass
+    write_atomic(path, txt)
+    return True
+
+
+def installed_ids():
+    try:
+        names = sorted(os.listdir(ROOT))
+    except OSError:
+        return []
+    return [n for n in names if ID_RX.match(n) and n not in RESERVED
+            and os.path.isfile(os.path.join(ROOT, n, "plugin.json"))]
+
+
+def refresh_units():
+    """Au démarrage de la page web : services à jour (après une mise à jour d'AudioPiTx)."""
+    changed = False
+    with LOCK:
+        for pid in installed_ids():
+            try:
+                changed |= write_unit(load_manifest(os.path.join(ROOT, pid)))
+            except (ValueError, OSError):
+                pass
+        if changed:
+            run("systemctl", "daemon-reload")
+
+
+SVC_PROPS = "Id,ActiveState,SubState,UnitFileState,NRestarts,Result,ActiveEnterTimestamp"
+
+
+def unit_states(ids):
+    if not ids:
+        return {}
+    out = {}
+    for b in run("systemctl", "show", *[unit_name(i) for i in ids], "--property=" + SVC_PROPS).strip().split("\n\n"):
+        kv = dict(l.split("=", 1) for l in b.splitlines() if "=" in l)
+        if kv.get("Id", "").startswith(PREFIX):
+            out[kv["Id"][len(PREFIX):-len(".service")]] = kv
+    return out
+
+
+# ---------------------------------------------------------------- liste pour la page web
+
+_MCACHE = {}
+
+
+def manifest_cached(d):
+    """plugin.json relu seulement s'il a changé (la page interroge la liste toutes les 2 s)."""
+    p = os.path.join(d, "plugin.json")
+    try:
+        mt = os.stat(p).st_mtime_ns
+    except OSError:
+        mt = None
+    hit = _MCACHE.get(p)
+    if hit and hit[0] == mt:
+        if isinstance(hit[1], Exception):
+            raise hit[1]
+        return hit[1]
+    try:
+        m = load_manifest(d)
+    except ValueError as e:
+        _MCACHE[p] = (mt, e)
+        raise
+    _MCACHE[p] = (mt, m)
+    return m
+
+
+def read_status(pid):
+    try:
+        with open(f"/run/{PREFIX}{pid}/status.json", encoding="utf-8") as f:
+            st = json.load(f)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(st, dict):
+        return None
+    age = time.time() - (st.get("t") or 0)
+    items = st.get("items") if isinstance(st.get("items"), list) else []
+    return {"text": str(st.get("text", ""))[:300], "ok": st.get("ok") if st.get("ok") in (True, False, None) else None,
+            "items": [[str(i[0])[:60], str(i[1])[:300]] for i in items[:20] if isinstance(i, list) and len(i) == 2],
+            "stale": age > STATUS_MAX_AGE}
+
+
+def catalog():
+    out = []
+    try:
+        names = sorted(os.listdir(CATALOG))
+    except OSError:
+        return out
+    for n in names:
+        d = os.path.join(CATALOG, n)
+        try:
+            m = manifest_cached(d)
+        except ValueError:
+            continue
+        out.append({k: m[k] for k in ("id", "name", "version", "description", "author")})
+    return out
+
+
+def listing():
+    ids = installed_ids()
+    states = unit_states(ids)
+    plugins = []
+    for pid in ids:
+        d = os.path.join(ROOT, pid)
+        try:
+            m = manifest_cached(d)
+        except ValueError as e:
+            plugins.append({"id": pid, "name": pid, "error": str(e), "service": states.get(pid, {})})
+            continue
+        conf = merged_conf(m)
+        wp = m["web_port"]
+        if isinstance(wp, str):
+            try:
+                wp = int(conf.get(wp) or 0) or None
+            except ValueError:
+                wp = None
+        plugins.append(dict(m, conf=conf, web_port=wp, service=states.get(pid, {}),
+                            status=read_status(pid),
+                            missing=[c for c in m["requires"] if not shutil.which(c)],
+                            venv=os.path.isdir(os.path.join(d, ".venv"))))
+    with LOCK:
+        job = dict(JOB)
+    return {"plugins": plugins, "catalog": catalog(), "job": job or None}
+
+
+def log(pid, n=80):
+    if pid not in installed_ids():
+        raise KeyError(pid)
+    return run("journalctl", "-u", unit_name(pid), "-n", str(n), "--no-pager", "-o", "short-iso", timeout=10)
+
+
+# ---------------------------------------------------------------- installation
+
+def _job(**kw):
+    with LOCK:
+        JOB.update(kw, t=time.time())
+
+
+def _job_log(txt):
+    with LOCK:
+        JOB["log"] = (JOB.get("log", "") + txt)[-6000:]
+
+
+def _unzip(data, dest):
+    try:
+        z = zipfile.ZipFile(io.BytesIO(data))
+    except zipfile.BadZipFile:
+        raise ValueError("archive ZIP illisible") from None
+    infos = z.infolist()
+    if len(infos) > MAX_FILES:
+        raise ValueError(f"archive trop grande ({MAX_FILES} fichiers max)")
+    total = 0
+    for i in infos:
+        name = i.filename.replace("\\", "/")
+        parts = [p for p in name.split("/") if p not in ("", ".")]
+        if not parts or parts[0] == "__MACOSX":
+            continue
+        if name.startswith("/") or ".." in parts or ":" in parts[0]:
+            raise ValueError(f"chemin refusé dans l'archive : {i.filename}")
+        mode = i.external_attr >> 16
+        if stat.S_ISLNK(mode):
+            raise ValueError(f"lien symbolique refusé dans l'archive : {i.filename}")
+        path = os.path.join(dest, *parts)
+        if i.is_dir() or name.endswith("/"):
+            os.makedirs(path, exist_ok=True)
+            continue
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with z.open(i) as src, open(path, "wb") as out:
+            while True:
+                buf = src.read(1 << 16)
+                if not buf:
+                    break
+                total += len(buf)
+                if total > MAX_UNZIPPED:
+                    raise ValueError(f"contenu trop grand ({MAX_UNZIPPED >> 20} Mo max décompressé)")
+                out.write(buf)
+        os.chmod(path, 0o755 if mode & 0o111 else 0o644)
+
+
+def _plugin_root(d):
+    """Dossier qui contient plugin.json : la racine de l'archive, ou son unique sous-dossier (archives GitHub)."""
+    if os.path.isfile(os.path.join(d, "plugin.json")):
+        return d
+    subs = [e for e in os.listdir(d) if not e.startswith(".") and e != "__MACOSX"]
+    if len(subs) == 1 and os.path.isfile(os.path.join(d, subs[0], "plugin.json")):
+        return os.path.join(d, subs[0])
+    raise ValueError("plugin.json introuvable à la racine de l'archive")
+
+
+def _download(url):
+    mt = re.match(r"^https://github\.com/([\w.-]+)/([\w.-]+?)(?:\.git)?/?$", url)
+    if mt:                                  # adresse d'un dépôt GitHub : archive de sa branche principale
+        url = f"https://github.com/{mt.group(1)}/{mt.group(2)}/archive/HEAD.zip"
+    _job_log(f"Téléchargement de {url}\n")
+    req = urllib.request.Request(url, headers={"User-Agent": "AudioPiTx"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            data = r.read(MAX_ZIP + 1)
+    except (OSError, ValueError) as e:
+        raise ValueError(f"téléchargement impossible : {getattr(e, 'reason', e)}") from None
+    if len(data) > MAX_ZIP:
+        raise ValueError(f"archive trop grande ({MAX_ZIP >> 20} Mo max)")
+    return data
+
+
+def _fix_perms(d):
+    """Code du plugin : root, non modifiable par le plugin lui-même."""
+    for base, dirs, files in os.walk(d):
+        for n in dirs:
+            p = os.path.join(base, n)
+            if os.path.islink(p):
+                raise ValueError(f"lien symbolique refusé : {n}")
+            os.chmod(p, 0o755)
+        for n in files:
+            p = os.path.join(base, n)
+            st = os.lstat(p)
+            if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode):
+                raise ValueError(f"fichier spécial refusé : {n}")
+            os.chmod(p, 0o755 if st.st_mode & 0o111 else 0o644)
+    os.chmod(d, 0o755)
+
+
+def _pip(src, old):
+    """Dépendances Python : environnement repris de la version installée si requirements.txt n'a pas changé,
+    sinon recréé ; pip tourne sous nobody (le code des paquets n'est jamais exécuté en root)."""
+    req = os.path.join(src, "requirements.txt")
+    venv = os.path.join(src, ".venv")
+    if not os.path.isfile(req):
+        return
+    oreq, ovenv = os.path.join(old, "requirements.txt"), os.path.join(old, ".venv")
+    if os.path.isdir(ovenv) and os.path.isfile(oreq):
+        with open(req, "rb") as a, open(oreq, "rb") as b:
+            if a.read() == b.read():
+                _job_log("Dépendances Python inchangées : environnement conservé.\n")
+                shutil.copytree(ovenv, venv, symlinks=True)
+                return
+    _job(msg="Installation des dépendances Python (plusieurs minutes sur un Pi 2)…")
+    r = subprocess.run(["python3", "-m", "venv", "--system-site-packages", venv], capture_output=True, text=True)
+    if r.returncode:
+        raise ValueError("environnement Python impossible à créer : " + (r.stderr or r.stdout)[-300:])
+    import pwd
+    nobody = pwd.getpwnam("nobody")
+    home = tempfile.mkdtemp(prefix="audiopitx-pip-")
+    for p in (venv, home):
+        for base, dirs, files in os.walk(p):
+            for n in dirs + files:
+                os.lchown(os.path.join(base, n), nobody.pw_uid, nobody.pw_gid)
+        os.chown(p, nobody.pw_uid, nobody.pw_gid)
+    os.chmod(req, 0o644)
+    try:
+        r = subprocess.run([os.path.join(venv, "bin", "python"), "-m", "pip", "install", "--no-cache-dir",
+                            "--disable-pip-version-check", "--no-input", "-r", req],
+                           capture_output=True, text=True, timeout=1800, user=nobody.pw_uid,
+                           group=nobody.pw_gid, extra_groups=[], cwd=home,
+                           env={"HOME": home, "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"})
+        _job_log(r.stdout[-3000:] + r.stderr[-2000:])
+        if r.returncode:
+            raise ValueError("pip a échoué (accès internet ? voir le détail)")
+    except subprocess.TimeoutExpired:
+        raise ValueError("pip : délai dépassé (30 min)") from None
+    finally:
+        shutil.rmtree(home, ignore_errors=True)
+        for base, dirs, files in os.walk(venv):          # code installé : de nouveau à root, en lecture seule
+            for n in dirs + files:
+                os.lchown(os.path.join(base, n), 0, 0)
+        os.chown(venv, 0, 0)
+
+
+def _install(kind, payload):
+    os.makedirs(ROOT, exist_ok=True)
+    stage = tempfile.mkdtemp(dir=ROOT, prefix=".new-")
+    os.chmod(stage, 0o755)                  # pip (utilisateur nobody) doit pouvoir y entrer
+    try:
+        if kind == "catalog":
+            src = os.path.join(CATALOG, payload)
+            shutil.copytree(src, os.path.join(stage, "p"), symlinks=True,
+                            ignore=shutil.ignore_patterns("__pycache__", ".venv", ".state", ".run"))
+            base = os.path.join(stage, "p")
+        else:
+            data = _download(payload) if kind == "url" else payload
+            _unzip(data, os.path.join(stage, "p"))
+            base = _plugin_root(os.path.join(stage, "p"))
+        m = load_manifest(base)
+        _job(id=m["id"], msg=f"Installation de {m['name']} {m['version']}…")
+        _fix_perms(base)
+        dest = os.path.join(ROOT, m["id"])
+        _pip(base, dest)
+        unit = unit_name(m["id"])
+        with LOCK:
+            update = os.path.isdir(dest)
+            was_active = update and run("systemctl", "is-active", unit).strip() == "active"
+            if was_active:
+                run("systemctl", "stop", unit)
+            if update:
+                os.rename(dest, os.path.join(stage, "old"))
+            os.rename(base, dest)
+            write_conf(m, merged_conf(m))
+            write_unit(m)
+            run("systemctl", "daemon-reload")
+            if was_active:
+                run("systemctl", "restart", unit)
+        _job(state="ok", msg=f"{m['name']} {m['version']} {'mis à jour' if update else 'installé'}"
+                              + ("" if update else " : réglez-le puis activez-le."))
+    except ValueError as e:
+        _job(state="error", msg=str(e))
+    except Exception as e:                  # erreur inattendue : affichée plutôt que perdue
+        _job(state="error", msg=f"erreur : {e!r}")
+    finally:
+        shutil.rmtree(stage, ignore_errors=True)
+
+
+def start_install(kind, payload):
+    """kind : catalog (payload : id), url (adresse d'une archive ZIP ou d'un dépôt GitHub), zip (octets)."""
+    with LOCK:
+        if JOB.get("state") == "running":
+            raise RuntimeError("une installation est déjà en cours")
+        if kind == "catalog" and (not isinstance(payload, str) or not ID_RX.match(payload)
+                                  or not os.path.isfile(os.path.join(CATALOG, payload, "plugin.json"))):
+            raise ValueError("plugin inconnu")
+        if kind == "url" and (not isinstance(payload, str) or len(payload) > 500
+                              or not re.match(r"^https?://[^\s\"'<>\\]+$", payload)):
+            raise ValueError("adresse http:// ou https:// attendue")
+        JOB.clear()
+        JOB.update(id=None, state="running", msg="Préparation…", log="", t=time.time())
+    threading.Thread(target=_install, args=(kind, payload), daemon=True).start()
+
+
+# ---------------------------------------------------------------- gestion
+
+def _manifest(pid):
+    if not isinstance(pid, str) or pid not in installed_ids():
+        raise KeyError(pid)
+    return load_manifest(os.path.join(ROOT, pid))
+
+
+def set_enabled(pid, on):
+    with LOCK:
+        m = _manifest(pid)
+        unit = unit_name(pid)
+        if on:
+            missing = [c for c in m["requires"] if not shutil.which(c)]
+            if missing:
+                raise ValueError("programme(s) système manquant(s) : " + ", ".join(missing)
+                                 + " (à installer avec apt)")
+            for s in m["settings"]:
+                if s["required"] and not merged_conf(m).get(s["key"]):
+                    raise ValueError(f"réglage obligatoire : {s['label']}")
+            write_unit(m) and run("systemctl", "daemon-reload")
+            run("systemctl", "reset-failed", unit)
+            run("systemctl", "enable", "--now", unit)
+        else:
+            run("systemctl", "disable", "--now", unit)
+
+
+def restart(pid):
+    with LOCK:
+        _manifest(pid)
+        unit = unit_name(pid)
+        run("systemctl", "reset-failed", unit)
+        run("systemctl", "restart", unit)
+
+
+def save_settings(pid, values):
+    """Enregistre les réglages (tous vérifiés avant d'écrire) ; redémarre le plugin s'il tourne."""
+    if not isinstance(values, dict):
+        raise ValueError("réglages invalides")
+    with LOCK:
+        m = _manifest(pid)
+        cur, errors = merged_conf(m), []
+        for s in m["settings"]:
+            if s["key"] in values:
+                try:
+                    cur[s["key"]] = clean_value(s, values[s["key"]])
+                except ValueError as e:
+                    errors.append(str(e))
+        if errors:
+            raise ValueError(" ; ".join(errors))
+        write_conf(m, cur)
+        unit = unit_name(pid)
+        active = run("systemctl", "is-active", unit).strip() == "active"
+        if active:
+            run("systemctl", "restart", unit)
+        return active
+
+
+def send_action(pid, act):
+    m = _manifest(pid)
+    if act not in [a["id"] for a in m["actions"]]:
+        raise ValueError("action inconnue")
+    d = f"/run/{PREFIX}{pid}"
+    if not os.path.isdir(d):
+        raise ValueError("plugin arrêté")
+    write_atomic(os.path.join(d, "cmd"), act + "\n")
+
+
+def uninstall(pid):
+    with LOCK:
+        m = _manifest(pid)
+        unit = unit_name(pid)
+        run("systemctl", "disable", "--now", unit)
+        for p in (os.path.join(UNIT_DIR, unit), conf_path(pid), f"/dev/shm/audiopitx-monitor-plugin-{pid}"):
+            try:
+                os.unlink(p)
+            except OSError:
+                pass
+        run("systemctl", "daemon-reload")
+        run("systemctl", "reset-failed", unit)
+        shutil.rmtree(os.path.join(ROOT, pid), ignore_errors=True)
+        for p in (f"/var/lib/{PREFIX}{pid}", f"/var/lib/private/{PREFIX}{pid}"):   # données du plugin
+            if os.path.islink(p):
+                os.unlink(p)
+            else:
+                shutil.rmtree(p, ignore_errors=True)
+        _MCACHE.pop(os.path.join(ROOT, pid, "plugin.json"), None)
+        return m["name"]

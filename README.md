@@ -1,30 +1,37 @@
-# AudioPiTx : émetteur audio réseau VBAN et Sendspin pour Music Assistant (Raspberry Pi + ADC I2S)
+# AudioPiTx : émetteur audio réseau VBAN, Sendspin et DLNA (Raspberry Pi + ADC I2S)
 
 **AudioPiTx** transforme un Raspberry Pi 2 équipé d'une carte ADC I2S **WM8782** (avec quartz 24,576 MHz)
 en **entrée ligne réseau** pour **Music Assistant** : une platine, un préampli ou un lecteur CD branché
-au Pi devient une source écoutable sur tous les lecteurs de la maison.
+au Pi devient une source écoutable sur tous les lecteurs de la maison, avec ou sans Music Assistant.
 
-- **Deux flux, utilisables ensemble** : **VBAN** (UDP, plugin *VBAN Receiver* de Music Assistant) et
-  **Sendspin** (protocole natif de Music Assistant 2.11+ : le Pi y apparaît comme entrée ligne, liaison chiffrée).
+- **Trois flux, utilisables ensemble** : **VBAN** (UDP, plugin *VBAN Receiver* de Music Assistant),
+  **Sendspin** (protocole natif de Music Assistant 2.11+ : le Pi y apparaît comme entrée ligne, liaison chiffrée)
+  et **DLNA** (serveur de médias et envoi direct vers les lecteurs DLNA/UPnP : PC Windows, Volumio, amplis réseau).
 - **Haute résolution** : 96 kHz / 24 bits stéréo (ou 48 kHz, 16 bits), transmis sans conversion.
 - **Égaliseur paramétrique 4 bandes** : gain, fréquence et largeur par bande, *kill* et bypass par bande,
   gain général, bypass au bit près ; réglages en direct, sans clic.
 - **Page web** (port 80) : vumètres d'entrée et de sortie, **écoute du flux dans le navigateur**,
   réglages par flux, statut, redémarrage et extinction propre du Pi.
+- **Plugins** : fonctions ajoutées depuis la page web (alerte quand le son arrive, enregistreur, ou les vôtres),
+  chacune dans un service isolé qui reçoit une copie du son.
 - **Léger** : émetteur en C, environ 15 % d'un cœur du Pi 2, égaliseur compris.
 
 > **In English:** AudioPiTx turns a Raspberry Pi 2 with a WM8782 I2S ADC board into a network line input for
 > [Music Assistant](https://music-assistant.io/). It streams the analog input at up to 96 kHz / 24-bit over
-> **VBAN** (UDP) and **Sendspin** (Music Assistant's native protocol, as an encrypted Live Input), through a
+> **VBAN** (UDP) and **Sendspin** (Music Assistant's native protocol, as an encrypted Live Input), and to any
+> **DLNA/UPnP** renderer (built-in media server, or pushed from the web page as WAV, LPCM, FLAC or MP3), through a
 > 4-band parametric equalizer with per-band kill and bypass. A built-in web interface (in French) shows input and
-> output level meters, lets you listen to the stream in the browser, and configures each stream. The emitter is
-> written in C (about 15 % of one core), the web server and the Sendspin bridge in Python; `install.sh` sets up
+> output level meters, lets you listen to the stream in the browser, configures each stream, and installs and manages
+> sandboxed **plugins** (signal-triggered webhook, recorder, or your own: a `plugin.json` manifest plus a program that
+> receives a copy of the audio). The emitter is
+> written in C (about 15 % of one core), the web server and the Sendspin and DLNA bridges in Python; `install.sh` sets up
 > everything on Raspberry Pi OS Lite.
 
 ```
  Source audio ──► ADC WM8782 ──I2S──► Raspberry Pi 2 ────────┬─ VBAN/UDP 6980 ───────────┬─► Music Assistant ──► lecteurs
- (ligne)          (maître, 96 kHz)    audiopitx-emitter      └─ Sendspin :8928 (option) ─┘
-                                      (égaliseur) + page web :80
+ (ligne)          (maître, 96 kHz)    audiopitx-emitter      ├─ Sendspin :8928 (option) ─┘
+                                      (égaliseur)            └─ DLNA :8930 (option) ─────────► lecteurs DLNA
+                                      + page web :80
 ```
 
 ![AudioPiTx, onglet Console : vumètres d'entrée et de sortie, égaliseur](docs/img/interface-console.png)
@@ -135,7 +142,9 @@ sudo reboot
 - installe les services `audiopitx-emitter` et `audiopitx-web` (démarrage automatique) ;
 - installe la passerelle Sendspin (`/opt/audiopitx-sendspin`, environnement Python séparé avec
   `aiosendspin`, téléchargé une fois : il faut un accès internet) ; son service `audiopitx-sendspin`
-  ne tourne que si Sendspin est activé dans la page web.
+  ne tourne que si Sendspin est activé dans la page web ;
+- installe le flux DLNA (`/opt/audiopitx-dlna`, Python standard) et `ffmpeg` (formats FLAC, MP3 et
+  16 bits / 48 kHz) ; son service `audiopitx-dlna` ne tourne que si DLNA est activé dans la page web.
 
 ### Mise à jour
 
@@ -144,7 +153,7 @@ Copier la nouvelle version du dépôt sur le Pi (comme ci-dessus), puis :
 cd AudioPiTx && sudo ./install.sh
 ```
 Les réglages (`/etc/default/audiopitx-emitter`, `/etc/default/audiopitx-eq`,
-`/etc/default/audiopitx-sendspin`) sont conservés ; pas besoin de redémarrer le Pi. Depuis une version avec `vban_emitter`, le script retire l'ancien
+`/etc/default/audiopitx-sendspin`, `/etc/default/audiopitx-dlna`) sont conservés ; pas besoin de redémarrer le Pi. Depuis une version avec `vban_emitter`, le script retire l'ancien
 `/etc/asound.conf` (dsnoop), devenu inutile.
 
 Depuis **vban-pi** (ancien nom du projet, services `vban-*`), le script migre l'installation :
@@ -162,39 +171,44 @@ reste à changer à la main si on le souhaite (`sudo hostnamectl set-hostname au
 ## 5. Configuration (page web)
 
 Ouvrir **http://audiopitx.local** (ou `http://IP-du-pi`), onglet **Flux & réglages**. En haut, la chaîne
-audio (entrée → égaliseur → VBAN / Sendspin) résume l'état de chaque étage ; un clic mène à ses réglages.
+audio (entrée → égaliseur → VBAN / Sendspin / DLNA) résume l'état de chaque étage ; un clic mène à ses réglages.
 Chaque zone a sa couleur et son bouton **Appliquer**, actif seulement après une modification (**Annuler**
 revient aux valeurs enregistrées) :
 
-1. **Source audio** (ambre, commune aux deux flux) : carte de capture, **fréquence** `96 kHz`,
-   **résolution** `16 bits` pour commencer (puis `24 bits` si MA l'accepte), canaux, tampon ALSA.
+1. **Source audio** (ambre, commune à tous les flux) : carte de capture, **fréquence** `96 kHz`,
+   **résolution** `16 bits` pour commencer (puis `24 bits` si MA l'accepte), canaux, tampon ALSA
+   (marge contre les débordements, sans retard ajouté) et période ALSA (*Auto* : 256 trames, soit
+   2,7 ms de retard de capture à 96 kHz).
 2. **Flux VBAN** (turquoise) : **adresse de Music Assistant**, **port** `6980`, **nom du flux** `Stream1`
    (à reprendre à l'identique dans MA) ; paquets/s, débit et incidents en direct.
 3. **Flux Sendspin** (violet) : voir *Sendspin (option)* plus bas.
+4. **Flux DLNA** (rose) : voir *DLNA (option)* plus bas.
 
-Appliquer la source ou le flux VBAN redémarre l'émetteur (une à deux secondes de coupure, Sendspin compris).
+Appliquer la source ou le flux VBAN redémarre l'émetteur (une à deux secondes de coupure, Sendspin et DLNA compris).
 
-![Flux & réglages : chaîne audio, zones Source audio, Flux VBAN et Flux Sendspin](docs/img/interface-flux.png)
+![Flux & réglages : chaîne audio, zones Source audio, Flux VBAN, Flux Sendspin et Flux DLNA avec les lecteurs du réseau](docs/img/interface-flux.png)
 
-En-tête : une pastille par flux (**VBAN**, **Sendspin**), l'égaliseur et le format transmis ; un clic
-sur une pastille ouvre la zone correspondante. La page compte quatre onglets :
+En-tête : une pastille par flux (**VBAN**, **Sendspin**, **DLNA**), l'égaliseur et le format transmis ; un clic
+sur une pastille ouvre la zone correspondante. La page compte cinq onglets :
 
 | Onglet       | Contenu                                                                                  |
 |--------------|------------------------------------------------------------------------------------------|
 | **Console**  | Vumètres **entrée** (ADC) et **sortie** (ce qui part sur le réseau) : crête, RMS, crête maintenue, voyant de saturation. **Écouter** : le flux envoyé, joué dans le navigateur. Égaliseur. |
-| **Statut**   | Une rangée par flux. **VBAN** : paquets/s (attendu ≈ 401,7/s à 96 kHz en 24 bits, 375/s en 16 bits), débit, incidents (envois UDP refusés, débordements ALSA). **Sendspin** : connexion à Music Assistant, blocs audio/s, signal. **Raspberry Pi** : CPU de l'émetteur, température, durée d'émission. Puis paramètres ALSA réels et journal. |
-| **Flux & réglages** | Chaîne audio, puis les zones Source audio, Flux VBAN et Flux Sendspin (voir ci-dessus). |
+| **Statut**   | Une rangée par flux. **VBAN** : paquets/s (attendu ≈ 401,7/s à 96 kHz en 24 bits, 375/s en 16 bits), débit, incidents (envois UDP refusés, débordements ALSA). **Sendspin** : connexion à Music Assistant, blocs audio/s, signal. **DLNA** : lecteurs à l'écoute, débit, paquets perdus. **Raspberry Pi** : CPU de l'émetteur, température, durée d'émission. Puis paramètres ALSA réels et journal. |
+| **Flux & réglages** | Chaîne audio, puis les zones Source audio, Flux VBAN, Flux Sendspin et Flux DLNA (voir ci-dessus). |
+| **Plugins**  | Plugins installés (état, réglages, actions, journal) et ajout de plugins : voir *Plugins* plus bas. |
 | **Système**  | Démarrer / arrêter / redémarrer l'émetteur ; état du Pi (modèle, système, mémoire, carte SD, **alimentation** : sous-tension détectée) ; **redémarrer** ou **éteindre** le Pi. |
 
 Visez des crêtes d'entrée vers −6 dBFS ; en sortie, après égaliseur et gain, le voyant de
 saturation ne doit pas s'allumer.
 
-![Statut](docs/img/interface-statut.png)
+![Statut : une rangée par flux (VBAN, Sendspin, DLNA), Raspberry Pi, paramètres ALSA et journal](docs/img/interface-statut.png)
 
 ### Écouter le flux
 
 Bouton **Écouter** de la carte *Niveaux* : la page joue le flux exactement tel qu'il part vers Music
-Assistant (après égaliseur et gain), avec un réglage de volume et un retard d'environ 0,3 s.
+Assistant (après égaliseur et gain), avec un réglage de volume et un retard d'environ 0,25 s jusqu'aux haut-parleurs de l'ordinateur
+(mesuré sous Windows avec Edge ; il augmente de lui-même après une coupure si le réseau est irrégulier).
 Tant qu'un navigateur écoute, `audiopitx-emitter` envoie une copie de chaque paquet au serveur web local, qui
 la relaie ; sans auditeur, rien n'est copié. Débit vers le navigateur : environ 4,6 Mbit/s en 96 kHz
 24 bits stéréo (prévoir le Wi-Fi ou l'Ethernet du réseau local, pas une connexion lente).
@@ -286,6 +300,188 @@ Sendspin est le protocole natif de Music Assistant (2.11 ou plus récent). Le Pi
 
 ---
 
+## 6 bis. DLNA (option, sans Music Assistant)
+
+Le flux DLNA envoie l'entrée ligne aux **lecteurs DLNA/UPnP** du réseau (*renderers* : Lecteur Windows
+Media, Volumio, amplis et enceintes réseau Marantz, Denon, Yamaha…), sans passer par Music Assistant.
+Activation : page web, onglet **Flux & réglages**, zone *Flux DLNA* (rose), interrupteur **Activé**.
+
+Deux façons d'écouter, utilisables ensemble :
+
+1. **Envoi depuis la page web** : la zone liste les lecteurs trouvés sur le réseau (bouton
+   **Rechercher** pour relancer la recherche). **Lire** fait jouer le flux au lecteur ; **Arrêter**
+   l'arrête. Pendant la lecture, un curseur règle le volume du lecteur.
+2. **Serveur de médias (DMS)** : le Pi apparaît dans les applis et lecteurs DLNA sous le nom choisi
+   (par défaut `AudioPiTx`) ; il contient l'élément **Entrée ligne**, à choisir comme n'importe quel
+   morceau (BubbleUPnP, mconnect, Kodi, appli HEOS, menu *Serveur* d'un ampli réseau…). Le dossier
+   **Entrée ligne · formats** propose le même flux dans chaque format, pour en imposer un.
+
+**Formats**, au choix pour chaque lecteur (**Auto** : le meilleur de ceux que le lecteur annonce, et à
+qualité égale celui qu'il joue avec le moins de retard ; FLAC pour le Lecteur Windows Media) :
+
+| Format             | Contenu                                                  | Conversion            |
+|--------------------|----------------------------------------------------------|-----------------------|
+| WAV natif          | format de la source (par exemple 96 kHz, 24 bits)        | aucune                |
+| WAV 16 bits        | 48 kHz (ou 44,1 kHz) au plus, 16 bits                     | ffmpeg (au-delà de 48 kHz) |
+| LPCM natif         | `audio/L24` ou `audio/L16`, format de la source           | aucune                |
+| LPCM 16 bits       | `audio/L16` 48 ou 44,1 kHz : format LPCM obligatoire DLNA | ffmpeg (au-delà de 48 kHz) |
+| FLAC               | format de la source, compressé sans perte                | ffmpeg                |
+| MP3                | 320 kbit/s, 48 ou 44,1 kHz : le plus compatible          | ffmpeg                |
+
+Le flux est en direct et sans fin ; les lecteurs n'acceptent pas tous la même façon de l'annoncer.
+**Taille annoncée**, réglable aussi pour chaque lecteur : *sans taille* (comme une radio, par défaut),
+*par morceaux* (HTTP « chunked »), *4 Go* (taille WAV classique : environ 2 h en 96 kHz/24 bits,
+6 h en 48 kHz/16 bits ; le lecteur est alors relancé de lui-même), *très grande*. Si un lecteur
+refuse le flux ou s'arrête au bout de quelques secondes, essayer un autre format, puis une autre taille :
+le choix est retenu pour ce lecteur.
+
+- **Retard** : chaque lecteur met le flux en mémoire tampon, plus ou moins selon le modèle et le format ;
+  les lecteurs ne sont pas synchronisés entre eux (pour une écoute multipièce synchronisée, passer par
+  Music Assistant). Retards mesurés entre l'entrée du Pi et la sortie du lecteur :
+
+  | Lecteur                         | Format (Auto en gras)            | Retard              |
+  |---------------------------------|----------------------------------|---------------------|
+  | Volumio (MPD)                   | **WAV 96 kHz/24 bits**           | 0,1 s (+ sortie ALSA de Volumio) |
+  |                                 | FLAC · LPCM 16 bits · MP3        | 0,22 · 0,24 · 0,40 s |
+  | Lecteur Windows Media (Windows 11) | **FLAC 96 kHz/24 bits**       | 1,3 s               |
+  |                                 | WAV (4 Go ou très grande) · L16 · MP3 | 3,2 · 3,7 à 5,7 · 6,2 s |
+  | TV Philips 58PUS7805            | **LPCM 16 bits 48 kHz**          | non mesurable (la TV ne donne pas sa position) |
+
+  Les formats convertis (FLAC, MP3, 16 bits à partir de 96 kHz) passent par ffmpeg sans analyse préalable
+  de l'entrée, et l'audio accumulé pendant son lancement (environ 1 s sur un Pi 2) est écarté : la
+  conversion n'ajoute que quelques dizaines de millisecondes.
+- **Continuité** : si l'émetteur s'arrête (réglage appliqué, redémarrage), les lecteurs reçoivent du
+  silence et continuent ; si le format de la source change, ils sont relancés dans le nouveau format.
+  Un lecteur arrêté sur l'appareil (télécommande, autre source) n'est pas relancé.
+- **Redémarrage** : *Appliquer* redémarre le service DLNA ; les lecteurs qui jouaient reprennent seuls
+  (dans les 15 minutes). Désactiver le flux DLNA arrête les lecteurs.
+- **Débit** : 4,6 Mbit/s par lecteur en WAV 96 kHz/24 bits, 1,5 Mbit/s en 48 kHz/16 bits, 0,3 Mbit/s en MP3.
+  Paquets perdus (onglet Statut) : le lecteur lit plus lentement que la source (horloges légèrement
+  différentes, réseau saturé) ; quelques-uns par heure sont normaux.
+- **Sécurité** : comme tout serveur DLNA, le flux (port 8930) et le serveur de médias sont accessibles
+  sans mot de passe depuis le réseau local ; le service tourne sous un utilisateur sans droits.
+
+**Lecteurs testés ou connus** :
+
+- **PC Windows** (testé sur deux PC Windows 11) : le *Lecteur Windows Media* hérité (`wmplayer.exe`, pas le nouveau « Lecteur
+  multimédia ») est un lecteur DLNA s'il est autorisé : menu *Diffuser en continu* → *Autoriser le
+  contrôle à distance de mon lecteur* et *Autoriser automatiquement les périphériques à lire mon
+  contenu*. Le réseau Windows doit être en profil *Privé* (un réseau *Public* masque le lecteur).
+  Laisser le lecteur ouvert. Le Pi apparaît aussi dans l'Explorateur, rubrique *Réseau* →
+  *Périphériques multimédias*. *Auto* lui envoie du FLAC : 1,3 s de retard, contre 3,2 s en WAV et
+  plus de 4 s en L16 ou MP3. Le lecteur Windows refuse un WAV *sans taille* : il reçoit
+  automatiquement le WAV en taille *4 Go* ; FLAC et MP3 fonctionnent sans taille ; il ne lit pas le
+  LPCM 24 bits.
+- **Volumio** : lecteur DLNA (`upmpdcli`) activé par défaut, nom de l'appareil Volumio ; il accepte tous
+  les formats sauf le LPCM 24 bits, y compris WAV 96 kHz/24 bits (*Auto*, le plus rapide : 0,1 s). Son volume n'est réglable depuis la page que si le
+  contrôle du volume est activé dans Volumio (*Lecture* → *Mode de contrôle du volume*) ; un arrêt
+  depuis Volumio peut y laisser affiché « lecture » alors que le flux est bien arrêté.
+- **TV Philips** (58PUS7805, Android TV) : formats LPCM 16 bits 44,1/48 kHz, MP3, AAC, WMA ; *Auto*
+  choisit le LPCM 16 bits 48 kHz (converti par ffmpeg depuis 96 kHz). La TV ouvre plusieurs connexions
+  d'essai avant de lire : le son arrive après 8 à 10 s.
+- **Amplis Marantz / Denon** : la fonction DLNA (*Network*, *Media Server*, *HEOS*) se commande depuis
+  la page web ou depuis l'ampli, rubrique *Serveur multimédia* → `AudioPiTx` → *Entrée ligne*. En cas
+  de refus, essayer **LPCM 16 bits** (format obligatoire DLNA), puis **MP3**.
+
+---
+
+## 6 ter. Plugins
+
+Un **plugin** ajoute une fonction à AudioPiTx sans toucher au reste : il reçoit une copie du son (après
+l'égaliseur) ou les niveaux de l'émetteur, et en fait ce qu'il veut. Tout se gère depuis l'onglet **Plugins**
+de la page web :
+
+- **Ajouter** : un plugin fourni avec AudioPiTx (un clic), une **archive ZIP** envoyée depuis le navigateur,
+  ou une **adresse** (archive `.zip`, ou dépôt GitHub `https://github.com/compte/plugin`). Une nouvelle version
+  d'un plugin déjà installé le **met à jour** en gardant ses réglages ;
+- **activer / désactiver** (le plugin démarre aussi avec le Pi), **régler** (formulaire généré d'après le
+  plugin, comme les autres zones : **Appliquer** redémarre le plugin), **boutons d'action**, **état** en direct,
+  **journal**, lien vers **sa page** s'il en a une, **redémarrer**, **désinstaller** (réglages et données effacés).
+
+![Onglet Plugins : Alerte de signal et Enregistreur installés, ajout d'un plugin](docs/img/interface-plugins.png)
+
+Plugins fournis :
+
+| Plugin                | Rôle                                                                                         |
+|-----------------------|----------------------------------------------------------------------------------------------|
+| **Alerte de signal**  | Appelle une adresse web quand le son arrive, puis après un silence réglable : allumer un ampli ou lancer une scène Home Assistant (webhook), notification (ntfy.sh)… Corps JSON `{"event": "on", "level_db": -12.5}` en POST. Boutons de test. |
+| **Enregistreur**      | Enregistre l'entrée en WAV (format de la source) sur la carte SD, quand le son arrive ou à la demande ; fichiers découpés, plus anciens effacés au-delà de la place permise, arrêt si la carte se remplit. Les enregistrements se téléchargent sur sa page (port 8940). 96 kHz / 24 bits : 2 Go par heure, environ 8 % d'un cœur. |
+
+**Sécurité.** Chaque plugin tourne dans son propre service (`audiopitx-plugin-ID`), sous un **utilisateur sans
+droits créé par systemd** (`DynamicUser`) : système en lecture seule, son propre code compris ; pas d'accès aux
+réglages d'AudioPiTx ni aux autres plugins ; pas d'accès aux périphériques, sauf groupes demandés (`gpio`, `i2c`…) ;
+mémoire limitée à 300 Mo ; priorité plus basse que l'émetteur et les flux. Les dépendances Python s'installent sous
+l'utilisateur `nobody`, jamais en root. Un plugin peut tout de même utiliser le réseau et lire le son :
+**n'installez que des plugins de confiance**, et protégez la page par un mot de passe si le réseau est partagé.
+
+### Écrire un plugin
+
+Un dossier (ou une archive ZIP de ce dossier) avec un fichier `plugin.json` et le programme :
+
+```json
+{
+  "id": "mon-plugin",
+  "name": "Mon plugin",
+  "version": "1.0.0",
+  "author": "Moi",
+  "description": "Ce qu'il fait, en une ou deux phrases (affiché dans la page).",
+  "exec": ["python3", "main.py"],
+  "settings": [
+    {"key": "SEUIL_DB", "label": "Seuil (dBFS)", "type": "number", "min": -90, "max": 0, "step": 1, "default": -50,
+     "help": "Texte d'aide sous le champ"},
+    {"key": "ADRESSE", "label": "Adresse à appeler", "type": "url", "required": true},
+    {"key": "MODE", "label": "Mode", "type": "select", "default": "a", "options": [["a", "Premier"], ["b", "Second"]]}
+  ],
+  "actions": [{"id": "test", "label": "Tester", "confirm": "Envoyer un test ?"}],
+  "web_port": 8950,
+  "groups": [],
+  "requires": []
+}
+```
+
+| Champ        | Rôle                                                                                       |
+|--------------|--------------------------------------------------------------------------------------------|
+| `id`         | Identifiant unique : 2 à 32 caractères `a-z`, `0-9`, `-`                                    |
+| `exec`       | Commande lancée dans le dossier du plugin : `python3`, `sh`, `bash` ou un programme du plugin, puis ses arguments |
+| `settings`   | Réglages de la page (40 max) : `key` (MAJUSCULES, passée en **variable d'environnement**), `label`, `type` (`text`, `password`, `number`, `bool`, `select`, `url`), `default`, `help`, `required` ; `min`, `max`, `step` (nombres), `options` (choix), `maxlength` (textes) |
+| `actions`    | Boutons de la page (8 max) ; le plugin les lit avec `ap.command()`                          |
+| `web_port`   | Port de la page du plugin (lien « Ouvrir sa page »), ou clé du réglage qui le contient      |
+| `groups`     | Accès matériel : `audio`, `gpio`, `i2c`, `spi`, `dialout`, `video`                         |
+| `requires`   | Programmes système nécessaires (`ffmpeg`…) : le plugin ne s'active pas s'ils manquent (à installer avec `apt`) |
+| `requirements.txt` | (fichier à côté de `plugin.json`) dépendances Python, installées dans un environnement propre au plugin |
+
+La bibliothèque `audiopitx_plugin` (Python standard, déjà dans le chemin du plugin) fait le reste :
+
+```python
+import audiopitx_plugin as ap
+
+seuil = ap.setting("SEUIL_DB", -50, float)     # réglage de la page (str par défaut, ou int, float, bool)
+ap.log("démarrage")                            # journal, visible dans la page
+
+with ap.Audio() as audio:                      # copie du flux de l'émetteur, après l'égaliseur
+    for pkt in audio:                          # un paquet VBAN toutes les ~2,5 ms ; None après 1 s sans son
+        if pkt is None:
+            continue
+        pkt.pcm, pkt.rate, pkt.bits, pkt.ch    # PCM entrelacé, petit-boutiste, 16 ou 24 bits
+        if ap.command() == "test":             # bouton d'action pressé
+            ...
+        ap.status("En marche", ok=True, Niveau=f"{ap.peak_db():.0f} dBFS")   # état affiché (à republier < 30 s)
+```
+
+Aussi : `ap.level()` (niveaux et format publiés par l'émetteur 20 fois par seconde), `ap.peak_db()`,
+`ap.STATE_DIR` (données conservées : `/var/lib/private/audiopitx-plugin-ID`), `ap.stopping` (arrêt demandé).
+Pour un plugin dans un autre langage : réglages en variables d'environnement, état dans
+`$RUNTIME_DIRECTORY/status.json` (`{"t": heure_unix, "text": "…", "ok": true, "items": [["clé", "valeur"]]}`),
+actions dans `$RUNTIME_DIRECTORY/cmd`, flux audio : écrire chaque seconde le port UDP local où recevoir les paquets
+VBAN dans `/dev/shm/audiopitx-monitor-plugin-ID`. Les exemples complets sont dans [`plugins/`](plugins/).
+
+Essai sur le Pi sans passer par la page :
+```bash
+cd plugins/mon-plugin && PYTHONPATH=/opt/audiopitx-plugins/lib AUDIOPITX_PLUGIN_ID=essai SEUIL_DB=-40 python3 main.py
+```
+
+---
+
 ## 7. Vérifications en ligne de commande
 
 ```bash
@@ -294,8 +490,13 @@ systemctl status audiopitx-emitter audiopitx-web audiopitx-sendspin
 journalctl -u audiopitx-emitter -f
 journalctl -u audiopitx-sendspin -f          # passerelle Sendspin : connexion de MA, début/fin de flux
 cat /dev/shm/audiopitx-sendspin.json         # état de la passerelle Sendspin
+journalctl -u audiopitx-dlna -f              # DLNA : lecteurs trouvés, lectures, relances
+cat /dev/shm/audiopitx-dlna.json             # état du flux DLNA (lecteurs, auditeurs)
+curl -s http://localhost:8930/s/wav/none/0/test/x.wav | head -c 3000000 > dlna.wav   # 5 s du flux DLNA
 cat /dev/shm/audiopitx-level                 # niveaux et compteurs publiés par l'émetteur (20/s)
 cat /etc/default/audiopitx-eq                # réglage enregistré de l'égaliseur
+systemctl list-units 'audiopitx-plugin-*'    # plugins installés et leur état
+journalctl -u audiopitx-plugin-recorder -f   # journal d'un plugin
 
 # Enregistrer 5 s directement depuis la carte (l'émetteur l'occupe : l'arrêter d'abord)
 sudo systemctl stop audiopitx-emitter
@@ -319,12 +520,20 @@ gcc -O2 -o /tmp/test_dsp emitter/test_dsp.c -lasound -lm && /tmp/test_dsp
 | « Pas de signal I2S » sur la page                | Aucun échantillon depuis 1 s : carte pas en **Master**, non alimentée, BCK/LRCK mal branchés |
 | Vumètre au plancher, pas d'erreur                | DOUT mal branché (GPIO20 / broche 38) ou pas de signal  |
 | Voyant de saturation en **sortie** seulement     | Égaliseur ou gain trop poussés : baisser le gain général |
-| Craquements, « débordements ALSA » qui augmentent | Tampon ALSA → 4096 ; utiliser l'Ethernet               |
+| Craquements, « débordements ALSA » qui augmentent | Tampon ALSA → 4096, période → 512 ; utiliser l'Ethernet |
 | Paquets UDP/s à 0                                | Service arrêté : voir le journal sur la page            |
 | Alimentation « sous-tension »                    | Alimentation 5 V trop faible ou câble trop fin          |
 | Sendspin « En attente de MA »                    | Music Assistant < 2.11, autre sous-réseau (mDNS non relayé), port 8928 filtré |
 | Sendspin « Non installé »                        | Relancer `sudo ./install.sh` avec un accès internet     |
 | Entrée Sendspin absente des sources de MA        | Entrée pas encore approuvée dans MA, ou *Appairage obligatoire* sans appairage |
+| DLNA : aucun lecteur trouvé                      | Lecteur éteint ou en veille profonde, autre sous-réseau (SSDP non relayé), pare-feu (UDP 1900) |
+| DLNA : le lecteur refuse ou s'arrête aussitôt    | Format ou taille annoncée non acceptés : essayer LPCM 16 bits, MP3, puis une autre taille |
+| DLNA : Lecteur Windows Media absent de la liste  | Lecteur fermé, ou *Autoriser le contrôle à distance* non coché ; réseau Windows en profil *Public* |
+| DLNA : « annonces impossibles (port 1900 occupé) » | Un autre serveur DLNA tourne sur le Pi (minidlna…) : l'arrêter |
+| DLNA : FLAC, MP3, 16 bits grisés                 | ffmpeg absent : relancer `sudo ./install.sh` avec un accès internet |
+| Plugin : « Installation impossible »             | Message affiché : `plugin.json` invalide, archive sans `plugin.json` à la racine (ou dans un seul dossier), pip sans accès internet |
+| Plugin « Arrêté sur erreur »                     | Voir son journal (onglet Plugins) ; un plugin qui plante 5 fois en 2 min n'est plus relancé : **Redémarrer** |
+| Plugin : pas de son (`ap.Audio` ne reçoit rien)  | Émetteur arrêté, ou 8 plugins lisent déjà le son (maximum)  |
 
 ---
 
@@ -339,36 +548,51 @@ gcc -O2 -o /tmp/test_dsp emitter/test_dsp.c -lasound -lm && /tmp/test_dsp
 | `audiopitx-emitter.conf`         | Configuration par défaut → `/etc/default/audiopitx-emitter`            |
 | `audiopitx-eq.conf`              | Égaliseur par défaut (plat) → `/etc/default/audiopitx-eq`              |
 | `audiopitx-sendspin.conf`        | Réglages Sendspin par défaut (désactivé) → `/etc/default/audiopitx-sendspin` |
+| `audiopitx-dlna.conf`            | Réglages DLNA par défaut (désactivé) → `/etc/default/audiopitx-dlna`   |
 | `audiopitx-emitter.service`      | Service de l'émetteur                                                  |
 | `audiopitx-web.service`          | Service de la page web (port 80)                                       |
 | `audiopitx-sendspin.service`     | Service de la passerelle Sendspin                                      |
+| `audiopitx-dlna.service`         | Service du flux DLNA                                                   |
+| `dlna/audiopitx_dlna.py`         | Flux DLNA : SSDP, serveur de médias, envoi vers les lecteurs (Python standard) |
 | `sendspin/audiopitx_sendspin.py` | Passerelle Sendspin (rôle source, bibliothèque `aiosendspin`)          |
 | `sendspin/requirements.txt`      | Versions figées d'`aiosendspin` et de ses dépendances                  |
 | `web/audiopitx_web.py`           | Serveur web (Python standard, aucune dépendance)                       |
-| `web/index.html`                 | Page web : console (écoute, égaliseur), statut, flux & réglages, système |
+| `web/audiopitx_plugins.py`       | Gestion des plugins : installation, services isolés, réglages, état     |
+| `web/index.html`                 | Page web : console (écoute, égaliseur), statut, flux & réglages, plugins, système |
+| `plugins/sdk/audiopitx_plugin.py`| Bibliothèque des plugins (réglages, état, niveaux, flux audio, actions) |
+| `plugins/signal-webhook/`, `plugins/recorder/` | Plugins fournis : Alerte de signal, Enregistreur              |
 
 ### Détails techniques
 - Le noyau Raspberry Pi n'inclut pas de pilote `wm8782` : l'overlay utilise le codec générique
   `adau7002` (capture I2S sans registres), suffisant puisque la WM8782 se règle par cavaliers.
 - **`audiopitx-emitter`** remplace `vban_emitter` ([quiniouben/vban](https://github.com/quiniouben/vban)),
   avec des paquets identiques (en-tête VBAN, 239 trames par paquet en 24 bits stéréo, 256 en 16 bits) :
-  - il lit la carte directement en `S32_LE`, sans dsnoop ni conversion, par périodes entières
-    (tampon ÷ 4) : le processus dort entre deux périodes. L'ancienne chaîne (`vban_emitter` sur
+  - il lit la carte directement en `S32_LE`, sans dsnoop ni conversion, par périodes entières de
+    256 trames (2,7 ms à 96 kHz, réglable) : le processus dort entre deux périodes. Le tampon ALSA
+    (2048 ou 4096 trames) n'est qu'une marge contre les débordements : il n'ajoute pas de retard. L'ancienne chaîne (`vban_emitter` sur
     dsnoop + `arecord` pour le vumètre) attendait en boucle active et occupait **deux cœurs à 100 %** ;
     `audiopitx-emitter` utilise environ **15 % d'un cœur**, égaliseur 4 bandes compris ;
   - égaliseur en double précision (filtres biquadratiques du *Audio EQ Cookbook*), réglages lissés
     sur ~10 ms, fondu de 20 ms pour le bypass ; en bypass établi, les échantillons sont recopiés
     tels quels ;
-  - copies locales du flux : la page web (`/dev/shm/audiopitx-monitor`) et la passerelle Sendspin
-    (`/dev/shm/audiopitx-monitor-sendspin`) écrivent le port UDP local où elles attendent les paquets et
+  - copies locales du flux : la page web (`/dev/shm/audiopitx-monitor`), la passerelle Sendspin
+    (`/dev/shm/audiopitx-monitor-sendspin`) et le flux DLNA (`/dev/shm/audiopitx-monitor-dlna`) écrivent le port UDP local où elles attendent les paquets et
     le rafraîchissent chaque seconde ; `audiopitx-emitter` relit ces fichiers toutes les 100 ms et n'envoie de
-    copie que s'ils ont moins de 3 s. Le navigateur reçoit les paquets VBAN bruts (`/api/listen`),
+    copie que s'ils ont moins de 3 s. Les plugins (`/dev/shm/audiopitx-monitor-plugin-ID`, 8 au plus) sont
+    découverts toutes les 0,5 s. Le navigateur reçoit les paquets VBAN bruts (`/api/listen`),
     les décode et les joue par Web Audio (environ 15 % d'un cœur pour Python pendant l'écoute) ;
   - passerelle Sendspin : `aiosendspin` 14 (la bibliothèque de Music Assistant 2.11.1) gère le
     chiffrement Noise, l'appairage et la synchronisation d'horloge ; la passerelle regroupe les
     paquets VBAN en blocs d'environ 20 ms horodatés à l'heure de capture (horloge d'échantillons
     continue, recalée en douceur) : le PCM VBAN est déjà au format Sendspin, rien n'est converti.
     Identité et appairages : `/var/lib/audiopitx-sendspin` ;
+  - flux DLNA (`audiopitx-dlna`, Python standard) : annonces et recherches SSDP (UDP 1900), serveur de
+    médias UPnP (ContentDirectory, ConnectionManager), point de contrôle (AVTransport, RenderingControl)
+    et flux HTTP (port 8930). Le PCM VBAN devient un flux WAV ou LPCM par simple ajout d'un en-tête
+    (ou inversion d'octets pour le LPCM) ; FLAC, MP3 et rééchantillonnage passent par un processus
+    `ffmpeg` par lecteur. Chaque lecteur a sa file d'attente (≈ 3,7 s) : s'il lit plus lentement que
+    la source, les paquets les plus anciens sont perdus. Identifiant UPnP et préférences des lecteurs :
+    `/var/lib/audiopitx-dlna` ;
   - réglage en cours lu dans `/dev/shm/audiopitx-eq` (écrit par la page web, mémoire vive), sinon dans
     `/etc/default/audiopitx-eq` (écrit 2 s après le dernier changement, pour épargner la carte SD) ;
   - niveaux d'entrée et de sortie, compteurs (paquets, erreurs d'envoi, débordements) publiés
@@ -385,4 +609,5 @@ gcc -O2 -o /tmp/test_dsp emitter/test_dsp.c -lasound -lm && /tmp/test_dsp
 [MIT](LICENSE). Bibliothèques utilisées, installées sur le Pi par `install.sh` (non incluses dans le dépôt) :
 - [alsa-lib](https://github.com/alsa-project/alsa-lib) (LGPL-2.1), pour la capture audio de l'émetteur ;
 - [aiosendspin](https://github.com/Sendspin/aiosendspin) (Apache-2.0) et ses dépendances, dont
-  `cpace` (Apache-2.0), `noiseprotocol` (MIT), `aiohttp` et `zeroconf`, pour la passerelle Sendspin.
+  `cpace` (Apache-2.0), `noiseprotocol` (MIT), `aiohttp` et `zeroconf`, pour la passerelle Sendspin ;
+- [FFmpeg](https://ffmpeg.org/) (paquet Debian, LGPL/GPL), facultatif, pour les formats DLNA FLAC, MP3 et 16 bits.
