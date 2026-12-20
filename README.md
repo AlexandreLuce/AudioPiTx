@@ -1,5 +1,12 @@
 # AudioPiTx : émetteur audio réseau VBAN, Sendspin et DLNA (Raspberry Pi + ADC I2S)
 
+[![Release](https://img.shields.io/github/v/release/AlexandreLuce/AudioPiTx?label=version)](https://github.com/AlexandreLuce/AudioPiTx/releases/latest)
+[![Licence MIT](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
+![Raspberry Pi 2](https://img.shields.io/badge/Raspberry%20Pi-2-c51a4a?logo=raspberrypi&logoColor=white)
+![Music Assistant](https://img.shields.io/badge/Music%20Assistant-VBAN%20%C2%B7%20Sendspin-18bcf2)
+![DLNA / UPnP](https://img.shields.io/badge/DLNA%20%2F%20UPnP-WAV%20%C2%B7%20FLAC%20%C2%B7%20MP3-f472b6)
+![96 kHz / 24 bits](https://img.shields.io/badge/audio-96%20kHz%20%2F%2024%20bits-2dd4bf)
+
 **AudioPiTx** transforme un Raspberry Pi 2 équipé d'une carte ADC I2S **WM8782** (avec quartz 24,576 MHz)
 en **entrée ligne réseau** pour **Music Assistant** : une platine, un préampli ou un lecteur CD branché
 au Pi devient une source écoutable sur tous les lecteurs de la maison, avec ou sans Music Assistant.
@@ -11,21 +18,26 @@ au Pi devient une source écoutable sur tous les lecteurs de la maison, avec ou 
 - **Égaliseur paramétrique 4 bandes** : gain, fréquence et largeur par bande, *kill* et bypass par bande,
   gain général, bypass au bit près ; réglages en direct, sans clic.
 - **Page web** (port 80) : vumètres d'entrée et de sortie, **écoute du flux dans le navigateur**,
-  réglages par flux, statut, redémarrage et extinction propre du Pi.
+  marche / arrêt et réglages de chaque flux, statut, redémarrage et extinction propre du Pi.
 - **Plugins** : fonctions ajoutées depuis la page web (alerte quand le son arrive, enregistreur, ou les vôtres),
   chacune dans un service isolé qui reçoit une copie du son.
 - **Léger** : émetteur en C, environ 15 % d'un cœur du Pi 2, égaliseur compris.
 
-> **In English:** AudioPiTx turns a Raspberry Pi 2 with a WM8782 I2S ADC board into a network line input for
-> [Music Assistant](https://music-assistant.io/). It streams the analog input at up to 96 kHz / 24-bit over
-> **VBAN** (UDP) and **Sendspin** (Music Assistant's native protocol, as an encrypted Live Input), and to any
-> **DLNA/UPnP** renderer (built-in media server, or pushed from the web page as WAV, LPCM, FLAC or MP3), through a
-> 4-band parametric equalizer with per-band kill and bypass. A built-in web interface (in French) shows input and
-> output level meters, lets you listen to the stream in the browser, configures each stream, and installs and manages
-> sandboxed **plugins** (signal-triggered webhook, recorder, or your own: a `plugin.json` manifest plus a program that
-> receives a copy of the audio). The emitter is
-> written in C (about 15 % of one core), the web server and the Sendspin and DLNA bridges in Python; `install.sh` sets up
-> everything on Raspberry Pi OS Lite.
+> **In English:** AudioPiTx turns a Raspberry Pi 2 with a WM8782 I2S ADC board into a **network line input**
+> (turntable, preamp, CD player, tape deck, TV audio) for [Music Assistant](https://music-assistant.io/) and
+> Home Assistant, and for any DLNA/UPnP player. It streams the analog input at up to **96 kHz / 24-bit** over:
+> - **VBAN** (UDP, standard VBAN packets, for Music Assistant's *VBAN Receiver* provider);
+> - **Sendspin** (Music Assistant's native protocol, as an encrypted Live Input);
+> - **DLNA/UPnP** (built-in media server, or pushed from the web page to Windows Media Player, Volumio, network
+>   amplifiers and smart TVs as WAV, LPCM, FLAC or MP3; latency down to 0.1 s on Volumio).
+>
+> Audio goes through a 4-band **parametric equalizer** (per-band kill and bypass). A built-in web interface (in
+> French) shows input and output **level meters**, lets you **listen to the stream in the browser** (~0.25 s
+> latency), turns each stream on and off, and installs and manages sandboxed **plugins** (signal-triggered
+> webhook for Home Assistant, WAV recorder, or your own: a `plugin.json` manifest plus a program that receives a
+> copy of the audio). The emitter is written in C (about 15 % of one Raspberry Pi 2 core, 2.7 ms capture
+> latency); the web server and the Sendspin and DLNA bridges are in Python; `install.sh` sets up everything on
+> Raspberry Pi OS Lite.
 
 ```
  Source audio ──► ADC WM8782 ──I2S──► Raspberry Pi 2 ────────┬─ VBAN/UDP 6980 ───────────┬─► Music Assistant ──► lecteurs
