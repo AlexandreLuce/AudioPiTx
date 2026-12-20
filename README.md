@@ -1,16 +1,19 @@
-# Transmetteur VBAN : Raspberry Pi 2 + ADC WM8782 → Music Assistant
+# AudioPiTx : émetteur audio réseau (Raspberry Pi 2 + ADC WM8782 → Music Assistant)
 
-Transforme un Raspberry Pi 2 équipé d'une carte ADC I2S **WM8782** (avec quartz 24,576 MHz)
-en source audio réseau **VBAN**, reçue par le plugin *VBAN Receiver* de **Music Assistant**.
-Un égaliseur 3 bandes avec gain général et bypass corrige le son avant l'envoi, et une page web
-permet de tout régler, de surveiller le flux et les niveaux, et d'éteindre proprement le Pi.
+**AudioPiTx** transforme un Raspberry Pi 2 équipé d'une carte ADC I2S **WM8782** (avec quartz 24,576 MHz)
+en source audio réseau pour **Music Assistant** : en **VBAN** (plugin *VBAN Receiver*) et, en option,
+en **Sendspin** (le protocole natif de Music Assistant : le Pi y apparaît comme entrée ligne).
+Un égaliseur paramétrique 4 bandes (kill et bypass par bande, gain général, bypass général) corrige
+le son avant l'envoi, et une page web permet de tout régler, d'**écouter le flux** dans le navigateur,
+de surveiller le flux et les niveaux, et d'éteindre proprement le Pi.
 
 ```
- Source audio ──► ADC WM8782 ──I2S──► Raspberry Pi 2 ──VBAN/UDP 6980──► Music Assistant ──► lecteurs
- (ligne)          (maître, 96 kHz)    vban_send (égaliseur) + page web :80
+ Source audio ──► ADC WM8782 ──I2S──► Raspberry Pi 2 ──┬─ VBAN/UDP 6980 ───────────┬─► Music Assistant ──► lecteurs
+ (ligne)          (maître, 96 kHz)    audiopitx-emitter        └─ Sendspin :8928 (option) ─┘
+                                      (égaliseur) + page web :80
 ```
 
-![Console : vumètres d'entrée et de sortie, égaliseur](docs/img/interface-console.png)
+![AudioPiTx, onglet Console : vumètres d'entrée et de sortie, égaliseur](docs/img/interface-console.png)
 
 ---
 
@@ -88,7 +91,7 @@ Variante : la masse peut aussi être prise en (39), à côté des signaux audio.
 **Raspberry Pi OS Lite (32-bit)** (sans bureau), installé avec **Raspberry Pi Imager** :
 
 1. *Appareil* : Raspberry Pi 2 → *OS* : Raspberry Pi OS (other) → **Raspberry Pi OS Lite (32-bit)**.
-2. *Modifier les réglages* : nom d'hôte `vban`, utilisateur + mot de passe, **activer SSH**,
+2. *Modifier les réglages* : nom d'hôte `audiopitx`, utilisateur + mot de passe, **activer SSH**,
    fuseau horaire.
 3. Écrire la carte, la mettre dans le Pi, brancher l'**Ethernet**, puis l'alimentation.
 4. Dans votre box, **réserver une IP fixe** pour le Pi (bail DHCP statique).
@@ -99,32 +102,42 @@ Variante : la masse peut aussi être prise en (39), à côté des signaux audio.
 
 Depuis votre ordinateur :
 ```bash
-git clone git@github.com:<votre-compte>/<ce-depot>.git vban-pi
-scp -r vban-pi vban@vban.local:
-ssh vban@vban.local
+git clone git@github.com:<votre-compte>/<ce-depot>.git AudioPiTx
+scp -r AudioPiTx audiopitx@audiopitx.local:
+ssh audiopitx@audiopitx.local
 ```
 Sur le Pi :
 ```bash
 sudo apt update && sudo apt full-upgrade -y
-cd vban-pi && sudo ./install.sh
+cd AudioPiTx && sudo ./install.sh
 sudo reboot
 ```
 
 `install.sh` :
-- installe les dépendances et compile l'émetteur `vban_send` (`emitter/vban_send.c`) ;
+- installe les dépendances et compile l'émetteur `audiopitx-emitter` (`emitter/audiopitx_emitter.c`) ;
 - compile et active l'overlay `i2s-adc-slave` (Pi esclave I2S) ;
 - désactive l'audio intégré (jack/HDMI) ;
-- installe les services `vban-emitter` et `vban-web` (démarrage automatique).
+- installe les services `audiopitx-emitter` et `audiopitx-web` (démarrage automatique) ;
+- installe la passerelle Sendspin (`/opt/audiopitx-sendspin`, environnement Python séparé avec
+  `aiosendspin`, téléchargé une fois : il faut un accès internet) ; son service `audiopitx-sendspin`
+  ne tourne que si Sendspin est activé dans la page web.
 
 ### Mise à jour
 
 Copier la nouvelle version du dépôt sur le Pi (comme ci-dessus), puis :
 ```bash
-cd vban-pi && sudo ./install.sh
+cd AudioPiTx && sudo ./install.sh
 ```
-Les réglages (`/etc/default/vban-emitter`, `/etc/default/vban-eq`) sont conservés ; pas besoin de
+Les réglages (`/etc/default/audiopitx-emitter`, `/etc/default/audiopitx-eq`, `/etc/default/audiopitx-sendspin`) sont conservés ; pas besoin de
 redémarrer le Pi. Depuis une version avec `vban_emitter`, le script retire l'ancien
 `/etc/asound.conf` (dsnoop), devenu inutile.
+
+Depuis **vban-pi** (ancien nom du projet, services `vban-*`), le script migre l'installation :
+anciens services arrêtés et retirés, réglages `/etc/default/vban-*` repris en `/etc/default/audiopitx-*`,
+égaliseur en cours, identité Sendspin (Music Assistant reconnaît le même appareil) et environnement
+Python conservés. L'adresse de la page ne change pas ; seul le nom d'hôte du Pi, s'il valait `vban`,
+reste à changer à la main si on le souhaite (`sudo hostnamectl set-hostname audiopitx` et la ligne
+`127.0.1.1` de `/etc/hosts`).
 
 > Les scripts doivent garder des fins de ligne LF : le fichier `.gitattributes` l'impose, même
 > pour un dépôt cloné sous Windows.
@@ -133,20 +146,29 @@ redémarrer le Pi. Depuis une version avec `vban_emitter`, le script retire l'an
 
 ## 5. Configuration (page web)
 
-Ouvrir **http://vban.local** (ou `http://IP-du-pi`), onglet **Réglages** :
+Ouvrir **http://audiopitx.local** (ou `http://IP-du-pi`), onglet **Flux & réglages**. En haut, la chaîne
+audio (entrée → égaliseur → VBAN / Sendspin) résume l'état de chaque étage ; un clic mène à ses réglages.
+Chaque zone a sa couleur et son bouton **Appliquer**, actif seulement après une modification (**Annuler**
+revient aux valeurs enregistrées) :
 
-1. **IP de Music Assistant** : l'adresse de la machine où tourne Music Assistant.
-2. **Port** : `6980` · **Nom du flux** : `Stream1` (à reprendre à l'identique dans MA).
-3. **Fréquence** : `96 000 Hz` · **Format** : `16 bits` pour commencer (puis `24 bits` si MA l'accepte).
-4. **Enregistrer et redémarrer l'émetteur**.
+1. **Source audio** (ambre, commune aux deux flux) : carte de capture, **fréquence** `96 kHz`,
+   **résolution** `16 bits` pour commencer (puis `24 bits` si MA l'accepte), canaux, tampon ALSA.
+2. **Flux VBAN** (turquoise) : **adresse de Music Assistant**, **port** `6980`, **nom du flux** `Stream1`
+   (à reprendre à l'identique dans MA) ; paquets/s, débit et incidents en direct.
+3. **Flux Sendspin** (violet) : voir *Sendspin (option)* plus bas.
 
-La page compte quatre onglets :
+Appliquer la source ou le flux VBAN redémarre l'émetteur (une à deux secondes de coupure, Sendspin compris).
+
+![Flux & réglages : chaîne audio, zones Source audio, Flux VBAN et Flux Sendspin](docs/img/interface-flux.png)
+
+En-tête : une pastille par flux (**VBAN**, **Sendspin**), l'égaliseur et le format transmis ; un clic
+sur une pastille ouvre la zone correspondante. La page compte quatre onglets :
 
 | Onglet       | Contenu                                                                                  |
 |--------------|------------------------------------------------------------------------------------------|
-| **Console**  | Vumètres **entrée** (ADC) et **sortie** (ce qui part sur le réseau) : crête, RMS, crête maintenue, voyant de saturation. Égaliseur. |
-| **Statut**   | Paquets VBAN/s (attendu ≈ 401,7/s à 96 kHz en 24 bits, 375/s en 16 bits), débit, CPU de l'émetteur, température, durée d'émission, incidents (envois UDP refusés, débordements ALSA), paramètres ALSA réels, journal. |
-| **Réglages** | Destination et paramètres audio (voir ci-dessus).                                        |
+| **Console**  | Vumètres **entrée** (ADC) et **sortie** (ce qui part sur le réseau) : crête, RMS, crête maintenue, voyant de saturation. **Écouter** : le flux envoyé, joué dans le navigateur. Égaliseur. |
+| **Statut**   | Une rangée par flux. **VBAN** : paquets/s (attendu ≈ 401,7/s à 96 kHz en 24 bits, 375/s en 16 bits), débit, incidents (envois UDP refusés, débordements ALSA). **Sendspin** : connexion à Music Assistant, blocs audio/s, signal. **Raspberry Pi** : CPU de l'émetteur, température, durée d'émission. Puis paramètres ALSA réels et journal. |
+| **Flux & réglages** | Chaîne audio, puis les zones Source audio, Flux VBAN et Flux Sendspin (voir ci-dessus). |
 | **Système**  | Démarrer / arrêter / redémarrer l'émetteur ; état du Pi (modèle, système, mémoire, carte SD, **alimentation** : sous-tension détectée) ; **redémarrer** ou **éteindre** le Pi. |
 
 Visez des crêtes d'entrée vers −6 dBFS ; en sortie, après égaliseur et gain, le voyant de
@@ -154,24 +176,45 @@ saturation ne doit pas s'allumer.
 
 ![Statut](docs/img/interface-statut.png)
 
+### Écouter le flux
+
+Bouton **Écouter** de la carte *Niveaux* : la page joue le flux exactement tel qu'il part vers Music
+Assistant (après égaliseur et gain), avec un réglage de volume et un retard d'environ 0,3 s.
+Tant qu'un navigateur écoute, `audiopitx-emitter` envoie une copie de chaque paquet au serveur web local, qui
+la relaie ; sans auditeur, rien n'est copié. Débit vers le navigateur : environ 4,6 Mbit/s en 96 kHz
+24 bits stéréo (prévoir le Wi-Fi ou l'Ethernet du réseau local, pas une connexion lente).
+
 ### Égaliseur
 
-| Bande            | Type     | Gain           | Fréquence        | Autre            |
-|------------------|----------|----------------|------------------|------------------|
-| **Graves**       | plateau  | −12 à +12 dB   | 30 à 500 Hz      |                  |
-| **Médiums**      | cloche   | −12 à +12 dB   | 150 Hz à 8 kHz   | largeur Q 0,3 à 5 |
-| **Aigus**        | plateau  | −12 à +12 dB   | 1,5 à 16 kHz     |                  |
-| **Gain général** |          | −24 à +12 dB   |                  |                  |
+Quatre bandes paramétriques ; chacune a son gain, sa fréquence, sa largeur (Q), un bouton **Kill**
+et un interrupteur **ON/BYP**.
 
+| Bande               | Forme              | Gain         | Fréquence        | Largeur Q                        |
+|---------------------|--------------------|--------------|------------------|----------------------------------|
+| **1 · Graves**      | plateau ou cloche  | −12 à +12 dB | 20 Hz à 2 kHz    | 0,3 à 5 (0,3 à 2 en plateau)     |
+| **2 · Bas-médium**  | cloche             | −12 à +12 dB | 40 Hz à 8 kHz    | 0,3 à 5                          |
+| **3 · Haut-médium** | cloche             | −12 à +12 dB | 200 Hz à 16 kHz  | 0,3 à 5                          |
+| **4 · Aigus**       | plateau ou cloche  | −12 à +12 dB | 1 à 20 kHz       | 0,3 à 5 (0,3 à 2 en plateau)     |
+| **Gain général**    |                    | −24 à +12 dB |                  |                                  |
+
+- **Kill** : coupe la zone de fréquences de la bande (−40 dB), comme le *kill* d'une table de mixage ;
+  ses réglages sont conservés. Une cloche très creusée a des flancs larges (environ −0,4 dB cinq
+  octaves plus loin pour Q = 1) ; un plateau coupé supprime tout le grave (ou l'aigu) au-delà de sa fréquence.
+- **ON/BYP** : met la bande hors service (0 dB) sans perdre ses réglages.
+- Plateau ↔ cloche (bandes 1 et 4) : la bande repasse par 0 dB avant de changer de forme, sans clic.
 - Boutons rotatifs : glisser vers le haut ou le bas, molette, flèches du clavier (Maj : réglage fin),
-  double-clic pour revenir à la valeur par défaut. Les pastilles **G**, **M**, **A** de la courbe
-  de réponse se déplacent aussi à la souris ou au doigt.
+  double-clic pour revenir à la valeur par défaut. Les pastilles **1** à **4** de la courbe de réponse
+  se déplacent aussi à la souris ou au doigt (molette : gain, Maj + molette : largeur Q). La courbe
+  montre la réponse totale et, en trait fin, celle de chaque bande.
 - Les changements s'appliquent **en direct** (moins de 100 ms, avec des transitions lissées : pas de
   clic) et sont **enregistrés automatiquement** 2 s après le dernier réglage
-  (`/etc/default/vban-eq`) : ils sont conservés au redémarrage.
+  (`/etc/default/audiopitx-eq`) : ils sont conservés au redémarrage.
 - **Bypass** : le signal est transmis sans aucun traitement, identique au bit près à ce que fournit
   la carte (fondu de 20 ms au basculement).
-- **Remise à zéro** : bandes et gain général à 0 dB (les fréquences sont conservées).
+- **Remise à zéro** : bandes et gain général à 0 dB, kill et bypass des bandes relâchés (fréquences,
+  largeurs et formes conservées).
+- Mise à jour depuis l'ancien égaliseur 3 bandes : `install.sh` conserve l'ancien réglage dans
+  `/etc/default/audiopitx-eq.3bandes` et remet l'égaliseur à plat.
 
 ### Éteindre le Raspberry Pi
 
@@ -183,10 +226,10 @@ quand le Pi répond de nouveau).
 Mot de passe (optionnel, recommandé si le réseau n'est pas de confiance puisque la page permet
 d'éteindre le Pi) :
 ```bash
-sudo systemctl edit vban-web
+sudo systemctl edit audiopitx-web
 #   [Service]
-#   Environment=VBAN_WEB_PASSWORD=monmotdepasse
-sudo systemctl restart vban-web
+#   Environment=AUDIOPITX_WEB_PASSWORD=monmotdepasse
+sudo systemctl restart audiopitx-web
 ```
 
 ---
@@ -202,21 +245,47 @@ Le flux apparaît comme source lisible sur n'importe quel lecteur de Music Assis
 Si le plugin n'apparaît pas, mettez Music Assistant à jour. Si rien n'est lu en 96 kHz,
 essayez 48 kHz (cavalier de la carte + page web) pour isoler le problème.
 
+### Sendspin (option)
+
+Sendspin est le protocole natif de Music Assistant (2.11 ou plus récent). Le Pi y joue le rôle
+**source** : Music Assistant le voit comme une **entrée ligne** (*Live Input*), sans plugin à ajouter.
+
+1. Page web, onglet **Flux & réglages**, zone *Flux Sendspin* : choisir le nom affiché dans Music
+   Assistant (par défaut `AudioPiTx`), puis basculer l'interrupteur **Activé** de l'en-tête de la zone
+   (appliqué immédiatement ; les autres champs se valident par **Appliquer**).
+2. Le Pi s'annonce en mDNS (`_sendspin._tcp`, port 8928) ; Music Assistant s'y connecte de lui-même
+   en quelques secondes (la zone affiche *Connecté, au repos*).
+3. Dans Music Assistant, **approuver l'entrée** de l'appareil, puis la choisir comme source d'un lecteur
+   ou d'un groupe. La zone affiche alors *Flux en cours*.
+
+- **Accès** : *Sans appairage* (par défaut) suffit sur un réseau domestique ; *Appairage obligatoire*
+  réserve l'entrée aux serveurs appairés. Pour appairer : **Appairer avec Music Assistant** (ouvre
+  l'appairage 5 minutes), lancer l'appairage depuis Music Assistant, puis saisir le code affiché par
+  la page. La liaison est chiffrée dans tous les cas (protocole Noise).
+- **Format** : celui du flux VBAN (par exemple 96 kHz, 24 bits, stéréo), envoyé en PCM sans conversion,
+  après égaliseur et gain ; environ 4,6 Mbit/s en 96 kHz/24 bits, seulement pendant l'écoute.
+- **Seuil de présence du signal** : au-dessus (crête de sortie) pendant 0,5 s, l'entrée est signalée
+  « présente » ; en dessous pendant 5 s, « absente ». Music Assistant peut s'en servir pour démarrer
+  et arrêter la lecture automatiquement.
+- La transmission VBAN continue en parallèle : on peut utiliser l'une, l'autre ou les deux.
+
 ---
 
 ## 7. Vérifications en ligne de commande
 
 ```bash
 arecord -l                                   # la carte "I2S-ADC" doit apparaître
-systemctl status vban-emitter vban-web
-journalctl -u vban-emitter -f
-cat /dev/shm/vban-level                      # niveaux et compteurs publiés par l'émetteur (20/s)
-cat /etc/default/vban-eq                     # réglage enregistré de l'égaliseur
+systemctl status audiopitx-emitter audiopitx-web audiopitx-sendspin
+journalctl -u audiopitx-emitter -f
+journalctl -u audiopitx-sendspin -f               # passerelle Sendspin : connexion de MA, début/fin de flux
+cat /dev/shm/audiopitx-sendspin.json              # état de la passerelle Sendspin
+cat /dev/shm/audiopitx-level                      # niveaux et compteurs publiés par l'émetteur (20/s)
+cat /etc/default/audiopitx-eq                     # réglage enregistré de l'égaliseur
 
 # Enregistrer 5 s directement depuis la carte (l'émetteur l'occupe : l'arrêter d'abord)
-sudo systemctl stop vban-emitter
+sudo systemctl stop audiopitx-emitter
 arecord -D hw:CARD=I2SADC,DEV=0 -f S32_LE -r 96000 -c 2 -d 5 test.wav
-sudo systemctl start vban-emitter
+sudo systemctl start audiopitx-emitter
 
 # Tests de l'égaliseur (sans carte son)
 gcc -O2 -o /tmp/test_dsp emitter/test_dsp.c -lasound -lm && /tmp/test_dsp
@@ -238,6 +307,9 @@ gcc -O2 -o /tmp/test_dsp emitter/test_dsp.c -lasound -lm && /tmp/test_dsp
 | Craquements, « débordements ALSA » qui augmentent | Tampon ALSA → 4096 ; utiliser l'Ethernet               |
 | Paquets UDP/s à 0                                | Service arrêté : voir le journal sur la page            |
 | Alimentation « sous-tension »                    | Alimentation 5 V trop faible ou câble trop fin          |
+| Sendspin « En attente de MA »                    | Music Assistant < 2.11, autre sous-réseau (mDNS non relayé), port 8928 filtré |
+| Sendspin « Non installé »                        | Relancer `sudo ./install.sh` avec un accès internet     |
+| Entrée Sendspin absente des sources de MA        | Entrée pas encore approuvée dans MA, ou *Appairage obligatoire* sans appairage |
 
 ---
 
@@ -246,33 +318,47 @@ gcc -O2 -o /tmp/test_dsp emitter/test_dsp.c -lasound -lm && /tmp/test_dsp
 | Fichier                 | Rôle                                                          |
 |-------------------------|---------------------------------------------------------------|
 | `install.sh`            | Installation complète et mise à jour                          |
-| `emitter/vban_send.c`   | Émetteur : capture ALSA, égaliseur, paquets VBAN, niveaux     |
-| `emitter/test_dsp.c`    | Tests de l'égaliseur (réponse des bandes, gain, bypass)       |
+| `emitter/audiopitx_emitter.c`   | Émetteur : capture ALSA, égaliseur, paquets VBAN, niveaux     |
+| `emitter/test_dsp.c`    | Tests de l'égaliseur (bandes, kill, bypass, transitions)      |
 | `i2s-adc-slave.dts`     | Overlay I2S (carte maître, pilote générique `adau7002`)       |
-| `vban-emitter.conf`     | Configuration par défaut → `/etc/default/vban-emitter`        |
-| `vban-eq.conf`          | Égaliseur par défaut (plat) → `/etc/default/vban-eq`          |
-| `vban-emitter.service`  | Service de l'émetteur                                         |
-| `vban-web.service`      | Service de la page web (port 80)                            |
-| `web/vban_web.py`       | Serveur web (Python standard, aucune dépendance)              |
-| `web/index.html`        | Page web : console, statut, réglages, système                 |
+| `audiopitx-emitter.conf`     | Configuration par défaut → `/etc/default/audiopitx-emitter`        |
+| `audiopitx-eq.conf`          | Égaliseur par défaut (plat) → `/etc/default/audiopitx-eq`          |
+| `audiopitx-emitter.service`  | Service de l'émetteur                                         |
+| `audiopitx-web.service`      | Service de la page web (port 80)                              |
+| `sendspin/audiopitx_sendspin.py` | Passerelle Sendspin (rôle source, bibliothèque `aiosendspin`) |
+| `sendspin/requirements.txt` | Versions figées d'`aiosendspin` et de ses dépendances     |
+| `audiopitx-sendspin.conf`    | Réglages Sendspin par défaut (désactivé) → `/etc/default/audiopitx-sendspin` |
+| `audiopitx-sendspin.service` | Service de la passerelle Sendspin                             |
+| `web/audiopitx_web.py`       | Serveur web (Python standard, aucune dépendance)              |
+| `web/index.html`        | Page web : console (écoute, égaliseur), statut, réglages, système |
 
 ### Détails techniques
 - Le noyau Raspberry Pi n'inclut pas de pilote `wm8782` : l'overlay utilise le codec générique
   `adau7002` (capture I2S sans registres), suffisant puisque la WM8782 se règle par cavaliers.
-- **`vban_send`** remplace `vban_emitter` ([quiniouben/vban](https://github.com/quiniouben/vban)),
+- **`audiopitx-emitter`** remplace `vban_emitter` ([quiniouben/vban](https://github.com/quiniouben/vban)),
   avec des paquets identiques (en-tête VBAN, 239 trames par paquet en 24 bits stéréo, 256 en 16 bits) :
   - il lit la carte directement en `S32_LE`, sans dsnoop ni conversion, par périodes entières
     (tampon ÷ 4) : le processus dort entre deux périodes. L'ancienne chaîne (`vban_emitter` sur
     dsnoop + `arecord` pour le vumètre) attendait en boucle active et occupait **deux cœurs à 100 %** ;
-    `vban_send` utilise environ **13 % d'un cœur**, égaliseur compris ;
+    `audiopitx-emitter` utilise environ **15 % d'un cœur**, égaliseur 4 bandes compris ;
   - égaliseur en double précision (filtres biquadratiques du *Audio EQ Cookbook*), réglages lissés
     sur ~10 ms, fondu de 20 ms pour le bypass ; en bypass établi, les échantillons sont recopiés
     tels quels ;
-  - réglage en cours lu dans `/dev/shm/vban-eq` (écrit par la page web, mémoire vive), sinon dans
-    `/etc/default/vban-eq` (écrit 2 s après le dernier changement, pour épargner la carte SD) ;
+  - copies locales du flux : la page web (`/dev/shm/audiopitx-monitor`) et la passerelle Sendspin
+    (`/dev/shm/audiopitx-monitor-sendspin`) écrivent le port UDP local où elles attendent les paquets et
+    le rafraîchissent chaque seconde ; `audiopitx-emitter` relit ces fichiers toutes les 100 ms et n'envoie de
+    copie que s'ils ont moins de 3 s. Le navigateur reçoit les paquets VBAN bruts (`/api/listen`),
+    les décode et les joue par Web Audio (environ 15 % d'un cœur pour Python pendant l'écoute) ;
+  - passerelle Sendspin : `aiosendspin` 14 (la bibliothèque de Music Assistant 2.11.1) gère le
+    chiffrement Noise, l'appairage et la synchronisation d'horloge ; la passerelle regroupe les
+    paquets VBAN en blocs d'environ 20 ms horodatés à l'heure de capture (horloge d'échantillons
+    continue, recalée en douceur) : le PCM VBAN est déjà au format Sendspin, rien n'est converti.
+    Identité et appairages : `/var/lib/audiopitx-sendspin` ;
+  - réglage en cours lu dans `/dev/shm/audiopitx-eq` (écrit par la page web, mémoire vive), sinon dans
+    `/etc/default/audiopitx-eq` (écrit 2 s après le dernier changement, pour épargner la carte SD) ;
   - niveaux d'entrée et de sortie, compteurs (paquets, erreurs d'envoi, débordements) publiés
-    20 fois par seconde dans `/dev/shm/vban-level`, lus par la page web : plus de second lecteur
+    20 fois par seconde dans `/dev/shm/audiopitx-level`, lus par la page web : plus de second lecteur
     audio pour le vumètre ;
   - priorité temps réel modérée (`SCHED_FIFO` 20) pour ne pas déborder si le Pi est chargé.
-- Les commandes de la page (POST) exigent l'en-tête `X-VBAN` : un autre site ouvert dans le
+- Les commandes de la page (POST) exigent l'en-tête `X-AudioPiTx` : un autre site ouvert dans le
   navigateur ne peut pas éteindre le Pi à votre insu.

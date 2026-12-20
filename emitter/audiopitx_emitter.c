@@ -1,17 +1,21 @@
 /*
- * vban_send : émetteur VBAN pour Raspberry Pi + ADC I2S, avec égaliseur.
+ * audiopitx-emitter : émetteur VBAN pour Raspberry Pi + ADC I2S, avec égaliseur.
  *
- *   ADC (ALSA, S32) -> égaliseur 3 bandes + gain général (ou bypass) -> paquets VBAN/UDP
+ *   ADC (ALSA, S32) -> égaliseur paramétrique 4 bandes + gain général (ou bypass) -> paquets VBAN/UDP
  *
+ * - Chaque bande : gain, fréquence, largeur (Q), « kill » (bande coupée à -40 dB) et bypass
+ *   (bande neutre), réglages conservés. Bandes 1 et 4 : plateau ou cloche ; 2 et 3 : cloche.
  * - Lit la carte directement (sans dsnoop ni conversion) par périodes entières : le
  *   processus dort entre deux périodes au lieu de tourner en boucle.
  * - Réglages de l'égaliseur relus à chaud (fichier surveillé toutes les 100 ms), avec
  *   transitions lissées : pas de clic quand on tourne un bouton ou que l'on bascule le bypass.
  * - Bypass : le signal est transmis tel quel, au bit près (stéréo).
+ * - Écoute depuis la page web et pont Sendspin : tant qu'un fichier « moniteur » (tmpfs) est
+ *   rafraîchi, une copie de chaque paquet part aussi vers le port local qu'il indique.
  * - Publie 20 fois par seconde les niveaux d'entrée et de sortie et ses compteurs dans un
  *   petit fichier JSON (tmpfs) lu par la page web : plus besoin d'un second lecteur audio.
  *
- * Compilation : gcc -O2 -Wall -o vban_send vban_send.c -lasound -lm
+ * Compilation : gcc -O2 -Wall -o audiopitx-emitter audiopitx_emitter.c -lasound -lm
  */
 #define _GNU_SOURCE
 #include <alsa/asoundlib.h>
@@ -19,6 +23,7 @@
 #include <getopt.h>
 #include <math.h>
 #include <netdb.h>
+#include <netinet/in.h>
 #include <signal.h>
 #include <stdarg.h>
 #include <stdint.h>
@@ -30,7 +35,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define VERSION          "1.0"
+#define VERSION          "1.3"
 #define VBAN_HEADER      28
 #define VBAN_MAX_PACKET  1464
 #define VBAN_MAX_DATA    (VBAN_MAX_PACKET - VBAN_HEADER)
@@ -56,32 +61,53 @@ static void logmsg(const char *fmt, ...)
 
 /* ------------------------------------------------------------------ Égaliseur */
 
+#define NB      4               /* bandes */
+#define KILL_DB (-40.0)         /* niveau d'une bande coupée (« kill ») */
+
+typedef struct {
+    int    shelf;               /* 1 = plateau (bandes 1 et 4 seulement), 0 = cloche */
+    int    kill;                /* 1 = bande coupée à KILL_DB */
+    double gain, freq, q;       /* dB, Hz, largeur */
+    int    byp;                 /* 1 = bande neutre (0 dB), réglages conservés */
+} band_t;
+
 typedef struct {
     int    bypass;
-    double gain;                    /* gain général, dB */
-    double low_gain, low_freq;      /* plateau grave */
-    double mid_gain, mid_freq, mid_q; /* cloche médium */
-    double high_gain, high_freq;    /* plateau aigu */
+    double gain;                /* gain général, dB */
+    band_t b[NB];
 } eq_t;
 
-static const eq_t EQ_DEFAULT = { 0, 0.0, 0.0, 120.0, 0.0, 1000.0, 0.9, 0.0, 8000.0 };
+/* Plages de fréquence de chaque bande ; seules les bandes extrêmes peuvent être en plateau. */
+static const struct { double fmin, fmax; int can_shelf; } BAND_LIM[NB] = {
+    { 20, 2000, 1 }, { 40, 8000, 0 }, { 200, 16000, 0 }, { 1000, 20000, 1 }
+};
+
+static const eq_t EQ_DEFAULT = { 0, 0.0, {
+    /* plateau, kill, gain, fréquence, Q, bypass */
+    { 1, 0, 0.0, 100.0, 0.71, 0 }, { 0, 0, 0.0, 400.0, 1.0, 0 }, { 0, 0, 0.0, 2500.0, 1.0, 0 }, { 1, 0, 0.0, 8000.0, 0.71, 0 }
+} };
 
 static double clampd(double v, double lo, double hi) { return v < lo ? lo : v > hi ? hi : v; }
 
 static void eq_sanitize(eq_t *e, double fs)
 {
-    e->bypass    = e->bypass ? 1 : 0;
-    e->gain      = clampd(e->gain, -24.0, 12.0);
-    e->low_gain  = clampd(e->low_gain, -12.0, 12.0);
-    e->mid_gain  = clampd(e->mid_gain, -12.0, 12.0);
-    e->high_gain = clampd(e->high_gain, -12.0, 12.0);
-    e->low_freq  = clampd(e->low_freq, 30.0, 500.0);
-    e->mid_freq  = clampd(e->mid_freq, 150.0, 8000.0);
-    e->mid_q     = clampd(e->mid_q, 0.3, 5.0);
-    e->high_freq = clampd(e->high_freq, 1500.0, fmin(16000.0, fs * 0.45));
+    int i;
+    e->bypass = e->bypass ? 1 : 0;
+    e->gain   = clampd(e->gain, -24.0, 12.0);
+    for (i = 0; i < NB; i++) {
+        band_t *b = &e->b[i];
+        b->shelf = BAND_LIM[i].can_shelf && b->shelf ? 1 : 0;
+        b->kill  = b->kill ? 1 : 0;
+        b->byp   = b->byp ? 1 : 0;
+        b->gain  = clampd(b->gain, -12.0, 12.0);
+        b->freq  = clampd(b->freq, BAND_LIM[i].fmin, fmin(BAND_LIM[i].fmax, fs * 0.45));
+        b->q     = clampd(b->q, 0.3, b->shelf ? 2.0 : 5.0);   /* plateau : Q > 2 = bosse excessive */
+    }
 }
 
-/* Fichier KEY=VALUE (EQ_BYPASS, EQ_GAIN, EQ_LOW_GAIN, ...). Clés absentes : valeurs par défaut. */
+/* Fichier KEY=VALUE (EQ_BYPASS, EQ_GAIN, EQ_B1_GAIN, EQ_B1_FREQ, EQ_B1_Q, EQ_B1_KILL, EQ_B1_BYPASS,
+ * EQ_B1_SHELF...).
+ * Clés absentes : valeurs par défaut. */
 static int eq_load(const char *path, eq_t *e)
 {
     FILE *f = fopen(path, "r");
@@ -102,15 +128,20 @@ static int eq_load(const char *path, eq_t *e)
         d = strtod(v, &end);
         if (end == v || !isfinite(d))
             continue;
-        if      (!strcmp(k, "EQ_BYPASS"))    e->bypass = d != 0;
-        else if (!strcmp(k, "EQ_GAIN"))      e->gain = d;
-        else if (!strcmp(k, "EQ_LOW_GAIN"))  e->low_gain = d;
-        else if (!strcmp(k, "EQ_LOW_FREQ"))  e->low_freq = d;
-        else if (!strcmp(k, "EQ_MID_GAIN"))  e->mid_gain = d;
-        else if (!strcmp(k, "EQ_MID_FREQ"))  e->mid_freq = d;
-        else if (!strcmp(k, "EQ_MID_Q"))     e->mid_q = d;
-        else if (!strcmp(k, "EQ_HIGH_GAIN")) e->high_gain = d;
-        else if (!strcmp(k, "EQ_HIGH_FREQ")) e->high_freq = d;
+        if (!strcmp(k, "EQ_BYPASS"))
+            e->bypass = d != 0;
+        else if (!strcmp(k, "EQ_GAIN"))
+            e->gain = d;
+        else if (!strncmp(k, "EQ_B", 4) && k[4] >= '1' && k[4] < '1' + NB && k[5] == '_') {
+            band_t *b = &e->b[k[4] - '1'];
+            const char *p = k + 6;
+            if      (!strcmp(p, "GAIN"))  b->gain = d;
+            else if (!strcmp(p, "FREQ"))  b->freq = d;
+            else if (!strcmp(p, "Q"))     b->q = d;
+            else if (!strcmp(p, "KILL"))  b->kill = d != 0;
+            else if (!strcmp(p, "SHELF")) b->shelf = d != 0;
+            else if (!strcmp(p, "BYPASS")) b->byp = d != 0;
+        }
     }
     fclose(f);
     return 0;
@@ -120,17 +151,16 @@ typedef struct { double b0, b1, b2, a1, a2; } coef_t;
 typedef struct { double z1, z2; } bq_t;
 enum { LOWSHELF, PEAK, HIGHSHELF };
 
-/* Filtres du « Audio EQ Cookbook » (R. Bristow-Johnson), plateaux de pente S = 1. */
+/* Filtres du « Audio EQ Cookbook » (R. Bristow-Johnson) ; plateaux réglés par Q (0,71 = pente S 1). */
 static coef_t design(int type, double fs, double f, double db, double q)
 {
     double A = pow(10.0, db / 40.0), w = 2.0 * M_PI * f / fs, c = cos(w), s = sin(w);
-    double b0, b1, b2, a0, a1, a2;
+    double b0, b1, b2, a0, a1, a2, al = s / (2.0 * q);
     if (type == PEAK) {
-        double al = s / (2.0 * q);
         b0 = 1 + al * A; b1 = -2 * c; b2 = 1 - al * A;
         a0 = 1 + al / A; a1 = -2 * c; a2 = 1 - al / A;
     } else {
-        double sa = 2.0 * sqrt(A) * (s / 2.0 * M_SQRT2);
+        double sa = 2.0 * sqrt(A) * al;
         if (type == LOWSHELF) {
             b0 = A * ((A + 1) - (A - 1) * c + sa);
             b1 = 2 * A * ((A - 1) - (A + 1) * c);
@@ -161,9 +191,9 @@ static inline double biquad(const coef_t *c, bq_t *s, double x)
 
 typedef struct {
     double fs;
-    eq_t   tgt, cur;        /* réglage demandé, réglage appliqué (lissé) */
-    coef_t c[3];
-    bq_t   st[2][3];
+    eq_t   tgt, cur;        /* réglage demandé, réglage appliqué (lissé ; cur.b[].gain inclut le kill) */
+    coef_t c[NB];
+    bq_t   st[2][NB];
     double gain_lin;        /* gain linéaire appliqué en fin de bloc précédent */
     double mix;             /* 0 = bypass, 1 = égaliseur */
 } dsp_t;
@@ -189,16 +219,25 @@ static int approach_log(double *c, double t, double k)
 
 static void dsp_design(dsp_t *d)
 {
-    d->c[0] = design(LOWSHELF, d->fs, d->cur.low_freq, d->cur.low_gain, 0);
-    d->c[1] = design(PEAK, d->fs, d->cur.mid_freq, d->cur.mid_gain, d->cur.mid_q);
-    d->c[2] = design(HIGHSHELF, d->fs, d->cur.high_freq, d->cur.high_gain, 0);
+    int i;
+    for (i = 0; i < NB; i++) {
+        const band_t *b = &d->cur.b[i];
+        d->c[i] = design(!b->shelf ? PEAK : i == 0 ? LOWSHELF : HIGHSHELF, d->fs, b->freq, b->gain, b->q);
+    }
 }
+
+/* Gain que la bande doit atteindre : 0 dB en bypass (filtre neutre), KILL_DB si elle est coupée,
+ * sinon celui réglé. */
+static double band_target(const band_t *b) { return b->byp ? 0.0 : b->kill ? KILL_DB : b->gain; }
 
 static void dsp_init(dsp_t *d, double fs, const eq_t *e)
 {
+    int i;
     memset(d, 0, sizeof *d);
     d->fs = fs;
     d->tgt = d->cur = *e;
+    for (i = 0; i < NB; i++)
+        d->cur.b[i].gain = band_target(&e->b[i]);
     d->gain_lin = pow(10.0, e->gain / 20.0);
     d->mix = e->bypass ? 0.0 : 1.0;
     dsp_design(d);
@@ -226,13 +265,20 @@ static void process(dsp_t *d, meters_t *m, const int32_t *in, int n, uint8_t *ou
     double g0, g1, m0, m1;
     int i, ch, exact, changed = 0;
 
-    changed |= approach(&d->cur.low_gain, d->tgt.low_gain, k, 0.005);
-    changed |= approach(&d->cur.mid_gain, d->tgt.mid_gain, k, 0.005);
-    changed |= approach(&d->cur.high_gain, d->tgt.high_gain, k, 0.005);
-    changed |= approach_log(&d->cur.low_freq, d->tgt.low_freq, k);
-    changed |= approach_log(&d->cur.mid_freq, d->tgt.mid_freq, k);
-    changed |= approach_log(&d->cur.mid_q, d->tgt.mid_q, k);
-    changed |= approach_log(&d->cur.high_freq, d->tgt.high_freq, k);
+    for (i = 0; i < NB; i++) {
+        band_t *c = &d->cur.b[i];
+        const band_t *t = &d->tgt.b[i];
+        /* changement plateau <-> cloche : la bande repasse par 0 dB (filtre neutre) avant de
+         * changer de forme, puis rejoint son gain : aucun saut de coefficients audible */
+        int retype = c->shelf != t->shelf;
+        changed |= approach(&c->gain, retype ? 0.0 : band_target(t), k, 0.005);
+        if (retype && c->gain == 0.0) {
+            c->shelf = t->shelf;
+            changed = 1;
+        }
+        changed |= approach_log(&c->freq, t->freq, k);
+        changed |= approach_log(&c->q, t->q, k);
+    }
     if (changed)
         dsp_design(d);
     approach(&d->cur.gain, d->tgt.gain, k, 0.005);
@@ -257,6 +303,7 @@ static void process(dsp_t *d, meters_t *m, const int32_t *in, int n, uint8_t *ou
             w = biquad(&d->c[0], &d->st[ch][0], w);
             w = biquad(&d->c[1], &d->st[ch][1], w);
             w = biquad(&d->c[2], &d->st[ch][2], w);
+            w = biquad(&d->c[3], &d->st[ch][3], w);
             y[ch] = x + (w * g - x) * mx;
         }
         if (out_ch == 1)
@@ -384,11 +431,23 @@ static void write_levels(const char *path, meters_t *m, const dsp_t *d, const st
                          unsigned rate, int bits, int out_ch, int fpp,
                          snd_pcm_uframes_t period, snd_pcm_uframes_t buffer, snd_pcm_format_t fmt)
 {
-    char buf[2048];
+    char buf[2048], eqs[640];
     struct timespec ts;
     const eq_t *e = &d->tgt;
     double v[2][2][2];
-    int n, io, ch;
+    int n, io, ch, i, el;
+
+    el = snprintf(eqs, sizeof eqs, "{\"bypass\":%d,\"gain\":%.2f", e->bypass, e->gain);
+    for (i = 0; i < NB && el > 0 && el < (int)sizeof eqs; i++) {
+        const band_t *b = &e->b[i];
+        el += snprintf(eqs + el, sizeof eqs - el, ",\"b%d_gain\":%.2f,\"b%d_freq\":%.1f,\"b%d_q\":%.3f,\"b%d_kill\":%d,\"b%d_byp\":%d",
+                       i + 1, b->gain, i + 1, b->freq, i + 1, b->q, i + 1, b->kill, i + 1, b->byp);
+        if (BAND_LIM[i].can_shelf && el < (int)sizeof eqs)
+            el += snprintf(eqs + el, sizeof eqs - el, ",\"b%d_shelf\":%d", i + 1, b->shelf);
+    }
+    if (el <= 0 || el + 2 > (int)sizeof eqs)
+        return;
+    strcpy(eqs + el, "}");
 
     for (io = 0; io < 2; io++)
         for (ch = 0; ch < 2; ch++) {
@@ -400,13 +459,11 @@ static void write_levels(const char *path, meters_t *m, const dsp_t *d, const st
     n = snprintf(buf, sizeof buf,
         "{\"t\":%.3f,\"pid\":%d,\"version\":\"" VERSION "\",\"rate\":%u,\"bits\":%d,\"ch\":%d,\"fpp\":%d,"
         "\"period\":%lu,\"buffer\":%lu,\"fmt\":\"%s\",\"pk\":%lu,\"err\":%lu,\"xrun\":%lu,\"stall\":%d,\"mix\":%.3f,"
-        "\"eq_src\":\"%s\",\"eq\":{\"bypass\":%d,\"gain\":%.2f,\"low_gain\":%.2f,\"low_freq\":%.1f,\"mid_gain\":%.2f,"
-        "\"mid_freq\":%.1f,\"mid_q\":%.3f,\"high_gain\":%.2f,\"high_freq\":%.1f},"
+        "\"eq_src\":\"%s\",\"eq\":%s,"
         "\"in\":[[%.1f,%.1f,%d],[%.1f,%.1f,%d]],\"out\":[[%.1f,%.1f,%d],[%.1f,%.1f,%d]]}\n",
         ts.tv_sec + ts.tv_nsec / 1e9, (int)getpid(), rate, bits, out_ch, fpp,
         (unsigned long)period, (unsigned long)buffer, snd_pcm_format_name(fmt),
-        s->packets, s->send_err, s->xruns, s->stall, d->mix, s->eq_src,
-        e->bypass, e->gain, e->low_gain, e->low_freq, e->mid_gain, e->mid_freq, e->mid_q, e->high_gain, e->high_freq,
+        s->packets, s->send_err, s->xruns, s->stall, d->mix, s->eq_src, eqs,
         v[0][0][0], v[0][0][1], m->in[0].clip, v[0][1][0], v[0][1][1], m->in[1].clip,
         v[1][0][0], v[1][0][1], m->out[0].clip, v[1][1][0], v[1][1][1], m->out[1].clip);
     if (n > 0 && n < (int)sizeof buf)
@@ -441,11 +498,47 @@ static int eq_poll(eqwatch_t *w, const char *live, const char *saved, double fs,
     return 1;
 }
 
+/* Copies locales du flux : écoute depuis la page web, pont Sendspin. Chaque demandeur écrit dans
+ * son fichier (tmpfs) le port UDP local où il attend une copie des paquets, et le rafraîchit
+ * chaque seconde tant qu'il en a besoin. Fichier absent ou plus vieux que 3 s : plus de copie. */
+#define MAX_MONITORS 4
+typedef struct { const char *path; int sock, port; struct sockaddr_in addr; } monitor_t;
+
+static void monitor_poll(monitor_t *m)
+{
+    const char *path = m->path;
+    struct stat st;
+    int port = 0;
+    if (stat(path, &st) == 0 && time(NULL) - st.st_mtime < 3) {
+        FILE *f = fopen(path, "r");
+        if (f) {
+            if (fscanf(f, "%d", &port) != 1 || port < 1 || port > 65535)
+                port = 0;
+            fclose(f);
+        }
+    }
+    if (port == m->port)
+        return;
+    if (port && m->sock < 0)
+        m->sock = socket(AF_INET, SOCK_DGRAM, 0);
+    if (port && m->sock < 0)
+        port = 0;
+    m->port = port;
+    memset(&m->addr, 0, sizeof m->addr);
+    m->addr.sin_family = AF_INET;
+    m->addr.sin_port = htons((uint16_t)port);
+    m->addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    if (port)
+        logmsg("Copie du flux vers le port local %d (%s)", port, path);
+    else
+        logmsg("Copie du flux terminée (%s)", path);
+}
+
 /* ------------------------------------------------------------------ Programme */
 
 static void usage(void)
 {
-    printf("vban_send " VERSION " : émetteur VBAN avec égaliseur\n\n"
+    printf("audiopitx-emitter " VERSION " : émetteur VBAN avec égaliseur\n\n"
            "  -i IP       destination (obligatoire)\n"
            "  -p PORT     port UDP (6980)\n"
            "  -s NOM      nom du flux, 16 caractères max (obligatoire)\n"
@@ -454,15 +547,17 @@ static void usage(void)
            "  -n 1|2      canaux transmis (2)\n"
            "  -f 16I|24I  format transmis (16I)\n"
            "  -x TRAMES   tampon ALSA en trames (1024) ; période = tampon / 4\n"
-           "  -e FICHIER  réglage d'égaliseur en direct (/dev/shm/vban-eq)\n"
-           "  -E FICHIER  réglage d'égaliseur enregistré (/etc/default/vban-eq)\n"
-           "  -L FICHIER  niveaux et compteurs, JSON (/dev/shm/vban-level)\n");
+           "  -e FICHIER  réglage d'égaliseur en direct (/dev/shm/audiopitx-eq)\n"
+           "  -E FICHIER  réglage d'égaliseur enregistré (/etc/default/audiopitx-eq)\n"
+           "  -L FICHIER  niveaux et compteurs, JSON (/dev/shm/audiopitx-level)\n"
+           "  -M FICHIER  demande de copie locale du flux, répétable\n"
+           "              (/dev/shm/audiopitx-monitor : page web, /dev/shm/audiopitx-monitor-sendspin : Sendspin)\n");
 }
 
 int main(int argc, char **argv)
 {
     const char *ip = NULL, *stream = NULL, *dev = "hw:CARD=I2SADC,DEV=0";
-    const char *eq_live = "/dev/shm/vban-eq", *eq_saved = "/etc/default/vban-eq", *lvl = "/dev/shm/vban-level";
+    const char *eq_live = "/dev/shm/audiopitx-eq", *eq_saved = "/etc/default/audiopitx-eq", *lvl = "/dev/shm/audiopitx-level";
     const char *port = "6980";
     unsigned rate = 48000, bufsize = 1024;
     int out_ch = 2, bits = 16, c, sr_idx = -1, sock, fpp, frame_bytes, pkt_frames = 0;
@@ -479,12 +574,14 @@ int main(int argc, char **argv)
     meters_t meters;
     stats_t stats = { 0, 0, 0, 0, "default" };
     eqwatch_t watch;
+    monitor_t mon[MAX_MONITORS];
+    int n_mon = 0, m;
     eq_t eq;
     long since_eq = 0, level_every, eq_every;
     unsigned i;
 
     setvbuf(stderr, NULL, _IOLBF, 0);
-    while ((c = getopt(argc, argv, "i:p:s:d:r:n:f:x:e:E:L:l:b:h")) != -1) {
+    while ((c = getopt(argc, argv, "i:p:s:d:r:n:f:x:e:E:L:M:l:b:h")) != -1) {
         switch (c) {
         case 'i': ip = optarg; break;
         case 'p': port = optarg; break;
@@ -497,6 +594,9 @@ int main(int argc, char **argv)
         case 'e': eq_live = optarg; break;
         case 'E': eq_saved = optarg; break;
         case 'L': lvl = optarg; break;
+        case 'M':
+            if (n_mon < MAX_MONITORS) mon[n_mon++].path = optarg;
+            break;
         case 'l': case 'b': break;                   /* compatibilité avec vban_emitter */
         default: usage(); return 2;
         }
@@ -504,6 +604,14 @@ int main(int argc, char **argv)
     if (!ip || !stream || !*stream) {
         usage();
         return 2;
+    }
+    if (!n_mon) {
+        mon[n_mon++].path = "/dev/shm/audiopitx-monitor";
+        mon[n_mon++].path = "/dev/shm/audiopitx-monitor-sendspin";
+    }
+    for (m = 0; m < n_mon; m++) {
+        mon[m].sock = -1;
+        mon[m].port = 0;
     }
     for (i = 0; i < sizeof SR_LIST / sizeof SR_LIST[0]; i++)
         if (SR_LIST[i] == (long)rate)
@@ -566,7 +674,7 @@ int main(int argc, char **argv)
     if (!raw || !cap)
         return 1;
 
-    logmsg("vban_send " VERSION " : %s %s %u Hz -> %s:%s « %.16s », %d bits, %d canal(aux), "
+    logmsg("audiopitx-emitter " VERSION " : %s %s %u Hz -> %s:%s « %.16s », %d bits, %d canal(aux), "
            "%d trames/paquet, période %lu, tampon %lu, égaliseur %s (%s)",
            dev, snd_pcm_format_name(fmt), rate, ip, port, stream, bits, out_ch, fpp,
            (unsigned long)period, (unsigned long)buffer, eq.bypass ? "en bypass" : "actif", stats.eq_src);
@@ -585,6 +693,8 @@ int main(int argc, char **argv)
             write_levels(lvl, &meters, &dsp, &stats, rate, bits, out_ch, fpp, period, buffer, fmt);
             if (eq_poll(&watch, eq_live, eq_saved, rate, &eq, &stats.eq_src))
                 dsp.tgt = eq;
+            for (m = 0; m < n_mon; m++)
+                monitor_poll(&mon[m]);
             continue;
         }
         got = w < 0 ? w : snd_pcm_readi(pcm, raw, period);
@@ -619,6 +729,10 @@ int main(int argc, char **argv)
                         logmsg("Envoi UDP impossible (%lu) : %s", stats.send_err, strerror(errno));
                 } else
                     stats.packets++;
+                for (m = 0; m < n_mon; m++)          /* copies locales ; erreurs ignorées */
+                    if (mon[m].port)
+                        sendto(mon[m].sock, pkt, VBAN_HEADER + fpp * frame_bytes, MSG_DONTWAIT,
+                               (struct sockaddr *)&mon[m].addr, sizeof mon[m].addr);
                 pkt_frames = 0;
             }
             if (meters.frames >= level_every)
@@ -629,6 +743,8 @@ int main(int argc, char **argv)
             since_eq = 0;
             if (eq_poll(&watch, eq_live, eq_saved, rate, &eq, &stats.eq_src))
                 dsp.tgt = eq;
+            for (m = 0; m < n_mon; m++)
+                monitor_poll(&mon[m]);
         }
     }
 

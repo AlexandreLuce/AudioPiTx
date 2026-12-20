@@ -1,21 +1,25 @@
-/* Tests du traitement de vban_send (égaliseur, gain, bypass), sans carte son :
+/* Tests du traitement de audiopitx-emitter (égaliseur 4 bandes, kill, bypass par bande, gain, bypass), sans carte son :
  *   gcc -O2 -o test_dsp emitter/test_dsp.c -lasound -lm && ./test_dsp */
-#define main vban_main
-#include "vban_send.c"   /* teste les fonctions internes de l'émetteur */
+#define main emitter_main
+#include "audiopitx_emitter.c"   /* teste les fonctions internes de l'émetteur */
 #undef main
 
-static double run(eq_t e, double f, int bits, int out_ch, int *exact_ok)
+/* Sinus de fréquence f pendant 1 s ; renvoie le gain mesuré (dB) sur la seconde moitié.
+ * Si later != NULL, le réglage passe à *later au quart du temps (transition en cours de lecture). */
+static double run2(eq_t e, const eq_t *later, double f, int bits, int out_ch, int *exact_ok, int *finite_ok)
 {
     dsp_t d; meters_t m; const double fs = 96000; int fpp = 239;
-    int total = (int)(fs * 1.0), i, n, ok = 1; double acc = 0; long cnt = 0;
+    int total = (int)(fs * 1.0), i, n, ok = 1, fin = 1; double acc = 0; long cnt = 0;
     int32_t in[2 * 256]; uint8_t out[256 * 6];
     eq_sanitize(&e, fs); dsp_init(&d, fs, &e); memset(&m, 0, sizeof m);
     for (n = 0; n < total; n += fpp) {
+        if (later && n >= total / 4 && n < total / 4 + fpp) { eq_t l = *later; eq_sanitize(&l, fs); d.tgt = l; }
         for (i = 0; i < fpp; i++) {
             double s = 0.25 * sin(2 * M_PI * f * (n + i) / fs);
             in[2 * i] = in[2 * i + 1] = (int32_t)lrint(s * 2147483647.0);
         }
         process(&d, &m, in, fpp, out, out_ch, bits);
+        for (i = 0; i < NB; i++) if (!isfinite(d.st[0][i].z1) || !isfinite(d.st[0][i].z2)) fin = 0;
         for (i = 0; i < fpp; i++) {
             int32_t v; uint8_t *p = out + i * (bits / 8) * out_ch;
             if (bits == 24) v = (int32_t)((uint32_t)(p[0] | p[1] << 8 | p[2] << 16) << 8) >> 8;
@@ -25,42 +29,108 @@ static double run(eq_t e, double f, int bits, int out_ch, int *exact_ok)
         }
     }
     if (exact_ok) *exact_ok = ok;
-    return 20 * log10(sqrt(acc / cnt) / (0.25 / M_SQRT2));
+    if (finite_ok) *finite_ok = fin;
+    return 20 * log10(fmax(sqrt(acc / cnt), 1e-9) / (0.25 / M_SQRT2));
 }
+static double run(eq_t e, double f, int bits, int out_ch, int *exact_ok) { return run2(e, NULL, f, bits, out_ch, exact_ok, NULL); }
 
+static int fails;
 #define CHECK(name, got, want, tol) do { double g_ = (got); int ok_ = fabs(g_ - (want)) <= (tol); \
-    printf("%-46s %+7.2f dB (attendu %+6.2f) %s\n", name, g_, (double)(want), ok_ ? "OK" : "ÉCHEC"); fails += !ok_; } while (0)
+    printf("%-50s %+7.2f dB (attendu %+6.2f) %s\n", name, g_, (double)(want), ok_ ? "OK" : "ÉCHEC"); fails += !ok_; } while (0)
+#define TRUE(name, cond) do { int ok_ = (cond); printf("%-50s %s\n", name, ok_ ? "OK" : "ÉCHEC"); fails += !ok_; } while (0)
+
+static eq_t band(int i, int shelf, double g, double f, double q)
+{
+    eq_t e = EQ_DEFAULT;
+    e.b[i].shelf = shelf; e.b[i].gain = g; e.b[i].freq = f; e.b[i].q = q;
+    return e;
+}
 
 int main(void)
 {
-    int fails = 0, ex;
-    eq_t e = EQ_DEFAULT;
+    int ex, fin;
+    eq_t e = EQ_DEFAULT, l;
     CHECK("plat, 1 kHz", run(e, 1000, 24, 2, NULL), 0, 0.05);
-    e = EQ_DEFAULT; e.low_gain = 6;   CHECK("graves +6 (120 Hz), mesure 30 Hz", run(e, 30, 24, 2, NULL), 6, 0.5);
-    e = EQ_DEFAULT; e.low_gain = 6;   CHECK("graves +6 (120 Hz), mesure 5 kHz", run(e, 5000, 24, 2, NULL), 0, 0.1);
-    e = EQ_DEFAULT; e.low_gain = 6;   CHECK("graves +6 (120 Hz), mesure 120 Hz (mi-pente)", run(e, 120, 24, 2, NULL), 3, 0.3);
-    e = EQ_DEFAULT; e.mid_gain = -9;  CHECK("médiums -9 (1 kHz), mesure 1 kHz", run(e, 1000, 24, 2, NULL), -9, 0.1);
-    e = EQ_DEFAULT; e.mid_gain = -9;  CHECK("médiums -9 (1 kHz), mesure 50 Hz", run(e, 50, 24, 2, NULL), 0, 0.3);
-    e = EQ_DEFAULT; e.high_gain = 8;  CHECK("aigus +8 (8 kHz), mesure 20 kHz", run(e, 20000, 24, 2, NULL), 8, 0.6);
-    e = EQ_DEFAULT; e.high_gain = 8;  CHECK("aigus +8 (8 kHz), mesure 200 Hz", run(e, 200, 24, 2, NULL), 0, 0.1);
-    e = EQ_DEFAULT; e.gain = -6;      CHECK("gain général -6, mesure 1 kHz", run(e, 1000, 24, 2, NULL), -6, 0.05);
-    e = EQ_DEFAULT; e.gain = -6; e.low_gain = 12; e.bypass = 1;
-    CHECK("bypass (réglages extrêmes ignorés), 24 bits", run(e, 40, 24, 2, &ex), 0, 0.01);
-    printf("%-46s %s\n", "bypass 24 bits identique au bit près", ex ? "OK" : "ÉCHEC"); fails += !ex;
+    CHECK("plat, 30 Hz", run(e, 30, 24, 2, NULL), 0, 0.05);
+
+    e = band(0, 1, 6, 120, 0.71);  CHECK("B1 plateau +6 (120 Hz), mesure 30 Hz", run(e, 30, 24, 2, NULL), 6, 0.5);
+                                   CHECK("B1 plateau +6 (120 Hz), mesure 120 Hz (mi-pente)", run(e, 120, 24, 2, NULL), 3, 0.3);
+                                   CHECK("B1 plateau +6 (120 Hz), mesure 5 kHz", run(e, 5000, 24, 2, NULL), 0, 0.1);
+    e = band(0, 0, 6, 120, 2);     CHECK("B1 cloche +6 (120 Hz, Q 2), mesure 120 Hz", run(e, 120, 24, 2, NULL), 6, 0.1);
+                                   CHECK("B1 cloche +6 (120 Hz, Q 2), mesure 30 Hz", run(e, 30, 24, 2, NULL), 0, 0.5);
+    e = band(1, 0, -9, 1000, 0.9); CHECK("B2 cloche -9 (1 kHz), mesure 1 kHz", run(e, 1000, 24, 2, NULL), -9, 0.1);
+                                   CHECK("B2 cloche -9 (1 kHz), mesure 50 Hz", run(e, 50, 24, 2, NULL), 0, 0.3);
+    e = band(2, 0, 6, 3000, 4);    CHECK("B3 cloche +6 (3 kHz, Q 4), mesure 3 kHz", run(e, 3000, 24, 2, NULL), 6, 0.1);
+                                   CHECK("B3 cloche +6 (3 kHz, Q 4), mesure 1,5 kHz", run(e, 1500, 24, 2, NULL), 0.5, 0.5);
+    e = band(3, 1, 8, 8000, 0.71); CHECK("B4 plateau +8 (8 kHz), mesure 20 kHz", run(e, 20000, 24, 2, NULL), 8, 0.6);
+                                   CHECK("B4 plateau +8 (8 kHz), mesure 200 Hz", run(e, 200, 24, 2, NULL), 0, 0.1);
+    e = band(3, 0, 8, 8000, 1);    CHECK("B4 cloche +8 (8 kHz), mesure 8 kHz", run(e, 8000, 24, 2, NULL), 8, 0.1);
+
+    e = band(1, 0, 6, 1000, 1); e.b[1].kill = 1;
+    CHECK("B2 kill (réglée à +6), mesure 1 kHz", run(e, 1000, 24, 2, NULL), KILL_DB, 0.5);
+    /* une cloche à -40 dB garde des flancs larges : quelques dixièmes de dB cinq octaves plus loin */
+    CHECK("B2 kill, mesure 30 Hz (5 octaves sous la bande)", run(e, 30, 24, 2, NULL), -0.4, 0.2);
+    e = band(0, 1, 0, 120, 0.71); e.b[0].kill = 1;
+    CHECK("B1 plateau kill (120 Hz), mesure 20 Hz", run(e, 20, 24, 2, NULL), KILL_DB, 2);
+    CHECK("B1 plateau kill (120 Hz), mesure 5 kHz", run(e, 5000, 24, 2, NULL), 0, 0.1);
+    e = EQ_DEFAULT; l = e; l.b[2].freq = 2000; l.b[2].kill = 1;
+    CHECK("kill B3 enclenché en cours de lecture, 2 kHz", run2(e, &l, 2000, 24, 2, NULL, NULL), KILL_DB, 0.5);
+    e = l; l.b[2].kill = 0;
+    CHECK("kill B3 relâché en cours de lecture, 2 kHz", run2(e, &l, 2000, 24, 2, NULL, NULL), 0, 0.05);
+
+    e = band(1, 0, 9, 1000, 1); e.b[1].byp = 1;
+    CHECK("B2 en bypass (réglée à +9), mesure 1 kHz", run(e, 1000, 24, 2, NULL), 0, 0.01);
+    e.b[1].kill = 1;
+    CHECK("B2 en bypass et kill, mesure 1 kHz", run(e, 1000, 24, 2, NULL), 0, 0.01);
+    e = band(0, 1, 9, 120, 0.71); e.b[2].gain = -6; e.b[2].freq = 3000; l = e; l.b[0].byp = 1;
+    CHECK("bypass B1 en cours de lecture, 30 Hz", run2(e, &l, 30, 24, 2, NULL, NULL), 0, 0.05);
+    CHECK("  B3 inchangée, 3 kHz", run2(e, &l, 3000, 24, 2, NULL, NULL), -6, 0.05);
+
+    e = band(0, 1, 6, 120, 0.71); l = band(0, 0, 6, 120, 0.71);
+    CHECK("B1 plateau -> cloche en cours de lecture, 30 Hz", run2(e, &l, 30, 24, 2, NULL, &fin), run(l, 30, 24, 2, NULL), 0.02);
+    TRUE("  aucune valeur non finie pendant la transition", fin);
+    e = band(3, 0, -6, 6000, 3); l = band(3, 1, -6, 6000, 0.71);
+    CHECK("B4 cloche -> plateau en cours de lecture, 16 kHz", run2(e, &l, 16000, 24, 2, NULL, &fin), run(l, 16000, 24, 2, NULL), 0.02);
+
+    e = EQ_DEFAULT; e.gain = -6;   CHECK("gain général -6, mesure 1 kHz", run(e, 1000, 24, 2, NULL), -6, 0.05);
+    e = EQ_DEFAULT; e.gain = -6; e.b[0].gain = 12; e.b[1].kill = 1; e.bypass = 1;
+    CHECK("bypass (réglages extrêmes et kill ignorés)", run(e, 40, 24, 2, &ex), 0, 0.01);
+    TRUE("bypass 24 bits identique au bit près", ex);
     run(e, 1000, 16, 2, &ex);
-    printf("%-46s %s\n", "bypass 16 bits identique au bit près", ex ? "OK" : "ÉCHEC"); fails += !ex;
-    e = EQ_DEFAULT; e.gain = 3;       CHECK("mono 16 bits, gain +3", run(e, 1000, 16, 1, NULL), 3, 0.05);
-    e = EQ_DEFAULT; e.low_freq = 1; e.high_freq = 1e9; e.mid_q = -5; e.gain = 99;
+    TRUE("bypass 16 bits identique au bit près", ex);
+    e = EQ_DEFAULT; e.gain = 3;    CHECK("mono 16 bits, gain +3", run(e, 1000, 16, 1, NULL), 3, 0.05);
+
+    e = EQ_DEFAULT; e.b[0].freq = 1; e.b[3].freq = 1e9; e.b[1].q = -5; e.b[3].q = 5; e.gain = 99;
+    e.b[1].shelf = 1; e.b[2].kill = 7;
     eq_sanitize(&e, 96000);
-    printf("bornes : grave %.0f Hz, aigu %.0f Hz, Q %.1f, gain %+.0f dB\n", e.low_freq, e.high_freq, e.mid_q, e.gain);
+    printf("bornes : B1 %.0f Hz, B4 %.0f Hz (Q %.1f), B2 Q %.1f, gain %+.0f dB\n", e.b[0].freq, e.b[3].freq, e.b[3].q, e.b[1].q, e.gain);
+    TRUE("bornes respectées", e.b[0].freq == 20 && e.b[3].freq == 20000 && e.b[3].q == 2 && e.b[1].q == 0.3
+         && e.gain == 12 && e.b[1].shelf == 0 && e.b[2].kill == 1);
+    e = EQ_DEFAULT; e.b[3].freq = 30000; eq_sanitize(&e, 44100);
+    TRUE("B4 limitée à 0,45 x fs (44,1 kHz)", fabs(e.b[3].freq - 19845) < 0.01);
+
+    {   /* lecture du fichier de réglage */
+        const char *p = "/tmp/test_audiopitx_eq";
+        FILE *f = fopen(p, "w");
+        fputs("# test\nEQ_BYPASS=0\nEQ_GAIN=-3\nEQ_B2_GAIN=4.5\nEQ_B2_FREQ=750\nEQ_B2_Q=2.5\nEQ_B3_KILL=1\n"
+              "EQ_B4_SHELF=0\nEQ_B4_BYPASS=1\nEQ_B9_GAIN=5\nEQ_LOW_GAIN=9\n", f);
+        fclose(f);
+        eq_load(p, &e);
+        unlink(p);
+        TRUE("lecture du fichier (clés inconnues ignorées)", e.gain == -3 && e.b[1].gain == 4.5 && e.b[1].freq == 750
+             && e.b[1].q == 2.5 && e.b[2].kill == 1 && e.b[3].shelf == 0 && e.b[3].byp == 1 && e.b[2].byp == 0
+             && e.b[0].gain == 0 && e.b[0].shelf == 1);
+    }
     {   /* démarrage sans aucun fichier de réglage : valeurs par défaut, jamais de valeurs indéterminées */
-        eqwatch_t w; const char *src = "?"; int ok;
+        eqwatch_t w; const char *src = "?"; int ok = 1, i;
         memset(&w, 0, sizeof w); w.which = -1;
         memset(&e, 0x7f, sizeof e);
         eq_poll(&w, "/inexistant/eq-live", "/inexistant/eq-saved", 96000, &e, &src);
-        ok = e.bypass == 0 && e.gain == 0 && e.low_gain == 0 && e.low_freq == 120 && e.mid_gain == 0
-          && e.mid_freq == 1000 && e.mid_q == 0.9 && e.high_gain == 0 && e.high_freq == 8000 && !strcmp(src, "default");
-        printf("%-46s %s\n", "sans fichier de réglage : valeurs par défaut", ok ? "OK" : "ÉCHEC"); fails += !ok;
+        ok = e.bypass == 0 && e.gain == 0 && !strcmp(src, "default");
+        for (i = 0; i < NB; i++)
+            ok &= e.b[i].shelf == EQ_DEFAULT.b[i].shelf && e.b[i].kill == 0 && e.b[i].byp == 0 && e.b[i].gain == 0
+                && e.b[i].freq == EQ_DEFAULT.b[i].freq && e.b[i].q == EQ_DEFAULT.b[i].q;
+        TRUE("sans fichier de réglage : valeurs par défaut", ok);
     }
     printf("\n%s\n", fails ? "*** ÉCHECS ***" : "Tous les tests passent.");
     return fails != 0;

@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0a0f1c">
-<title>Transmetteur VBAN</title>
+<title>AudioPiTx</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%232dd4bf'/%3E%3Cstop offset='1' stop-color='%2338bdf8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='url(%23g)'/%3E%3Cpath d='M7 16h3l2-6 4 13 3-10 2 3h4' fill='none' stroke='%2306231f' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <style>
-:root{--bg:#0a0f1c;--card:rgba(255,255,255,.045);--line:rgba(255,255,255,.09);--in:rgba(0,0,0,.25);--ink:#070b15;
+:root{--zsrc:#fbbf24;--zvb:#2dd4bf;--zss:#a78bfa;--bg:#0a0f1c;--card:rgba(255,255,255,.045);--line:rgba(255,255,255,.09);--in:rgba(0,0,0,.25);--ink:#070b15;
   --text:#e8ecf4;--muted:#8a94a8;--faint:#5d677c;--acc:#2dd4bf;--acc2:#38bdf8;
   --ok:#22c55e;--lime:#84cc16;--warn:#eab308;--orange:#f97316;--bad:#ef4444;
   --mono:ui-monospace,"SF Mono","Cascadia Mono","Roboto Mono",Menlo,Consolas,monospace;color-scheme:dark}
@@ -22,9 +22,12 @@ a{color:var(--acc)}
 header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;max-width:1080px;margin:0 auto;padding:20px 16px 0}
 .logo{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;flex:none;background:linear-gradient(135deg,var(--acc),var(--acc2));box-shadow:0 6px 24px rgba(45,212,191,.25)}
 .logo svg{width:26px;height:26px}
-h1{font-size:20px;margin:0;letter-spacing:.2px}.sub{color:var(--muted);font-size:13px}
+h1{font-size:21px;margin:0;letter-spacing:.2px;font-weight:800}
+h1 span{background:linear-gradient(135deg,var(--acc),var(--acc2));-webkit-background-clip:text;background-clip:text;color:transparent}.sub{color:var(--muted);font-size:13px}
 .pills{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .pill{display:flex;align-items:center;gap:7px;padding:6px 11px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-size:13px;white-space:nowrap}
+button.pill{font:inherit;font-size:13px;cursor:pointer;transition:.2s}button.pill:hover{border-color:var(--z,var(--acc))}
+.pill b{font-weight:700;color:var(--z,var(--text))}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--muted);flex:none}
 .dot.ok{background:var(--ok);box-shadow:0 0 8px var(--ok)}.dot.warn{background:var(--warn);box-shadow:0 0 8px var(--warn)}.dot.bad{background:var(--bad);box-shadow:0 0 8px var(--bad)}
 .dot.acc{background:var(--acc);box-shadow:0 0 8px var(--acc)}
@@ -83,6 +86,12 @@ input:focus,select:focus{border-color:var(--acc);box-shadow:0 0 0 3px rgba(45,21
 .scale span{position:absolute;transform:translateX(-50%)}
 .scale span:first-child{transform:none}.scale span:last-child{transform:translateX(-100%)}
 #vuErr{min-height:18px;font-size:13px;color:var(--warn);margin-top:4px}
+.listen{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:flex-end}
+#lsBtn.on{border-color:var(--acc);color:var(--acc);box-shadow:0 0 14px rgba(45,212,191,.3)}
+#lsBtn.on svg{animation:beat 1.2s infinite}
+@keyframes beat{50%{transform:scale(1.15)}}
+#lsVol{width:110px;padding:0;border:0;background:none;box-shadow:none;accent-color:var(--acc)}
+#lsInfo{margin:2px 0 0;color:var(--acc);font:500 12px/1.4 var(--mono)}
 
 /* ---------- Égaliseur ---------- */
 .eqtools{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
@@ -91,6 +100,12 @@ input:focus,select:focus{border-color:var(--acc);box-shadow:0 0 0 3px rgba(45,21
 .sw i::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:radial-gradient(circle at 50% 30%,#a3adbf,#4b5568);transition:.2s}
 .sw[aria-checked=true] i{background:rgba(234,179,8,.22);border-color:var(--warn)}
 .sw[aria-checked=true] i::after{transform:translateX(20px);background:radial-gradient(circle at 50% 30%,#fff4c2,var(--warn));box-shadow:0 0 9px var(--warn)}
+.sw.go[aria-checked=true] i{background:color-mix(in srgb,var(--z,var(--acc)) 22%,transparent);border-color:var(--z,var(--acc))}
+.sw.go[aria-checked=true] i::after{background:radial-gradient(circle at 50% 30%,#fff,var(--z,var(--acc)));box-shadow:0 0 9px var(--z,var(--acc))}
+#ssPairBox{margin-top:14px;padding:14px;border-radius:14px;background:var(--in);border:1px solid var(--line)}
+#ssPairBox p{margin:0 0 10px;font-size:13px;color:var(--muted)}
+#ssCode{font:700 30px/1.2 var(--mono);letter-spacing:.12em;color:var(--zss);text-shadow:0 0 14px rgba(167,139,250,.45);margin:4px 0 10px}
+.mono{font-family:var(--mono);font-size:12px;font-weight:500}
 .byptag{display:none;margin-left:6px;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:.06em;background:rgba(234,179,8,.15);color:#fde047}
 .eq.byp .byptag{display:inline-block}
 #eqsvg{display:block;width:100%;height:auto;background:var(--ink);border:1px solid var(--line);border-radius:14px;touch-action:none;user-select:none;-webkit-user-select:none;
@@ -104,12 +119,35 @@ input:focus,select:focus{border-color:var(--acc);box-shadow:0 0 0 3px rgba(45,21
 .hdl circle{stroke:var(--ink);stroke-width:2.5;transition:r .15s}
 .hdl:hover circle,.hdl:focus-visible circle{r:12}
 .hdl text{font:800 10px system-ui,sans-serif;fill:#0a0f1c;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+.hdl.off{opacity:.35}.hdl.kill circle{stroke:var(--bad);stroke-width:3.5}
+#eqsvg .bc{fill:none;stroke-width:1.3;opacity:.5;transition:opacity .3s}
+.eq.byp #eqsvg .bc{opacity:.12}
 .eq.byp #curve,.eq.byp #area{opacity:.25}
-.bands{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:16px}
+.bands{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-top:16px}
 .band{--c:var(--acc);display:flex;flex-direction:column;align-items:center;gap:10px;padding:14px 8px 12px;border-radius:16px;
   background:linear-gradient(180deg,rgba(255,255,255,.035),rgba(0,0,0,.18));border:1px solid var(--line);border-top:2px solid var(--c);transition:opacity .3s,filter .3s}
-.band h3{margin:0;font:700 11px/1 system-ui,sans-serif;letter-spacing:.18em;text-transform:uppercase;color:var(--c)}
+.band h3{margin:0;font:700 11px/1 system-ui,sans-serif;letter-spacing:.07em;text-transform:uppercase;color:var(--c);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.band h3 b{display:inline-grid;place-items:center;width:16px;height:16px;margin-right:6px;border-radius:5px;background:var(--c);color:#0a0f1c;font-size:10px;letter-spacing:0}
 .eq.byp .band{opacity:.5;filter:saturate(.3)}
+.bhead{display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;min-height:22px}
+.band.out .bhead{justify-content:center}
+.kn{display:flex;flex-direction:column;align-items:center;gap:10px;transition:opacity .3s,filter .3s}
+.band.off .kn{opacity:.35;filter:saturate(.2)}
+.band.killed{border-top-color:var(--bad);box-shadow:inset 0 2px 18px -8px rgba(239,68,68,.6)}
+.band.killed .kn{opacity:.55}
+.led{display:inline-flex;align-items:center;gap:5px;flex:none;padding:4px 8px;border-radius:999px;border:1px solid var(--line);background:var(--in);
+  font:700 10px/1 system-ui,sans-serif;letter-spacing:.08em;color:var(--muted);cursor:pointer;transition:.2s}
+.led::before{content:"";width:7px;height:7px;border-radius:50%;background:#3a4252;transition:.2s}
+.led[aria-checked=true]{color:var(--text)}.led[aria-checked=true]::before{background:var(--c);box-shadow:0 0 7px var(--c)}
+.led[aria-checked=false]{color:#fde047;border-color:rgba(234,179,8,.45)}
+.seg{display:flex;width:100%;max-width:156px;padding:2px;border-radius:9px;background:var(--in);border:1px solid var(--line)}
+.seg button,.seg span{flex:1;border:0;background:none;padding:5px 0;border-radius:7px;font:600 11px/1.2 system-ui,sans-serif;color:var(--muted);cursor:pointer;text-align:center}
+.seg button[aria-pressed=true]{background:rgba(255,255,255,.1);color:var(--text)}
+.seg span{color:var(--faint);cursor:default}
+.kill{width:100%;max-width:156px;padding:8px 0;border-radius:9px;border:1px solid rgba(239,68,68,.35);background:rgba(239,68,68,.06);
+  color:#fca5a5;font:800 11px/1 system-ui,sans-serif;letter-spacing:.22em;cursor:pointer;transition:.15s}
+.kill:hover{background:rgba(239,68,68,.14)}
+.kill[aria-pressed=true]{background:var(--bad);color:#fff;border-color:var(--bad);box-shadow:0 0 16px rgba(239,68,68,.55)}
 .sub-k{display:flex;justify-content:center;gap:6px;flex-wrap:wrap}
 .kw{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0}
 .knob{position:relative;width:96px;height:96px;border-radius:50%;touch-action:none;cursor:ns-resize;outline:none;flex:none}
@@ -129,6 +167,52 @@ input:focus,select:focus{border-color:var(--acc);box-shadow:0 0 0 3px rgba(45,21
 .kval em{font-style:normal;font-size:10px;color:var(--muted);margin-left:3px}
 .kw.s .kval{font-size:12px}
 .klab{font-size:11px;color:var(--muted);letter-spacing:.05em}
+
+
+/* ---------- Chaîne audio et zones par flux ---------- */
+.flow{display:flex;align-items:center;margin:0 0 16px;padding:14px 16px;background:var(--card);border:1px solid var(--line);border-radius:18px;overflow-x:auto}
+.fnode{--z:var(--muted);display:flex;align-items:center;gap:10px;flex:none;padding:8px 12px 8px 8px;border-radius:12px;border:1px solid var(--line);background:var(--in);cursor:pointer;text-align:left;transition:.2s}
+.fnode:hover{border-color:var(--z);box-shadow:0 0 16px color-mix(in srgb,var(--z) 28%,transparent)}
+.zi{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;flex:none;color:var(--z);background:color-mix(in srgb,var(--z) 16%,transparent)}
+.zi svg{width:17px;height:17px}
+.fnode b{display:block;font-size:13px;line-height:1.25}
+.fnode small{display:block;font:500 11px/1.35 var(--mono);color:var(--muted);white-space:nowrap}
+.fnode .dot{margin-left:6px}
+.fnode.off{opacity:.55}.fnode.off b{color:var(--muted)}
+.farrow{position:relative;flex:1 0 24px;min-width:24px;height:2px;margin:0 6px;background:rgba(255,255,255,.2)}
+.farrow::after{content:"";position:absolute;right:-2px;top:-5px;border:6px solid transparent;border-left:8px solid rgba(255,255,255,.35);border-right:0}
+.fsplit{display:flex;flex-direction:column;gap:8px;padding-left:12px;border-left:2px solid rgba(255,255,255,.2);border-radius:2px}
+.zone{--z:var(--acc);background:var(--card);border:1px solid var(--line);border-top:3px solid var(--z);border-radius:18px;margin:0 0 16px;min-width:0;scroll-margin-top:14px;backdrop-filter:blur(8px)}
+.zone.flash{animation:zflash 1.2s}
+@keyframes zflash{30%{box-shadow:0 0 0 2px var(--z),0 0 30px color-mix(in srgb,var(--z) 35%,transparent)}}
+.zhead{display:flex;align-items:center;gap:12px;padding:15px 20px;border-bottom:1px solid var(--line);border-radius:15px 15px 0 0;
+  background:linear-gradient(180deg,color-mix(in srgb,var(--z) 9%,transparent),transparent)}
+.zhead .zi{width:38px;height:38px;border-radius:11px;border:1px solid color-mix(in srgb,var(--z) 40%,transparent)}
+.zhead .zi svg{width:20px;height:20px}
+.ztit{flex:1;min-width:0}
+.ztit h2{margin:0;color:var(--text);font-size:16px;letter-spacing:.2px;text-transform:none;font-weight:700}
+.ztit h2 em{font-style:normal;color:var(--z)}
+.ztit p{margin:2px 0 0;font-size:12.5px;color:var(--muted)}
+.zbody{padding:4px 20px 20px;transition:opacity .3s}
+.zone.zoff .zbody{opacity:.5}
+.zones{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px;align-items:start}
+.zones>.zone{margin:0}
+.zsec{margin:18px 0 2px;font:700 11px/1 system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--faint)}
+.srcgrid{display:grid;grid-template-columns:minmax(0,1.6fr) repeat(4,minmax(0,1fr));gap:0 14px}
+.zact{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap;margin-top:16px}
+.zact .dirty{margin-right:auto;font-size:12.5px;font-weight:600;color:var(--warn);visibility:hidden}
+form.dirty .zact .dirty{visibility:visible}
+.zact [type=reset]{display:none}form.dirty .zact [type=reset]{display:inline-flex}
+.zone .btn.primary{background:var(--z);color:#0a0f1c}
+.zstats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:8px}
+.zstat{min-width:0;padding:10px 12px;border-radius:12px;background:var(--in);border:1px solid var(--line)}
+.zstat small{display:block;font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.zstat b{display:block;font:600 16px/1.35 var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.zone .kv{margin-top:6px}
+h2.zt{display:flex;align-items:center;gap:9px;margin:4px 0 12px;color:var(--text);font-size:13px}
+h2.zt i{width:10px;height:10px;border-radius:3px;background:var(--z);box-shadow:0 0 8px var(--z)}
+h2.zt small{margin-left:auto;font-size:12px;letter-spacing:0;text-transform:none;color:var(--muted);font-weight:500}
+.metric.zm{border-top:2px solid color-mix(in srgb,var(--z) 70%,transparent)}
 
 /* ---------- Statut ---------- */
 .metric .k{color:var(--muted);font-size:13px;display:flex;align-items:center;gap:8px}
@@ -175,13 +259,20 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
 #toast.err{border-color:rgba(239,68,68,.6);color:#fca5a5}#toast.ok{border-color:rgba(45,212,191,.5)}
 #toast small{display:block;color:var(--muted);font-weight:400;margin-top:2px}
 
-@media(max-width:900px){.bands{grid-template-columns:repeat(2,minmax(0,1fr))}.g3{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:760px){.meters{grid-template-columns:1fr}}
+@media(max-width:1000px){.bands{grid-template-columns:repeat(4,minmax(0,1fr))}.band.out{grid-column:1/-1}}
+@media(max-width:900px){.g3{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){.bands{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.meters{grid-template-columns:1fr}
+  .flow{flex-direction:column;align-items:stretch}.fnode{width:100%}
+  .farrow{flex:none;width:2px;height:16px;min-width:0;margin:3px auto}.farrow::after{right:-5px;top:auto;bottom:-3px;border:6px solid transparent;border-top:8px solid rgba(255,255,255,.35);border-bottom:0}
+  .fsplit{padding:0;border:0}
+  .srcgrid{grid-template-columns:1fr 1fr}.srcgrid>:first-child{grid-column:1/-1}}
 @media(max-width:520px){
   header{padding:14px 10px 0}main{padding:0 10px 32px}.card{padding:16px}
   .pills{margin-left:0;width:100%}.g3{grid-template-columns:1fr}.metric .v{font-size:28px}
   .meter,.scale{grid-template-columns:14px 1fr 92px}.mv small{display:none}.scale span.n{display:none}
   .knob{width:84px;height:84px}.knob.sm{width:50px;height:50px}.row2{grid-template-columns:1fr}
+  .zhead{padding:13px 14px}.zbody{padding:4px 14px 16px}.zones{grid-template-columns:1fr}.zstats{grid-template-columns:1fr 1fr}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -189,11 +280,12 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
 <body>
 <header>
   <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#06231f" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h2.5l2-5 3.5 11 3-8 2 4h5"/></svg></div>
-  <div><h1>Transmetteur VBAN</h1><div class="sub" id="sub">—</div></div>
+  <div><h1>AudioPi<span>Tx</span></h1><div class="sub" id="sub">Émetteur audio réseau</div></div>
   <div class="pills">
-    <span class="pill" id="pSvc"><i class="dot"></i><span>…</span></span>
-    <span class="pill" id="pFmt"><span>—</span></span>
-    <span class="pill" id="pEq"><i class="dot"></i><span>Égaliseur</span></span>
+    <button class="pill" type="button" id="pVb" data-go="zVban" style="--z:var(--zvb)" title="Flux VBAN : réglages"><i class="dot"></i><span>…</span></button>
+    <button class="pill" type="button" id="pSs" data-go="zSs" style="--z:var(--zss)" title="Flux Sendspin : réglages"><i class="dot"></i><span>…</span></button>
+    <button class="pill" type="button" id="pEq" data-go="eq" title="Égaliseur"><i class="dot"></i><span>Égaliseur</span></button>
+    <span class="pill" id="pFmt" title="Format transmis (commun aux deux flux)"><span>—</span></span>
     <button class="pwr" id="pwrBtn" type="button" title="Éteindre ou redémarrer le Raspberry Pi" aria-label="Éteindre ou redémarrer le Raspberry Pi">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg></button>
   </div>
@@ -203,7 +295,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
   <nav class="tabs" role="tablist">
     <button type="button" role="tab" data-t="console">Console</button>
     <button type="button" role="tab" data-t="status">Statut</button>
-    <button type="button" role="tab" data-t="config">Réglages</button>
+    <button type="button" role="tab" data-t="config">Flux &amp; réglages</button>
     <button type="button" role="tab" data-t="system">Système</button>
   </nav>
   <div id="offline" hidden>Page web injoignable : nouvelle tentative…</div>
@@ -211,8 +303,16 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
   <!-- ============ Console ============ -->
   <section class="tab" id="t-console">
     <div class="card">
-      <div class="chead"><h2>Niveaux</h2><span class="sub" id="lvlInfo"></span></div>
+      <div class="chead"><h2>Niveaux</h2>
+        <div class="listen">
+          <span class="sub" id="lvlInfo"></span>
+          <input type="range" id="lsVol" min="0" max="1" step="0.01" value="0.8" aria-label="Volume d'écoute" title="Volume d'écoute" hidden>
+          <button class="btn sm" type="button" id="lsBtn" title="Écouter dans ce navigateur le flux envoyé à Music Assistant (après égaliseur)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 14v-2a9 9 0 0 1 18 0v2"/><path d="M21 15a2 2 0 0 1-2 2h-1v-6h1a2 2 0 0 1 2 2zM3 15a2 2 0 0 0 2 2h1v-6H5a2 2 0 0 0-2 2z"/></svg><span>Écouter</span></button>
+        </div>
+      </div>
       <div class="meters" id="meters"></div>
+      <div id="lsInfo" hidden></div>
       <div id="vuErr"></div>
       <p class="hint">Barre : crête · trait bas : RMS · trait blanc : crête maintenue · voyant : saturation. Entrée : visez des crêtes vers −6 dBFS ; en sortie, après égaliseur et gain, le voyant ne doit pas s'allumer.</p>
     </div>
@@ -221,7 +321,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
       <div class="chead">
         <h2>Égaliseur<span class="byptag">BYPASS</span></h2>
         <div class="eqtools">
-          <button class="btn sm" type="button" id="eqFlat" title="Remet les trois bandes et le gain de sortie à 0 dB">Remise à zéro</button>
+          <button class="btn sm" type="button" id="eqFlat" title="Remet les quatre bandes et le gain de sortie à 0 dB, sans kill ni bypass (fréquences, Q et formes conservées)">Remise à zéro</button>
           <button class="sw" type="button" role="switch" aria-checked="false" id="bypass"><i></i>Bypass</button>
         </div>
       </div>
@@ -231,25 +331,51 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
           <linearGradient id="agrad" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="12" y2="228"><stop offset="0" stop-color="#2dd4bf" stop-opacity=".22"/><stop offset=".5" stop-color="#2dd4bf" stop-opacity=".04"/><stop offset="1" stop-color="#2dd4bf" stop-opacity=".22"/></linearGradient>
         </defs>
         <g id="ggrid"></g>
+        <g id="gbands"></g>
         <path id="area"/><path id="curve"/>
         <g id="ghdl"></g>
       </svg>
       <div class="bands" id="bands"></div>
-      <p class="hint">Tourner : glisser vers le haut ou le bas, molette ou flèches du clavier (Maj : réglage fin) · double-clic : valeur par défaut · les pastilles G, M, A de la courbe se déplacent aussi (Maj + molette sur M : largeur). Appliqué en direct et enregistré automatiquement. La courbe n'inclut pas le gain de sortie. Bypass : signal transmis sans aucun traitement.</p>
+      <p class="hint">Boutons : glisser vers le haut ou le bas, molette ou flèches du clavier (Maj : réglage fin) · double-clic : valeur par défaut · les pastilles 1 à 4 de la courbe se déplacent aussi (molette : gain, Maj + molette : largeur Q). <b>ON/BYP</b> : met une bande hors service sans perdre ses réglages · <b>Kill</b> : coupe la bande (−40 dB) · bandes 1 et 4 : plateau ou cloche. Appliqué en direct et enregistré automatiquement. La courbe n'inclut pas le gain de sortie. Bypass général : signal transmis sans aucun traitement.</p>
     </div>
   </section>
 
   <!-- ============ Statut ============ -->
   <section class="tab" id="t-status">
+    <h2 class="zt" style="--z:var(--zvb)"><i></i>Flux VBAN<small id="stVbDest"></small></h2>
     <div class="grid g3">
-      <div class="card metric">
+      <div class="card metric zm" style="--z:var(--zvb)">
         <div class="k"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 12h3l3-7 4 14 3-7h3"/></svg>Paquets VBAN</div>
         <div class="v" id="mPps">—<small>/ s</small></div><div class="d" id="mPpsD">—</div><div class="mbar"><i id="mPpsB"></i></div>
       </div>
-      <div class="card metric">
+      <div class="card metric zm" style="--z:var(--zvb)">
         <div class="k"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>Débit réseau</div>
         <div class="v" id="mRate">—<small>Mbit/s</small></div><div class="d" id="mRateD">—</div>
       </div>
+      <div class="card metric zm" style="--z:var(--zvb)">
+        <div class="k"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>Incidents</div>
+        <div class="v" id="mErr">—</div><div class="d" id="mErrD">—</div>
+      </div>
+    </div>
+
+    <h2 class="zt" style="--z:var(--zss)"><i></i>Flux Sendspin<small id="stSsName"></small></h2>
+    <div class="grid g3">
+      <div class="card metric zm" style="--z:var(--zss)">
+        <div class="k"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 13a8.5 8.5 0 0 1-15.1 4.6M3.5 11a8.5 8.5 0 0 1 15.1-4.6"/><path d="M19 2.5v4.2h-4.2M5 21.5v-4.2h4.2"/></svg>Music Assistant</div>
+        <div class="v" id="mSsCon">—</div><div class="d" id="mSsConD">—</div>
+      </div>
+      <div class="card metric zm" style="--z:var(--zss)">
+        <div class="k"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 12h3l3-7 4 14 3-7h3"/></svg>Blocs audio</div>
+        <div class="v" id="mSsRate">—<small>/ s</small></div><div class="d" id="mSsRateD">—</div>
+      </div>
+      <div class="card metric zm" style="--z:var(--zss)">
+        <div class="k"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 12h3l2-5 3 10 3-8 2 3h7"/></svg>Signal d'entrée</div>
+        <div class="v" id="mSsSig">—</div><div class="d" id="mSsSigD">—</div>
+      </div>
+    </div>
+
+    <h2 class="zt" style="--z:var(--muted)"><i></i>Raspberry Pi</h2>
+    <div class="grid g3">
       <div class="card metric">
         <div class="k"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg>CPU de l'émetteur</div>
         <div class="v" id="mCpu">—<small>%</small></div><div class="d" id="mCpuD">—</div><div class="mbar"><i id="mCpuB"></i></div>
@@ -262,10 +388,6 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
         <div class="k"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>En émission depuis</div>
         <div class="v" id="mUp">—</div><div class="d" id="mUpD">—</div>
       </div>
-      <div class="card metric">
-        <div class="k"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>Incidents</div>
-        <div class="v" id="mErr">—</div><div class="d" id="mErrD">—</div>
-      </div>
     </div>
     <div class="grid">
       <div class="card"><h2>Flux de capture ALSA (valeurs réelles)</h2><pre id="sCapture">—</pre></div>
@@ -274,55 +396,120 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
     <div class="card"><h2>Journal de l'émetteur</h2><pre id="sLog">—</pre></div>
   </section>
 
-  <!-- ============ Réglages ============ -->
+  <!-- ============ Flux & réglages ============ -->
   <section class="tab" id="t-config">
-    <form id="cfg" autocomplete="off">
-      <div class="grid">
-        <div class="card">
-          <h2>Destination</h2>
-          <div class="row2">
-            <div><label for="fIp">IP de Music Assistant</label><input id="fIp" name="VBAN_IP" required></div>
-            <div><label for="fPort">Port</label><input id="fPort" name="VBAN_PORT" type="number" min="1" max="65535" required></div>
-          </div>
-          <label for="fStream">Nom du flux (16 caractères max)</label>
-          <input id="fStream" name="VBAN_STREAM" maxlength="16" pattern="[A-Za-z0-9_\-]{1,16}" required>
-          <p class="hint">Le nom du flux doit être identique dans le plugin <b>VBAN Receiver</b> de Music Assistant.</p>
-        </div>
-        <div class="card">
-          <h2>Audio</h2>
-          <label for="fDev">Carte de capture</label>
-          <input id="fDev" name="VBAN_DEVICE" list="devices" required>
-          <datalist id="devices"></datalist>
-          <div class="row2">
-            <div><label for="fRate">Fréquence</label>
-              <select id="fRate" name="VBAN_RATE"><option value="96000">96 000 Hz</option><option value="48000">48 000 Hz</option><option value="88200">88 200 Hz</option><option value="44100">44 100 Hz</option></select></div>
-            <div><label for="fFmt">Format transmis</label>
-              <select id="fFmt" name="VBAN_FORMAT"><option value="24I">24 bits</option><option value="16I">16 bits</option></select></div>
-          </div>
-          <div class="row2">
-            <div><label for="fCh">Canaux</label>
-              <select id="fCh" name="VBAN_CHANNELS"><option value="2">2 (stéréo)</option><option value="1">1 (mono, G+D)</option></select></div>
-            <div><label for="fBuf">Tampon ALSA (trames)</label>
-              <select id="fBuf" name="VBAN_BUFSIZE"><option>256</option><option>512</option><option>1024</option><option>2048</option><option>4096</option></select></div>
-          </div>
-          <p class="hint">Quartz 24,576 MHz : 48 000 ou 96 000 Hz selon le cavalier de la carte. Tampon : plus grand = plus robuste, plus petit = moins de latence (période = tampon ÷ 4).</p>
-        </div>
+    <nav class="flow" aria-label="Chaîne audio : cliquer pour aller aux réglages">
+      <button class="fnode" type="button" data-go="zSrc" style="--z:var(--zsrc)"><span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3 12h1M7 8v8M11 4v16M15 7v10M19 10v4"/></svg></span><span><b>Entrée ligne</b><small id="fSrc">—</small></span></button>
+      <span class="farrow"></span>
+      <button class="fnode" type="button" data-go="eq" id="fEqN"><span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 21v-6M5 11V3M12 21v-8M12 9V3M19 21v-4M19 13V3M2 15h6M9 9h6M16 17h6"/></svg></span><span><b>Égaliseur</b><small id="fEq">—</small></span></button>
+      <span class="farrow"></span>
+      <div class="fsplit">
+        <button class="fnode" type="button" data-go="zVban" id="fVbN" style="--z:var(--zvb)"><span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19.1 4.9a10 10 0 0 1 0 14.2M4.9 19.1a10 10 0 0 1 0-14.2"/></svg></span><span><b>VBAN</b><small id="fVb">—</small></span><i class="dot"></i></button>
+        <button class="fnode" type="button" data-go="zSs" id="fSsN" style="--z:var(--zss)"><span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 13a8.5 8.5 0 0 1-15.1 4.6M3.5 11a8.5 8.5 0 0 1 15.1-4.6"/><path d="M19 2.5v4.2h-4.2M5 21.5v-4.2h4.2"/></svg></span><span><b>Sendspin</b><small id="fSs">—</small></span><i class="dot"></i></button>
       </div>
-      <div class="actions"><button class="btn primary" type="submit">Enregistrer et redémarrer l'émetteur</button></div>
-    </form>
+    </nav>
+
+    <!-- Source commune -->
+    <section class="zone" id="zSrc" style="--z:var(--zsrc)">
+      <div class="zhead">
+        <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3 12h1M7 8v8M11 4v16M15 7v10M19 10v4"/></svg></span>
+        <div class="ztit"><h2>Source audio</h2><p>Entrée ligne I2S (ADC WM8782) et format transmis, communs aux deux flux</p></div>
+        <span class="b" id="zSrcB">—</span>
+      </div>
+      <form class="zbody" id="cfgSrc" autocomplete="off">
+        <div class="srcgrid">
+          <div><label for="fDev">Carte de capture</label><input id="fDev" name="VBAN_DEVICE" list="devices" required><datalist id="devices"></datalist></div>
+          <div><label for="fRate">Fréquence</label>
+            <select id="fRate" name="VBAN_RATE"><option value="96000">96 kHz</option><option value="48000">48 kHz</option><option value="88200">88,2 kHz</option><option value="44100">44,1 kHz</option></select></div>
+          <div><label for="fFmt">Résolution</label>
+            <select id="fFmt" name="VBAN_FORMAT"><option value="24I">24 bits</option><option value="16I">16 bits</option></select></div>
+          <div><label for="fCh">Canaux</label>
+            <select id="fCh" name="VBAN_CHANNELS"><option value="2">Stéréo</option><option value="1">Mono (G+D)</option></select></div>
+          <div><label for="fBuf">Tampon ALSA</label>
+            <select id="fBuf" name="VBAN_BUFSIZE"><option value="256">256 trames</option><option value="512">512 trames</option><option value="1024">1024 trames</option><option value="2048">2048 trames</option><option value="4096">4096 trames</option></select></div>
+        </div>
+        <p class="hint">Quartz 24,576 MHz : 48 ou 96 kHz selon le cavalier de la carte. Tampon : plus grand = plus robuste, plus petit = moins de latence (période = tampon ÷ 4). Les deux flux transmettent ce format, sans conversion.</p>
+        <div class="zact"><span class="dirty">Modifications non enregistrées</span>
+          <button class="btn sm" type="reset">Annuler</button>
+          <button class="btn primary" type="submit" disabled>Appliquer</button></div>
+      </form>
+    </section>
+
+    <div class="zones">
+      <!-- Flux VBAN -->
+      <section class="zone" id="zVban" style="--z:var(--zvb)">
+        <div class="zhead">
+          <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19.1 4.9a10 10 0 0 1 0 14.2M4.9 19.1a10 10 0 0 1 0-14.2"/></svg></span>
+          <div class="ztit"><h2>Flux <em>VBAN</em></h2><p>UDP vers le plugin VBAN Receiver de Music Assistant</p></div>
+          <span class="b" id="zVbB">—</span>
+        </div>
+        <form class="zbody" id="cfgVban" autocomplete="off">
+          <div class="zsec">Destination</div>
+          <div class="row2">
+            <div><label for="fIp">Adresse de Music Assistant</label><input id="fIp" name="VBAN_IP" required pattern="[A-Za-z0-9.\-]{1,253}"></div>
+            <div><label for="fPort">Port UDP</label><input id="fPort" name="VBAN_PORT" type="number" min="1" max="65535" required></div>
+          </div>
+          <label for="fStream">Nom du flux <small>(16 caractères max, identique dans le plugin)</small></label>
+          <input id="fStream" name="VBAN_STREAM" maxlength="16" pattern="[A-Za-z0-9_\-]{1,16}" required>
+          <div class="zact"><span class="dirty">Modifications non enregistrées</span>
+            <button class="btn sm" type="reset">Annuler</button>
+            <button class="btn primary" type="submit" disabled>Appliquer</button></div>
+          <div class="zsec">En direct</div>
+          <div class="zstats">
+            <div class="zstat"><small>Paquets / s</small><b id="zvPps">—</b></div>
+            <div class="zstat"><small>Débit</small><b id="zvRate">—</b></div>
+            <div class="zstat"><small>Incidents</small><b id="zvErr">—</b></div>
+          </div>
+          <p class="hint">Appliquer redémarre l'émetteur : coupure d'une à deux secondes, Sendspin compris. Démarrage et arrêt de l'émetteur : onglet Système.</p>
+        </form>
+      </section>
+
+      <!-- Flux Sendspin -->
+      <section class="zone" id="zSs" style="--z:var(--zss)">
+        <div class="zhead">
+          <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 13a8.5 8.5 0 0 1-15.1 4.6M3.5 11a8.5 8.5 0 0 1 15.1-4.6"/><path d="M19 2.5v4.2h-4.2M5 21.5v-4.2h4.2"/></svg></span>
+          <div class="ztit"><h2>Flux <em>Sendspin</em></h2><p>Entrée ligne native de Music Assistant (liaison chiffrée)</p></div>
+          <button class="sw go" type="button" role="switch" aria-checked="false" id="ssEn" title="Activer ou désactiver le flux Sendspin (appliqué immédiatement)"><i></i><span>Désactivé</span></button>
+        </div>
+        <form class="zbody" id="ssForm" autocomplete="off">
+          <div class="zsec">Présentation dans Music Assistant</div>
+          <label for="ssName">Nom de l'appareil</label>
+          <input id="ssName" name="SENDSPIN_NAME" maxlength="64" required>
+          <div class="row2">
+            <div><label for="ssThr">Seuil de présence du signal</label>
+              <select id="ssThr" name="SENDSPIN_SIGNAL_DB"><option value="-70">−70 dBFS</option><option value="-60">−60 dBFS</option><option value="-50">−50 dBFS</option><option value="-40">−40 dBFS</option><option value="-30">−30 dBFS</option></select></div>
+            <div><label for="ssUnp">Accès</label>
+              <select id="ssUnp" name="SENDSPIN_UNPAIRED"><option value="1">Sans appairage</option><option value="0">Appairage obligatoire</option></select></div>
+          </div>
+          <div class="zact"><span class="dirty">Modifications non enregistrées</span>
+            <button class="btn sm" type="reset">Annuler</button>
+            <button class="btn primary" type="submit" disabled>Appliquer</button></div>
+          <div class="zsec">En direct</div>
+          <table class="kv" id="ssKv"></table>
+          <div id="ssPairBox">
+            <p id="ssPairTxt"></p>
+            <div id="ssCode" hidden></div>
+            <button class="btn sm" type="button" id="ssPair">Appairer avec Music Assistant</button>
+            <button class="btn sm" type="button" id="ssCancel" hidden>Annuler</button>
+          </div>
+          <p class="hint">Le Pi s'annonce sur le réseau (mDNS) et Music Assistant s'y connecte seul. Approuvez l'entrée dans Music Assistant, puis choisissez-la comme source d'un lecteur. Le seuil sert au démarrage automatique sur signal proposé par Music Assistant. Le flux VBAN continue en parallèle.</p>
+        </form>
+      </section>
+    </div>
   </section>
 
   <!-- ============ Système ============ -->
   <section class="tab" id="t-system">
     <div class="grid">
       <div class="card pwrcard">
-        <h2>Service d'émission</h2>
+        <h2>Émetteur · capture, égaliseur, VBAN</h2>
         <table class="kv" id="sSvc"></table>
         <div class="actions">
           <button class="btn sm" type="button" data-svc="restart">Redémarrer</button>
           <button class="btn sm" type="button" data-svc="stop">Arrêter</button>
           <button class="btn sm" type="button" data-svc="start">Démarrer</button>
         </div>
+        <p class="hint">Le flux Sendspin reçoit le son de l'émetteur : l'arrêter coupe les deux flux.</p>
       </div>
       <div class="card pwrcard">
         <h2>Raspberry Pi</h2>
@@ -335,12 +522,12 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
     </div>
   </section>
 
-  <footer id="foot">Transmetteur VBAN</footer>
+  <footer id="foot">AudioPiTx</footer>
 </main>
 
 <dialog id="dlg">
   <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg><span id="dlgT">Raspberry Pi</span></h3>
-  <p>L'émission VBAN vers Music Assistant sera interrompue.</p>
+  <p>Les flux VBAN et Sendspin vers Music Assistant seront interrompus.</p>
   <p id="dlgP2">Après l'extinction, attendez que la LED verte du Pi ne clignote plus avant de débrancher l'alimentation. Pour le rallumer : rebrancher l'alimentation.</p>
   <div class="actions">
     <button class="btn" type="button" id="dlgNo">Annuler</button>
@@ -366,7 +553,7 @@ const nf = (v, d = 1) => typeof v === "number" ? v.toLocaleString("fr-FR", {mini
 
 async function api(path, body) {
   const opt = body === undefined ? {cache: "no-store"}
-    : {method: "POST", headers: {"Content-Type": "application/json", "X-VBAN": "1"}, body: JSON.stringify(body)};
+    : {method: "POST", headers: {"Content-Type": "application/json", "X-AudioPiTx": "1"}, body: JSON.stringify(body)};
   const r = await fetch(path, opt);
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || "HTTP " + r.status);
@@ -396,6 +583,13 @@ function showTab(n) {
   if (location.hash.slice(1) !== n) history.replaceState(null, "", "#" + n);
 }
 TABS.forEach(b => b.onclick = () => showTab(b.dataset.t));
+function go(id) {                                  // pastilles et chaîne audio : aller à la zone concernée
+  const el = id === "eq" ? $("#eqCard") : $("#" + id);
+  showTab(id === "eq" ? "console" : "config");
+  el.scrollIntoView({behavior: "smooth", block: "start"});
+  el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash");
+}
+$$("[data-go]").forEach(b => b.onclick = () => go(b.dataset.go));
 showTab(TABS.some(b => b.dataset.t === location.hash.slice(1)) ? location.hash.slice(1) : "console");
 
 /* ---------- Vumètres ---------- */
@@ -403,7 +597,7 @@ const MIN_DB = -60, pct = db => clamp((db - MIN_DB) / -MIN_DB * 100, 0, 100);
 const MTR = {};
 (function buildMeters() {
   const marks = [-60, -48, -36, -24, -18, -12, -6, -3, 0].map(d => `<span${[-48, -18, -3].includes(d) ? ' class="n"' : ""} style="left:${pct(d)}%">${d}</span>`).join("");
-  $("#meters").innerHTML = [["in", "Entrée", "ADC"], ["out", "Sortie", "VBAN"]].map(([io, name, what]) =>
+  $("#meters").innerHTML = [["in", "Entrée", "ADC"], ["out", "Sortie", "VBAN · Sendspin"]].map(([io, name, what]) =>
     `<div class="mgroup"><h3>${name}<small>${what}</small></h3>` +
     [0, 1].map(c => `<div class="meter" id="m-${io}${c}"><b>${"GD"[c]}</b><div class="bar"><i class="rms"></i><i class="mask"></i><i class="hold"></i></div>
       <div class="mv"><span class="v">—</span><small class="r"></small><i class="clip" title="Saturation"></i></div></div>`).join("") +
@@ -451,18 +645,34 @@ function drawMeters(t) {
   requestAnimationFrame(drawMeters);
 }
 
-/* ---------- Égaliseur : calcul (mêmes formules que vban_send) ---------- */
-const EQDEF = {bypass: 0, gain: 0, low_gain: 0, low_freq: 120, mid_gain: 0, mid_freq: 1000, mid_q: 0.9, high_gain: 0, high_freq: 8000};
+/* ---------- Égaliseur : modèle (mêmes bornes et formules que audiopitx-emitter) ---------- */
+const KILL_DB = -40;
+const BANDS = [
+  {i: 1, name: "Graves", color: "#fbbf24", fmin: 20, fmax: 2000, side: "ls", f: 100, q: 0.71, shelf: 1},
+  {i: 2, name: "Bas-médium", color: "#a3e635", fmin: 40, fmax: 8000, f: 400, q: 1},
+  {i: 3, name: "Haut-médium", color: "#2dd4bf", fmin: 200, fmax: 16000, f: 2500, q: 1},
+  {i: 4, name: "Aigus", color: "#38bdf8", fmin: 1000, fmax: 20000, side: "hs", f: 8000, q: 0.71, shelf: 1},
+];
+const EQDEF = {bypass: 0, gain: 0};
+for (const b of BANDS) {
+  const p = b.p = `b${b.i}_`;
+  Object.assign(EQDEF, {[p + "gain"]: 0, [p + "freq"]: b.f, [p + "q"]: b.q, [p + "kill"]: 0, [p + "byp"]: 0});
+  if (b.side) EQDEF[p + "shelf"] = b.shelf;
+}
+const isFlag = k => k === "bypass" || /_(kill|byp|shelf)$/.test(k);
 let EQ = {...EQDEF}, FS = 96000, eqTouched = -1e9, dragging = false;
 
+const isShelf = b => !!(b.side && EQ[b.p + "shelf"]);
+const bType = b => isShelf(b) ? b.side : "pk";
+const bGain = b => EQ[b.p + "byp"] ? 0 : EQ[b.p + "kill"] ? KILL_DB : EQ[b.p + "gain"];   // gain réellement appliqué
+const qMax = b => isShelf(b) ? 2 : 5;
+
 function biquad(type, fs, f, db, q) {
-  const A = Math.pow(10, db / 40), w = 2 * Math.PI * f / fs, c = Math.cos(w), s = Math.sin(w);
+  const A = Math.pow(10, db / 40), w = 2 * Math.PI * f / fs, c = Math.cos(w), s = Math.sin(w), al = s / (2 * q);
   let r;
-  if (type === "pk") {
-    const al = s / (2 * q);
-    r = [1 + al * A, -2 * c, 1 - al * A, 1 + al / A, -2 * c, 1 - al / A];
-  } else {
-    const sa = 2 * Math.sqrt(A) * (s / 2 * Math.SQRT2);
+  if (type === "pk") r = [1 + al * A, -2 * c, 1 - al * A, 1 + al / A, -2 * c, 1 - al / A];
+  else {
+    const sa = 2 * Math.sqrt(A) * al;
     r = type === "ls"
       ? [A * ((A + 1) - (A - 1) * c + sa), 2 * A * ((A - 1) - (A + 1) * c), A * ((A + 1) - (A - 1) * c - sa), (A + 1) + (A - 1) * c + sa, -2 * ((A - 1) + (A + 1) * c), (A + 1) + (A - 1) * c - sa]
       : [A * ((A + 1) + (A - 1) * c + sa), -2 * A * ((A - 1) + (A + 1) * c), A * ((A + 1) + (A - 1) * c - sa), (A + 1) - (A - 1) * c + sa, 2 * ((A - 1) - (A + 1) * c), (A + 1) - (A - 1) * c - sa];
@@ -475,12 +685,6 @@ function magDb([b0, b1, b2, a1, a2], w) {
   return 10 * Math.log10((nr * nr + ni * ni) / (dr * dr + di * di));
 }
 
-const BANDS = [
-  {key: "low", name: "Graves", color: "#fbbf24", type: "ls", g: "low_gain", f: "low_freq", fmin: 30, fmax: 500, letter: "G"},
-  {key: "mid", name: "Médiums", color: "#2dd4bf", type: "pk", g: "mid_gain", f: "mid_freq", q: "mid_q", fmin: 150, fmax: 8000, letter: "M"},
-  {key: "high", name: "Aigus", color: "#38bdf8", type: "hs", g: "high_gain", f: "high_freq", fmin: 1500, fmax: 16000, letter: "A"},
-];
-
 /* ---------- Courbe de réponse ---------- */
 // Repère à l'échelle 1:1 de la largeur affichée : textes et pastilles gardent leur taille sur téléphone
 let W = 760, H = 250;
@@ -489,8 +693,9 @@ const fx = f => PL + Math.log(f / FMIN) / Math.log(FMAX / FMIN) * (W - PL - PR);
 const xf = x => FMIN * Math.pow(FMAX / FMIN, (x - PL) / (W - PL - PR));
 const dy = db => PT + (DBR - db) / (2 * DBR) * (H - PT - PB);
 const yd = y => DBR - (y - PT) / (H - PT - PB) * 2 * DBR;
-$("#ghdl").innerHTML = BANDS.map(b => `<g class="hdl" data-b="${b.key}" tabindex="0" role="button" aria-label="${b.name} : glisser pour régler fréquence et gain">
-  <circle r="10" fill="${b.color}"/><text>${b.letter}</text></g>`).join("");
+$("#gbands").innerHTML = BANDS.map(b => `<path class="bc" id="bc${b.i}" stroke="${b.color}"/>`).join("");
+$("#ghdl").innerHTML = BANDS.map(b => `<g class="hdl" data-b="${b.i}" tabindex="0" role="button" aria-label="Bande ${b.i} (${b.name}) : glisser pour régler fréquence et gain">
+  <circle r="10" fill="${b.color}"/><text>${b.i}</text></g>`).join("");
 new ResizeObserver(() => {
   const w = Math.round($("#eqsvg").clientWidth);
   if (!w || w === W) return;
@@ -518,16 +723,24 @@ function buildGrid() {
 buildGrid();
 
 function drawCurve() {
-  const cs = BANDS.map(b => biquad(b.type, FS, EQ[b.f], EQ[b.g], EQ.mid_q));
-  const N = 180, pts = [];
+  const cs = BANDS.map(b => biquad(bType(b), FS, EQ[b.p + "freq"], bGain(b), EQ[b.p + "q"]));
+  const N = 200, pts = [], per = BANDS.map(() => []);
+  const yc = db => dy(clamp(db, -DBR, DBR + 1)).toFixed(1);   // un kill (−40 dB) reste au bas de la grille
   for (let i = 0; i <= N; i++) {
-    const f = FMIN * Math.pow(FMAX / FMIN, i / N), w = 2 * Math.PI * Math.min(f, FS * 0.499) / FS;
-    const db = cs.reduce((s, c) => s + magDb(c, w), 0);
-    pts.push(fx(f).toFixed(1) + " " + dy(clamp(db, -DBR - 2, DBR + 2)).toFixed(1));
+    const f = FMIN * Math.pow(FMAX / FMIN, i / N), w = 2 * Math.PI * Math.min(f, FS * 0.499) / FS, x = fx(f).toFixed(1);
+    let sum = 0;
+    cs.forEach((c, j) => { const d = magDb(c, w); sum += d; per[j].push(x + " " + yc(d)); });
+    pts.push(x + " " + yc(sum));
   }
   $("#curve").setAttribute("d", "M" + pts.join("L"));
   $("#area").setAttribute("d", `M${PL} ${dy(0)}L${pts.join("L")}L${W - PR} ${dy(0)}Z`);
-  for (const b of BANDS) $(`.hdl[data-b="${b.key}"]`).setAttribute("transform", `translate(${fx(EQ[b.f]).toFixed(1)} ${dy(EQ[b.g]).toFixed(1)})`);
+  BANDS.forEach((b, j) => $(`#bc${b.i}`).setAttribute("d", bGain(b) ? "M" + per[j].join("L") : ""));   // courbe propre à chaque bande
+  for (const b of BANDS) {
+    const h = $(`.hdl[data-b="${b.i}"]`);
+    h.setAttribute("transform", `translate(${fx(EQ[b.p + "freq"]).toFixed(1)} ${dy(EQ[b.p + "gain"]).toFixed(1)})`);
+    h.classList.toggle("off", !!EQ[b.p + "byp"]);
+    h.classList.toggle("kill", !!EQ[b.p + "kill"] && !EQ[b.p + "byp"]);
+  }
 }
 
 /* ---------- Boutons rotatifs ---------- */
@@ -553,12 +766,13 @@ function ticks(zeroAt) {
 const fmtDb = v => [(v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(1), "dB"];
 const fmtHz = v => v >= 1000 ? [(v / 1000).toLocaleString("fr-FR", {maximumFractionDigits: v >= 10000 ? 1 : 2}), "kHz"] : [String(Math.round(v)), "Hz"];
 const snapHz = v => { const s = v < 100 ? 1 : v < 1000 ? 5 : v < 10000 ? 50 : 100; return Math.round(v / s) * s; };
+const snapQ = v => v < 1 ? Math.round(v * 100) / 100 : Math.round(v * 20) / 20;
 
 function Knob(host, o) {
-  const lg = Math.log(o.max / o.min);
+  let lg = Math.log(o.max / o.min);
   const toP = v => o.log ? Math.log(v / o.min) / lg : (v - o.min) / (o.max - o.min);
   const ang = v => A0 + toP(v) * (A1 - A0);
-  host.innerHTML = `<div class="kw${o.small ? " s" : ""}"><div class="knob${o.small ? " sm" : ""}" tabindex="0" role="slider" aria-label="${esc(o.label)}"
+  host.innerHTML = `<div class="kw${o.small ? " s" : ""}"><div class="knob${o.small ? " sm" : ""}" tabindex="0" role="slider" aria-label="${esc(o.aria || o.label)}"
       aria-valuemin="${o.min}" aria-valuemax="${o.max}"><svg viewBox="0 0 100 100" aria-hidden="true">${ticks(o.bip ? ang(0) : null)}
       <path class="trk" d="${arc(40, A0, A1)}"/><path class="val"/></svg><div class="cap"><i></i></div></div>
     <div class="kval"><span></span><em></em></div><small class="klab">${esc(o.label)}</small></div>`;
@@ -597,39 +811,72 @@ function Knob(host, o) {
   });
   k.addEventListener("dblclick", () => user(o.def));
   draw();
-  return {set(nv) { nv = snap(nv); if (!drag && nv !== v) { v = nv; draw(); } }};
+  return {
+    set(nv) { nv = snap(nv); if (!drag && nv !== v) { v = nv; draw(); } },
+    range(a, b) {                                   // Q : 0,3 à 5 en cloche, 0,3 à 2 en plateau
+      if (a === o.min && b === o.max) return;
+      o.min = a; o.max = b; lg = Math.log(b / a);
+      k.setAttribute("aria-valuemax", b);
+      v = snap(v); draw();
+    },
+  };
 }
 
 const KN = {};
 (function buildBands() {
   const box = $("#bands");
-  const cols = [...BANDS, {key: "gain", name: "Sortie", color: "#c4b5fd"}];
-  box.innerHTML = cols.map(b => `<div class="band" style="--c:${b.color}"><h3>${b.name}</h3><div data-k="${b.g || "gain"}"></div>
-    <div class="sub-k">${b.f ? `<div data-k="${b.f}"></div>` : ""}${b.q ? `<div data-k="${b.q}"></div>` : ""}</div></div>`).join("");
+  box.innerHTML = BANDS.map(b => `<div class="band" id="band-${b.i}" style="--c:${b.color}">
+      <div class="bhead"><h3 title="${b.name}"><b>${b.i}</b>${b.name}</h3>
+        <button class="led" type="button" role="switch" data-byp="${b.i}" title="Bande en service (ON) ou hors service (BYP, réglages conservés)"></button></div>
+      ${b.side ? `<div class="seg" role="group" aria-label="Forme de la bande ${b.i}"><button type="button" data-shape="${b.i}" data-v="1">Plateau</button><button type="button" data-shape="${b.i}" data-v="0">Cloche</button></div>`
+               : `<div class="seg"><span>Cloche</span></div>`}
+      <div class="kn"><div data-k="${b.p}gain"></div><div class="sub-k"><div data-k="${b.p}freq"></div><div data-k="${b.p}q"></div></div></div>
+      <button class="kill" type="button" data-kill="${b.i}" aria-pressed="false" title="Coupe la bande (−40 dB) ; ses réglages sont conservés">Kill</button>
+    </div>`).join("") +
+    `<div class="band out" style="--c:#c4b5fd"><div class="bhead"><h3>Sortie</h3></div><div class="kn"><div data-k="gain"></div></div></div>`;
   const mk = (key, o) => KN[key] = Knob($(`[data-k="${key}"]`, box), {...o, def: EQDEF[key], change: v => eqChange({[key]: v})});
   for (const b of BANDS) {
-    mk(b.g, {label: "Gain", min: -12, max: 12, step: 0.5, bip: true, fmt: fmtDb});
-    mk(b.f, {label: "Fréquence", min: b.fmin, max: b.fmax, log: true, snap: snapHz, small: true, fmt: fmtHz});
+    mk(b.p + "gain", {label: "Gain", aria: `Gain bande ${b.i}`, min: -12, max: 12, step: 0.5, bip: true, fmt: fmtDb});
+    mk(b.p + "freq", {label: "Fréquence", aria: `Fréquence bande ${b.i}`, min: b.fmin, max: b.fmax, log: true, snap: snapHz, small: true, fmt: fmtHz});
+    mk(b.p + "q", {label: "Q", aria: `Largeur Q bande ${b.i}`, min: 0.3, max: 5, log: true, snap: snapQ, small: true,
+      fmt: v => [v.toLocaleString("fr-FR", {minimumFractionDigits: 2, maximumFractionDigits: 2}), ""]});
   }
-  mk("mid_q", {label: "Largeur (Q)", min: 0.3, max: 5, log: true, snap: v => Math.round(v * 20) / 20, small: true,
-    fmt: v => [v.toLocaleString("fr-FR", {minimumFractionDigits: 2, maximumFractionDigits: 2}), ""]});
   mk("gain", {label: "Gain général", min: -24, max: 12, step: 0.5, bip: true, fmt: fmtDb});
+  for (const el of $$("[data-byp]", box)) el.onclick = () => { const k = `b${el.dataset.byp}_byp`; eqChange({[k]: EQ[k] ? 0 : 1}); };
+  for (const el of $$("[data-kill]", box)) el.onclick = () => { const k = `b${el.dataset.kill}_kill`; eqChange({[k]: EQ[k] ? 0 : 1}); };
+  for (const el of $$("[data-shape]", box)) el.onclick = () => eqChange({[`b${el.dataset.shape}_shelf`]: +el.dataset.v});
 })();
 
 function renderEq() {
+  for (const b of BANDS) KN[b.p + "q"].range(0.3, qMax(b));
   for (const k in KN) KN[k].set(EQ[k]);
+  let kills = 0;
+  for (const b of BANDS) {
+    const byp = !!EQ[b.p + "byp"], kill = !!EQ[b.p + "kill"], card = $(`#band-${b.i}`), led = $(".led", card);
+    card.classList.toggle("off", byp);
+    card.classList.toggle("killed", kill && !byp);
+    led.setAttribute("aria-checked", !byp);
+    led.textContent = byp ? "BYP" : "ON";
+    $(".kill", card).setAttribute("aria-pressed", kill);
+    for (const s of $$("[data-shape]", card)) s.setAttribute("aria-pressed", +s.dataset.v === (isShelf(b) ? 1 : 0));
+    if (kill && !byp) kills++;
+  }
   const byp = !!EQ.bypass;
   $("#eqCard").classList.toggle("byp", byp);
   $("#bypass").setAttribute("aria-checked", byp);
   const p = $("#pEq");
-  $(".dot", p).className = "dot " + (byp ? "warn" : "acc");
-  $("span", p).textContent = byp ? "Bypass" : "Égaliseur actif";
+  $(".dot", p).className = "dot " + (byp ? "warn" : kills ? "bad" : "acc");
+  $("span", p).textContent = byp ? "Bypass" : kills ? `Égaliseur · ${kills} kill` : "Égaliseur actif";
+  const active = BANDS.filter(b => !EQ[b.p + "byp"]).length;
+  $("#fEq").textContent = byp ? "bypass (aucun traitement)" : `${active} bande${active > 1 ? "s" : ""} active${active > 1 ? "s" : ""}${kills ? ` · ${kills} kill` : ""} · sortie ${EQ.gain > 0 ? "+" : ""}${nf(EQ.gain, 1)} dB`;
+  $("#fEqN").style.setProperty("--z", byp ? "var(--warn)" : "var(--acc2)");
   drawCurve();
 }
 
 let sendT = 0, sending = false, again = false;
 function eqChange(patch) {
   Object.assign(EQ, patch);
+  for (const b of BANDS) if (isShelf(b)) EQ[b.p + "q"] = Math.min(EQ[b.p + "q"], 2);
   eqTouched = performance.now();
   renderEq();
   if (!sendT) sendT = setTimeout(sendEq, 60);
@@ -646,8 +893,9 @@ async function sendEq() {
 // Réglage appliqué par l'émetteur (autre navigateur, redémarrage…) : repris si l'on ne touche à rien
 function syncEq(e) {
   if (!e || dragging || sending || sendT || performance.now() - eqTouched < 2500) return;
+  const tol = k => isFlag(k) ? 0 : k.endsWith("freq") ? 0.6 : 0.011;
   let diff = false;
-  for (const k in EQDEF) if (k in e && Math.abs(e[k] - EQ[k]) > (k.endsWith("freq") ? 0.6 : 0.011)) diff = true;
+  for (const k in EQDEF) if (k in e && Math.abs(e[k] - EQ[k]) > tol(k)) diff = true;
   if (diff) {
     for (const k in EQDEF) if (k in e) EQ[k] = k.endsWith("freq") ? snapHz(e[k]) : e[k];
     renderEq();
@@ -655,37 +903,162 @@ function syncEq(e) {
 }
 
 $("#bypass").onclick = () => eqChange({bypass: EQ.bypass ? 0 : 1});
-$("#eqFlat").onclick = () => eqChange({low_gain: 0, mid_gain: 0, high_gain: 0, gain: 0});
+$("#eqFlat").onclick = () => {
+  const z = {gain: 0};
+  for (const b of BANDS) Object.assign(z, {[b.p + "gain"]: 0, [b.p + "kill"]: 0, [b.p + "byp"]: 0});
+  eqChange(z);
+};
 
 // pastilles déplaçables sur la courbe
 (function handles() {
   const svg = $("#eqsvg");
   const toSvg = e => { const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; return p.matrixTransform(svg.getScreenCTM().inverse()); };
   for (const h of $$(".hdl", svg)) {
-    const b = BANDS.find(x => x.key === h.dataset.b);
+    const b = BANDS[h.dataset.b - 1], F = b.p + "freq", G = b.p + "gain", Q = b.p + "q";
     h.addEventListener("pointerdown", e => { h.setPointerCapture(e.pointerId); dragging = true; e.preventDefault(); });
     h.addEventListener("pointermove", e => {
       if (!h.hasPointerCapture(e.pointerId)) return;
       const p = toSvg(e);
-      eqChange({[b.f]: snapHz(clamp(xf(p.x), b.fmin, b.fmax)), [b.g]: clamp(Math.round(yd(p.y) * 2) / 2, -12, 12)});
+      eqChange({[F]: snapHz(clamp(xf(p.x), b.fmin, b.fmax)), [G]: clamp(Math.round(yd(p.y) * 2) / 2, -12, 12)});
     });
     const end = () => { dragging = false; };
     h.addEventListener("pointerup", end);
     h.addEventListener("pointercancel", end);
-    h.addEventListener("wheel", e => {             // molette : gain ; Maj + molette sur M : largeur
+    h.addEventListener("wheel", e => {             // molette : gain ; Maj + molette : largeur Q
       e.preventDefault();
       const d = e.deltaY < 0 ? 1 : -1;
-      if (b.q && e.shiftKey) eqChange({mid_q: clamp(Math.round(EQ.mid_q * Math.pow(1.1, d) * 20) / 20, 0.3, 5)});
-      else eqChange({[b.g]: clamp(EQ[b.g] + d * 0.5, -12, 12)});
+      if (e.shiftKey) eqChange({[Q]: clamp(snapQ(EQ[Q] * Math.pow(1.1, d)), 0.3, qMax(b))});
+      else eqChange({[G]: clamp(EQ[G] + d * 0.5, -12, 12)});
     }, {passive: false});
     h.addEventListener("keydown", e => {
       const m = {ArrowUp: [0, .5], ArrowDown: [0, -.5], ArrowRight: [1, 0], ArrowLeft: [-1, 0]}[e.key];
       if (!m) return;
       e.preventDefault();
-      eqChange({[b.f]: snapHz(clamp(EQ[b.f] * Math.pow(1.06, m[0]), b.fmin, b.fmax)), [b.g]: clamp(EQ[b.g] + m[1], -12, 12)});
+      eqChange({[F]: snapHz(clamp(EQ[F] * Math.pow(1.06, m[0]), b.fmin, b.fmax)), [G]: clamp(EQ[G] + m[1], -12, 12)});
     });
   }
 })();
+
+/* ---------- Écoute dans le navigateur ----------
+   /api/listen renvoie les paquets VBAN bruts mis bout à bout ; ils sont décodés ici et joués par
+   Web Audio, par blocs de 40 ms, avec ~0,25 s d'avance pour absorber les à-coups du réseau. */
+const VBAN_SR = [6000, 12000, 24000, 48000, 96000, 192000, 384000, 8000, 16000, 32000, 64000, 128000, 256000, 512000,
+  11025, 22050, 44100, 88200, 176400, 352800, 705600];
+const LS_LAT = 0.25;
+let LS = null;
+
+function lsVol() { const v = +$("#lsVol").value; return v * v; }
+$("#lsVol").value = localStorage.getItem("audiopitxVol") ?? 0.8;
+$("#lsVol").oninput = () => { localStorage.setItem("audiopitxVol", $("#lsVol").value); if (LS) LS.gain.gain.setTargetAtTime(lsVol(), LS.ctx.currentTime, 0.03); };
+$("#lsBtn").onclick = () => LS ? lsStop() : lsStart();
+
+function lsUi() {
+  const on = !!LS;
+  $("#lsBtn").classList.toggle("on", on);
+  $("#lsBtn span").textContent = on ? "Arrêter l'écoute" : "Écouter";
+  $("#lsVol").hidden = !on;
+  $("#lsInfo").hidden = !on;
+}
+function lsInfo() {
+  if (!LS) return;
+  const ago = performance.now() - LS.lastAudio;
+  $("#lsInfo").textContent = !LS.rate || ago > 1500 ? "Écoute : en attente du flux (émetteur arrêté ou sans signal I2S ?)"
+    : `Écoute : ${(LS.rate / 1000).toLocaleString("fr-FR")} kHz · ${LS.bits} bits · ${LS.ch === 1 ? "mono" : "stéréo"} · retard ≈ ${nf(Math.max(0, LS.next - LS.ctx.currentTime) + (LS.ctx.baseLatency || 0), 2)} s`
+      + (LS.under ? ` · ${LS.under} coupure(s)` : "") + (LS.drop ? ` · ${LS.drop} bloc(s) sauté(s)` : "");
+}
+
+async function lsStart() {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) { toast("Écoute impossible", "Ce navigateur ne gère pas Web Audio.", "err"); return; }
+  const ctx = new AC({latencyHint: "playback"});
+  const gain = ctx.createGain();
+  gain.gain.value = lsVol();
+  gain.connect(ctx.destination);
+  const ab = new AbortController();
+  const me = LS = {ctx, gain, ab, next: 0, rate: 0, ch: 0, bits: 0, L: null, R: null, n: 0, under: 0, drop: 0, lastAudio: 0,
+                   timer: setInterval(lsInfo, 500)};
+  lsUi(); lsInfo();
+  ctx.resume();
+  try {
+    const r = await fetch("/api/listen", {signal: ab.signal, cache: "no-store"});
+    if (!r.ok || !r.body) throw new Error("HTTP " + r.status);
+    const rd = r.body.getReader();
+    let acc = new Uint8Array(0);
+    for (;;) {
+      const {value, done} = await rd.read();
+      if (done) throw new Error("flux terminé par le Pi");
+      const t = new Uint8Array(acc.length + value.length);
+      t.set(acc); t.set(value, acc.length);
+      acc = t.subarray(lsParse(me, t));
+    }
+  } catch (e) {
+    if (LS === me && e.name !== "AbortError") toast("Écoute interrompue", e.message, "err");
+  }
+  if (LS === me) lsStop();
+}
+function lsStop() {
+  if (!LS) return;
+  const me = LS;
+  LS = null;
+  clearInterval(me.timer);
+  me.ab.abort();
+  me.ctx.close().catch(() => {});
+  lsUi();
+}
+// Découpe le tampon en paquets VBAN ; renvoie le nombre d'octets consommés
+function lsParse(me, a) {
+  let o = 0;
+  while (a.length - o >= 28) {
+    if (a[o] !== 0x56 || a[o + 1] !== 0x42 || a[o + 2] !== 0x41 || a[o + 3] !== 0x4E) { o++; continue; }   // resynchronisation
+    const sr = a[o + 4], ns = a[o + 5] + 1, nc = a[o + 6] + 1, f = a[o + 7] & 7, bps = f === 1 ? 2 : f === 2 ? 3 : 0;
+    if ((sr & 0xE0) || !bps) { o += 28; continue; }                    // paquet de service (maintien de connexion)
+    const len = 28 + ns * nc * bps;
+    if (a.length - o < len) break;
+    lsAudio(me, a, o + 28, ns, nc, bps, VBAN_SR[sr & 0x1F]);
+    o += len;
+  }
+  return o;
+}
+function lsAudio(me, a, o, ns, nc, bps, rate) {
+  if (rate !== me.rate || nc !== me.ch || bps * 8 !== me.bits) {        // nouveau format : on repart de zéro
+    Object.assign(me, {rate, ch: nc, bits: bps * 8, n: 0, next: 0});
+    me.L = new Float32Array(Math.round(rate / 25)); me.R = new Float32Array(me.L.length);
+  }
+  me.lastAudio = performance.now();
+  const L = me.L, R = me.R, step = nc * bps;
+  for (let i = 0; i < ns; i++, o += step) {
+    let l, r;
+    if (bps === 3) {
+      l = (a[o] | a[o + 1] << 8 | a[o + 2] << 16) << 8 >> 8;
+      r = nc > 1 ? (a[o + 3] | a[o + 4] << 8 | a[o + 5] << 16) << 8 >> 8 : l;
+      l /= 8388608; r /= 8388608;
+    } else {
+      l = (a[o] | a[o + 1] << 8) << 16 >> 16;
+      r = nc > 1 ? (a[o + 2] | a[o + 3] << 8) << 16 >> 16 : l;
+      l /= 32768; r /= 32768;
+    }
+    L[me.n] = l; R[me.n] = r;
+    if (++me.n === L.length) { lsPlay(me); me.n = 0; }
+  }
+}
+function lsPlay(me) {
+  const ctx = me.ctx, now = ctx.currentTime;
+  if (me.next < now + 0.02) {                     // démarrage ou réseau en retard : on reconstitue l'avance
+    if (me.next) me.under++;
+    me.next = now + LS_LAT;
+  } else if (me.next > now + LS_LAT + 0.3) {      // horloges du Pi et de l'ordinateur décalées : un bloc sauté
+    me.drop++;
+    return;
+  }
+  const buf = ctx.createBuffer(2, me.L.length, me.rate);
+  buf.getChannelData(0).set(me.L);
+  buf.getChannelData(1).set(me.R);
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  src.connect(me.gain);
+  src.start(me.next);
+  me.next += buf.duration;
+}
 
 /* ---------- Statut ---------- */
 const SVC_TXT = {active: "En émission", activating: "Démarrage…", deactivating: "Arrêt…", inactive: "Arrêté", failed: "En défaut"};
@@ -697,11 +1070,23 @@ function kv(rows) { return rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v}<
 function render(s) {
   const sv = s.service || {}, em = s.emitter, h = s.host || {}, c = s.conf || {};
   const act = sv.ActiveState === "active";
-  pill("#pSvc", act ? (em && !em.stall ? "ok" : "warn") : sv.ActiveState === "activating" ? "warn" : "bad",
-    act && em && em.stall ? "Pas de signal I2S" : SVC_TXT[sv.ActiveState] || sv.ActiveState || "inconnu");
+  const vbCls = act ? (em && !em.stall ? "ok" : "warn") : sv.ActiveState === "activating" ? "warn" : "bad";
+  const vbTxt = act && em && em.stall ? "Pas de signal I2S" : SVC_TXT[sv.ActiveState] || sv.ActiveState || "inconnu";
+  pill("#pVb", vbCls, vbTxt);
+  $("#pVb span").innerHTML = `<b>VBAN</b> · ${esc(vbTxt.toLowerCase())}`;
   const rate = em ? em.rate : +c.VBAN_RATE, bits = em ? em.bits : c.VBAN_FORMAT === "24I" ? 24 : 16, ch = em ? em.ch : +c.VBAN_CHANNELS;
   $("#pFmt span").textContent = rate ? `${(rate / 1000).toLocaleString("fr-FR")} kHz · ${bits} bits · ${ch === 1 ? "mono" : "stéréo"}` : "—";
-  $("#sub").textContent = `${h.hostname || "vban"} · ${h.ip || ""} → ${c.VBAN_IP || "?"}:${c.VBAN_PORT || "?"} · « ${c.VBAN_STREAM || "?"} »`;
+  $("#sub").textContent = `Émetteur audio réseau · ${h.hostname || "audiopitx"}${h.ip ? " · " + h.ip : ""}`;
+  const fmtTxt = rate ? `${(rate / 1000).toLocaleString("fr-FR")} kHz · ${bits} bits · ${ch === 1 ? "mono" : "stéréo"}` : "—";
+  $("#fSrc").textContent = em && em.stall ? "pas de signal I2S" : fmtTxt;
+  $("#zSrcB").className = "b " + (em ? (em.stall ? "bwarn" : "bok") : "bbad");
+  $("#zSrcB").textContent = em ? (em.stall ? "Pas de signal I2S" : `Capture ${esc(em.fmt)}`) : "Émetteur arrêté";
+  const dest = `${c.VBAN_IP || "?"}:${c.VBAN_PORT || "?"} · « ${c.VBAN_STREAM || "?"} »`;
+  $("#fVb").textContent = dest;
+  $(".dot", $("#fVbN")).className = "dot " + vbCls;
+  $("#stVbDest").textContent = "→ " + dest;
+  $("#zVbB").className = "b " + (vbCls === "ok" ? "bok" : vbCls === "warn" ? "bwarn" : "bbad");
+  $("#zVbB").textContent = vbTxt;
 
   // métriques
   const exp = em && em.expected_pps, pps = s.pps;
@@ -723,6 +1108,9 @@ function render(s) {
   $("#mUpD").textContent = +sv.NRestarts ? `${sv.NRestarts} redémarrage(s) automatique(s)` : act ? "sans redémarrage automatique" : "—";
   $("#mErr").textContent = em ? em.err + em.xrun : "—";
   $("#mErrD").textContent = em ? `${em.err} envoi(s) UDP refusé(s) · ${em.xrun} débordement(s) ALSA` : "—";
+  $("#zvPps").textContent = typeof pps === "number" ? nf(pps, 1) + (exp ? (ok ? " ✓" : " ⚠") : "") : "—";
+  $("#zvRate").textContent = mbps === null ? "—" : nf(mbps, 2) + " Mbit/s";
+  $("#zvErr").textContent = em ? String(em.err + em.xrun) : "—";
   $("#sCapture").textContent = s.capture && s.capture.length
     ? s.capture.map(x => `[${x.card}]\n${x.hw_params}`).join("\n\n")
     : "Aucune capture en cours.\n\n" + (s.cards || "");
@@ -732,7 +1120,7 @@ function render(s) {
     if (atEnd) lg.scrollTop = lg.scrollHeight;                         // lignes récentes en bas
   }
   $("#sEmit").innerHTML = em ? kv([
-    ["Programme", `vban_send ${esc(em.version)}`],
+    ["Programme", `audiopitx-emitter ${esc(em.version)}`],
     ["Capture", `${esc(em.fmt)} · ${em.rate} Hz · stéréo`],
     ["Transmis", `${em.bits} bits · ${em.ch === 1 ? "mono" : "stéréo"} · ${em.fpp} trames/paquet`],
     ["Tampon ALSA", `${em.buffer} trames · période ${em.period} (${nf(em.period / em.rate * 1000, 1)} ms)`],
@@ -761,35 +1149,156 @@ function render(s) {
     ["Carte SD libre", `${nf(h.disk_free_gb, 1)} / ${nf(h.disk_total_gb, 1)} Go`],
     ["Alimentation", thTxt],
   ]);
-  $("#foot").textContent = `Transmetteur VBAN v${s.version} · ${h.model || "Raspberry Pi"} · ${em ? "vban_send " + em.version : "émetteur arrêté"}`;
+  const ssv = s.sendspin && s.sendspin.status && s.sendspin.status.version;
+  $("#foot").textContent = `AudioPiTx · page ${s.version} · ${em ? "audiopitx-emitter " + em.version : "émetteur arrêté"}${ssv ? " · passerelle Sendspin " + ssv : ""} · ${h.model || "Raspberry Pi"}`;
+  renderSs(s.sendspin);
 }
+
+/* ---------- Sendspin ---------- */
+let SS = null, ssPrev = null;
+function ssState(ss) {
+  const c = ss.conf || {}, st = ss.status, on = c.SENDSPIN_ENABLED === "1", live = ss.service === "active" && st;
+  return !ss.installed ? ["bad", "Non installé"] : !on ? ["", "Désactivé"]
+    : ss.service === "failed" ? ["bad", "En défaut"] : !live ? ["warn", "Démarrage…"]
+    : st.streaming ? ["ok", "Flux en cours"] : st.connected ? ["acc", "Connecté, au repos"] : ["warn", "En attente de MA"];
+}
+function renderSs(ss) {
+  if (!ss) return;
+  SS = ss;
+  const c = ss.conf || {}, st = ss.status, on = c.SENDSPIN_ENABLED === "1", live = ss.service === "active" && st;
+  const ssForm = $("#ssForm");
+  if (!ssForm.classList.contains("dirty") && !ssBusy) fillForm(ssForm, {...c, SENDSPIN_NAME: c.SENDSPIN_NAME || "AudioPiTx",
+    SENDSPIN_SIGNAL_DB: c.SENDSPIN_SIGNAL_DB || "-50", SENDSPIN_UNPAIRED: c.SENDSPIN_UNPAIRED === "0" ? "0" : "1"});
+  if (!ssBusy) setSsSwitch(on);
+  $("#zSs").classList.toggle("zoff", !on);
+  const state = ssState(ss), badge = (cls, t) => `<span class="b ${cls}">${esc(t)}</span>`;
+  pill("#pSs", state[0], state[1]);
+  $("#pSs span").innerHTML = `<b>Sendspin</b> · ${esc(state[1].toLowerCase())}`;
+  $("#fSs").textContent = !on ? "désactivé" : live && st.connected ? `${st.server || "Music Assistant"} · ${state[1].toLowerCase()}` : state[1].toLowerCase();
+  $("#fSsN").classList.toggle("off", !on);
+  $(".dot", $("#fSsN")).className = "dot " + state[0];
+
+  // débit de blocs calculé entre deux relevés
+  const now = Date.now(), chunks = live ? st.chunks : null;
+  let cps = null;
+  if (ssPrev && chunks !== null && ssPrev.chunks !== null && chunks >= ssPrev.chunks && now > ssPrev.t)
+    cps = (chunks - ssPrev.chunks) * 1000 / (now - ssPrev.t);
+  ssPrev = {t: now, chunks};
+  const f = st && st.format;
+  const fmt = f ? `PCM ${(f[0] / 1000).toLocaleString("fr-FR")} kHz · ${f[1]} bits · ${f[2] === 1 ? "mono" : "stéréo"}` : "";
+
+  $("#ssKv").innerHTML = kv([
+    ["État", badge(state[0] === "ok" || state[0] === "acc" ? "bok" : state[0] === "bad" ? "bbad" : "bwarn", state[1])],
+    ...(live ? [
+      ["Music Assistant", st.connected ? esc(st.server || "connecté") + (st.synced ? "" : " · synchronisation…") : `en attente (port ${st.port})`],
+      ["Flux", st.streaming && f ? `${fmt}${cps !== null ? ` · ${nf(cps, 0)} blocs/s` : ""}` : "au repos (entrée non écoutée)"],
+      ["Signal", (st.signal === "present" ? badge("bok", "présent") : badge("bwarn", "absent")) + ` <small>seuil ${st.signal_db} dBFS</small>`],
+      ["Identifiant", `<span class="mono">${esc(st.client_id.slice(0, 16))}…</span>`],
+      ...(st.error ? [["Dernière erreur", esc(st.error)]] : []),
+    ] : ss.installed ? [] : [["Installation", "relancer <code>sudo ./install.sh</code> avec un accès internet"]]),
+  ]);
+  const box = $("#ssPairBox"), win = live && st.pairing_window, code = live && st.pairing_code;
+  box.hidden = !live;
+  $("#ssCode").hidden = !code;
+  $("#ssCode").textContent = code || "";
+  $("#ssPairTxt").textContent = code ? "Saisissez ce code dans Music Assistant :"
+    : win ? "Appairage ouvert pour 5 minutes : lancez l'appairage de cet appareil depuis Music Assistant."
+    : "Appairage (facultatif en accès sans appairage) : lie le Pi à votre Music Assistant par une clé propre (la liaison est chiffrée dans tous les cas).";
+  $("#ssPair").hidden = !!(win || code);
+  $("#ssCancel").hidden = !(win || code);
+
+  // onglet Statut
+  $("#stSsName").textContent = on ? `« ${c.SENDSPIN_NAME || "AudioPiTx"} »` : "désactivé";
+  $("#mSsCon").textContent = !on ? "—" : live && st.connected ? "Connecté" : state[1];
+  $("#mSsConD").textContent = !on ? "flux Sendspin désactivé (Flux & réglages)" : live && st.connected
+    ? `${st.server || "Music Assistant"}${st.synced ? " · horloge synchronisée" : " · synchronisation…"}` : live ? `en attente sur le port ${st.port}` : "—";
+  $("#mSsRate").innerHTML = (live && st.streaming && cps !== null ? nf(cps, 1) : "—") + "<small>/ s</small>";
+  $("#mSsRateD").textContent = !on ? "—" : live && st.streaming ? `${fmt} · ${st.chunks.toLocaleString("fr-FR")} blocs depuis l'ouverture` : "au repos : aucun lecteur n'écoute l'entrée";
+  $("#mSsSig").textContent = live ? (st.signal === "present" ? "Présent" : "Absent") : "—";
+  $("#mSsSigD").textContent = live ? `seuil ${st.signal_db} dBFS (démarrage automatique dans Music Assistant)` : "—";
+}
+
+let ssBusy = false;
+function setSsSwitch(on) {
+  $("#ssEn").setAttribute("aria-checked", on);
+  $("#ssEn span").textContent = on ? "Activé" : "Désactivé";
+}
+async function ssSave(enabled, btn) {
+  const form = $("#ssForm");
+  if (!form.reportValidity()) return false;
+  ssBusy = true;
+  if (btn) btn.disabled = true;
+  let done = false;
+  try {
+    await api("/api/sendspin", {...Object.fromEntries(new FormData(form)), SENDSPIN_ENABLED: enabled ? "1" : "0"});
+    markClean(form);
+    done = true;
+    toast(enabled ? "Flux Sendspin activé" : "Flux Sendspin désactivé", enabled ? "Music Assistant se connectera au Pi dans quelques secondes." : "", "ok");
+  } catch (err) { toast("Réglage Sendspin refusé", err.message, "err"); }
+  ssBusy = false;
+  if (btn) btn.disabled = !form.classList.contains("dirty");
+  setTimeout(poll, 1500);
+  return done;
+}
+$("#ssEn").onclick = async () => {
+  const on = $("#ssEn").getAttribute("aria-checked") !== "true";
+  setSsSwitch(on);
+  $("#ssEn").disabled = true;
+  if (!await ssSave(on)) setSsSwitch(!on);
+  $("#ssEn").disabled = false;
+};
+$("#ssForm").onsubmit = e => { e.preventDefault(); ssSave($("#ssEn").getAttribute("aria-checked") === "true", $("button[type=submit]", e.target)); };
+$("#ssForm").addEventListener("reset", e => { e.preventDefault(); markClean(e.target); if (SS) renderSs(SS); });
+async function ssPair(action) {
+  try { await api("/api/sendspin/pair", {action}); setTimeout(poll, 1200); }
+  catch (e) { toast("Commande refusée", e.message, "err"); }
+}
+$("#ssPair").onclick = () => ssPair("pair");
+$("#ssCancel").onclick = () => ssPair("cancel");
+
+/* ---------- Formulaires : suivi des modifications ---------- */
+function fillForm(form, values) {
+  for (const el of form.elements) if (el.name && values[el.name] !== undefined) el.value = values[el.name];
+}
+function markClean(form) {
+  form.classList.remove("dirty");
+  $("button[type=submit]", form).disabled = true;
+}
+for (const f of $$("#cfgSrc, #cfgVban, #ssForm"))
+  f.addEventListener("input", () => { f.classList.add("dirty"); $("button[type=submit]", f).disabled = false; });
 
 let pollT = 0;
 async function poll() {
   clearTimeout(pollT);
   try { render(await api("/api/status")); $("#offline").hidden = true; }
-  catch (e) { $("#offline").hidden = false; pill("#pSvc", "bad", "Hors ligne"); }
+  catch (e) { $("#offline").hidden = false; pill("#pVb", "bad", "Hors ligne"); }
   pollT = setTimeout(poll, document.hidden ? 6000 : 2000);
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden && $("#halt").hidden) poll(); });
 
-/* ---------- Réglages ---------- */
-const form = $("#cfg");
+/* ---------- Réglages : source audio et flux VBAN ---------- */
+let CONF = {};
 async function loadConfig() {
   try {
-    const c = await api("/api/config");
-    for (const el of form.elements) if (el.name && c[el.name] !== undefined) el.value = c[el.name];
+    CONF = await api("/api/config");
+    for (const f of $$("#cfgSrc, #cfgVban")) if (!f.classList.contains("dirty")) fillForm(f, CONF);
   } catch (e) { toast("Configuration illisible", e.message, "err"); }
 }
-form.onsubmit = async e => {
-  e.preventDefault();
-  const btn = $("button[type=submit]", form);
-  btn.disabled = true;
-  try { await api("/api/config", Object.fromEntries(new FormData(form))); toast("Configuration enregistrée", "Émetteur redémarré.", "ok"); }
-  catch (err) { toast("Configuration refusée", err.message, "err"); }
-  btn.disabled = false;
-  setTimeout(poll, 800);
-};
+for (const f of $$("#cfgSrc, #cfgVban")) {
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const btn = $("button[type=submit]", f);
+    btn.disabled = true;
+    try {
+      await api("/api/config", Object.fromEntries(new FormData(f)));
+      markClean(f);
+      toast(f.id === "cfgSrc" ? "Source audio appliquée" : "Flux VBAN appliqué", "Émetteur redémarré.", "ok");
+      loadConfig();
+    } catch (err) { toast("Réglage refusé", err.message, "err"); btn.disabled = false; }
+    setTimeout(poll, 800);
+  };
+  f.addEventListener("reset", e => { e.preventDefault(); fillForm(f, CONF); markClean(f); });
+}
 
 /* ---------- Service ---------- */
 const SVC_DONE = {start: "Émetteur démarré", stop: "Émetteur arrêté", restart: "Émetteur redémarré"};

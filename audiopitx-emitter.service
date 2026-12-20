@@ -1,0 +1,19 @@
+[Unit]
+Description=AudioPiTx : émetteur (entrée ADC I2S -> égaliseur -> Music Assistant)
+After=network-online.target sound.target
+Wants=network-online.target
+
+[Service]
+EnvironmentFile=/etc/default/audiopitx-emitter
+# Égaliseur : /dev/shm/audiopitx-eq (réglage en cours) sinon /etc/default/audiopitx-eq (réglage enregistré)
+# Niveaux et compteurs pour la page web : /dev/shm/audiopitx-level
+ExecStart=/usr/local/bin/audiopitx-emitter -d ${VBAN_DEVICE} -i ${VBAN_IP} -p ${VBAN_PORT} -s ${VBAN_STREAM} -r ${VBAN_RATE} -n ${VBAN_CHANNELS} -f ${VBAN_FORMAT} -x ${VBAN_BUFSIZE}
+Restart=always
+RestartSec=3
+# Priorité temps réel modérée : la capture ne déborde pas si le Pi est chargé
+CPUSchedulingPolicy=fifo
+CPUSchedulingPriority=20
+SupplementaryGroups=audio
+
+[Install]
+WantedBy=multi-user.target

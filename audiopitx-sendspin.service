@@ -1,0 +1,16 @@
+[Unit]
+Description=AudioPiTx : passerelle Sendspin (entrée ligne pour Music Assistant)
+After=network-online.target audiopitx-emitter.service
+Wants=network-online.target
+
+[Service]
+ExecStart=/opt/audiopitx-sendspin/venv/bin/python /opt/audiopitx-sendspin/audiopitx_sendspin.py
+# identité et appairages Sendspin (/var/lib/audiopitx-sendspin)
+StateDirectory=audiopitx-sendspin
+StateDirectoryMode=0700
+Restart=always
+RestartSec=5
+Nice=-5
+
+[Install]
+WantedBy=multi-user.target

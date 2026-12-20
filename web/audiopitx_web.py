@@ -1,20 +1,32 @@
 #!/usr/bin/env python3
-"""Page web du transmetteur VBAN : configuration, égaliseur, vumètre, statut, extinction.
+"""Page web d'AudioPiTx (émetteur audio réseau VBAN + Sendspin) : configuration, égaliseur, vumètre, écoute, Sendspin, statut, extinction.
 
 Bibliothèque standard uniquement. Le service tourne en root (systemctl, écriture de /etc).
 """
-import base64, json, math, os, re, shutil, signal, subprocess, sys, threading, time
+import base64, json, math, os, queue, re, shutil, signal, socket, subprocess, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "2.0.0"
-CONF = os.environ.get("VBAN_CONF", "/etc/default/vban-emitter")
-EQ_LIVE = os.environ.get("VBAN_EQ_LIVE", "/dev/shm/vban-eq")          # réglage en cours (tmpfs)
-EQ_SAVED = os.environ.get("VBAN_EQ_SAVED", "/etc/default/vban-eq")    # réglage conservé au redémarrage
-LEVEL = os.environ.get("VBAN_LEVEL", "/dev/shm/vban-level")           # niveaux publiés par vban_send
-SERVICE = "vban-emitter"
+VERSION = "2.4.0"
+CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
+EQ_LIVE = os.environ.get("AUDIOPITX_EQ_LIVE", "/dev/shm/audiopitx-eq")          # réglage en cours (tmpfs)
+EQ_SAVED = os.environ.get("AUDIOPITX_EQ_SAVED", "/etc/default/audiopitx-eq")    # réglage conservé au redémarrage
+LEVEL = os.environ.get("AUDIOPITX_LEVEL", "/dev/shm/audiopitx-level")           # niveaux publiés par audiopitx-emitter
+MONITOR = os.environ.get("AUDIOPITX_MONITOR", "/dev/shm/audiopitx-monitor")     # demande d'écoute pour audiopitx-emitter
+SERVICE = "audiopitx-emitter"
+SS_SERVICE = "audiopitx-sendspin"
+SS_CONF = os.environ.get("AUDIOPITX_SENDSPIN_CONF", "/etc/default/audiopitx-sendspin")
+SS_STATUS = "/dev/shm/audiopitx-sendspin.json"          # état publié par la passerelle Sendspin
+SS_CMD = "/dev/shm/audiopitx-sendspin-cmd"              # demandes à la passerelle (appairage)
+SS_PYTHON = "/opt/audiopitx-sendspin/venv/bin/python"   # présent si la bibliothèque Sendspin est installée
+SS_FIELDS = {
+    "SENDSPIN_ENABLED":   r"^(0|1)$",
+    "SENDSPIN_NAME":      r'^[^\x00-\x1f"\\=]{1,64}$',
+    "SENDSPIN_SIGNAL_DB": r"^-\d{1,2}$",
+    "SENDSPIN_UNPAIRED":  r"^(0|1)$",
+}
 HTML = os.path.join(os.path.dirname(os.path.abspath(__file__)), "index.html")
-PORT = int(os.environ.get("VBAN_WEB_PORT", "80"))
-PASSWORD = os.environ.get("VBAN_WEB_PASSWORD", "")
+PORT = int(os.environ.get("AUDIOPITX_WEB_PORT", "80"))
+PASSWORD = os.environ.get("AUDIOPITX_WEB_PASSWORD", "")
 CLK_TCK = os.sysconf("SC_CLK_TCK")
 
 FIELDS = {
@@ -28,18 +40,22 @@ FIELDS = {
     "VBAN_BUFSIZE":  r"^(256|512|1024|2048|4096)$",
 }
 
-# clé JSON -> (clé du fichier, min, max, défaut) ; mêmes bornes que vban_send
-EQ = {
-    "bypass":    ("EQ_BYPASS", 0, 1, 0),
-    "gain":      ("EQ_GAIN", -24, 12, 0.0),
-    "low_gain":  ("EQ_LOW_GAIN", -12, 12, 0.0),
-    "low_freq":  ("EQ_LOW_FREQ", 30, 500, 120.0),
-    "mid_gain":  ("EQ_MID_GAIN", -12, 12, 0.0),
-    "mid_freq":  ("EQ_MID_FREQ", 150, 8000, 1000.0),
-    "mid_q":     ("EQ_MID_Q", 0.3, 5, 0.9),
-    "high_gain": ("EQ_HIGH_GAIN", -12, 12, 0.0),
-    "high_freq": ("EQ_HIGH_FREQ", 1500, 16000, 8000.0),
-}
+# Égaliseur paramétrique 4 bandes, mêmes bornes que audiopitx-emitter.
+# (fmin, fmax, plateau possible, plateau par défaut, fréquence par défaut, Q par défaut)
+EQ_BANDS = [(20, 2000, True, 1, 100.0, 0.71), (40, 8000, False, 0, 400.0, 1.0),
+            (200, 16000, False, 0, 2500.0, 1.0), (1000, 20000, True, 1, 8000.0, 0.71)]
+EQ_FLAGS = {"bypass"}                       # clés 0/1
+# clé JSON -> (clé du fichier, min, max, défaut)
+EQ = {"bypass": ("EQ_BYPASS", 0, 1, 0), "gain": ("EQ_GAIN", -24, 12, 0.0)}
+for _i, (_lo, _hi, _can, _sh, _f, _q) in enumerate(EQ_BANDS, 1):
+    if _can:
+        EQ[f"b{_i}_shelf"] = (f"EQ_B{_i}_SHELF", 0, 1, _sh)       # 1 = plateau, 0 = cloche
+    EQ[f"b{_i}_gain"] = (f"EQ_B{_i}_GAIN", -12, 12, 0.0)
+    EQ[f"b{_i}_freq"] = (f"EQ_B{_i}_FREQ", _lo, _hi, _f)
+    EQ[f"b{_i}_q"] = (f"EQ_B{_i}_Q", 0.3, 5, _q)
+    EQ[f"b{_i}_kill"] = (f"EQ_B{_i}_KILL", 0, 1, 0)                # 1 = bande coupée (-40 dB)
+    EQ[f"b{_i}_byp"] = (f"EQ_B{_i}_BYPASS", 0, 1, 0)               # 1 = bande neutre (0 dB)
+    EQ_FLAGS |= {f"b{_i}_shelf", f"b{_i}_kill", f"b{_i}_byp"}
 
 
 def run(*cmd, timeout=10):
@@ -79,9 +95,9 @@ def read_conf():
     return read_kv(CONF)
 
 
-def write_conf(new):
+def write_conf(new, path=CONF):
     lines, seen = [], set()
-    for line in read_file(CONF).splitlines(keepends=True):
+    for line in read_file(path).splitlines(keepends=True):
         m = re.match(r"^\s*([A-Z_]+)=", line)
         if m and m.group(1) in new:
             lines.append(f"{m.group(1)}={new[m.group(1)]}\n")
@@ -89,7 +105,21 @@ def write_conf(new):
         else:
             lines.append(line)
     lines += [f"{k}={v}\n" for k, v in new.items() if k not in seen]
-    write_atomic(CONF, "".join(lines))
+    write_atomic(path, "".join(lines))
+
+
+def sendspin_info():
+    """Réglages, service et état de la passerelle Sendspin."""
+    show = run("systemctl", "show", SS_SERVICE, "--property=ActiveState,UnitFileState")
+    svc = dict(l.split("=", 1) for l in show.splitlines() if "=" in l)
+    try:
+        st = json.loads(read_file(SS_STATUS))
+        if not isinstance(st, dict) or time.time() - st.get("t", 0) > 4:
+            st = None
+    except ValueError:
+        st = None
+    return {"installed": os.path.exists(SS_PYTHON), "conf": read_kv(SS_CONF),
+            "service": svc.get("ActiveState", "inactive"), "status": st}
 
 
 # ---------------------------------------------------------------- Égaliseur
@@ -105,7 +135,10 @@ def eq_clean(src):
         if not math.isfinite(v):
             v = d
         v = min(hi, max(lo, v))
-        out[k] = int(v != 0) if k == "bypass" else round(v, 3)
+        out[k] = int(v != 0) if k in EQ_FLAGS else round(v, 3)
+    for i in range(1, len(EQ_BANDS) + 1):
+        if out.get(f"b{i}_shelf"):          # plateau : Q limité à 2 (au-delà, bosse excessive)
+            out[f"b{i}_q"] = min(out[f"b{i}_q"], 2.0)
     return out
 
 
@@ -118,12 +151,12 @@ def read_eq():
 
 
 def eq_text(eq):
-    return ("# Égaliseur du transmetteur VBAN (modifié par la page web)\n"
+    return ("# Égaliseur d'AudioPiTx (modifié par la page web)\n"
             + "".join(f"{EQ[k][0]}={eq[k]}\n" for k in EQ))
 
 
 class EqStore:
-    """Applique tout de suite (tmpfs, lu par vban_send en < 100 ms) et n'écrit sur la
+    """Applique tout de suite (tmpfs, lu par audiopitx-emitter en < 100 ms) et n'écrit sur la
     carte SD que 2 s après le dernier changement : tourner un bouton ne l'use pas."""
     def __init__(self):
         self.lock = threading.Lock()
@@ -153,10 +186,86 @@ class EqStore:
 EQSTORE = EqStore()
 
 
+# ---------------------------------------------------------------- Écoute
+
+class Monitor:
+    """Relais du flux vers les navigateurs qui écoutent. Tant qu'il y a au moins un auditeur, le
+    fichier MONITOR (port UDP local) est rafraîchi chaque seconde : audiopitx-emitter envoie alors aussi une
+    copie de chaque paquet VBAN ici. Sans auditeur, le fichier disparaît et l'émetteur n'envoie rien."""
+    KEEPALIVE = b"VBAN\x60" + bytes(23)        # paquet « service » de 28 octets, ignoré par la page
+
+    def __init__(self):
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.sock.bind(("127.0.0.1", 0))
+        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1 << 18)
+        self.port = self.sock.getsockname()[1]
+        self.subs = set()
+        self.lock = threading.Lock()
+        self.wake = threading.Event()
+        threading.Thread(target=self._recv, daemon=True).start()
+        threading.Thread(target=self._announce, daemon=True).start()
+
+    def _recv(self):
+        while True:
+            try:
+                data = self.sock.recv(2048)
+            except OSError:
+                time.sleep(0.5)
+                continue
+            if data[:4] != b"VBAN":
+                continue
+            with self.lock:
+                subs = list(self.subs)
+            for q in subs:
+                try:
+                    q.put_nowait(data)
+                except queue.Full:              # navigateur trop lent : paquet perdu pour lui seul
+                    pass
+
+    def _announce(self):
+        while True:
+            with self.lock:
+                active = bool(self.subs)
+            try:
+                if active:
+                    write_atomic(MONITOR, f"{self.port}\n")
+                elif os.path.exists(MONITOR):
+                    os.unlink(MONITOR)
+            except OSError:
+                pass
+            self.wake.wait(1.0)
+            self.wake.clear()
+
+    def subscribe(self):
+        q = queue.Queue(maxsize=800)            # ~2 s de paquets à 96 kHz
+        with self.lock:
+            self.subs.add(q)
+        self.wake.set()                         # annonce immédiate : le son arrive en < 0,2 s
+        return q
+
+    def unsubscribe(self, q):
+        with self.lock:
+            self.subs.discard(q)
+        self.wake.set()
+
+    def listeners(self):
+        with self.lock:
+            return len(self.subs)
+
+    def close(self):
+        try:
+            os.unlink(MONITOR)
+        except OSError:
+            pass
+
+
+MONITOR_HUB = None
+
+
 # ---------------------------------------------------------------- Mesures
 
 def read_level():
-    """Dernier relevé de vban_send, ou None s'il est absent ou périmé (émetteur arrêté)."""
+    """Dernier relevé de audiopitx-emitter, ou None s'il est absent ou périmé (émetteur arrêté)."""
     try:
         d = json.loads(read_file(LEVEL))
     except ValueError:
@@ -266,6 +375,8 @@ def status():
         "pps": pps,
         "cpu": cpu,
         "udp_sndbuf_errors": udp_sndbuf_errors(),
+        "listeners": MONITOR_HUB.listeners() if MONITOR_HUB else 0,
+        "sendspin": sendspin_info(),
         "conf": read_conf(),
         "host": host,
         "capture": capture_params(),
@@ -314,7 +425,7 @@ class H(BaseHTTPRequestHandler):
         if self.auth_ok():
             return True
         self.send_response(401)
-        self.send_header("WWW-Authenticate", 'Basic realm="VBAN"')
+        self.send_header("WWW-Authenticate", 'Basic realm="AudioPiTx"')
         self.send_header("Content-Length", "0")
         self.end_headers()
         return False
@@ -336,6 +447,8 @@ class H(BaseHTTPRequestHandler):
             self.send(200, read_eq())
         elif path == "/api/level":
             self.stream_level()
+        elif path == "/api/listen":
+            self.stream_audio()
         else:
             self.send(404, {"error": "introuvable"})
 
@@ -362,12 +475,40 @@ class H(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError, OSError):
             pass
 
+    def stream_audio(self):
+        """Flux VBAN brut (paquets mis bout à bout) pour l'écoute dans le navigateur."""
+        self.send_response(200)
+        self.send_header("Content-Type", "application/octet-stream")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.close_connection = True
+        q = MONITOR_HUB.subscribe()
+        try:
+            while True:
+                try:
+                    chunk = [q.get(timeout=1.0)]
+                    time.sleep(0.02)            # laisse arriver ~8 paquets : un envoi par lot, moins de CPU
+                except queue.Empty:             # émetteur arrêté : garde la connexion vivante
+                    chunk = [Monitor.KEEPALIVE]
+                while len(chunk) < 64:          # regroupe les paquets en attente
+                    try:
+                        chunk.append(q.get_nowait())
+                    except queue.Empty:
+                        break
+                self.wfile.write(b"".join(chunk))
+                self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            pass
+        finally:
+            MONITOR_HUB.unsubscribe(q)
+
     def do_POST(self):
         if not self.guard():
             return
-        if self.headers.get("X-VBAN") != "1":       # bloque les requêtes venues d'un autre site
+        if self.headers.get("X-AudioPiTx") != "1":       # bloque les requêtes venues d'un autre site
             self.close_connection = True
-            return self.send(403, {"error": "en-tête X-VBAN manquant"})
+            return self.send(403, {"error": "en-tête X-AudioPiTx manquant"})
         length = int(self.headers.get("Content-Length", 0) or 0)
         try:
             body = json.loads(self.rfile.read(length) or b"{}")
@@ -377,15 +518,20 @@ class H(BaseHTTPRequestHandler):
             return self.send(400, {"error": "JSON invalide"})
 
         if self.path == "/api/config":
+            # Enregistrement partiel : chaque zone de la page (source audio, flux VBAN) n'envoie que ses champs.
             new, errors = {}, []
             for k, rx in FIELDS.items():
-                v = str(body.get(k, "")).strip()
+                if k not in body:
+                    continue
+                v = str(body[k]).strip()
                 if re.match(rx, v):
                     new[k] = v
                 else:
                     errors.append(k)
             if "VBAN_PORT" in new and not 1 <= int(new["VBAN_PORT"]) <= 65535:
                 errors.append("VBAN_PORT")
+            if not new and not errors:
+                return self.send(400, {"error": "Aucun réglage reçu"})
             if errors:
                 return self.send(400, {"error": "Valeurs invalides : " + ", ".join(errors)})
             write_conf(new)
@@ -406,6 +552,35 @@ class H(BaseHTTPRequestHandler):
             run("systemctl", action, SERVICE)
             return self.send(200, {"ok": True})
 
+        if self.path == "/api/sendspin":
+            new, errors = {}, []
+            for k, rx in SS_FIELDS.items():
+                v = str(body.get(k, "")).strip()
+                if re.match(rx, v) and len(v.encode()) <= 64:
+                    new[k] = v
+                else:
+                    errors.append(k)
+            if not errors and not -90 <= int(new["SENDSPIN_SIGNAL_DB"]) <= -10:
+                errors.append("SENDSPIN_SIGNAL_DB")
+            if errors:
+                return self.send(400, {"error": "Valeurs invalides : " + ", ".join(errors)})
+            if new["SENDSPIN_ENABLED"] == "1" and not os.path.exists(SS_PYTHON):
+                return self.send(400, {"error": "Bibliothèque Sendspin non installée : relancer install.sh"})
+            write_conf(new, SS_CONF)
+            if new["SENDSPIN_ENABLED"] == "1":
+                run("systemctl", "enable", SS_SERVICE)
+                run("systemctl", "restart", SS_SERVICE)
+            else:
+                run("systemctl", "disable", "--now", SS_SERVICE)
+            return self.send(200, {"ok": True})
+
+        if self.path == "/api/sendspin/pair":
+            action = body.get("action")
+            if action not in ("pair", "cancel"):
+                return self.send(400, {"error": "action inconnue"})
+            write_atomic(SS_CMD, action + "\n")
+            return self.send(200, {"ok": True})
+
         if self.path == "/api/power":
             action = body.get("action")
             if action not in ("poweroff", "reboot"):
@@ -419,11 +594,13 @@ class H(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    print(f"Page web VBAN {VERSION} sur le port {PORT}", flush=True)
+    print(f"Page web AudioPiTx {VERSION} sur le port {PORT}", flush=True)
     signal.signal(signal.SIGTERM, lambda *a: sys.exit(0))   # arrêt du service : enregistre l'égaliseur
     ThreadingHTTPServer.daemon_threads = True
+    MONITOR_HUB = Monitor()
     srv = ThreadingHTTPServer(("0.0.0.0", PORT), H)
     try:
         srv.serve_forever()
     finally:
+        MONITOR_HUB.close()
         EQSTORE.flush()
