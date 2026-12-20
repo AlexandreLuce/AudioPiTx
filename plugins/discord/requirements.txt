@@ -1,0 +1,10 @@
+# Plugin Discord : discord.py avec la voix (PyNaCl, et davey pour le chiffrement de bout en bout DAVE,
+# obligatoire dans les salons vocaux depuis mars 2026). audioop-lts : module audioop retiré de Python 3.13,
+# utilisé par discord.py et pour la conversion du flux. Paquets précompilés pour le Raspberry Pi (armv7,
+# Python 3.13) sur piwheels. Bibliothèque système nécessaire : libopus0 (installée par install.sh).
+discord.py==2.7.1
+PyNaCl==1.5.0
+# davey 0.1.x : la 0.2 demande un appel (prepare_transition) que discord.py 2.7.1 ne fait pas : la session
+# DAVE ne devient jamais prête et la voix part sans chiffrement de bout en bout.
+davey==0.1.7
+audioop-lts==0.3.1; python_version >= "3.13"

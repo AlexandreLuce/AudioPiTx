@@ -28,7 +28,8 @@ if [ -e /etc/systemd/system/vban-emitter.service ] || [ -d /opt/vban-web ] || [ 
 fi
 
 # 1. Dépendances (seulement si elles manquent)
-PKGS="build-essential libasound2-dev alsa-utils device-tree-compiler python3 python3-venv"
+# libopus0 : encodeur Opus du plugin Discord
+PKGS="build-essential libasound2-dev alsa-utils device-tree-compiler python3 python3-venv libopus0"
 dpkg -s $PKGS >/dev/null 2>&1 || { apt-get update; apt-get install -y $PKGS; }
 # ffmpeg : formats DLNA FLAC, MP3 et 16 bits / 48 kHz (facultatif : sans lui, WAV et LPCM au format de la source)
 if ! dpkg -s ffmpeg >/dev/null 2>&1; then

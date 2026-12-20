@@ -19,7 +19,8 @@ au Pi devient une source écoutable sur tous les lecteurs de la maison, avec ou 
   gain général, bypass au bit près ; réglages en direct, sans clic.
 - **Page web** (port 80) : vumètres d'entrée et de sortie, **écoute du flux dans le navigateur**,
   marche / arrêt et réglages de chaque flux, statut, redémarrage et extinction propre du Pi.
-- **Plugins** : fonctions ajoutées depuis la page web (alerte quand le son arrive, enregistreur, ou les vôtres),
+- **Plugins** : fonctions ajoutées depuis la page web (alerte quand le son arrive, enregistreur, diffusion dans un
+  salon vocal Discord, ou les vôtres),
   chacune dans un service isolé qui reçoit une copie du son.
 - **Léger** : émetteur en C, environ 15 % d'un cœur du Pi 2, égaliseur compris.
 
@@ -34,7 +35,7 @@ au Pi devient une source écoutable sur tous les lecteurs de la maison, avec ou 
 > Audio goes through a 4-band **parametric equalizer** (per-band kill and bypass). A built-in web interface (in
 > French) shows input and output **level meters**, lets you **listen to the stream in the browser** (~0.25 s
 > latency), turns each stream on and off, and installs and manages sandboxed **plugins** (signal-triggered
-> webhook for Home Assistant, WAV recorder, or your own: a `plugin.json` manifest plus a program that receives a
+> webhook for Home Assistant, WAV recorder, Discord voice channel bot, or your own: a `plugin.json` manifest plus a program that receives a
 > copy of the audio). The emitter is written in C (about 15 % of one Raspberry Pi 2 core, 2.7 ms capture
 > latency); the web server and the Sendspin and DLNA bridges are in Python; `install.sh` sets up everything on
 > Raspberry Pi OS Lite.
@@ -423,6 +424,34 @@ Plugins fournis :
 |-----------------------|----------------------------------------------------------------------------------------------|
 | **Alerte de signal**  | Appelle une adresse web quand le son arrive, puis après un silence réglable : allumer un ampli ou lancer une scène Home Assistant (webhook), notification (ntfy.sh)… Corps JSON `{"event": "on", "level_db": -12.5}` en POST. Boutons de test. |
 | **Enregistreur**      | Enregistre l'entrée en WAV (format de la source) sur la carte SD, quand le son arrive ou à la demande ; fichiers découpés, plus anciens effacés au-delà de la place permise, arrêt si la carte se remplit. Les enregistrements se téléchargent sur sa page (port 8940). 96 kHz / 24 bits : 2 Go par heure, environ 8 % d'un cœur. |
+| **Discord**           | Diffuse l'entrée dans un **salon vocal Discord** par un bot : en permanence, quand le son arrive (quitte le salon après un silence réglable) ou à la demande ; se tait pendant les silences. Opus au débit du salon, chiffrement de bout en bout DAVE. Voir ci-dessous. |
+
+### Plugin Discord
+
+Le plugin passe par un **bot** Discord, jamais par un compte utilisateur : automatiser un compte personnel est
+interdit par les conditions de Discord et le fait bannir. Pour créer le bot, une fois :
+
+1. <https://discord.com/developers/applications> → **New Application** (nom affiché du bot, par exemple
+   `AudioPiTx`) ;
+2. onglet **Bot** → **Reset Token** → copier le **jeton** (il ne s'affiche qu'une fois ; le garder secret : il
+   donne la main sur le bot). Aucun *Privileged Gateway Intent* n'est nécessaire ;
+3. onglet **OAuth2** → **URL Generator** : cocher `bot`, puis les permissions **View Channels**, **Connect** et
+   **Speak** ; ouvrir l'adresse générée et choisir le serveur (il faut y avoir le droit *Gérer le serveur*) ;
+4. dans Discord : **Paramètres utilisateur → Avancés → Mode développeur**, puis clic droit sur le salon vocal →
+   **Copier l'identifiant du salon**.
+
+Dans l'onglet **Plugins** : ajouter **Discord** (l'installation des dépendances prend quelques minutes sur le
+Pi 2), coller le **jeton** et l'**identifiant du salon** (ou son lien), choisir la présence (**en permanence**,
+**quand le son arrive** ou **à la demande** avec les boutons *Rejoindre* / *Quitter*), **Appliquer**, activer.
+La carte du plugin montre le salon, le nombre d'auditeurs, le format reçu, la latence réseau et le tampon.
+
+Le son est converti en 48 kHz / 16 bits / stéréo (format imposé par Discord), encodé en Opus au débit du salon
+(64 kbit/s sans boost, jusqu'à 384 kbit/s ; réglable) et chiffré de bout en bout (**DAVE**, obligatoire dans
+les salons vocaux ; la carte affiche le code de confidentialité, le même que dans Discord). Retard ajouté par le
+plugin : 60 à 150 ms, plus le réseau et le client Discord. Sur le Pi 2 : environ 45 % d'un cœur en diffusion
+(un peu plus d'un dixième du processeur ; complexité Opus réglable), 2 % hors du salon. Sorti du salon par un
+membre, le bot y revient au bout d'une minute (mode *en permanence*) : le désactiver dans la page pour qu'il
+reste dehors. Bibliothèque système : `libopus0` (installée par `install.sh`).
 
 **Sécurité.** Chaque plugin tourne dans son propre service (`audiopitx-plugin-ID`), sous un **utilisateur sans
 droits créé par systemd** (`DynamicUser`) : système en lecture seule, son propre code compris ; pas d'accès aux
@@ -551,6 +580,10 @@ gcc -O2 -o /tmp/test_dsp emitter/test_dsp.c -lasound -lm && /tmp/test_dsp
 | Plugin : « Installation impossible »             | Message affiché : `plugin.json` invalide, archive sans `plugin.json` à la racine (ou dans un seul dossier), pip sans accès internet |
 | Plugin « Arrêté sur erreur »                     | Voir son journal (onglet Plugins) ; un plugin qui plante 5 fois en 2 min n'est plus relancé : **Redémarrer** |
 | Plugin : pas de son (`ap.Audio` ne reçoit rien)  | Émetteur arrêté, ou 8 plugins lisent déjà le son (maximum)  |
+| Discord : « Jeton du bot refusé »                | Jeton recopié incomplet, ou régénéré depuis (*Reset Token*) : coller le nouveau |
+| Discord : « salon introuvable »                  | Bot pas invité sur ce serveur, ou identifiant d'un autre salon (copier celui du salon **vocal**) |
+| Discord : « permissions … manquantes »           | Rôle du bot sans *Se connecter* / *Parler* dans ce salon (réglages du salon → Permissions) |
+| Discord : le bot est dans le salon, muet         | Son sous le seuil (*Se taire pendant les silences*), ou salon de conférence : lui donner la parole |
 
 ---
 

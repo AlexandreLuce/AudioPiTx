@@ -1,0 +1,31 @@
+{
+  "id": "discord",
+  "name": "Discord",
+  "version": "1.0.0",
+  "author": "AudioPiTx",
+  "description": "Diffuse l'entrée ligne (après l'égaliseur) dans un salon vocal Discord, par un bot : en permanence, quand le son arrive, ou à la demande. Le bot se tait pendant les silences.",
+  "exec": ["python3", "main.py"],
+  "settings": [
+    {"key": "TOKEN", "label": "Jeton du bot", "type": "password", "required": true, "maxlength": 200,
+     "help": "Portail des développeurs Discord → votre application → Bot → Reset Token (voir le README)"},
+    {"key": "CHANNEL", "label": "Salon vocal (identifiant ou lien)", "type": "text", "required": true,
+     "help": "Clic droit sur le salon → Copier l'identifiant (mode développeur), ou son lien https://discord.com/channels/…"},
+    {"key": "MODE", "label": "Présence dans le salon", "type": "select", "default": "always",
+     "options": [["always", "En permanence"], ["signal", "Quand le son arrive (quitte après un silence)"],
+                 ["manual", "À la demande (boutons ci-dessous)"]]},
+    {"key": "THRESHOLD_DB", "label": "Seuil de présence du son (dBFS)", "type": "number",
+     "min": -90, "max": -10, "step": 1, "default": -50},
+    {"key": "SILENCE_LEAVE", "label": "Quitter le salon après un silence de (s)", "type": "number",
+     "min": 10, "max": 3600, "step": 1, "default": 120, "help": "Mode « quand le son arrive »"},
+    {"key": "PAUSE_SILENT", "label": "Se taire pendant les silences", "type": "bool", "default": true,
+     "help": "Le bot n'émet plus rien après 2 s sous le seuil (rien envoyé, voyant de parole éteint)"},
+    {"key": "BITRATE", "label": "Débit Opus (kbit/s)", "type": "number", "min": 0, "max": 512, "step": 1,
+     "default": 0, "help": "0 : débit du salon (64 à 384 kbit/s selon les boosts du serveur)"},
+    {"key": "COMPLEXITY", "label": "Complexité de l'encodeur Opus", "type": "number", "min": 0, "max": 10,
+     "step": 1, "default": 10, "help": "Qualité contre charge du processeur. Pi 2 : 10 ≈ 12 % d'un cœur, 5 ≈ 8 %"}
+  ],
+  "actions": [
+    {"id": "join", "label": "Rejoindre le salon"},
+    {"id": "leave", "label": "Quitter le salon"}
+  ]
+}
