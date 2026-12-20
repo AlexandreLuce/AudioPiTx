@@ -89,32 +89,48 @@ Brochage identique sur tous les modèles (Pi 2 à 5) : connecteur GPIO 40 broche
 | **GND**               | GND                  | **6** (ou 39)   | Masse                        |
 | MCLK / SCKI           | *non connecté*       | –               | Fournie par le quartz        |
 
-### Schéma du connecteur GPIO (vu de dessus, ports USB/Ethernet vers le bas)
+### Schéma du connecteur GPIO
+
+![Branchement de la carte WM8782 sur le connecteur GPIO 40 broches : VCC sur la broche 2 (5 V), GND sur la 6, BCK sur la 12 (GPIO18), LRCK sur la 35 (GPIO19), DOUT sur la 38 (GPIO20)](docs/img/branchement-gpio.svg)
+
+Connecteur vu de dessus, broche 1 (carré sur le schéma) côté carte microSD, ports USB / Ethernet vers le bas :
+même position sur les Pi 2, 3, 4 et 5. Sur Pi 400 et Pi 500, le connecteur est à l'arrière du clavier :
+repérer la broche 1 sur le marquage. L'ordre des broches sur la carte WM8782 varie selon le fabricant :
+se fier à leurs noms (BCK, LRCK, DOUT…), pas à leur position.
+
+<details>
+<summary>Version texte du schéma</summary>
 
 ```
-               3V3  ( 1) ( 2)  5V ◄── VCC carte (entrée 5 V)
-                    ( 3) ( 4)  5V
-                    ( 5) ( 6)  GND ◄── GND carte
-                    ( 7) ( 8)  
-                    ( 9) (10)  
-                    (11) (12)  GPIO18 ◄── BCK
-                    (13) (14)  
-                    (15) (16)  
-                    (17) (18)  
-                    (19) (20)  
-                    (21) (22)  
-                    (23) (24)  
-                    (25) (26)  
-                    (27) (28)  
-                    (29) (30)  
-                    (31) (32)  
-                    (33) (34)  
-   LRCK ──► GPIO19  (35) (36)  
-                    (37) (38)  GPIO20 ◄── DOUT
-               GND  (39) (40)  
+  Raspberry Pi 2 à 5 · connecteur GPIO 40 broches, vu de dessus
+  broche 1 côté carte microSD, ports USB / Ethernet vers le bas
+  [nn] : broche utilisée          (nn) : broche libre
+
+                        3V3   ( 1) [ 2]  5V                ◄── VCC carte (5 V)
+                GPIO2 · SDA   ( 3) ( 4)  5V
+                GPIO3 · SCL   ( 5) [ 6]  GND               ◄── GND carte
+                      GPIO4   ( 7) ( 8)  GPIO14 · TXD
+                        GND   ( 9) (10)  GPIO15 · RXD
+                     GPIO17   (11) [12]  GPIO18 · PCM_CLK  ◄── BCK
+                     GPIO27   (13) (14)  GND
+                     GPIO22   (15) (16)  GPIO23
+                        3V3   (17) (18)  GPIO24
+              GPIO10 · MOSI   (19) (20)  GND
+               GPIO9 · MISO   (21) (22)  GPIO25
+              GPIO11 · SCLK   (23) (24)  GPIO8 · CE0
+                        GND   (25) (26)  GPIO7 · CE1
+              GPIO0 · ID_SD   (27) (28)  GPIO1 · ID_SC
+                      GPIO5   (29) (30)  GND
+                      GPIO6   (31) (32)  GPIO12
+                     GPIO13   (33) (34)  GND
+LRCK ──► GPIO19 · PCM_FS      [35] (36)  GPIO16
+                     GPIO26   (37) [38]  GPIO20 · PCM_DIN  ◄── DOUT
+                        GND   (39) (40)  GPIO21 · PCM_DOUT
 ```
-Seules les broches utilisées (et les alimentations) sont nommées.
-Variante : la masse peut aussi être prise en (39), à côté des signaux audio.
+</details>
+
+Variantes : VCC sur la broche 1 (3,3 V) si la carte s'alimente en 3,3 V ; masse aussi possible en (39),
+à côté des signaux audio.
 
 ### Notes importantes
 - **Alimentation** : la plupart des cartes WM8782 ont un régulateur et s'alimentent en **5 V**.
