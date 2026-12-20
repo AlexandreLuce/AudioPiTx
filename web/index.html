@@ -24,14 +24,15 @@ header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;max-width:1080px;
 .logo svg{width:26px;height:26px}
 h1{font-size:21px;margin:0;letter-spacing:.2px;font-weight:800}
 h1 span{background:linear-gradient(135deg,var(--acc),var(--acc2));-webkit-background-clip:text;background-clip:text;color:transparent}.sub{color:var(--muted);font-size:13px}
-.pills{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+header h1{font-size:22px}
+.pills{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:flex-end;min-width:0}
 .pill{display:flex;align-items:center;gap:7px;padding:6px 11px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-size:13px;white-space:nowrap}
 button.pill{font:inherit;font-size:13px;cursor:pointer;transition:.2s}button.pill:hover{border-color:var(--z,var(--acc))}
 .pill b{font-weight:700;color:var(--z,var(--text))}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--muted);flex:none}
 .dot.ok{background:var(--ok);box-shadow:0 0 8px var(--ok)}.dot.warn{background:var(--warn);box-shadow:0 0 8px var(--warn)}.dot.bad{background:var(--bad);box-shadow:0 0 8px var(--bad)}
 .dot.acc{background:var(--acc);box-shadow:0 0 8px var(--acc)}
-.pwr{width:34px;height:34px;padding:0;border-radius:50%;display:grid;place-items:center;cursor:pointer;background:var(--card);border:1px solid var(--line);color:var(--muted);transition:.2s}
+.pwr{flex:none;width:34px;height:34px;padding:0;border-radius:50%;display:grid;place-items:center;cursor:pointer;background:var(--card);border:1px solid var(--line);color:var(--muted);transition:.2s}
 .pwr svg{width:17px;height:17px}
 .pwr:hover{color:#fca5a5;border-color:rgba(239,68,68,.5);box-shadow:0 0 14px rgba(239,68,68,.25)}
 
@@ -185,17 +186,24 @@ input:focus,select:focus{border-color:var(--acc);box-shadow:0 0 0 3px rgba(45,21
 .zone{--z:var(--acc);background:var(--card);border:1px solid var(--line);border-top:3px solid var(--z);border-radius:18px;margin:0 0 16px;min-width:0;scroll-margin-top:14px;backdrop-filter:blur(8px)}
 .zone.flash{animation:zflash 1.2s}
 @keyframes zflash{30%{box-shadow:0 0 0 2px var(--z),0 0 30px color-mix(in srgb,var(--z) 35%,transparent)}}
-.zhead{display:flex;align-items:center;gap:12px;padding:15px 20px;border-bottom:1px solid var(--line);border-radius:15px 15px 0 0;
+.zhead{display:flex;align-items:center;flex-wrap:wrap;gap:10px 12px;padding:15px 20px;border-bottom:1px solid var(--line);border-radius:15px 15px 0 0;cursor:pointer;user-select:none;
   background:linear-gradient(180deg,color-mix(in srgb,var(--z) 9%,transparent),transparent)}
 .zhead .zi{width:38px;height:38px;border-radius:11px;border:1px solid color-mix(in srgb,var(--z) 40%,transparent)}
 .zhead .zi svg{width:20px;height:20px}
-.ztit{flex:1;min-width:0}
+.ztit{flex:1 1 220px;min-width:0}
+.zfold{flex:none;width:32px;height:32px;padding:0;display:grid;place-items:center;border-radius:9px;border:1px solid var(--line);background:var(--in);color:var(--muted);cursor:pointer;transition:.2s}
+.zfold:hover{color:var(--text);border-color:var(--z)}
+.zfold svg{width:16px;height:16px;transition:transform .2s}
+.zone.folded .zfold svg{transform:rotate(-90deg)}
+.zone.folded .zbody{display:none}
+.zone.folded .zhead{border-bottom-color:transparent;border-radius:15px}
+.zhead .b{flex:none}
 .ztit h2{margin:0;color:var(--text);font-size:16px;letter-spacing:.2px;text-transform:none;font-weight:700}
 .ztit h2 em{font-style:normal;color:var(--z)}
 .ztit p{margin:2px 0 0;font-size:12.5px;color:var(--muted)}
 .zbody{padding:4px 20px 20px;transition:opacity .3s}
 .zone.zoff .zbody{opacity:.5}
-.zones{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px;align-items:start}
+.zones{display:flex;flex-direction:column;gap:16px}
 .zones>.zone{margin:0}
 .zsec{margin:18px 0 2px;font:700 11px/1 system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--faint)}
 .srcgrid{display:grid;grid-template-columns:minmax(0,1.6fr) repeat(5,minmax(0,1fr));gap:0 14px}
@@ -215,14 +223,20 @@ h2.zt small{margin-left:auto;font-size:12px;letter-spacing:0;text-transform:none
 .metric.zm{border-top:2px solid color-mix(in srgb,var(--z) 70%,transparent)}
 .zone.wide{grid-column:1/-1}
 .dlgrid{display:grid;grid-template-columns:minmax(0,1.3fr) repeat(3,minmax(0,1fr));gap:0 14px}
+.vbgrid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,.8fr) minmax(0,1.2fr);gap:0 14px}
+.ssgrid{display:grid;grid-template-columns:minmax(0,1.6fr) repeat(2,minmax(0,1fr));gap:0 14px}
+.syshead{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}.syshead h2{margin:0}
+.g12{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}
 .zsec.dlhead{display:flex;align-items:center;justify-content:space-between;gap:10px}.zsec.dlhead .btn{letter-spacing:0;text-transform:none}
-.rnd{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin-top:8px;padding:10px 12px;border-radius:14px;background:var(--in);border:1px solid var(--line);transition:.2s}
+.rnd{display:flex;flex-direction:column;gap:8px;margin-top:8px;padding:10px 12px;border-radius:14px;background:var(--in);border:1px solid var(--line);transition:.2s}
+.rhead{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px}
+.rctl{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding-left:42px}
 .rnd.on{border-color:color-mix(in srgb,var(--zdl) 60%,transparent);box-shadow:0 0 16px color-mix(in srgb,var(--zdl) 18%,transparent)}
-.rnd .zi{--z:var(--zdl)}.rinfo{flex:1 1 220px;min-width:0}
+.rnd .zi{--z:var(--zdl)}.rinfo{flex:1 1 200px;min-width:0}
 .rinfo b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rinfo small{display:block;font:500 11.5px/1.4 var(--mono);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rinfo small.rmsg{font-family:inherit;color:var(--faint)}.rinfo small.rmsg.err{color:#fca5a5}
-.rnd select{width:auto;max-width:230px;padding:7px 10px;font-size:13px;border-radius:9px}
+.rnd select{flex:0 1 280px;width:auto;min-width:0;padding:7px 10px;font-size:13px;border-radius:9px}
 .rvol{width:100px;padding:0;border:0;background:none;box-shadow:none;accent-color:var(--zdl)}
 .rnd .rplay{min-width:86px;justify-content:center}
 
@@ -305,11 +319,16 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
   .flow{flex-direction:column;align-items:stretch}.fnode{width:100%}
   .farrow{flex:none;width:2px;height:16px;min-width:0;margin:3px auto}.farrow::after{right:-5px;top:auto;bottom:-3px;border:6px solid transparent;border-top:8px solid rgba(255,255,255,.35);border-bottom:0}
   .fsplit{padding:0;border:0}
-  .srcgrid,.dlgrid{grid-template-columns:1fr 1fr}.srcgrid>:first-child,.dlgrid>:first-child{grid-column:1/-1}
+  .srcgrid,.dlgrid,.vbgrid,.ssgrid{grid-template-columns:1fr 1fr}.srcgrid>:first-child,.dlgrid>:first-child,.vbgrid>:first-child,.ssgrid>:first-child{grid-column:1/-1}
+  .g12{grid-template-columns:1fr}.rctl{padding-left:0}
   .plgrid{grid-template-columns:1fr}}
 @media(max-width:520px){
   header{padding:14px 10px 0}main{padding:0 10px 32px}.card{padding:16px}
-  .pills{margin-left:0;width:100%}.g3{grid-template-columns:1fr}.metric .v{font-size:28px}
+  .pwr{margin-left:auto}
+  .pills{order:3;margin-left:0;width:100%;flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+  .pills::-webkit-scrollbar{display:none}.pill{flex:none}
+  .tabs{gap:2px}.tabs button{padding:10px 9px;font-size:14px}.g3{grid-template-columns:1fr 1fr;gap:10px}.g3>:nth-child(3):last-child{grid-column:1/-1}
+  .metric{padding:14px}.metric .v{font-size:24px}.metric .d{font-size:12px}
   .meter,.scale{grid-template-columns:14px 1fr 92px}.mv small{display:none}.scale span.n{display:none}
   .knob{width:84px;height:84px}.knob.sm{width:50px;height:50px}.row2{grid-template-columns:1fr}
   .zhead{padding:13px 14px}.zbody{padding:4px 14px 16px}.zones{grid-template-columns:1fr}.zstats{grid-template-columns:1fr 1fr}
@@ -320,16 +339,17 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
 <body>
 <header>
   <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#06231f" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h2.5l2-5 3.5 11 3-8 2 4h5"/></svg></div>
-  <div><h1>AudioPi<span>Tx</span></h1><div class="sub" id="sub">Émetteur audio réseau</div></div>
+  <h1>AudioPi<span>Tx</span></h1>
   <div class="pills">
     <button class="pill" type="button" id="pVb" data-go="zVban" style="--z:var(--zvb)" title="Flux VBAN : réglages"><i class="dot"></i><span>…</span></button>
     <button class="pill" type="button" id="pSs" data-go="zSs" style="--z:var(--zss)" title="Flux Sendspin : réglages"><i class="dot"></i><span>…</span></button>
     <button class="pill" type="button" id="pDl" data-go="zDl" style="--z:var(--zdl)" title="Flux DLNA : réglages et lecteurs"><i class="dot"></i><span>…</span></button>
     <button class="pill" type="button" id="pEq" data-go="eq" title="Égaliseur"><i class="dot"></i><span>Égaliseur</span></button>
     <span class="pill" id="pFmt" title="Format de la source (VBAN et Sendspin le transmettent tel quel)"><span>—</span></span>
+
+  </div>
     <button class="pwr" id="pwrBtn" type="button" title="Éteindre ou redémarrer le Raspberry Pi" aria-label="Éteindre ou redémarrer le Raspberry Pi">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg></button>
-  </div>
 </header>
 
 <main>
@@ -356,7 +376,6 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
       <div class="meters" id="meters"></div>
       <div id="lsInfo" hidden></div>
       <div id="vuErr"></div>
-      <p class="hint">Barre : crête · trait bas : RMS · trait blanc : crête maintenue · voyant : saturation. Entrée : visez des crêtes vers −6 dBFS ; en sortie, après égaliseur et gain, le voyant ne doit pas s'allumer.</p>
     </div>
 
     <div class="card eq" id="eqCard">
@@ -447,11 +466,6 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
         <div class="v" id="mUp">—</div><div class="d" id="mUpD">—</div>
       </div>
     </div>
-    <div class="grid">
-      <div class="card"><h2>Flux de capture ALSA (valeurs réelles)</h2><pre id="sCapture">—</pre></div>
-      <div class="card"><h2>Émetteur</h2><table class="kv" id="sEmit"></table></div>
-    </div>
-    <div class="card"><h2>Journal de l'émetteur</h2><pre id="sLog">—</pre></div>
   </section>
 
   <!-- ============ Flux & réglages ============ -->
@@ -474,6 +488,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
         <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3 12h1M7 8v8M11 4v16M15 7v10M19 10v4"/></svg></span>
         <div class="ztit"><h2>Source audio</h2><p>Entrée ligne I2S (ADC WM8782) et format transmis, communs à tous les flux</p></div>
         <span class="b" id="zSrcB">—</span>
+        <button class="zfold" type="button" aria-expanded="true" title="Réduire ou déplier"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
       </div>
       <form class="zbody" id="cfgSrc" autocomplete="off">
         <div class="srcgrid">
@@ -503,15 +518,16 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
           <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19.1 4.9a10 10 0 0 1 0 14.2M4.9 19.1a10 10 0 0 1 0-14.2"/></svg></span>
           <div class="ztit"><h2>Flux <em>VBAN</em></h2><p>UDP vers le plugin VBAN Receiver de Music Assistant</p></div>
           <span class="b" id="zVbB">—</span>
+          <button class="sw go" type="button" role="switch" aria-checked="true" id="vbEn" title="Mettre en marche ou arrêter l'envoi VBAN, immédiatement (les autres flux continuent)"><i></i><span>Marche</span></button>
+          <button class="zfold" type="button" aria-expanded="true" title="Réduire ou déplier"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
         </div>
         <form class="zbody" id="cfgVban" autocomplete="off">
           <div class="zsec">Destination</div>
-          <div class="row2">
+          <div class="vbgrid">
             <div><label for="fIp">Adresse de Music Assistant</label><input id="fIp" name="VBAN_IP" required pattern="[A-Za-z0-9.\-]{1,253}"></div>
             <div><label for="fPort">Port UDP</label><input id="fPort" name="VBAN_PORT" type="number" min="1" max="65535" required></div>
+            <div><label for="fStream">Nom du flux</label><input id="fStream" name="VBAN_STREAM" maxlength="16" pattern="[A-Za-z0-9_\-]{1,16}" required title="16 caractères max, identique dans le plugin VBAN Receiver"></div>
           </div>
-          <label for="fStream">Nom du flux <small>(16 caractères max, identique dans le plugin)</small></label>
-          <input id="fStream" name="VBAN_STREAM" maxlength="16" pattern="[A-Za-z0-9_\-]{1,16}" required>
           <div class="zact"><span class="dirty">Modifications non enregistrées</span>
             <button class="btn sm" type="reset">Annuler</button>
             <button class="btn primary" type="submit" disabled>Appliquer</button></div>
@@ -521,7 +537,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
             <div class="zstat"><small>Débit</small><b id="zvRate">—</b></div>
             <div class="zstat"><small>Incidents</small><b id="zvErr">—</b></div>
           </div>
-          <p class="hint">Appliquer redémarre l'émetteur : coupure d'une à deux secondes, Sendspin et DLNA compris. Démarrage et arrêt de l'émetteur : onglet Système.</p>
+          <p class="hint"><b>Marche / Arrêt</b> : envoi VBAN seul, immédiat ; l'écoute, Sendspin, DLNA et les plugins continuent. <b>Appliquer</b> redémarre l'émetteur : coupure d'une à deux secondes pour tous les flux. Le nom du flux (16 caractères max) doit être identique dans le plugin VBAN Receiver.</p>
         </form>
       </section>
 
@@ -530,13 +546,13 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
         <div class="zhead">
           <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 13a8.5 8.5 0 0 1-15.1 4.6M3.5 11a8.5 8.5 0 0 1 15.1-4.6"/><path d="M19 2.5v4.2h-4.2M5 21.5v-4.2h4.2"/></svg></span>
           <div class="ztit"><h2>Flux <em>Sendspin</em></h2><p>Entrée ligne native de Music Assistant (liaison chiffrée)</p></div>
-          <button class="sw go" type="button" role="switch" aria-checked="false" id="ssEn" title="Activer ou désactiver le flux Sendspin (appliqué immédiatement)"><i></i><span>Désactivé</span></button>
+          <button class="sw go" type="button" role="switch" aria-checked="false" id="ssEn" title="Mettre en marche ou arrêter le flux Sendspin (appliqué immédiatement)"><i></i><span>Arrêt</span></button>
+          <button class="zfold" type="button" aria-expanded="true" title="Réduire ou déplier"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
         </div>
         <form class="zbody" id="ssForm" autocomplete="off">
           <div class="zsec">Présentation dans Music Assistant</div>
-          <label for="ssName">Nom de l'appareil</label>
-          <input id="ssName" name="SENDSPIN_NAME" maxlength="64" required>
-          <div class="row2">
+          <div class="ssgrid">
+            <div><label for="ssName">Nom de l'appareil</label><input id="ssName" name="SENDSPIN_NAME" maxlength="64" required></div>
             <div><label for="ssThr">Seuil de présence du signal</label>
               <select id="ssThr" name="SENDSPIN_SIGNAL_DB"><option value="-70">−70 dBFS</option><option value="-60">−60 dBFS</option><option value="-50">−50 dBFS</option><option value="-40">−40 dBFS</option><option value="-30">−30 dBFS</option></select></div>
             <div><label for="ssUnp">Accès</label>
@@ -562,7 +578,8 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
         <div class="zhead">
           <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2.5"/><circle cx="12" cy="14" r="3.2"/><path d="M12 7h.01"/></svg></span>
           <div class="ztit"><h2>Flux <em>DLNA</em></h2><p>Lecteurs DLNA/UPnP du réseau (PC Windows, Volumio, amplis…), sans Music Assistant</p></div>
-          <button class="sw go" type="button" role="switch" aria-checked="false" id="dlEn" title="Activer ou désactiver le flux DLNA (appliqué immédiatement)"><i></i><span>Désactivé</span></button>
+          <button class="sw go" type="button" role="switch" aria-checked="false" id="dlEn" title="Mettre en marche ou arrêter le flux DLNA (appliqué immédiatement)"><i></i><span>Arrêt</span></button>
+          <button class="zfold" type="button" aria-expanded="true" title="Réduire ou déplier"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
         </div>
         <div class="zbody">
           <form id="dlForm" autocomplete="off">
@@ -598,6 +615,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
       <div class="zhead">
         <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4.5a2.5 2.5 0 0 1 5 0V6h4a1 1 0 0 1 1 1v4h-1.5a2.5 2.5 0 0 0 0 5H19v4a1 1 0 0 1-1 1h-4v-1.5a2.5 2.5 0 0 0-5 0V21H5a1 1 0 0 1-1-1v-4h1.5a2.5 2.5 0 0 0 0-5H4V7a1 1 0 0 1 1-1h4z"/></svg></span>
         <div class="ztit"><h2>Ajouter un <em>plugin</em></h2><p>Fournis avec AudioPiTx, archive ZIP ou adresse web (dépôt GitHub)</p></div>
+        <button class="zfold" type="button" aria-expanded="true" title="Réduire ou déplier"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
       </div>
       <div class="zbody">
         <div class="zsec">Fournis avec AudioPiTx</div>
@@ -619,14 +637,14 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
   <section class="tab" id="t-system">
     <div class="grid">
       <div class="card pwrcard">
-        <h2>Émetteur · capture, égaliseur, VBAN</h2>
+        <h2>Émetteur · capture, égaliseur, envoi</h2>
         <table class="kv" id="sSvc"></table>
         <div class="actions">
-          <button class="btn sm" type="button" data-svc="restart">Redémarrer</button>
-          <button class="btn sm" type="button" data-svc="stop">Arrêter</button>
-          <button class="btn sm" type="button" data-svc="start">Démarrer</button>
+          <button class="btn" type="button" data-svc="start">Démarrer</button>
+          <button class="btn" type="button" data-svc="stop">Arrêter</button>
+          <button class="btn" type="button" data-svc="restart">Redémarrer</button>
         </div>
-        <p class="hint">Les flux Sendspin et DLNA reçoivent le son de l'émetteur : l'arrêter les coupe aussi (les lecteurs DLNA reçoivent alors du silence).</p>
+        <p class="hint">Tous les flux (VBAN, Sendspin, DLNA), l'écoute et les plugins reçoivent le son de l'émetteur : l'arrêter les coupe tous. Pour n'arrêter que l'envoi VBAN : interrupteur de la carte Flux VBAN.</p>
       </div>
       <div class="card pwrcard">
         <h2>Raspberry Pi</h2>
@@ -637,6 +655,11 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
         </div>
       </div>
     </div>
+    <div class="grid g12">
+      <div class="card"><h2>Capture ALSA · valeurs réelles</h2><pre id="sCapture">—</pre></div>
+      <div class="card"><h2>Émetteur en cours</h2><table class="kv" id="sEmit"></table></div>
+    </div>
+    <div class="card"><h2>Journal de l'émetteur</h2><pre id="sLog">—</pre></div>
   </section>
 
   <footer id="foot">AudioPiTx</footer>
@@ -701,9 +724,31 @@ function showTab(n) {
   if (window.plTabHook) window.plTabHook(n === "plugins");   // liste des plugins relue seulement sur son onglet
 }
 TABS.forEach(b => b.onclick = () => showTab(b.dataset.t));
+/* ---------- Cartes repliables (Flux & réglages, Plugins) : état gardé dans ce navigateur ---------- */
+const FOLD_KEY = "audiopitx-replie";
+let FOLDED = new Set();
+try { FOLDED = new Set(JSON.parse(localStorage.getItem(FOLD_KEY) || "[]")); } catch (_) {}
+function setFold(zone, folded) {
+  zone.classList.toggle("folded", folded);
+  const b = $(".zfold", zone);
+  if (b) { b.setAttribute("aria-expanded", !folded); b.title = folded ? "Déplier" : "Réduire"; }
+  folded ? FOLDED.add(zone.id) : FOLDED.delete(zone.id);
+  try { localStorage.setItem(FOLD_KEY, JSON.stringify([...FOLDED])); } catch (_) {}
+}
+function applyFold(zone) { if (FOLDED.has(zone.id)) setFold(zone, true); }
+const FOLD_HTML = $(".zfold").outerHTML;                   // bouton de repli des cartes de plugins
+$$(".zone").forEach(applyFold);
+document.addEventListener("click", e => {                  // clic sur l'en-tête ou la flèche ; pas sur l'interrupteur
+  const head = e.target.closest(".zhead");
+  if (!head || (e.target.closest("button, a, input, select, label") && !e.target.closest(".zfold"))) return;
+  const zone = head.closest(".zone");
+  setFold(zone, !zone.classList.contains("folded"));
+});
+
 function go(id) {                                  // pastilles et chaîne audio : aller à la zone concernée
   const el = id === "eq" ? $("#eqCard") : $("#" + id);
   showTab(id === "eq" ? "console" : "config");
+  if (el.classList.contains("folded")) setFold(el, false);
   el.scrollIntoView({behavior: "smooth", block: "start"});
   el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash");
 }
@@ -1193,29 +1238,34 @@ function kv(rows) { return rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v}<
 function render(s) {
   const sv = s.service || {}, em = s.emitter, h = s.host || {}, c = s.conf || {};
   const act = sv.ActiveState === "active";
-  const vbCls = act ? (em && !em.stall ? "ok" : "warn") : sv.ActiveState === "activating" ? "warn" : "bad";
-  const vbTxt = act && em && em.stall ? "Pas de signal I2S" : SVC_TXT[sv.ActiveState] || sv.ActiveState || "inconnu";
+  const vbOn = em && em.vban !== undefined ? em.vban !== 0 : c.VBAN_ENABLED !== "0";   // envoi VBAN en marche
+  const vbCls = act ? (!vbOn ? "" : em && !em.stall ? "ok" : "warn") : sv.ActiveState === "activating" ? "warn" : "bad";
+  const vbTxt = act && !vbOn ? "Arrêté" : act && em && em.stall ? "Pas de signal I2S"
+    : SVC_TXT[sv.ActiveState] || sv.ActiveState || "inconnu";
+  if (!vbBusy) setVbSwitch(vbOn);
+  $("#zVban").classList.toggle("zoff", !vbOn);
+  document.title = "AudioPiTx" + (h.hostname && h.hostname !== "audiopitx" ? " · " + h.hostname : "");
   pill("#pVb", vbCls, vbTxt);
   $("#pVb span").innerHTML = `<b>VBAN</b> · ${esc(vbTxt.toLowerCase())}`;
   const rate = em ? em.rate : +c.VBAN_RATE, bits = em ? em.bits : c.VBAN_FORMAT === "24I" ? 24 : 16, ch = em ? em.ch : +c.VBAN_CHANNELS;
   $("#pFmt span").textContent = rate ? `${(rate / 1000).toLocaleString("fr-FR")} kHz · ${bits} bits · ${ch === 1 ? "mono" : "stéréo"}` : "—";
-  $("#sub").textContent = `Émetteur audio réseau · ${h.hostname || "audiopitx"}${h.ip ? " · " + h.ip : ""}`;
   const fmtTxt = rate ? `${(rate / 1000).toLocaleString("fr-FR")} kHz · ${bits} bits · ${ch === 1 ? "mono" : "stéréo"}` : "—";
   $("#fSrc").textContent = em && em.stall ? "pas de signal I2S" : fmtTxt;
   $("#zSrcB").className = "b " + (em ? (em.stall ? "bwarn" : "bok") : "bbad");
   $("#zSrcB").textContent = em ? (em.stall ? "Pas de signal I2S" : `Capture ${esc(em.fmt)}`) : "Émetteur arrêté";
   const dest = `${c.VBAN_IP || "?"}:${c.VBAN_PORT || "?"} · « ${c.VBAN_STREAM || "?"} »`;
-  $("#fVb").textContent = dest;
+  $("#fVb").textContent = vbOn ? dest : "arrêté";
+  $("#fVbN").classList.toggle("off", !vbOn);
   $(".dot", $("#fVbN")).className = "dot " + vbCls;
   $("#stVbDest").textContent = "→ " + dest;
-  $("#zVbB").className = "b " + (vbCls === "ok" ? "bok" : vbCls === "warn" ? "bwarn" : "bbad");
+  $("#zVbB").className = "b " + (vbCls === "ok" ? "bok" : vbCls === "warn" ? "bwarn" : vbCls ? "bbad" : "bmut");
   $("#zVbB").textContent = vbTxt;
 
   // métriques
   const exp = em && em.expected_pps, pps = s.pps;
   $("#mPps").innerHTML = (typeof pps === "number" ? nf(pps, 1) : "—") + "<small>/ s</small>";
   const ok = typeof pps === "number" && exp && Math.abs(pps - exp) <= exp * 0.05;
-  $("#mPpsD").textContent = exp ? `attendu ≈ ${nf(exp, 1)} / s${typeof pps === "number" ? (ok ? " ✓" : " ⚠") : ""} · ${em.fpp} trames par paquet` : act ? "mesure…" : "émetteur arrêté";
+  $("#mPpsD").textContent = act && !vbOn ? "flux VBAN arrêté (Flux & réglages)" : exp ? `attendu ≈ ${nf(exp, 1)} / s${typeof pps === "number" ? (ok ? " ✓" : " ⚠") : ""} · ${em.fpp} trames par paquet` : act ? "mesure…" : "émetteur arrêté";
   setBar("#mPpsB", exp && typeof pps === "number" ? pps / exp : 0, ok ? "var(--ok)" : "var(--warn)");
   const mbps = em && typeof pps === "number" ? pps * (em.packet_bytes + 28) * 8 / 1e6 : null;   // + en-têtes UDP/IP
   $("#mRate").innerHTML = (mbps === null ? "—" : nf(mbps, 2)) + "<small>Mbit/s</small>";
@@ -1346,7 +1396,7 @@ function renderSs(ss) {
 let ssBusy = false;
 function setSsSwitch(on) {
   $("#ssEn").setAttribute("aria-checked", on);
-  $("#ssEn span").textContent = on ? "Activé" : "Désactivé";
+  $("#ssEn span").textContent = on ? "Marche" : "Arrêt";
 }
 async function ssSave(enabled, btn) {
   const form = $("#ssForm");
@@ -1386,13 +1436,14 @@ const DL_KEYS = ["wav", "wav16", "lpcm", "l16", "flac", "mp3"];
 const DL_PROF = {wav: "WAV natif", wav16: "WAV 16 bits", lpcm: "LPCM natif", l16: "LPCM 16 bits", flac: "FLAC", mp3: "MP3 320 kbit/s"};
 const DL_LEN = {none: "sans taille (radio)", chunked: "par morceaux", u32: "4 Go (WAV classique)", huge: "très grande"};
 const DL_STATE = {PLAYING: "En lecture", TRANSITIONING: "Démarrage…", PAUSED_PLAYBACK: "En pause", STOPPED: "Arrêté", NO_MEDIA_PRESENT: "Disponible"};
-const RND_HTML = `<span class="zi">${$("#zDl .zi").innerHTML}</span>
+const RND_HTML = `<div class="rhead"><span class="zi">${$("#zDl .zi").innerHTML}</span>
   <div class="rinfo"><b class="rname"></b><small class="rsub"></small><small class="rmsg"></small></div>
   <span class="b rstate"></span>
+  <button class="btn sm rplay" type="button">Lire</button></div>
+  <div class="rctl">
   <select class="rprof" aria-label="Format envoyé à ce lecteur" title="Format envoyé à ce lecteur"></select>
   <select class="rlen" aria-label="Taille annoncée à ce lecteur" title="Taille annoncée à ce lecteur"></select>
-  <input type="range" class="rvol" min="0" max="100" step="1" aria-label="Volume du lecteur">
-  <button class="btn sm rplay" type="button">Lire</button>`;
+  <input type="range" class="rvol" min="0" max="100" step="1" aria-label="Volume du lecteur"></div>`;
 let DL = null, dlBusy = false, dlSearching = false, dlPrev = {};
 const dlTouch = {}, touched = udn => Date.now() - (dlTouch[udn] || 0) < 4000;
 
@@ -1515,7 +1566,7 @@ function renderRenderers(st) {
       }).join("");
       prof.dataset.sig = sig + r.auto;
     }
-    $("option", len).textContent = `Taille : réglage général (${genLen})`;
+    $("option", len).textContent = `Taille : générale · ${genLen}`;
     if (!t && document.activeElement !== prof) prof.value = r.pref;
     if (!t && document.activeElement !== len) len.value = r.length || "";
     const showVol = r.can_volume && r.volume != null && (r.desired || r.ours);
@@ -1571,7 +1622,7 @@ $("#dlSearch").onclick = async () => {
 
 function setDlSwitch(on) {
   $("#dlEn").setAttribute("aria-checked", on);
-  $("#dlEn span").textContent = on ? "Activé" : "Désactivé";
+  $("#dlEn span").textContent = on ? "Marche" : "Arrêt";
 }
 async function dlSave(enabled, btn) {
   const form = $("#dlForm");
@@ -1600,6 +1651,25 @@ $("#dlEn").onclick = async () => {
 };
 $("#dlForm").onsubmit = e => { e.preventDefault(); dlSave($("#dlEn").getAttribute("aria-checked") === "true", $("button[type=submit]", e.target)); };
 $("#dlForm").addEventListener("reset", e => { e.preventDefault(); markClean(e.target); if (DL) renderDl(DL); });
+
+/* ---------- Flux VBAN : marche / arrêt immédiat, sans redémarrer l'émetteur ---------- */
+let vbBusy = false;
+function setVbSwitch(on) {
+  $("#vbEn").setAttribute("aria-checked", on);
+  $("#vbEn span").textContent = on ? "Marche" : "Arrêt";
+}
+$("#vbEn").onclick = async () => {
+  const on = $("#vbEn").getAttribute("aria-checked") !== "true";
+  vbBusy = true;
+  setVbSwitch(on);
+  $("#vbEn").disabled = true;
+  try {
+    await api("/api/vban", {enabled: on ? 1 : 0});
+    toast(on ? "Flux VBAN en marche" : "Flux VBAN arrêté", on ? "Envoi vers Music Assistant repris." : "L'écoute, Sendspin, DLNA et les plugins continuent.", "ok");
+  } catch (err) { setVbSwitch(!on); toast("Commande refusée", err.message, "err"); }
+  $("#vbEn").disabled = false;
+  setTimeout(() => { vbBusy = false; poll(); }, 600);
+};
 
 /* ---------- Formulaires : suivi des modifications ---------- */
 function fillForm(form, values) {
@@ -1729,7 +1799,8 @@ function plBuild(p) {
   el.innerHTML = `
     <div class="zhead"><span class="zi">${PL_ICON}</span>
       <div class="ztit"><h2>${esc(p.name)}<small>${esc(p.version || "")}</small></h2><p>${esc(p.description || "")}</p></div>
-      <button class="sw go" type="button" role="switch" aria-checked="false" data-en title="Activer ou désactiver le plugin (démarré aussi au démarrage du Pi)"><i></i><span>Désactivé</span></button>
+      <button class="sw go" type="button" role="switch" aria-checked="false" data-en title="Mettre en marche ou arrêter le plugin (en marche, il démarre aussi avec le Pi)"><i></i><span>Arrêt</span></button>
+      ${FOLD_HTML}
     </div>
     <div class="zbody">
       <div class="plstate"><span class="b bmut" data-st>…</span><span class="pltxt" data-txt></span><a data-web target="_blank" rel="noopener" hidden>Ouvrir sa page ↗</a></div>
@@ -1789,6 +1860,7 @@ function plBuild(p) {
     plPoll();
   };
   $("details", el).addEventListener("toggle", () => plLog());
+  applyFold(el);
   return el;
 }
 
@@ -1796,7 +1868,7 @@ function plUpdate(el, p) {
   const sv = p.service || {}, act = sv.ActiveState === "active", en = sv.UnitFileState === "enabled";
   const sw = $("[data-en]", el);
   sw.setAttribute("aria-checked", en);
-  $("span", sw).textContent = en ? "Activé" : "Désactivé";
+  $("span", sw).textContent = en ? "Marche" : "Arrêt";
   el.classList.toggle("zoff", !en && !act);
   let [cls, txt] = PL_SVC[sv.ActiveState] || ["bmut", sv.ActiveState || "inconnu"];
   if (sv.ActiveState === "inactive" && sv.Result && sv.Result !== "success") [cls, txt] = ["bbad", "Arrêté sur erreur"];
@@ -1805,7 +1877,7 @@ function plUpdate(el, p) {
   st.textContent = txt;
   const s = act && p.status;
   const t = $("[data-txt]", el);
-  t.textContent = s ? s.text + (s.stale ? " (état ancien)" : "") : act ? "" : en ? "" : "Désactivé : activez-le pour le lancer";
+  t.textContent = s ? s.text + (s.stale ? " (état ancien)" : "") : act ? "" : en ? "" : "Mettez l'interrupteur sur « Marche » pour le lancer";
   t.style.color = s && s.ok === true ? "#86efac" : s && s.ok === false ? "#fde047" : "";
   $("[data-items]", el).innerHTML = s && s.items.length ? kv(s.items.map(([k, v]) => [k, esc(v)])) : "";
   const web = $("[data-web]", el);

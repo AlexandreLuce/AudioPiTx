@@ -36,7 +36,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define VERSION          "1.6"
+#define VERSION          "1.7"
 #define VBAN_HEADER      28
 #define VBAN_MAX_PACKET  1464
 #define VBAN_MAX_DATA    (VBAN_MAX_PACKET - VBAN_HEADER)
@@ -426,7 +426,7 @@ static int write_atomic(const char *path, const char *txt, size_t len)
 
 typedef struct {
     unsigned long packets, send_err, xruns;
-    int stall;
+    int stall, vban;                                 /* vban : 1 = paquets envoyés à Music Assistant */
     const char *eq_src;
 } stats_t;
 
@@ -462,11 +462,11 @@ static void write_levels(const char *path, meters_t *m, const dsp_t *d, const st
     n = snprintf(buf, sizeof buf,
         "{\"t\":%.3f,\"pid\":%d,\"version\":\"" VERSION "\",\"rate\":%u,\"bits\":%d,\"ch\":%d,\"fpp\":%d,"
         "\"period\":%lu,\"buffer\":%lu,\"fmt\":\"%s\",\"pk\":%lu,\"err\":%lu,\"xrun\":%lu,\"stall\":%d,\"mix\":%.3f,"
-        "\"eq_src\":\"%s\",\"eq\":%s,"
+        "\"vban\":%d,\"eq_src\":\"%s\",\"eq\":%s,"
         "\"in\":[[%.1f,%.1f,%d],[%.1f,%.1f,%d]],\"out\":[[%.1f,%.1f,%d],[%.1f,%.1f,%d]]}\n",
         ts.tv_sec + ts.tv_nsec / 1e9, (int)getpid(), rate, bits, out_ch, fpp,
         (unsigned long)period, (unsigned long)buffer, snd_pcm_format_name(fmt),
-        s->packets, s->send_err, s->xruns, s->stall, d->mix, s->eq_src, eqs,
+        s->packets, s->send_err, s->xruns, s->stall, d->mix, s->vban, s->eq_src, eqs,
         v[0][0][0], v[0][0][1], m->in[0].clip, v[0][1][0], v[0][1][1], m->in[1].clip,
         v[1][0][0], v[1][0][1], m->out[0].clip, v[1][1][0], v[1][1][1], m->out[1].clip);
     if (n > 0 && n < (int)sizeof buf)
@@ -501,11 +501,41 @@ static int eq_poll(eqwatch_t *w, const char *live, const char *saved, double fs,
     return 1;
 }
 
+/* Marche / arrêt du flux VBAN en direct (page web) : le fichier contient 0 ou 1 et n'est relu que s'il change.
+ * Arrêté, l'émetteur continue de capturer et d'égaliser : écoute, Sendspin, DLNA et plugins ne sont pas coupés. */
+typedef struct { struct timespec mt; ino_t ino; int seen; } fwatch_t;
+
+static int vban_poll(fwatch_t *w, const char *path, int *on)
+{
+    struct stat st;
+    FILE *f;
+    int c;
+
+    if (stat(path, &st) != 0) {
+        w->seen = 0;
+        return 0;
+    }
+    if (w->seen && st.st_ino == w->ino && st.st_mtim.tv_sec == w->mt.tv_sec && st.st_mtim.tv_nsec == w->mt.tv_nsec)
+        return 0;
+    w->seen = 1;
+    w->ino = st.st_ino;
+    w->mt = st.st_mtim;
+    if (!(f = fopen(path, "r")))
+        return 0;
+    c = fgetc(f);
+    fclose(f);
+    if ((c != '0' && c != '1') || (c == '1') == *on)
+        return 0;
+    *on = c == '1';
+    return 1;
+}
+
 /* Copies locales du flux : écoute depuis la page web, ponts Sendspin et DLNA, plugins. Chaque demandeur écrit
  * dans son fichier (tmpfs) le port UDP local où il attend une copie des paquets, et le rafraîchit
  * chaque seconde tant qu'il en a besoin. Fichier absent ou plus vieux que 3 s : plus de copie.
  * Les fichiers des plugins (audiopitx-monitor-plugin-ID) sont découverts toutes les 0,5 s. */
 #define MAX_MONITORS 4
+#define VBAN_LIVE "/dev/shm/audiopitx-vban"
 #define MAX_PLUGIN_MONITORS 8
 #define PLUGIN_MONITORS "/dev/shm/audiopitx-monitor-plugin-*"
 typedef struct { const char *path; int sock, port, dyn; struct sockaddr_in addr; } monitor_t;
@@ -604,6 +634,8 @@ static void usage(void)
            "  -M FICHIER  demande de copie locale du flux, répétable\n"
            "              (/dev/shm/audiopitx-monitor : page web, /dev/shm/audiopitx-monitor-sendspin : Sendspin,\n"
            "               /dev/shm/audiopitx-monitor-dlna : DLNA)\n"
+           "  -V 0|1      flux VBAN arrêté (0) ou en marche (1, défaut) au démarrage ; ensuite, marche / arrêt\n"
+           "              en direct par le fichier " VBAN_LIVE " (0 ou 1, écrit par la page web)\n"
            "  -G MOTIF    demandes des plugins, découvertes au fil de l'eau (" PLUGIN_MONITORS ") ;\n"
            "              « - » : aucune\n");
 }
@@ -626,7 +658,8 @@ int main(int argc, char **argv)
     int32_t *cap;
     dsp_t dsp;
     meters_t meters;
-    stats_t stats = { 0, 0, 0, 0, "default" };
+    stats_t stats = { 0, 0, 0, 0, 1, "default" };
+    fwatch_t vwatch;
     eqwatch_t watch;
     monitor_t mon[MAX_MONITORS + MAX_PLUGIN_MONITORS];
     int n_mon = 0, n_all, m;
@@ -635,7 +668,7 @@ int main(int argc, char **argv)
     unsigned i;
 
     setvbuf(stderr, NULL, _IOLBF, 0);
-    while ((c = getopt(argc, argv, "i:p:s:d:r:n:f:x:P:e:E:L:M:G:l:b:h")) != -1) {
+    while ((c = getopt(argc, argv, "i:p:s:d:r:n:f:x:P:e:E:L:M:G:V:l:b:h")) != -1) {
         switch (c) {
         case 'i': ip = optarg; break;
         case 'p': port = optarg; break;
@@ -652,6 +685,7 @@ int main(int argc, char **argv)
         case 'M':
             if (n_mon < MAX_MONITORS) mon[n_mon++].path = optarg;
             break;
+        case 'V': stats.vban = strcmp(optarg, "0") != 0; break;   /* vide : en marche */
         case 'G': plugin_glob = strcmp(optarg, "-") ? optarg : NULL; break;
         case 'l': case 'b': break;                   /* compatibilité avec vban_emitter */
         default: usage(); return 2;
@@ -696,16 +730,27 @@ int main(int argc, char **argv)
     memset(&hints, 0, sizeof hints);
     hints.ai_family = AF_INET;
     hints.ai_socktype = SOCK_DGRAM;
+    /* Destination VBAN. Flux arrêté : une adresse introuvable n'empêche pas les autres flux de tourner
+     * (remise en marche : l'émetteur redémarre pour la chercher de nouveau). */
+    sock = -1;
     if ((c = getaddrinfo(ip, port, &hints, &ai)) != 0) {
         logmsg("Adresse %s:%s introuvable : %s", ip, port, gai_strerror(c));
-        return 1;
+        if (stats.vban)
+            return 1;
+    } else {
+        sock = socket(ai->ai_family, ai->ai_socktype, ai->ai_protocol);
+        if (sock < 0 || connect(sock, ai->ai_addr, ai->ai_addrlen) < 0) {
+            logmsg("Socket UDP vers %s:%s : %s", ip, port, strerror(errno));
+            if (stats.vban)
+                return 1;
+            if (sock >= 0)
+                close(sock);
+            sock = -1;
+        }
+        freeaddrinfo(ai);
     }
-    sock = socket(ai->ai_family, ai->ai_socktype, ai->ai_protocol);
-    if (sock < 0 || connect(sock, ai->ai_addr, ai->ai_addrlen) < 0) {
-        logmsg("Socket UDP vers %s:%s : %s", ip, port, strerror(errno));
-        return 1;
-    }
-    freeaddrinfo(ai);
+    unlink(VBAN_LIVE);                               /* au démarrage, -V (réglage enregistré) fait foi */
+    memset(&vwatch, 0, sizeof vwatch);
 
     pcm = open_capture(dev, rate, bufsize, persize, &fmt, &period, &buffer);
     if (!pcm)
@@ -739,9 +784,10 @@ int main(int argc, char **argv)
         return 1;
 
     logmsg("audiopitx-emitter " VERSION " : %s %s %u Hz -> %s:%s « %.16s », %d bits, %d canal(aux), "
-           "%d trames/paquet, période %lu, tampon %lu, égaliseur %s (%s)",
+           "%d trames/paquet, période %lu, tampon %lu, égaliseur %s (%s)%s",
            dev, snd_pcm_format_name(fmt), rate, ip, port, stream, bits, out_ch, fpp,
-           (unsigned long)period, (unsigned long)buffer, eq.bypass ? "en bypass" : "actif", stats.eq_src);
+           (unsigned long)period, (unsigned long)buffer, eq.bypass ? "en bypass" : "actif", stats.eq_src,
+           stats.vban ? "" : ", flux VBAN arrêté");
 
     while (running) {
         snd_pcm_sframes_t got;
@@ -760,6 +806,13 @@ int main(int argc, char **argv)
             if (plugin_glob)                         /* sans signal : réveil chaque seconde */
                 monitor_scan(mon + n_mon, MAX_PLUGIN_MONITORS, plugin_glob);
             monitors_poll(mon, n_all);
+            if (vban_poll(&vwatch, VBAN_LIVE, &stats.vban)) {
+                logmsg(stats.vban ? "Flux VBAN remis en marche" : "Flux VBAN arrêté (écoute, Sendspin, DLNA et plugins continuent)");
+                if (stats.vban && sock < 0) {
+                    logmsg("Destination VBAN %s introuvable au démarrage : redémarrage de l'émetteur", ip);
+                    running = 0;
+                }
+            }
             continue;
         }
         got = w < 0 ? w : snd_pcm_readi(pcm, raw, period);
@@ -789,7 +842,9 @@ int main(int argc, char **argv)
             if (pkt_frames == fpp) {
                 pkt[24] = nu & 0xFF; pkt[25] = (nu >> 8) & 0xFF; pkt[26] = (nu >> 16) & 0xFF; pkt[27] = nu >> 24;
                 nu++;
-                if (send(sock, pkt, VBAN_HEADER + fpp * frame_bytes, 0) < 0) {
+                if (!stats.vban)
+                    ;                                /* flux VBAN arrêté : copies locales seulement */
+                else if (send(sock, pkt, VBAN_HEADER + fpp * frame_bytes, 0) < 0) {
                     if (stats.send_err++ % 1000 == 0)
                         logmsg("Envoi UDP impossible (%lu) : %s", stats.send_err, strerror(errno));
                 } else
@@ -811,12 +866,20 @@ int main(int argc, char **argv)
             if (plugin_glob && scans++ % 5 == 0)     /* toutes les 0,5 s */
                 monitor_scan(mon + n_mon, MAX_PLUGIN_MONITORS, plugin_glob);
             monitors_poll(mon, n_all);
+            if (vban_poll(&vwatch, VBAN_LIVE, &stats.vban)) {
+                logmsg(stats.vban ? "Flux VBAN remis en marche" : "Flux VBAN arrêté (écoute, Sendspin, DLNA et plugins continuent)");
+                if (stats.vban && sock < 0) {
+                    logmsg("Destination VBAN %s introuvable au démarrage : redémarrage de l'émetteur", ip);
+                    running = 0;
+                }
+            }
         }
     }
 
     logmsg("Arrêt de l'émetteur (%lu paquets envoyés)", stats.packets);
     snd_pcm_close(pcm);
-    close(sock);
+    if (sock >= 0)
+        close(sock);
     unlink(lvl);
     return 0;
 }

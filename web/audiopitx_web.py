@@ -10,12 +10,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import audiopitx_plugins as plugins
 
-VERSION = "2.7.0"
+VERSION = "2.8.0"
 CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 EQ_LIVE = os.environ.get("AUDIOPITX_EQ_LIVE", "/dev/shm/audiopitx-eq")          # réglage en cours (tmpfs)
 EQ_SAVED = os.environ.get("AUDIOPITX_EQ_SAVED", "/etc/default/audiopitx-eq")    # réglage conservé au redémarrage
 LEVEL = os.environ.get("AUDIOPITX_LEVEL", "/dev/shm/audiopitx-level")           # niveaux publiés par audiopitx-emitter
 MONITOR = os.environ.get("AUDIOPITX_MONITOR", "/dev/shm/audiopitx-monitor")     # demande d'écoute pour audiopitx-emitter
+VBAN_LIVE = os.environ.get("AUDIOPITX_VBAN_LIVE", "/dev/shm/audiopitx-vban")    # marche / arrêt du flux VBAN en direct
 SERVICE = "audiopitx-emitter"
 SS_SERVICE = "audiopitx-sendspin"
 SS_CONF = os.environ.get("AUDIOPITX_SENDSPIN_CONF", "/etc/default/audiopitx-sendspin")
@@ -439,7 +440,7 @@ def status():
     emitter = None
     if lv:
         emitter = {k: lv.get(k) for k in ("version", "rate", "bits", "ch", "fpp", "period", "buffer", "fmt",
-                                          "pk", "err", "xrun", "stall", "eq_src")}
+                                          "pk", "err", "xrun", "stall", "eq_src", "vban")}
         emitter["expected_pps"] = round(lv["rate"] / lv["fpp"], 1) if lv.get("fpp") else None
         emitter["packet_bytes"] = 28 + lv["fpp"] * lv["ch"] * lv["bits"] // 8
     return {
@@ -635,6 +636,17 @@ class H(BaseHTTPRequestHandler):
             eq = eq_clean(eq)
             EQSTORE.set(eq)
             return self.send(200, eq)
+
+        if self.path == "/api/vban":
+            # Marche / arrêt du flux VBAN sans redémarrer l'émetteur : enregistré (prochain démarrage) et
+            # transmis en direct (relu par audiopitx-emitter en moins de 100 ms)
+            on = body.get("enabled")
+            if on not in (0, 1, True, False, "0", "1"):
+                return self.send(400, {"error": "enabled : 0 ou 1"})
+            v = "1" if str(int(on)) == "1" else "0"
+            write_conf({"VBAN_ENABLED": v})
+            write_atomic(VBAN_LIVE, v + "\n")
+            return self.send(200, {"ok": True, "enabled": v == "1"})
 
         if self.path == "/api/service":
             action = body.get("action")

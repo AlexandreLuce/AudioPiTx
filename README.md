@@ -173,36 +173,41 @@ reste à changer à la main si on le souhaite (`sudo hostnamectl set-hostname au
 Ouvrir **http://audiopitx.local** (ou `http://IP-du-pi`), onglet **Flux & réglages**. En haut, la chaîne
 audio (entrée → égaliseur → VBAN / Sendspin / DLNA) résume l'état de chaque étage ; un clic mène à ses réglages.
 Chaque zone a sa couleur et son bouton **Appliquer**, actif seulement après une modification (**Annuler**
-revient aux valeurs enregistrées) :
+revient aux valeurs enregistrées). Un clic sur l'en-tête d'une zone (ou sur sa flèche) la **réduit** ou la déplie ;
+l'interrupteur **Marche / Arrêt** des flux reste accessible zone réduite, et le navigateur retient les zones réduites :
 
 1. **Source audio** (ambre, commune à tous les flux) : carte de capture, **fréquence** `96 kHz`,
    **résolution** `16 bits` pour commencer (puis `24 bits` si MA l'accepte), canaux, tampon ALSA
    (marge contre les débordements, sans retard ajouté) et période ALSA (*Auto* : 256 trames, soit
    2,7 ms de retard de capture à 96 kHz).
-2. **Flux VBAN** (turquoise) : **adresse de Music Assistant**, **port** `6980`, **nom du flux** `Stream1`
-   (à reprendre à l'identique dans MA) ; paquets/s, débit et incidents en direct.
+2. **Flux VBAN** (turquoise) : **Marche / Arrêt** de l'envoi VBAN, immédiat et sans redémarrer l'émetteur
+   (l'écoute, Sendspin, DLNA et les plugins continuent) ; **adresse de Music Assistant**, **port** `6980`,
+   **nom du flux** `Stream1` (à reprendre à l'identique dans MA) ; paquets/s, débit et incidents en direct.
 3. **Flux Sendspin** (violet) : voir *Sendspin (option)* plus bas.
 4. **Flux DLNA** (rose) : voir *DLNA (option)* plus bas.
 
 Appliquer la source ou le flux VBAN redémarre l'émetteur (une à deux secondes de coupure, Sendspin et DLNA compris).
+L'interrupteur Marche / Arrêt du flux VBAN, lui, ne coupe rien d'autre.
 
 ![Flux & réglages : chaîne audio, zones Source audio, Flux VBAN, Flux Sendspin et Flux DLNA avec les lecteurs du réseau](docs/img/interface-flux.png)
 
 En-tête : une pastille par flux (**VBAN**, **Sendspin**, **DLNA**), l'égaliseur et le format transmis ; un clic
-sur une pastille ouvre la zone correspondante. La page compte cinq onglets :
+sur une pastille ouvre la zone correspondante ; bouton ⏻ : éteindre ou redémarrer le Pi. La page compte cinq onglets :
 
 | Onglet       | Contenu                                                                                  |
 |--------------|------------------------------------------------------------------------------------------|
 | **Console**  | Vumètres **entrée** (ADC) et **sortie** (ce qui part sur le réseau) : crête, RMS, crête maintenue, voyant de saturation. **Écouter** : le flux envoyé, joué dans le navigateur. Égaliseur. |
-| **Statut**   | Une rangée par flux. **VBAN** : paquets/s (attendu ≈ 401,7/s à 96 kHz en 24 bits, 375/s en 16 bits), débit, incidents (envois UDP refusés, débordements ALSA). **Sendspin** : connexion à Music Assistant, blocs audio/s, signal. **DLNA** : lecteurs à l'écoute, débit, paquets perdus. **Raspberry Pi** : CPU de l'émetteur, température, durée d'émission. Puis paramètres ALSA réels et journal. |
+| **Statut**   | Une rangée par flux. **VBAN** : paquets/s (attendu ≈ 401,7/s à 96 kHz en 24 bits, 375/s en 16 bits), débit, incidents (envois UDP refusés, débordements ALSA). **Sendspin** : connexion à Music Assistant, blocs audio/s, signal. **DLNA** : lecteurs à l'écoute, débit, paquets perdus. **Raspberry Pi** : CPU de l'émetteur, température, durée d'émission. |
 | **Flux & réglages** | Chaîne audio, puis les zones Source audio, Flux VBAN, Flux Sendspin et Flux DLNA (voir ci-dessus). |
 | **Plugins**  | Plugins installés (état, réglages, actions, journal) et ajout de plugins : voir *Plugins* plus bas. |
-| **Système**  | Démarrer / arrêter / redémarrer l'émetteur ; état du Pi (modèle, système, mémoire, carte SD, **alimentation** : sous-tension détectée) ; **redémarrer** ou **éteindre** le Pi. |
+| **Système**  | Démarrer / arrêter / redémarrer l'émetteur ; état du Pi (modèle, système, mémoire, carte SD, **alimentation** : sous-tension détectée) ; **redémarrer** ou **éteindre** le Pi. Détails techniques : paramètres réels de la capture ALSA, émetteur en cours (version, format, tampon, paquets envoyés), journal de l'émetteur. |
 
 Visez des crêtes d'entrée vers −6 dBFS ; en sortie, après égaliseur et gain, le voyant de
 saturation ne doit pas s'allumer.
 
-![Statut : une rangée par flux (VBAN, Sendspin, DLNA), Raspberry Pi, paramètres ALSA et journal](docs/img/interface-statut.png)
+![Statut : une rangée par flux (VBAN, Sendspin, DLNA) et Raspberry Pi](docs/img/interface-statut.png)
+
+![Système : émetteur, Raspberry Pi, capture ALSA, émetteur en cours et journal](docs/img/interface-systeme.png)
 
 ### Écouter le flux
 
@@ -578,7 +583,9 @@ gcc -O2 -o /tmp/test_dsp emitter/test_dsp.c -lasound -lm && /tmp/test_dsp
   - copies locales du flux : la page web (`/dev/shm/audiopitx-monitor`), la passerelle Sendspin
     (`/dev/shm/audiopitx-monitor-sendspin`) et le flux DLNA (`/dev/shm/audiopitx-monitor-dlna`) écrivent le port UDP local où elles attendent les paquets et
     le rafraîchissent chaque seconde ; `audiopitx-emitter` relit ces fichiers toutes les 100 ms et n'envoie de
-    copie que s'ils ont moins de 3 s. Les plugins (`/dev/shm/audiopitx-monitor-plugin-ID`, 8 au plus) sont
+    copie que s'ils ont moins de 3 s. Flux VBAN arrêté (`VBAN_ENABLED=0`, ou en direct par
+    `/dev/shm/audiopitx-vban`, écrit par la page) : les paquets ne partent plus vers Music Assistant, les copies
+    locales continuent ; une adresse VBAN introuvable n'arrête alors plus l'émetteur. Les plugins (`/dev/shm/audiopitx-monitor-plugin-ID`, 8 au plus) sont
     découverts toutes les 0,5 s. Le navigateur reçoit les paquets VBAN bruts (`/api/listen`),
     les décode et les joue par Web Audio (environ 15 % d'un cœur pour Python pendant l'écoute) ;
   - passerelle Sendspin : `aiosendspin` 14 (la bibliothèque de Music Assistant 2.11.1) gère le

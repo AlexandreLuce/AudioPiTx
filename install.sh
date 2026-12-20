@@ -53,6 +53,8 @@ sed -i 's/^dtparam=audio=on/#dtparam=audio=on/' $BOOT/config.txt
 [ -f /etc/default/audiopitx-emitter ] || cp audiopitx-emitter.conf /etc/default/audiopitx-emitter
 # période ALSA indépendante du tampon (avant : tampon / 4) : automatique, 256 trames
 grep -q '^VBAN_PERIOD=' /etc/default/audiopitx-emitter || echo 'VBAN_PERIOD=0' >> /etc/default/audiopitx-emitter
+# marche / arrêt du flux VBAN (page web) : en marche par défaut
+grep -q '^VBAN_ENABLED=' /etc/default/audiopitx-emitter || echo 'VBAN_ENABLED=1' >> /etc/default/audiopitx-emitter
 # réglage de l'ancien égaliseur 3 bandes (EQ_LOW_..., sans EQ_B1_...) : conservé à côté, puis remis à plat
 if [ -f /etc/default/audiopitx-eq ] && ! grep -q '^EQ_B1_' /etc/default/audiopitx-eq; then
     mv /etc/default/audiopitx-eq /etc/default/audiopitx-eq.3bandes
