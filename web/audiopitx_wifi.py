@@ -189,12 +189,14 @@ def clean_ap(body, cur):
 
 
 def ap_profile(c, dev):
-    """Crée ou met à jour le profil NetworkManager du point d'accès (WPA2, 2,4 GHz, DHCP et DNS du Pi)."""
+    """Crée ou met à jour le profil NetworkManager du point d'accès (WPA2, 2,4 GHz, DHCP et DNS du Pi).
+    PMF désactivée : sinon NetworkManager annonce WPA2/WPA3 (SAE) ; les téléphones choisissent alors WPA3, que
+    la puce Wi-Fi du Pi 3 (BCM43430) rejette sans rien signaler, et la connexion échoue."""
     props = ["ssid", c["WIFI_AP_SSID"], "connection.autoconnect", "no",
              "802-11-wireless.mode", "ap", "802-11-wireless.band", "bg", "802-11-wireless.powersave", "2",
              "ipv4.method", "shared", "ipv4.addresses", AP_ADDR + "/24", "ipv6.method", "disabled",
              "wifi-sec.key-mgmt", "wpa-psk", "wifi-sec.proto", "rsn", "wifi-sec.pairwise", "ccmp",
-             "wifi-sec.group", "ccmp", "wifi-sec.psk", c["WIFI_AP_PASSWORD"]]
+             "wifi-sec.group", "ccmp", "wifi-sec.pmf", "disable", "wifi-sec.psk", c["WIFI_AP_PASSWORD"]]
     rc, out, _ = nmcli("-t", "-f", "NAME,UUID", "connection", "show", timeout=8)
     uuids = [f[1] for f in map(terse, out.splitlines()) if len(f) >= 2 and f[0] == AP_CON]
     for u in uuids[1:]:                                       # doublons éventuels : un seul profil gardé
