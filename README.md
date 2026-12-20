@@ -329,7 +329,8 @@ Tant qu'aucun appareil n'est connecté au point d'accès, le Pi retente ses rés
 (le point d'accès se ferme de 10 s à une minute pendant l'essai) et le referme dès que l'un d'eux répond :
 après une coupure de la box, il revient seul. Un câble Ethernet branché referme aussi le point d'accès de secours. Boutons **Ouvrir le point d'accès
 maintenant**, **Fermer**, **Retenter les réseaux connus** ; le secours peut être désactivé. Le point d'accès est
-en 2,4 GHz (compatible avec tous les appareils), en WPA2. Pendant qu'il est ouvert, les flux vers le réseau
+en 2,4 GHz (compatible avec tous les appareils), en WPA2 seul : la puce Wi-Fi du Pi 3 refuse le WPA3 en point
+d'accès, et un téléphone qui le tenterait ne pourrait pas se connecter. Pendant qu'il est ouvert, les flux vers le réseau
 (VBAN, Sendspin, DLNA) sont coupés : ils reprennent seuls au retour du réseau.
 
 **Pays** : le Wi-Fi n'émet que si le pays est réglé (réglementation radio) ; Raspberry Pi Imager le règle
@@ -337,7 +338,7 @@ normalement, la carte permet de le changer.
 
 Le service `audiopitx-wifi` pilote le point d'accès (journal : `journalctl -u audiopitx-wifi`). Testé sur un
 Pi 3 Model B : coupure du Wi-Fi, point d'accès ouvert 2 min après, retour automatique sur le réseau connu
-5 min plus tard.
+5 min plus tard ; connexion d'un téléphone et d'un PC Windows, la page s'ouvre seule sur les deux.
 
 ### Sauvegarde de la configuration
 
@@ -666,6 +667,7 @@ gcc -O2 -o /tmp/test_dsp emitter/test_dsp.c -lasound -lm && /tmp/test_dsp
 | Alimentation « sous-tension »                    | Alimentation 5 V trop faible ou câble trop fin (voir § 1 pour chaque modèle) |
 | Pi 3, 4 ou 5 en Wi-Fi : trous dans le son        | Passer en Ethernet, ou couper l'économie d'énergie du Wi-Fi : `sudo iw wlan0 set power_save off` (les réseaux ajoutés depuis la page l'ont déjà coupée) |
 | Pi injoignable après un changement de box        | Attendre le point d'accès de secours `AudioPiTx-XXXX` (2 min par défaut), s'y connecter : la page s'ouvre (`http://10.42.0.1`) |
+| Téléphone : connexion au point d'accès impossible | Mettre AudioPiTx à jour (1.3.1 ou plus : WPA2 seul), puis oublier le réseau sur le téléphone et s'y reconnecter |
 | Carte Wi-Fi absente de l'onglet Système          | Pi sans Wi-Fi (Pi 2), ou système sans NetworkManager |
 | Point d'accès : mot de passe oublié              | Brancher le Pi en Ethernet : carte Wi-Fi de l'onglet Système (œil), ou `sudo cat /etc/default/audiopitx-wifi` |
 | Sendspin « En attente de MA »                    | Music Assistant < 2.11, autre sous-réseau (mDNS non relayé), port 8928 filtré |
