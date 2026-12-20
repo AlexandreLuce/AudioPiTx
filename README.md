@@ -21,6 +21,8 @@ au Pi devient une source écoutable sur tous les lecteurs de la maison, avec ou 
   gain général, bypass au bit près ; réglages en direct, sans clic.
 - **Page web** (port 80) : vumètres d'entrée et de sortie, **écoute du flux dans le navigateur**,
   marche / arrêt et réglages de chaque flux, statut, redémarrage et extinction propre du Pi.
+- **Wi-Fi** (Pi 3, 4, 5) : réseaux gérés depuis la page, **point d'accès de secours** quand le Pi n'a plus de
+  réseau ; **sauvegarde de la configuration** dans un fichier, restaurable sur un autre Pi.
 - **Plugins** : fonctions ajoutées depuis la page web (alerte quand le son arrive, enregistreur, diffusion dans un
   salon vocal Discord, ou les vôtres),
   chacune dans un service isolé qui reçoit une copie du son.
@@ -38,7 +40,9 @@ au Pi devient une source écoutable sur tous les lecteurs de la maison, avec ou 
 > French) shows input and output **level meters**, lets you **listen to the stream in the browser** (~0.25 s
 > latency), turns each stream on and off, and installs and manages sandboxed **plugins** (signal-triggered
 > webhook for Home Assistant, WAV recorder, Discord voice channel bot, or your own: a `plugin.json` manifest plus a program that receives a
-> copy of the audio). The emitter is written in C (about 15 % of one Raspberry Pi 2 core, 2.7 ms capture
+> copy of the audio). On Wi-Fi models it manages networks from the page and opens a **fallback access point**
+> when the Pi loses its network; the whole configuration can be **exported and restored** on another Pi.
+> The emitter is written in C (about 15 % of one Raspberry Pi 2 core, 2.7 ms capture
 > latency); the web server and the Sendspin and DLNA bridges are in Python; `install.sh` sets up everything on
 > Raspberry Pi OS Lite trixie, 32 or 64-bit (Raspberry Pi 2, 3, 4, 5, 400, 500, Zero 2 W, CM3 to CM5).
 
@@ -194,7 +198,9 @@ sudo reboot
   `aiosendspin`, téléchargé une fois : il faut un accès internet) ; son service `audiopitx-sendspin`
   ne tourne que si Sendspin est activé dans la page web ;
 - installe le flux DLNA (`/opt/audiopitx-dlna`, Python standard) et `ffmpeg` (formats FLAC, MP3 et
-  16 bits / 48 kHz) ; son service `audiopitx-dlna` ne tourne que si DLNA est activé dans la page web.
+  16 bits / 48 kHz) ; son service `audiopitx-dlna` ne tourne que si DLNA est activé dans la page web ;
+- sur un Pi avec Wi-Fi (NetworkManager) : installe le service `audiopitx-wifi` (point d'accès de secours),
+  crée son nom et son mot de passe, propres à ce Pi, et les **affiche à la fin** : notez-les.
 
 ### Mise à jour
 
@@ -203,7 +209,7 @@ Copier la nouvelle version du dépôt sur le Pi (comme ci-dessus), puis :
 cd AudioPiTx && sudo ./install.sh
 ```
 Les réglages (`/etc/default/audiopitx-emitter`, `/etc/default/audiopitx-eq`,
-`/etc/default/audiopitx-sendspin`, `/etc/default/audiopitx-dlna`) sont conservés ; pas besoin de redémarrer le Pi. Depuis une version avec `vban_emitter`, le script retire l'ancien
+`/etc/default/audiopitx-sendspin`, `/etc/default/audiopitx-dlna`, `/etc/default/audiopitx-wifi`) sont conservés ; pas besoin de redémarrer le Pi. Depuis une version avec `vban_emitter`, le script retire l'ancien
 `/etc/asound.conf` (dsnoop), devenu inutile.
 
 Depuis **vban-pi** (ancien nom du projet, services `vban-*`), le script migre l'installation :
@@ -250,14 +256,14 @@ sur une pastille ouvre la zone correspondante ; bouton ⏻ : éteindre ou redém
 | **Statut**   | Une rangée par flux. **VBAN** : paquets/s (attendu ≈ 401,7/s à 96 kHz en 24 bits, 375/s en 16 bits), débit, incidents (envois UDP refusés, débordements ALSA). **Sendspin** : connexion à Music Assistant, blocs audio/s, signal. **DLNA** : lecteurs à l'écoute, débit, paquets perdus. **Raspberry Pi** : CPU de l'émetteur, température, durée d'émission. |
 | **Flux & réglages** | Chaîne audio, puis les zones Source audio, Flux VBAN, Flux Sendspin et Flux DLNA (voir ci-dessus). |
 | **Plugins**  | Plugins installés (état, réglages, actions, journal) et ajout de plugins : voir *Plugins* plus bas. |
-| **Système**  | Démarrer / arrêter / redémarrer l'émetteur ; état du Pi (modèle, système, mémoire, carte SD, **alimentation** : sous-tension détectée) ; **redémarrer** ou **éteindre** le Pi. Détails techniques : paramètres réels de la capture ALSA, émetteur en cours (version, format, tampon, paquets envoyés), journal de l'émetteur. |
+| **Système**  | Démarrer / arrêter / redémarrer l'émetteur ; état du Pi (modèle, système, mémoire, carte SD, **alimentation** : sous-tension détectée) ; **redémarrer** ou **éteindre** le Pi. **Wi-Fi** (Pi avec Wi-Fi) : réseaux, point d'accès de secours, pays. **Sauvegarde de la configuration** : exporter, restaurer. Détails techniques : paramètres réels de la capture ALSA, émetteur en cours (version, format, tampon, paquets envoyés), journal de l'émetteur. |
 
 Visez des crêtes d'entrée vers −6 dBFS ; en sortie, après égaliseur et gain, le voyant de
 saturation ne doit pas s'allumer.
 
 ![Statut : une rangée par flux (VBAN, Sendspin, DLNA) et Raspberry Pi](docs/img/interface-statut.png)
 
-![Système : émetteur, Raspberry Pi, capture ALSA, émetteur en cours et journal](docs/img/interface-systeme.png)
+![Système : émetteur, Raspberry Pi, Wi-Fi et point d'accès de secours, sauvegarde de la configuration, capture ALSA, émetteur en cours et journal](docs/img/interface-systeme.png)
 
 ### Écouter le flux
 
@@ -299,6 +305,58 @@ et un interrupteur **ON/BYP**.
   largeurs et formes conservées).
 - Mise à jour depuis l'ancien égaliseur 3 bandes : `install.sh` conserve l'ancien réglage dans
   `/etc/default/audiopitx-eq.3bandes` et remet l'égaliseur à plat.
+
+### Wi-Fi et point d'accès de secours
+
+Sur un Pi avec Wi-Fi (Pi 3, 4, 5, Zero 2 W), la carte **Wi-Fi** de l'onglet **Système** montre le réseau
+utilisé (signal, canal, adresse) et les **réseaux connus** : **Se connecter**, **Oublier**. **Rechercher les
+réseaux** liste ceux à portée ; un clic en choisit un. **Ajouter un réseau** : nom, mot de passe (vide pour un
+réseau ouvert), réseau masqué ; **Enregistrer** le garde pour plus tard (le Pi s'y connectera seul quand il sera
+à portée), **Enregistrer et se connecter** y passe tout de suite. S'il n'y arrive pas (mot de passe refusé), il
+revient au réseau précédent. Changer de réseau change l'adresse du Pi : la page est alors à sa nouvelle adresse,
+ou à `http://audiopitx.local`.
+
+**Point d'accès de secours** : si le Pi n'a plus aucun réseau (ni Ethernet, ni Wi-Fi) pendant le délai choisi
+(1, 2, 5 ou 10 minutes ; 2 par défaut), il ouvre son propre réseau Wi-Fi, `AudioPiTx-XXXX`, protégé par un
+mot de passe. Le nom et le mot de passe sont propres à chaque Pi : `install.sh` les affiche, la carte Wi-Fi aussi
+(œil pour afficher le mot de passe) ; ils se changent dans la même carte. Pour reprendre la main :
+
+1. connecter un téléphone ou un ordinateur au réseau `AudioPiTx-XXXX` ;
+2. la page s'ouvre seule (portail captif) ; sinon, ouvrir `http://10.42.0.1` ;
+3. onglet **Système**, carte **Wi-Fi** : ajouter le nouveau réseau, puis **Enregistrer et se connecter**.
+
+Tant qu'aucun appareil n'est connecté au point d'accès, le Pi retente ses réseaux connus toutes les 5 minutes
+(le point d'accès se ferme de 10 s à une minute pendant l'essai) et le referme dès que l'un d'eux répond :
+après une coupure de la box, il revient seul. Un câble Ethernet branché referme aussi le point d'accès de secours. Boutons **Ouvrir le point d'accès
+maintenant**, **Fermer**, **Retenter les réseaux connus** ; le secours peut être désactivé. Le point d'accès est
+en 2,4 GHz (compatible avec tous les appareils), en WPA2. Pendant qu'il est ouvert, les flux vers le réseau
+(VBAN, Sendspin, DLNA) sont coupés : ils reprennent seuls au retour du réseau.
+
+**Pays** : le Wi-Fi n'émet que si le pays est réglé (réglementation radio) ; Raspberry Pi Imager le règle
+normalement, la carte permet de le changer.
+
+Le service `audiopitx-wifi` pilote le point d'accès (journal : `journalctl -u audiopitx-wifi`). Testé sur un
+Pi 3 Model B : coupure du Wi-Fi, point d'accès ouvert 2 min après, retour automatique sur le réseau connu
+5 min plus tard.
+
+### Sauvegarde de la configuration
+
+Carte **Sauvegarde de la configuration** de l'onglet **Système** :
+
+- **Exporter la configuration** télécharge un fichier JSON : source audio, flux VBAN, égaliseur, Sendspin,
+  DLNA, Wi-Fi (point d'accès de secours, pays, réseaux connus) et plugins installés (marche / arrêt,
+  réglages). Avec **Inclure les mots de passe**, il contient aussi ceux du Wi-Fi et des plugins (jeton Discord…) :
+  à garder en lieu sûr.
+- **Choisir un fichier de sauvegarde…** en affiche le résumé (Pi d'origine, date, contenu) ; **Restaurer sur ce
+  Pi** l'applique. Chaque valeur est vérifiée comme dans la page : une valeur refusée est signalée et ignorée,
+  le reste est appliqué. Les plugins absents sont installés depuis ceux fournis avec AudioPiTx (quelques minutes
+  pour ceux qui ont des dépendances Python) ; un plugin venu d'une autre source est à réinstaller à la main. Les
+  mots de passe absents du fichier gardent leur valeur actuelle.
+
+Pour **remplacer un Pi** : exporter sur l'ancien, installer AudioPiTx sur le nouveau, restaurer. Ne sont pas
+copiés : le nom du Pi, son identité Sendspin (Music Assistant le voit comme un nouvel appareil, à approuver) et
+son identifiant DLNA, ni le nom de son point d'accès de secours. Les flux redémarrent pendant la restauration
+(quelques secondes de coupure).
 
 ### Éteindre le Raspberry Pi
 
@@ -606,7 +664,10 @@ gcc -O2 -o /tmp/test_dsp emitter/test_dsp.c -lasound -lm && /tmp/test_dsp
 | Craquements, « débordements ALSA » qui augmentent | Tampon ALSA → 4096, période → 512 ; utiliser l'Ethernet |
 | Paquets UDP/s à 0                                | Service arrêté : voir le journal sur la page            |
 | Alimentation « sous-tension »                    | Alimentation 5 V trop faible ou câble trop fin (voir § 1 pour chaque modèle) |
-| Pi 3, 4 ou 5 en Wi-Fi : trous dans le son        | Passer en Ethernet, ou couper l'économie d'énergie du Wi-Fi : `sudo iw wlan0 set power_save off` |
+| Pi 3, 4 ou 5 en Wi-Fi : trous dans le son        | Passer en Ethernet, ou couper l'économie d'énergie du Wi-Fi : `sudo iw wlan0 set power_save off` (les réseaux ajoutés depuis la page l'ont déjà coupée) |
+| Pi injoignable après un changement de box        | Attendre le point d'accès de secours `AudioPiTx-XXXX` (2 min par défaut), s'y connecter : la page s'ouvre (`http://10.42.0.1`) |
+| Carte Wi-Fi absente de l'onglet Système          | Pi sans Wi-Fi (Pi 2), ou système sans NetworkManager |
+| Point d'accès : mot de passe oublié              | Brancher le Pi en Ethernet : carte Wi-Fi de l'onglet Système (œil), ou `sudo cat /etc/default/audiopitx-wifi` |
 | Sendspin « En attente de MA »                    | Music Assistant < 2.11, autre sous-réseau (mDNS non relayé), port 8928 filtré |
 | Sendspin « Non installé »                        | Relancer `sudo ./install.sh` avec un accès internet     |
 | Entrée Sendspin absente des sources de MA        | Entrée pas encore approuvée dans MA, ou *Appairage obligatoire* sans appairage |
@@ -641,11 +702,14 @@ gcc -O2 -o /tmp/test_dsp emitter/test_dsp.c -lasound -lm && /tmp/test_dsp
 | `audiopitx-web.service`          | Service de la page web (port 80)                                       |
 | `audiopitx-sendspin.service`     | Service de la passerelle Sendspin                                      |
 | `audiopitx-dlna.service`         | Service du flux DLNA                                                   |
+| `audiopitx-wifi.service`         | Service du point d'accès Wi-Fi de secours                              |
 | `dlna/audiopitx_dlna.py`         | Flux DLNA : SSDP, serveur de médias, envoi vers les lecteurs (Python standard) |
 | `sendspin/audiopitx_sendspin.py` | Passerelle Sendspin (rôle source, bibliothèque `aiosendspin`)          |
 | `sendspin/requirements.txt`      | Versions figées d'`aiosendspin` et de ses dépendances                  |
 | `web/audiopitx_web.py`           | Serveur web (Python standard, aucune dépendance)                       |
 | `web/audiopitx_plugins.py`       | Gestion des plugins : installation, services isolés, réglages, état     |
+| `web/audiopitx_wifi.py`          | Wi-Fi (NetworkManager) : réseaux, pays, point d'accès de secours (service `--watchdog`) |
+| `web/audiopitx_backup.py`        | Sauvegarde et restauration de la configuration (fichier JSON)          |
 | `web/index.html`                 | Page web : console (écoute, égaliseur), statut, flux & réglages, plugins, système |
 | `plugins/sdk/audiopitx_plugin.py`| Bibliothèque des plugins (réglages, état, niveaux, flux audio, actions) |
 | `plugins/signal-webhook/`, `plugins/recorder/` | Plugins fournis : Alerte de signal, Enregistreur              |

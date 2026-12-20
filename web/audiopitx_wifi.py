@@ -1,0 +1,596 @@
+#!/usr/bin/env python3
+"""Wi-Fi d'AudioPiTx, par NetworkManager (nmcli) : état, réseaux connus, recherche, connexion, pays, et point
+d'accès de secours.
+
+Importé par la page web. Lancé seul (« --watchdog », service audiopitx-wifi), il surveille le réseau : sans
+réseau (ni Ethernet, ni Wi-Fi) pendant WIFI_AP_DELAY secondes, il ouvre le point d'accès de secours ; tant
+qu'aucun appareil n'y est connecté, il retente toutes les 5 minutes les réseaux Wi-Fi connus, et referme le
+point d'accès dès que l'un d'eux répond. La page web lui transmet ses demandes (ouvrir, fermer, retenter) par
+le fichier CMD : un seul programme pilote le point d'accès.
+
+Bibliothèque standard uniquement ; tourne en root (nmcli, iw, raspi-config).
+"""
+import json, os, re, secrets, shutil, subprocess, sys, threading, time
+
+CONF = os.environ.get("AUDIOPITX_WIFI_CONF", "/etc/default/audiopitx-wifi")
+STATE = "/dev/shm/audiopitx-wifi.json"           # état publié par le service (lu par la page web)
+CMD = "/dev/shm/audiopitx-wifi-cmd"              # demandes de la page web au service
+AP_CON = "audiopitx-ap"                          # profil NetworkManager du point d'accès
+NET_PREFIX = "audiopitx-wifi-"                   # profils des réseaux ajoutés par la page
+AP_ADDR = "10.42.0.1"
+RETRY_S = 300                                    # point d'accès sans appareil : réseaux connus retentés
+JOIN_WAIT_S = 30                                 # attente d'une connexion à un réseau connu
+DELAYS = (60, 120, 300, 600)
+COUNTRIES = {
+    "FR": "France", "BE": "Belgique", "CH": "Suisse", "LU": "Luxembourg", "MC": "Monaco", "CA": "Canada",
+    "DE": "Allemagne", "ES": "Espagne", "IT": "Italie", "PT": "Portugal", "NL": "Pays-Bas", "AT": "Autriche",
+    "GB": "Royaume-Uni", "IE": "Irlande", "DK": "Danemark", "SE": "Suède", "NO": "Norvège", "FI": "Finlande",
+    "PL": "Pologne", "CZ": "Tchéquie", "GR": "Grèce", "US": "États-Unis", "MA": "Maroc", "TN": "Tunisie",
+    "DZ": "Algérie", "SN": "Sénégal", "CI": "Côte d'Ivoire", "RE": "La Réunion", "AU": "Australie",
+    "NZ": "Nouvelle-Zélande", "JP": "Japon",
+}
+SSID_RX = re.compile(r"^[^\x00-\x1f\x7f]{1,32}$")
+PSK_RX = re.compile(r"^([\x20-\x7e]{8,63}|[0-9A-Fa-f]{64})$")
+_LOCK = threading.Lock()
+JOB = {}                                         # dernière connexion demandée depuis la page
+
+
+# ---------------------------------------------------------------- outils
+
+def run(*cmd, timeout=20):
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        return p.returncode, p.stdout, p.stderr.strip()
+    except Exception as e:
+        return 1, "", str(e)
+
+
+def nmcli(*args, timeout=20):
+    return run("nmcli", *args, timeout=timeout)
+
+
+def terse(line):
+    """Champs d'une ligne « nmcli -t » : séparés par « : », « \\: » et « \\\\ » échappés."""
+    out, cur, i = [], "", 0
+    while i < len(line):
+        c = line[i]
+        if c == "\\" and i + 1 < len(line):
+            cur += line[i + 1]
+            i += 2
+            continue
+        if c == ":":
+            out.append(cur)
+            cur = ""
+        else:
+            cur += c
+        i += 1
+    out.append(cur)
+    return out
+
+
+def write_atomic(path, txt, mode=0o644):
+    tmp = path + ".tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(txt)
+        f.flush()
+        os.fsync(f.fileno())
+    os.chmod(tmp, mode)
+    os.replace(tmp, path)
+
+
+def _esc(v):
+    return '"' + re.sub(r'([\\"`$])', r"\\\1", v) + '"'
+
+
+# ---------------------------------------------------------------- réglages du point d'accès
+
+def wifi_device():
+    """Première interface Wi-Fi (wlan0 en général), ou None (Pi 2, NetworkManager absent)."""
+    rc, out, _ = nmcli("-t", "-f", "DEVICE,TYPE", "device", timeout=8)
+    if rc:
+        return None
+    for line in out.splitlines():
+        f = terse(line)
+        if len(f) >= 2 and f[1] == "wifi":
+            return f[0]
+    return None
+
+
+def _mac_suffix(dev):
+    try:
+        with open(f"/sys/class/net/{dev}/address") as f:
+            return f.read().strip().replace(":", "")[-4:].upper()
+    except OSError:
+        return secrets.token_hex(2).upper()
+
+
+def defaults(dev=None):
+    alphabet = "abcdefghjkmnpqrstuvwxyz23456789"          # sans caractères ambigus (l, 1, o, 0)
+    return {"WIFI_AP_ENABLED": "1", "WIFI_AP_SSID": "AudioPiTx-" + _mac_suffix(dev or "wlan0"),
+            "WIFI_AP_PASSWORD": "".join(secrets.choice(alphabet) for _ in range(10)),
+            "WIFI_AP_DELAY": "120"}
+
+
+def _parse():
+    kv = {}
+    try:
+        with open(CONF, encoding="utf-8") as f:
+            for line in f:
+                m = re.match(r'^([A-Z][A-Z0-9_]*)=(?:"((?:[^"\\]|\\.)*)"|(.*))\s*$', line.rstrip("\n"))
+                if m:
+                    kv[m.group(1)] = re.sub(r"\\(.)", r"\1", m.group(2)) if m.group(2) is not None else m.group(3).strip()
+    except OSError:
+        pass
+    return kv
+
+
+def read_conf():
+    kv = _parse()
+    if not kv.get("WIFI_AP_SSID") or not kv.get("WIFI_AP_PASSWORD"):
+        try:
+            ensure_conf(force=True)                           # absent ou abîmé : recréé une fois, puis relu
+            kv = _parse()
+        except OSError:
+            pass
+    d = {"WIFI_AP_ENABLED": "1", "WIFI_AP_SSID": "AudioPiTx", "WIFI_AP_PASSWORD": "", "WIFI_AP_DELAY": "120"}
+    out = {k: kv.get(k) or d[k] for k in d}
+    if out["WIFI_AP_DELAY"] not in [str(x) for x in DELAYS]:
+        out["WIFI_AP_DELAY"] = "120"
+    return out
+
+
+def write_conf(c):
+    lines = ["# Point d'accès Wi-Fi de secours d'AudioPiTx (modifié par la page web)\n"]
+    lines += [f"{k}={_esc(str(c[k]))}\n" for k in ("WIFI_AP_ENABLED", "WIFI_AP_SSID", "WIFI_AP_PASSWORD", "WIFI_AP_DELAY")]
+    write_atomic(CONF, "".join(lines), 0o600)                  # mot de passe : root seul
+
+
+def ensure_conf(force=False):
+    """Crée le fichier de réglages à la première installation (nom et mot de passe propres à ce Pi) ;
+    force : complète un fichier sans nom ou sans mot de passe, en gardant ce qui est valable."""
+    if os.path.exists(CONF) and not force:
+        return
+    dev = wifi_device()
+    if not dev:                                               # pas de Wi-Fi (Pi 2) : rien à régler
+        return
+    kv, d = _parse(), defaults(dev)
+    write_conf({k: kv.get(k) or d[k] for k in d})
+
+
+def clean_ap(body, cur):
+    """Réglages du point d'accès reçus de la page (ou d'une sauvegarde) : vérifiés, complétés par cur."""
+    c, errors = dict(cur), []
+    if "enabled" in body:
+        c["WIFI_AP_ENABLED"] = "1" if str(body["enabled"]) in ("1", "True", "true") else "0"
+    if "ssid" in body:
+        v = str(body["ssid"]).strip()
+        if SSID_RX.match(v) and len(v.encode()) <= 32:
+            c["WIFI_AP_SSID"] = v
+        else:
+            errors.append("nom du point d'accès : 1 à 32 caractères")
+    if body.get("password"):
+        v = str(body["password"])
+        if re.match(r"^[\x20-\x7e]{8,63}$", v):
+            c["WIFI_AP_PASSWORD"] = v
+        else:
+            errors.append("mot de passe du point d'accès : 8 à 63 caractères (sans accents)")
+    if "delay" in body:
+        try:
+            v = int(body["delay"])
+            if v not in DELAYS:
+                raise ValueError
+            c["WIFI_AP_DELAY"] = str(v)
+        except (TypeError, ValueError):
+            errors.append("délai inconnu")
+    if errors:
+        raise ValueError(" ; ".join(errors))
+    return c
+
+
+def ap_profile(c, dev):
+    """Crée ou met à jour le profil NetworkManager du point d'accès (WPA2, 2,4 GHz, DHCP et DNS du Pi)."""
+    props = ["ssid", c["WIFI_AP_SSID"], "connection.autoconnect", "no",
+             "802-11-wireless.mode", "ap", "802-11-wireless.band", "bg", "802-11-wireless.powersave", "2",
+             "ipv4.method", "shared", "ipv4.addresses", AP_ADDR + "/24", "ipv6.method", "disabled",
+             "wifi-sec.key-mgmt", "wpa-psk", "wifi-sec.proto", "rsn", "wifi-sec.pairwise", "ccmp",
+             "wifi-sec.group", "ccmp", "wifi-sec.psk", c["WIFI_AP_PASSWORD"]]
+    rc, out, _ = nmcli("-t", "-f", "NAME,UUID", "connection", "show", timeout=8)
+    uuids = [f[1] for f in map(terse, out.splitlines()) if len(f) >= 2 and f[0] == AP_CON]
+    for u in uuids[1:]:                                       # doublons éventuels : un seul profil gardé
+        nmcli("connection", "delete", u)
+    if uuids:
+        rc, _, err = nmcli("connection", "modify", uuids[0], "connection.interface-name", dev, *props)
+    else:
+        rc, _, err = nmcli("connection", "add", "type", "wifi", "ifname", dev, "con-name", AP_CON, *props)
+    if rc:
+        raise RuntimeError("profil du point d'accès : " + (err or "erreur nmcli"))
+
+
+# ---------------------------------------------------------------- état
+
+def device_states():
+    """{interface: (type, état, connexion)} pour Ethernet et Wi-Fi."""
+    rc, out, _ = nmcli("-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "device", timeout=8)
+    res = {}
+    for line in out.splitlines():
+        f = terse(line)
+        if len(f) >= 4 and f[1] in ("ethernet", "wifi"):
+            res[f[0]] = (f[1], f[2], f[3])
+    return res
+
+
+def online(states=None):
+    """Le Pi a-t-il un réseau (Ethernet ou Wi-Fi client, adresse obtenue) ?"""
+    for dev, (typ, st, con) in (states or device_states()).items():
+        if st.startswith("connected") and "externally" not in st and con != AP_CON:
+            return True
+    return False
+
+
+def ap_active(states=None, dev=None):
+    for d, (typ, st, con) in (states or device_states()).items():
+        if typ == "wifi" and con == AP_CON and st.startswith("connected"):
+            return True
+    return False
+
+
+def ap_clients(dev):
+    rc, out, _ = run("iw", "dev", dev, "station", "dump", timeout=5)
+    return sum(1 for l in out.splitlines() if l.startswith("Station")) if rc == 0 else 0
+
+
+def known_networks():
+    """Profils Wi-Fi client enregistrés (le point d'accès exclu)."""
+    rc, out, _ = nmcli("-t", "-f", "NAME,UUID,TYPE,AUTOCONNECT,AUTOCONNECT-PRIORITY,ACTIVE", "connection", "show", timeout=8)
+    nets = []
+    for line in out.splitlines():
+        f = terse(line)
+        if len(f) < 6 or f[2] != "802-11-wireless" or f[0] == AP_CON:
+            continue
+        rc2, o2, _ = nmcli("-t", "-g", "802-11-wireless.ssid,802-11-wireless.mode,802-11-wireless.hidden",
+                           "connection", "show", f[1], timeout=8)
+        g = o2.strip().split("\n") if rc2 == 0 else []
+        g = (g + ["", "", ""])[:3]
+        if g[1] == "ap":
+            continue
+        try:
+            prio = int(f[4])
+        except ValueError:
+            prio = 0
+        nets.append({"name": f[0], "uuid": f[1], "ssid": g[0] or f[0], "autoconnect": f[3] == "yes",
+                     "priority": prio, "active": f[5] == "yes", "hidden": g[2] == "yes"})
+    nets.sort(key=lambda n: (-n["active"], -n["priority"], n["ssid"].lower()))
+    return nets
+
+
+def country():
+    if shutil.which("raspi-config"):
+        rc, out, _ = run("raspi-config", "nonint", "get_wifi_country", timeout=10)
+        if rc == 0 and re.match(r"^[A-Z]{2}$", out.strip()):
+            return out.strip()
+    rc, out, _ = run("iw", "reg", "get", timeout=5)
+    m = re.search(r"country ([A-Z]{2}):", out)
+    return m.group(1) if m and m.group(1) != "00" else ""
+
+
+def read_state():
+    try:
+        with open(STATE) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def status():
+    dev = wifi_device()
+    if not dev:
+        return {"available": False}
+    states = device_states()
+    typ, st, con = states.get(dev, ("wifi", "unavailable", ""))
+    info = {"available": True, "device": dev, "state": st, "connection": con, "hostname": os.uname().nodename,
+            "ap_active": con == AP_CON and st.startswith("connected")}
+    if st.startswith("connected") and con != AP_CON:
+        rc, out, _ = nmcli("-t", "-f", "IN-USE,SSID,SIGNAL,CHAN,FREQ", "device", "wifi", "list", "ifname", dev,
+                           "--rescan", "no", timeout=10)
+        for line in out.splitlines():
+            f = terse(line)
+            if len(f) >= 5 and f[0] == "*":
+                info.update(ssid=f[1], signal=int(f[2] or 0), channel=f[3], freq=f[4])
+                break
+    rc, out, _ = nmcli("-t", "-g", "IP4.ADDRESS", "device", "show", dev, timeout=8)
+    info["ip"] = out.strip().split("\n")[0].split("/")[0] if out.strip() else ""
+    info["ethernet"] = any(t == "ethernet" and s.startswith("connected") for t, s, c in states.values())
+    info["online"] = online(states)
+    info["known"] = known_networks()
+    info["country"] = country()
+    info["countries"] = COUNTRIES
+    c = read_conf()
+    info["ap"] = {"enabled": c["WIFI_AP_ENABLED"] == "1", "ssid": c["WIFI_AP_SSID"],
+                  "password": c["WIFI_AP_PASSWORD"], "delay": int(c["WIFI_AP_DELAY"]), "address": AP_ADDR,
+                  "delays": DELAYS}
+    info["watchdog"] = read_state()
+    with _LOCK:
+        info["job"] = dict(JOB) or None
+    return info
+
+
+def scan():
+    dev = wifi_device()
+    if not dev:
+        raise ValueError("pas d'interface Wi-Fi")
+    if ap_active():
+        raise ValueError("recherche impossible pendant que le point d'accès est ouvert")
+    rc, out, err = nmcli("-t", "-f", "SSID,SIGNAL,SECURITY,CHAN", "device", "wifi", "list", "ifname", dev,
+                         "--rescan", "yes", timeout=30)
+    if rc:
+        raise RuntimeError(err or "recherche impossible")
+    best = {}
+    for line in out.splitlines():
+        f = terse(line)
+        if len(f) < 4 or not f[0]:
+            continue
+        sig = int(f[1] or 0)
+        if f[0] not in best or sig > best[f[0]]["signal"]:
+            best[f[0]] = {"ssid": f[0], "signal": sig, "security": f[2], "channel": f[3]}
+    return sorted(best.values(), key=lambda n: -n["signal"])
+
+
+# ---------------------------------------------------------------- réseaux connus
+
+def _job(**kw):
+    with _LOCK:
+        JOB.clear()
+        JOB.update(kw, t=time.time())
+
+
+def _find(ssid):
+    for n in known_networks():
+        if n["ssid"] == ssid:
+            return n
+    return None
+
+
+def save_network(ssid, psk="", hidden=False, connect=False):
+    """Ajoute (ou met à jour) un réseau connu ; connect : s'y connecter tout de suite (en arrière-plan)."""
+    ssid = str(ssid or "")
+    if not SSID_RX.match(ssid) or len(ssid.encode()) > 32:
+        raise ValueError("nom de réseau : 1 à 32 caractères")
+    psk = str(psk or "")
+    if psk and not PSK_RX.match(psk):
+        raise ValueError("mot de passe Wi-Fi : 8 à 63 caractères (sans accents)")
+    dev = wifi_device()
+    if not dev:
+        raise ValueError("pas d'interface Wi-Fi")
+    cur = _find(ssid)
+    sec = ["wifi-sec.key-mgmt", "wpa-psk", "wifi-sec.psk", psk] if psk else []
+    common = ["connection.autoconnect", "yes", "802-11-wireless.powersave", "2",
+              "802-11-wireless.hidden", "yes" if hidden else "no"]
+    if cur:
+        rc, _, err = nmcli("connection", "modify", cur["uuid"], *common, *sec)
+        name = cur["uuid"]
+    else:
+        if not psk:
+            sec = []                                          # réseau ouvert
+        name = NET_PREFIX + re.sub(r"[^A-Za-z0-9_.-]", "_", ssid)[:40]
+        rc, _, err = nmcli("connection", "add", "type", "wifi", "ifname", dev, "con-name", name, "ssid", ssid,
+                           *common, *sec)
+    if rc:
+        raise RuntimeError(err or "enregistrement refusé par NetworkManager")
+    if connect:
+        _job(state="running", ssid=ssid, msg=f"Connexion à « {ssid} »…")
+        threading.Thread(target=_connect, args=(name, ssid, dev), daemon=True).start()
+    return {"ok": True}
+
+
+def _connect(name, ssid, dev):
+    """Connexion demandée depuis la page ; en cas d'échec, retour au réseau précédent."""
+    prev = [n["uuid"] for n in known_networks() if n["active"]]
+    request("hold")                                            # le service ne touche à rien pendant ce temps
+    rc, _, err = nmcli("--wait", str(JOIN_WAIT_S), "connection", "up", name, "ifname", dev, timeout=JOIN_WAIT_S + 15)
+    if rc == 0:
+        _job(state="ok", ssid=ssid, msg=f"Connecté à « {ssid} »")
+    else:
+        msg = "mot de passe refusé" if "secrets" in err.lower() or "802-1x" in err.lower() else (err or "échec")
+        for u in prev:
+            if nmcli("--wait", str(JOIN_WAIT_S), "connection", "up", u, timeout=JOIN_WAIT_S + 15)[0] == 0:
+                break
+        _job(state="error", ssid=ssid, msg=f"Connexion à « {ssid} » impossible : {msg}")
+    request("release")
+
+
+def connect(uuid):
+    n = next((n for n in known_networks() if n["uuid"] == uuid), None)
+    if not n:
+        raise KeyError(uuid)
+    dev = wifi_device()
+    _job(state="running", ssid=n["ssid"], msg=f"Connexion à « {n['ssid']} »…")
+    threading.Thread(target=_connect, args=(n["uuid"], n["ssid"], dev), daemon=True).start()
+
+
+def forget(uuid):
+    n = next((n for n in known_networks() if n["uuid"] == uuid), None)
+    if not n:
+        raise KeyError(uuid)
+    rc, _, err = nmcli("connection", "delete", uuid)
+    if rc:
+        raise RuntimeError(err or "suppression refusée")
+    return n["ssid"]
+
+
+def network_secrets():
+    """Réseaux connus avec leur mot de passe (sauvegarde de la configuration, si demandé)."""
+    out = []
+    for n in known_networks():
+        rc, o, _ = nmcli("-s", "-g", "802-11-wireless-security.psk", "connection", "show", n["uuid"], timeout=8)
+        out.append({"ssid": n["ssid"], "hidden": n["hidden"], "psk": o.strip() if rc == 0 else ""})
+    return out
+
+
+def set_country(code):
+    code = str(code or "").upper()
+    if code not in COUNTRIES:
+        raise ValueError("pays inconnu")
+    if shutil.which("raspi-config"):
+        rc, _, err = run("raspi-config", "nonint", "do_wifi_country", code, timeout=30)
+    else:
+        rc, _, err = run("iw", "reg", "set", code, timeout=10)
+    if rc:
+        raise RuntimeError(err or "réglage du pays refusé")
+
+
+def request(cmd):
+    """Demande au service de surveillance : ap_up, ap_down, retry, hold, release, reload."""
+    write_atomic(CMD, cmd + "\n")
+
+
+# ---------------------------------------------------------------- service de surveillance
+
+class Watchdog:
+    def __init__(self):
+        self.offline_since = time.monotonic()
+        self.ap_since = None
+        self.ap_reason = None                                # secours ou manuel
+        self.last_retry = 0.0
+        self.hold = False
+        self.msg = ""
+
+    def publish(self, dev, states, clients):
+        st = {"t": time.time(), "device": dev, "mode": "ap" if self.ap_since else ("client" if online(states) else "offline"),
+              "ap_reason": self.ap_reason, "ap_clients": clients, "msg": self.msg,
+              "ap_since": round(time.monotonic() - self.ap_since) if self.ap_since else None,
+              "offline_s": round(time.monotonic() - self.offline_since) if self.offline_since else None,
+              "next_retry_s": max(0, round(RETRY_S - (time.monotonic() - self.last_retry))) if self.ap_since else None}
+        write_atomic(STATE, json.dumps(st))
+
+    def ap_up(self, dev, reason):
+        c = read_conf()
+        try:
+            ap_profile(c, dev)
+        except RuntimeError as e:
+            self.msg = str(e)
+            log(self.msg)
+            return
+        rc, _, err = nmcli("--wait", "30", "connection", "up", AP_CON, "ifname", dev, timeout=45)
+        if rc:
+            self.msg = "ouverture du point d'accès impossible : " + err
+            log(self.msg)
+            return
+        self.ap_since, self.ap_reason, self.last_retry = time.monotonic(), reason, time.monotonic()
+        self.msg = ""
+        log(f"Point d'accès « {c['WIFI_AP_SSID']} » ouvert ({reason}) : http://{AP_ADDR}")
+
+    def ap_down(self, why):
+        nmcli("--wait", "15", "connection", "down", AP_CON, timeout=25)
+        self.ap_since = self.ap_reason = None
+        log("Point d'accès fermé : " + why)
+
+    def try_known(self, dev):
+        """Point d'accès fermé le temps d'essayer les réseaux connus visibles ; rouvert si aucun ne répond."""
+        reason = self.ap_reason or "secours"
+        nets = [n for n in known_networks() if n["autoconnect"]]
+        self.last_retry = time.monotonic()
+        if not nets:
+            return
+        self.ap_down("essai des réseaux connus")
+        time.sleep(3)
+        nmcli("device", "wifi", "rescan", "ifname", dev, timeout=15)
+        time.sleep(5)
+        rc, out, _ = nmcli("-t", "-f", "SSID", "device", "wifi", "list", "ifname", dev, "--rescan", "no", timeout=15)
+        seen = {terse(l)[0] for l in out.splitlines()}
+        for n in nets:
+            if n["ssid"] in seen or n["hidden"]:
+                if nmcli("--wait", str(JOIN_WAIT_S), "connection", "up", n["uuid"], "ifname", dev,
+                         timeout=JOIN_WAIT_S + 15)[0] == 0:
+                    log(f"Connecté à « {n['ssid']} »")
+                    self.offline_since = None
+                    return
+        log("Aucun réseau connu ne répond")
+        self.ap_up(dev, reason)
+
+    def step(self, dev):
+        cmd = ""
+        try:
+            with open(CMD) as f:
+                cmd = f.read().strip()
+            os.unlink(CMD)
+        except OSError:
+            pass
+        if cmd == "hold":
+            self.hold = True
+        elif cmd == "release":
+            self.hold = False
+            self.offline_since = None if online() else time.monotonic()
+        states = device_states()
+        if self.ap_since and not ap_active(states):        # fermé par quelqu'un d'autre (nmcli, connexion)
+            self.ap_since = self.ap_reason = None
+        if not self.ap_since and ap_active(states):        # ouvert avant le démarrage du service
+            self.ap_since, self.ap_reason, self.last_retry = time.monotonic(), "manuel", time.monotonic()
+        if cmd == "ap_up" and not self.ap_since:
+            self.ap_up(dev, "manuel")
+        elif cmd == "ap_down" and self.ap_since:
+            self.ap_down("demandé depuis la page")
+            self.offline_since = None if online() else time.monotonic()   # le délai repart de zéro
+        elif cmd == "retry" and self.ap_since:
+            self.try_known(dev)
+        elif cmd == "reload" and self.ap_since:            # réglages du point d'accès changés : rouvert
+            reason = self.ap_reason
+            self.ap_down("réglages modifiés")
+            self.ap_up(dev, reason)
+        elif cmd == "reload":                              # fermé : profil mis à jour pour la prochaine fois
+            try:
+                ap_profile(read_conf(), dev)
+            except RuntimeError as e:
+                self.msg = str(e)
+        states = device_states()
+        clients = ap_clients(dev) if self.ap_since else 0
+        conf = read_conf()
+        if self.hold:
+            pass
+        elif self.ap_since:
+            if online(states) and self.ap_reason == "secours":
+                self.ap_down("réseau retrouvé (Ethernet)")
+            elif clients == 0 and time.monotonic() - self.last_retry >= RETRY_S:
+                self.try_known(dev)
+        elif online(states):
+            self.offline_since = None
+        else:
+            if self.offline_since is None:
+                self.offline_since = time.monotonic()
+                log("Plus de réseau")
+            if conf["WIFI_AP_ENABLED"] == "1" and time.monotonic() - self.offline_since >= int(conf["WIFI_AP_DELAY"]):
+                self.ap_up(dev, "secours")
+        self.publish(dev, device_states(), clients)
+
+
+def log(msg):
+    print(msg, flush=True)
+
+
+def watchdog():
+    ensure_conf()
+    w = Watchdog()
+    log("Surveillance du réseau : point d'accès de secours")
+    while True:
+        dev = wifi_device()
+        if not dev:
+            write_atomic(STATE, json.dumps({"t": time.time(), "device": None, "mode": "none"}))
+            time.sleep(30)
+            continue
+        try:
+            w.step(dev)
+        except Exception as e:                               # ne s'arrête jamais sur une erreur passagère
+            log(f"erreur : {e!r}")
+        for _ in range(5):                                   # demandes de la page relues toutes les 2 s
+            time.sleep(2)
+            if os.path.exists(CMD):
+                break
+
+
+if __name__ == "__main__":
+    if "--init" in sys.argv:
+        ensure_conf()
+    elif "--watchdog" in sys.argv:
+        watchdog()
+    else:
+        print(json.dumps(status(), ensure_ascii=False, indent=1))

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Page web d'AudioPiTx (émetteur audio réseau VBAN + Sendspin + DLNA) : configuration, égaliseur, vumètre, écoute,
-Sendspin, DLNA, plugins, statut, extinction.
+Sendspin, DLNA, plugins, Wi-Fi (point d'accès de secours), sauvegarde de la configuration, statut, extinction.
 
 Bibliothèque standard uniquement. Le service tourne en root (systemctl, écriture de /etc).
 """
@@ -8,9 +8,11 @@ import base64, json, math, os, queue, re, shutil, signal, socket, subprocess, sy
 import urllib.error, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import audiopitx_backup as backup
 import audiopitx_plugins as plugins
+import audiopitx_wifi as wifi
 
-VERSION = "2.8.0"
+VERSION = "2.9.0"
 CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 EQ_LIVE = os.environ.get("AUDIOPITX_EQ_LIVE", "/dev/shm/audiopitx-eq")          # réglage en cours (tmpfs)
 EQ_SAVED = os.environ.get("AUDIOPITX_EQ_SAVED", "/etc/default/audiopitx-eq")    # réglage conservé au redémarrage
@@ -509,10 +511,26 @@ class H(BaseHTTPRequestHandler):
         self.end_headers()
         return False
 
+    def captive(self):
+        """Point d'accès de secours ouvert : toute adresse inconnue (test de connexion des téléphones, site
+        quelconque) est renvoyée vers la page, qui s'ouvre alors seule (portail captif)."""
+        host = (self.headers.get("Host") or "").rsplit(":", 1)[0].strip("[]").lower()
+        me = os.uname().nodename.lower()
+        if not host or re.match(r"^[0-9.]+$|.*:", host) or host in (me, me + ".local", "localhost"):
+            return False
+        if cached("apmode", 3, lambda: wifi.read_state().get("mode")) != "ap":
+            return False
+        self.send_response(302)
+        self.send_header("Location", f"http://{wifi.AP_ADDR}/")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+        return True
+
     def do_GET(self):
-        if not self.guard():
+        if self.captive() or not self.guard():
             return
         path = self.path.split("?", 1)[0]
+        query = dict(p.split("=", 1) for p in self.path.partition("?")[2].split("&") if "=" in p)
         if path == "/":
             self.send(200, read_file(HTML).encode(), "text/html")
         elif path == "/api/status":
@@ -534,11 +552,34 @@ class H(BaseHTTPRequestHandler):
             except Exception as e:
                 self.send(500, {"error": str(e)})
         elif path == "/api/plugins/log":
-            q = dict(p.split("=", 1) for p in self.path.partition("?")[2].split("&") if "=" in p)
             try:
-                self.send(200, {"log": plugins.log(q.get("id", ""))})
+                self.send(200, {"log": plugins.log(query.get("id", ""))})
             except KeyError:
                 self.send(404, {"error": "plugin inconnu"})
+        elif path == "/api/wifi":
+            try:
+                self.send(200, wifi.status())
+            except Exception as e:
+                self.send(500, {"error": str(e)})
+        elif path == "/api/wifi/scan":
+            try:
+                self.send(200, {"networks": wifi.scan()})
+            except (ValueError, RuntimeError) as e:
+                self.send(409, {"error": str(e)})
+        elif path == "/api/backup":
+            with backup._LOCK:
+                self.send(200, dict(backup.JOB) or {})
+        elif path == "/api/backup/export":
+            data = backup.export(sys.modules[__name__], query.get("secrets") == "1")
+            name = f"audiopitx-{os.uname().nodename}-{time.strftime('%Y%m%d-%H%M')}.json"
+            body = json.dumps(data, ensure_ascii=False, indent=1).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Disposition", f'attachment; filename="{name}"')
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
         else:
             self.send(404, {"error": "introuvable"})
 
@@ -603,7 +644,8 @@ class H(BaseHTTPRequestHandler):
             return self.plugin_upload()
         try:
             length = int(self.headers.get("Content-Length", 0) or 0)
-            body = json.loads(self.rfile.read(min(max(length, 0), 1 << 16)) or b"{}")
+            limit = 1 << 19 if self.path == "/api/backup/import" else 1 << 16   # sauvegarde : 512 Ko
+            body = json.loads(self.rfile.read(min(max(length, 0), limit)) or b"{}")
             if not isinstance(body, dict):
                 raise ValueError
         except ValueError:
@@ -728,6 +770,15 @@ class H(BaseHTTPRequestHandler):
         if self.path == "/api/plugins":
             return self.plugin_cmd(body)
 
+        if self.path == "/api/wifi":
+            return self.wifi_cmd(body)
+
+        if self.path == "/api/backup/import":
+            try:
+                return self.send(200, {"ok": True, "report": backup.restore(sys.modules[__name__], body)})
+            except ValueError as e:
+                return self.send(400, {"error": str(e)})
+
         if self.path == "/api/power":
             action = body.get("action")
             if action not in ("poweroff", "reboot"):
@@ -762,6 +813,39 @@ class H(BaseHTTPRequestHandler):
         except (ValueError, RuntimeError) as e:
             return self.send(409 if isinstance(e, RuntimeError) else 400, {"error": str(e)})
         self.send(202, {"ok": True})
+
+    def wifi_cmd(self, body):
+        """Wi-Fi : réseaux connus, connexion, pays, point d'accès de secours."""
+        action = body.get("action")
+        try:
+            if not wifi.wifi_device():
+                return self.send(409, {"error": "ce Pi n'a pas de Wi-Fi"})
+            if action == "save":
+                return self.send(200, wifi.save_network(body.get("ssid"), body.get("psk"), bool(body.get("hidden")),
+                                                        bool(body.get("connect"))))
+            if action == "connect":
+                wifi.connect(str(body.get("uuid", "")))
+                return self.send(202, {"ok": True})
+            if action == "forget":
+                return self.send(200, {"ok": True, "ssid": wifi.forget(str(body.get("uuid", "")))})
+            if action == "country":
+                wifi.set_country(body.get("country"))
+                return self.send(200, {"ok": True})
+            if action == "ap":
+                c = wifi.clean_ap(body, wifi.read_conf())
+                wifi.write_conf(c)
+                wifi.request("reload")
+                return self.send(200, {"ok": True})
+            if action in ("ap_up", "ap_down", "retry"):
+                wifi.request(action)
+                return self.send(202, {"ok": True})
+        except KeyError:
+            return self.send(404, {"error": "réseau inconnu"})
+        except ValueError as e:
+            return self.send(400, {"error": str(e)})
+        except RuntimeError as e:
+            return self.send(409, {"error": str(e)})
+        return self.send(400, {"error": "action inconnue"})
 
     def plugin_cmd(self, body):
         """Gestion des plugins : installation (catalogue, adresse), activation, réglages, actions, désinstallation."""
@@ -804,6 +888,10 @@ if __name__ == "__main__":
         plugins.refresh_units()
     except Exception as e:                  # la page web doit démarrer même si un plugin est abîmé
         print("Plugins :", e, flush=True)
+    try:
+        wifi.ensure_conf()
+    except Exception as e:
+        print("Wi-Fi :", e, flush=True)
     srv = ThreadingHTTPServer(("0.0.0.0", PORT), H)
     try:
         srv.serve_forever()

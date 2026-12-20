@@ -7,7 +7,7 @@
 <title>AudioPiTx</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%232dd4bf'/%3E%3Cstop offset='1' stop-color='%2338bdf8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='url(%23g)'/%3E%3Cpath d='M7 16h3l2-6 4 13 3-10 2 3h4' fill='none' stroke='%2306231f' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <style>
-:root{--zsrc:#fbbf24;--zvb:#2dd4bf;--zss:#a78bfa;--zdl:#f472b6;--zpl:#60a5fa;--bg:#0a0f1c;--card:rgba(255,255,255,.045);--line:rgba(255,255,255,.09);--in:rgba(0,0,0,.25);--ink:#070b15;
+:root{--zwf:#38bdf8;--zbk:#c4b5fd;--zsrc:#fbbf24;--zvb:#2dd4bf;--zss:#a78bfa;--zdl:#f472b6;--zpl:#60a5fa;--bg:#0a0f1c;--card:rgba(255,255,255,.045);--line:rgba(255,255,255,.09);--in:rgba(0,0,0,.25);--ink:#070b15;
   --text:#e8ecf4;--muted:#8a94a8;--faint:#5d677c;--acc:#2dd4bf;--acc2:#38bdf8;
   --ok:#22c55e;--lime:#84cc16;--warn:#eab308;--orange:#f97316;--bad:#ef4444;
   --mono:ui-monospace,"SF Mono","Cascadia Mono","Roboto Mono",Menlo,Consolas,monospace;color-scheme:dark}
@@ -285,6 +285,23 @@ table.kv{width:100%;border-collapse:collapse;font-size:14px}
 /* ---------- Système ---------- */
 .pwrcard{display:flex;flex-direction:column}
 .pwrcard .actions{margin-top:auto;padding-top:16px}
+.wfgrid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1.2fr);gap:0 14px}
+.apgrid{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.3fr) minmax(0,1.3fr) minmax(0,.9fr);gap:0 14px}
+.chk{display:inline-flex;align-items:center;gap:8px;margin:12px 0 0;font-size:13px;font-weight:600;color:var(--muted);cursor:pointer}
+.chk input{width:auto;margin:0;accent-color:var(--z,var(--acc))}
+.wnet{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin-top:8px;padding:10px 12px;border-radius:14px;background:var(--in);border:1px solid var(--line)}
+.wnet.on{border-color:color-mix(in srgb,var(--zwf) 60%,transparent);box-shadow:0 0 16px color-mix(in srgb,var(--zwf) 16%,transparent)}
+.wnet .zi{--z:var(--zwf)}.wnet .acts{display:flex;gap:8px;flex-wrap:wrap}
+button.wnet{width:100%;font:inherit;color:inherit;text-align:left;cursor:pointer;transition:.2s}button.wnet:hover{border-color:var(--zwf)}
+.sig{font:600 12px var(--mono);color:var(--muted);white-space:nowrap}
+.wbox{margin-top:10px;padding:12px 14px;border-radius:14px;background:var(--in);border:1px solid var(--line);font-size:14px}
+.wbox b{color:var(--text)}.wbox code{font:600 13px var(--mono);color:var(--zwf)}
+.wbox.err{border-color:rgba(239,68,68,.45);color:#fca5a5}.wbox.ok{border-color:rgba(34,197,94,.4)}
+.pwfield{position:relative}.pwfield input{padding-right:44px}
+.pwfield button{position:absolute;right:6px;bottom:6px;width:32px;height:32px;padding:0;border:0;border-radius:8px;background:none;color:var(--muted);cursor:pointer;display:grid;place-items:center}
+.pwfield button svg{width:17px;height:17px}.pwfield button:hover{color:var(--text)}
+#bkSum{margin-top:10px}#bkSum ul,#bkRep{margin:8px 0 0;padding-left:18px;font-size:13.5px}
+#bkRep li{margin:3px 0}#bkRep li.warn{color:#fde047}#bkRep li.ok{color:#86efac}#bkRep li.info{color:var(--muted)}
 
 footer{text-align:center;color:var(--muted);font-size:12px;margin:28px 0 0}
 
@@ -321,6 +338,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
   .fsplit{padding:0;border:0}
   .srcgrid,.dlgrid,.vbgrid,.ssgrid{grid-template-columns:1fr 1fr}.srcgrid>:first-child,.dlgrid>:first-child,.vbgrid>:first-child,.ssgrid>:first-child{grid-column:1/-1}
   .g12{grid-template-columns:1fr}.rctl{padding-left:0}
+  .wfgrid{grid-template-columns:1fr}.apgrid{grid-template-columns:1fr 1fr}
   .plgrid{grid-template-columns:1fr}}
 @media(max-width:520px){
   header{padding:14px 10px 0}main{padding:0 10px 32px}.card{padding:16px}
@@ -655,6 +673,82 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
         </div>
       </div>
     </div>
+    <section class="zone" id="zWifi" style="--z:var(--zwf)" hidden>
+      <div class="zhead">
+        <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8.8a15 15 0 0 1 20 0"/><path d="M5 12.6a10 10 0 0 1 14 0"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><circle cx="12" cy="20" r=".9" fill="currentColor"/></svg></span>
+        <div class="ztit"><h2><em>Wi-Fi</em></h2><p>Réseaux, connexion et point d'accès de secours</p></div>
+        <span class="b bmut" id="zWfB">—</span>
+        <button class="zfold" type="button" aria-expanded="true" title="Réduire ou déplier"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+      </div>
+      <div class="zbody">
+        <div class="zsec">Connexion</div>
+        <table class="kv" id="wfKv"></table>
+        <div class="wbox" id="wfJob" hidden></div>
+
+        <div class="zsec dlhead"><span>Réseaux connus</span><button class="btn sm" type="button" id="wfScanBtn">Rechercher les réseaux</button></div>
+        <div id="wfKnown"></div>
+        <div id="wfScan"></div>
+
+        <div class="zsec">Ajouter un réseau</div>
+        <form id="wfAdd" autocomplete="off">
+          <div class="wfgrid">
+            <div><label for="wfSsid">Nom du réseau (SSID)</label><input id="wfSsid" maxlength="32" required placeholder="Choisir dans la recherche ou saisir"></div>
+            <div class="pwfield"><label for="wfPsk">Mot de passe</label><input id="wfPsk" type="password" maxlength="64" placeholder="Vide : réseau ouvert" autocomplete="new-password"><button type="button" class="pwshow" title="Afficher ou masquer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+          </div>
+          <label class="chk"><input type="checkbox" id="wfHidden"> Réseau masqué (n'apparaît pas dans la recherche)</label>
+          <div class="zact">
+            <button class="btn sm" type="submit" id="wfSave">Enregistrer</button>
+            <button class="btn primary" type="button" id="wfSaveGo">Enregistrer et se connecter</button></div>
+        </form>
+
+        <div class="zsec">Point d'accès de secours</div>
+        <form id="wfAp" autocomplete="off">
+          <div class="apgrid">
+            <div><label for="apEn">Secours</label><select id="apEn" name="enabled"><option value="1">Activé</option><option value="0">Désactivé</option></select></div>
+            <div><label for="apSsid">Nom du point d'accès</label><input id="apSsid" name="ssid" maxlength="32" required></div>
+            <div class="pwfield"><label for="apPw">Mot de passe (8 caractères min.)</label><input id="apPw" name="password" type="password" minlength="8" maxlength="63" required><button type="button" class="pwshow" title="Afficher ou masquer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+            <div><label for="apDelay">Ouvert après</label><select id="apDelay" name="delay"></select></div>
+          </div>
+          <div class="zact"><span class="dirty">Modifications non enregistrées</span>
+            <button class="btn sm" type="reset">Annuler</button>
+            <button class="btn primary" type="submit" disabled>Appliquer</button></div>
+        </form>
+        <div class="wbox" id="wfApBox"></div>
+        <div class="actions" style="margin-top:10px">
+          <button class="btn sm" type="button" id="apUp">Ouvrir le point d'accès maintenant</button>
+          <button class="btn sm" type="button" id="apRetry" hidden>Retenter les réseaux connus</button>
+          <button class="btn sm" type="button" id="apDown" hidden>Fermer le point d'accès</button>
+        </div>
+
+        <div class="zsec">Pays (réglementation radio)</div>
+        <div class="actions" style="margin-top:8px;align-items:center">
+          <select id="wfCountry" style="width:auto;min-width:220px" aria-label="Pays"></select>
+          <button class="btn sm" type="button" id="wfCountryBtn">Appliquer</button>
+        </div>
+        <p class="hint"><b>Point d'accès de secours</b> : si le Pi n'a plus aucun réseau (ni Ethernet, ni Wi-Fi) pendant le délai choisi, il ouvre son propre réseau Wi-Fi. Connectez-vous-y avec un téléphone ou un ordinateur : la page s'ouvre seule (sinon <code>http://10.42.0.1</code>), pour choisir un autre réseau. Tant qu'aucun appareil n'y est connecté, le Pi retente ses réseaux connus toutes les 5 minutes et referme le point d'accès dès que l'un d'eux répond. Notez son nom et son mot de passe. Se connecter à un autre réseau change l'adresse du Pi : la page sera alors à sa nouvelle adresse (ou <code>http://<span class="hn">audiopitx</span>.local</code>).</p>
+      </div>
+    </section>
+
+    <section class="zone" id="zBackup" style="--z:var(--zbk)">
+      <div class="zhead">
+        <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg></span>
+        <div class="ztit"><h2>Sauvegarde de la <em>configuration</em></h2><p>Exporter vers un fichier, restaurer sur ce Pi ou sur un autre</p></div>
+        <button class="zfold" type="button" aria-expanded="true" title="Réduire ou déplier"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+      </div>
+      <div class="zbody">
+        <div class="zsec">Exporter</div>
+        <label class="chk"><input type="checkbox" id="bkSecrets"> Inclure les mots de passe (plugins, Wi-Fi)</label>
+        <div class="actions" style="margin-top:12px"><button class="btn primary" type="button" id="bkExport">Exporter la configuration</button></div>
+        <div class="zsec">Restaurer</div>
+        <div class="actions" style="margin-top:8px">
+          <label class="btn sm" for="bkFile" style="margin:0">Choisir un fichier de sauvegarde…</label>
+          <input type="file" id="bkFile" accept=".json,application/json" hidden>
+        </div>
+        <div class="wbox" id="bkSum" hidden></div>
+        <ul id="bkRep" hidden></ul>
+        <p class="hint">Le fichier contient les réglages de la source audio, des flux VBAN, Sendspin et DLNA, de l'égaliseur, du Wi-Fi (point d'accès de secours, pays, réseaux connus) et des plugins installés. Sans l'option, les mots de passe n'y sont pas : à la restauration, ceux déjà présents sur le Pi sont gardés. Le nom du Pi, son identité Sendspin (appairages Music Assistant) et son identifiant DLNA ne sont pas exportés. Les plugins absents sont installés depuis ceux fournis avec AudioPiTx. Gardez un fichier avec mots de passe en lieu sûr.</p>
+      </div>
+    </section>
     <div class="grid g12">
       <div class="card"><h2>Capture ALSA · valeurs réelles</h2><pre id="sCapture">—</pre></div>
       <div class="card"><h2>Émetteur en cours</h2><table class="kv" id="sEmit"></table></div>
@@ -722,6 +816,7 @@ function showTab(n) {
   TABS.forEach(b => { b.classList.toggle("on", b.dataset.t === n); b.setAttribute("aria-selected", b.dataset.t === n); });
   if (location.hash.slice(1) !== n) history.replaceState(null, "", "#" + n);
   if (window.plTabHook) window.plTabHook(n === "plugins");   // liste des plugins relue seulement sur son onglet
+  if (window.sysTabHook) window.sysTabHook(n === "system");  // Wi-Fi relu seulement sur l'onglet Système
 }
 TABS.forEach(b => b.onclick = () => showTab(b.dataset.t));
 /* ---------- Cartes repliables (Flux & réglages, Plugins) : état gardé dans ce navigateur ---------- */
@@ -1982,6 +2077,181 @@ $("#plUrl").onkeydown = e => { if (e.key === "Enter") $("#plUrlBtn").click(); };
 document.addEventListener("visibilitychange", () => { if (!document.hidden && plOn) plPoll(); });
 window.plTabHook = plTab;
 plTab(location.hash.slice(1) === "plugins");
+
+/* ---------- Wi-Fi (onglet Système, Pi avec Wi-Fi) ---------- */
+let WF = null, wfT = 0, wfOn = false, wfScanList = [];
+const sigTxt = s => typeof s === "number" ? `${s} %` : "";
+const STATE_TXT = {connected: "connecté", disconnected: "déconnecté", unavailable: "indisponible", connecting: "connexion…"};
+function wfRender(w) {
+  WF = w;
+  const z = $("#zWifi");
+  z.hidden = !w.available;
+  if (!w.available) return;
+  const wd = w.watchdog || {}, ap = w.ap || {};
+  const b = $("#zWfB");
+  if (w.ap_active) { b.className = "b bwarn"; b.textContent = "Point d'accès ouvert"; }
+  else if (w.ssid) { b.className = "b bok"; b.textContent = w.ssid; }
+  else if (w.ethernet) { b.className = "b bmut"; b.textContent = "Ethernet seul"; }
+  else { b.className = "b bbad"; b.textContent = "Hors réseau"; }
+  const st = (w.state || "").split(" ")[0];
+  $("#wfKv").innerHTML = kv([
+    ["Interface", `${esc(w.device)} · ${esc(STATE_TXT[st] || w.state)}`],
+    ["Réseau", w.ap_active ? `point d'accès « ${esc(ap.ssid)} »` : w.ssid ? `${esc(w.ssid)} <span class="sig">${sigTxt(w.signal)}${w.channel ? " · canal " + esc(w.channel) : ""}</span>` : "—"],
+    ["Adresse", esc(w.ip || "—")],
+    ["Ethernet", w.ethernet ? '<span class="b bok">branché</span>' : '<span class="b bmut">non branché</span>'],
+    ["Pays", esc(w.country ? (w.countries[w.country] || w.country) + " (" + w.country + ")" : "non réglé")],
+  ]);
+  const job = w.job, jb = $("#wfJob");
+  jb.hidden = !job || Date.now() / 1000 - job.t > 120;
+  if (job) { jb.className = "wbox " + (job.state === "error" ? "err" : job.state === "ok" ? "ok" : ""); jb.textContent = job.msg; }
+  $("#wfKnown").innerHTML = w.known.length ? w.known.map(n => `<div class="wnet${n.active ? " on" : ""}">
+      <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 12.6a10 10 0 0 1 14 0"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><circle cx="12" cy="20" r=".9" fill="currentColor"/></svg></span>
+      <div class="rinfo"><b>${esc(n.ssid)}</b><small>${n.active ? "connecté" : n.autoconnect ? "connexion automatique" : "manuel"}${n.hidden ? " · masqué" : ""}</small></div>
+      <div class="acts">${n.active ? '<span class="b bok">Connecté</span>' : `<button class="btn sm" type="button" data-wfgo="${esc(n.uuid)}">Se connecter</button>`}
+      <button class="btn sm danger" type="button" data-wfdel="${esc(n.uuid)}" data-ssid="${esc(n.ssid)}">Oublier</button></div></div>`).join("")
+    : '<p class="hint" style="margin-top:8px">Aucun réseau Wi-Fi enregistré.</p>';
+  // point d'accès
+  const f = $("#wfAp");
+  if (!f.classList.contains("dirty")) {
+    $("#apDelay").innerHTML = (ap.delays || [120]).map(d => `<option value="${d}">${d / 60} min sans réseau</option>`).join("");
+    fillForm(f, {enabled: ap.enabled ? "1" : "0", ssid: ap.ssid, password: ap.password, delay: String(ap.delay)});
+  }
+  const box = $("#wfApBox");
+  if (w.ap_active) {
+    box.className = "wbox ok";
+    box.innerHTML = `Point d'accès <b>${esc(ap.ssid)}</b> ouvert${wd.ap_reason === "secours" ? " (secours : aucun réseau)" : ""} · ${wd.ap_clients ?? 0} appareil(s) connecté(s) · page : <code>http://${esc(ap.address)}</code>`
+      + (wd.next_retry_s != null && !wd.ap_clients ? ` · réseaux connus retentés dans ${dur(wd.next_retry_s)}` : "");
+  } else {
+    box.className = "wbox";
+    box.innerHTML = !ap.enabled ? "Secours désactivé : sans réseau, le Pi reste injoignable jusqu'au retour d'un réseau connu."
+      : w.online ? `Réseau présent : le point d'accès <b>${esc(ap.ssid)}</b> s'ouvrira après ${dur(ap.delay)} sans réseau.`
+      : `Aucun réseau depuis ${dur(wd.offline_s)} : ouverture du point d'accès après ${dur(ap.delay)}.`;
+    if (wd.msg) box.innerHTML += `<br><span style="color:#fca5a5">${esc(wd.msg)}</span>`;
+  }
+  $("#apUp").hidden = w.ap_active;
+  $("#apDown").hidden = $("#apRetry").hidden = !w.ap_active;
+  $("#wfScanBtn").disabled = w.ap_active;
+  const sel = $("#wfCountry");
+  if (!sel.options.length) sel.innerHTML = '<option value="">—</option>' + Object.entries(w.countries).sort((a, b) => a[1].localeCompare(b[1], "fr")).map(([c, n]) => `<option value="${c}">${esc(n)} (${c})</option>`).join("");
+  if (document.activeElement !== sel) sel.value = w.country || "";
+  $$(".hn").forEach(e => e.textContent = location.hostname.endsWith(".local") ? location.hostname.slice(0, -6) : (WF.hostname || "audiopitx"));
+}
+async function wfPoll() {
+  clearTimeout(wfT);
+  try { wfRender(await api("/api/wifi")); } catch (_) {}
+  if (wfOn) wfT = setTimeout(wfPoll, document.hidden ? 15000 : 5000);
+}
+window.sysTabHook = on => { wfOn = on; if (on) wfPoll(); else clearTimeout(wfT); };
+async function wfCmd(body, okTitle, okDetail) {
+  try { await api("/api/wifi", body); if (okTitle) toast(okTitle, okDetail || "", "ok"); }
+  catch (e) { toast("Wi-Fi : refusé", e.message, "err"); }
+  setTimeout(wfPoll, 1500);
+}
+$("#wfScanBtn").onclick = async () => {
+  const b = $("#wfScanBtn"); b.disabled = true; b.textContent = "Recherche…";
+  try {
+    wfScanList = (await api("/api/wifi/scan")).networks;
+    const known = new Set((WF?.known || []).map(n => n.ssid));
+    $("#wfScan").innerHTML = wfScanList.length ? '<div class="zsec">Réseaux à portée</div>' + wfScanList.map(n => `<button class="wnet" type="button" data-wfpick="${esc(n.ssid)}">
+        <div class="rinfo"><b>${esc(n.ssid)}</b><small>${esc(n.security || "ouvert")} · canal ${esc(n.channel)}${known.has(n.ssid) ? " · déjà enregistré" : ""}</small></div>
+        <span class="sig">${sigTxt(n.signal)}</span></button>`).join("") : '<p class="hint">Aucun réseau trouvé.</p>';
+  } catch (e) { toast("Recherche impossible", e.message, "err"); }
+  b.textContent = "Rechercher les réseaux"; b.disabled = !!WF?.ap_active;
+};
+$("#wfScan").onclick = e => {
+  const p = e.target.closest("[data-wfpick]"); if (!p) return;
+  $("#wfSsid").value = p.dataset.wfpick; $("#wfHidden").checked = false; $("#wfPsk").value = ""; $("#wfPsk").focus();
+};
+$("#wfKnown").onclick = e => {
+  const g = e.target.closest("[data-wfgo]"), d = e.target.closest("[data-wfdel]");
+  if (g) wfCmd({action: "connect", uuid: g.dataset.wfgo}, "Connexion lancée", "Si le Pi change de réseau, la page sera à sa nouvelle adresse.");
+  if (d && confirm(`Oublier le réseau « ${d.dataset.ssid} » ? Le Pi ne s'y connectera plus.`)) wfCmd({action: "forget", uuid: d.dataset.wfdel}, "Réseau oublié", d.dataset.ssid);
+};
+async function wfSave(connect) {
+  const ssid = $("#wfSsid").value.trim(), psk = $("#wfPsk").value;
+  if (!ssid) return $("#wfSsid").focus();
+  if (psk && (psk.length < 8 || psk.length > 64)) return toast("Mot de passe Wi-Fi", "8 à 63 caractères", "err");
+  if (connect && !confirm(`Se connecter à « ${ssid} » maintenant ? Le Pi quitte son réseau actuel ; s'il n'y arrive pas, il y revient. Sa nouvelle adresse sera différente.`)) return;
+  try {
+    await api("/api/wifi", {action: "save", ssid, psk, hidden: $("#wfHidden").checked, connect});
+    toast(connect ? "Connexion lancée" : "Réseau enregistré", ssid, "ok");
+    $("#wfPsk").value = "";
+  } catch (e) { toast("Wi-Fi : refusé", e.message, "err"); }
+  setTimeout(wfPoll, 1500);
+}
+$("#wfAdd").onsubmit = e => { e.preventDefault(); wfSave(false); };
+$("#wfSaveGo").onclick = () => wfSave(true);
+const apF = $("#wfAp");
+apF.addEventListener("input", () => { apF.classList.add("dirty"); $("button[type=submit]", apF).disabled = false; });
+apF.addEventListener("reset", e => { e.preventDefault(); markClean(apF); if (WF) wfRender(WF); });
+apF.onsubmit = async e => {
+  e.preventDefault();
+  const v = Object.fromEntries(new FormData(apF));
+  try { await api("/api/wifi", {action: "ap", ...v}); markClean(apF); toast("Point d'accès de secours", "Réglages enregistrés.", "ok"); }
+  catch (err) { toast("Réglage refusé", err.message, "err"); }
+  setTimeout(wfPoll, 1500);
+};
+$("#apUp").onclick = () => confirm("Ouvrir le point d'accès maintenant ? Le Pi quitte son réseau Wi-Fi : la page restera joignable par Ethernet s'il est branché, sinon en se connectant au point d'accès.")
+  && wfCmd({action: "ap_up"}, "Ouverture du point d'accès", "Réseau « " + (WF?.ap?.ssid || "") + " », page http://10.42.0.1");
+$("#apDown").onclick = () => wfCmd({action: "ap_down"}, "Fermeture du point d'accès", "Le Pi rejoint ses réseaux connus.");
+$("#apRetry").onclick = () => wfCmd({action: "retry"}, "Réseaux connus retentés", "Le point d'accès se ferme le temps de l'essai (environ 1 min).");
+$("#wfCountryBtn").onclick = () => { const c = $("#wfCountry").value; if (c) wfCmd({action: "country", country: c}, "Pays Wi-Fi réglé", c); };
+$$(".pwshow").forEach(b => b.onclick = () => { const i = b.parentElement.querySelector("input"); i.type = i.type === "password" ? "text" : "password"; });
+
+/* ---------- Sauvegarde de la configuration ---------- */
+$("#bkExport").onclick = () => {
+  const a = document.createElement("a");
+  a.href = "/api/backup/export" + ($("#bkSecrets").checked ? "?secrets=1" : "");
+  document.body.appendChild(a); a.click(); a.remove();
+};
+let bkData = null, bkT = 0;
+$("#bkFile").onchange = async () => {
+  const f = $("#bkFile").files[0]; $("#bkFile").value = "";
+  if (!f) return;
+  const box = $("#bkSum"); $("#bkRep").hidden = true;
+  try {
+    bkData = JSON.parse(await f.text());
+    if (bkData.audiopitx !== "configuration") throw new Error("ce fichier n'est pas une sauvegarde AudioPiTx");
+  } catch (e) { bkData = null; box.hidden = false; box.className = "wbox err"; box.textContent = "Fichier illisible : " + e.message; return; }
+  const d = bkData, parts = [];
+  if (d.emitter) parts.push(`Source audio et flux VBAN (${esc(d.emitter.VBAN_IP || "?")}, « ${esc(d.emitter.VBAN_STREAM || "?")} »)`);
+  if (d.eq) parts.push("Égaliseur");
+  if (d.sendspin) parts.push(`Sendspin (${d.sendspin.SENDSPIN_ENABLED === "1" ? "en marche" : "arrêté"})`);
+  if (d.dlna) parts.push(`DLNA (${d.dlna.DLNA_ENABLED === "1" ? "en marche" : "arrêté"})`);
+  if (d.wifi) parts.push(`Wi-Fi : point d'accès de secours, ${(d.wifi.networks || []).length} réseau(x) connu(s)`);
+  if ((d.plugins || []).length) parts.push("Plugins : " + d.plugins.map(p => esc(p.name || p.id) + (p.enabled ? " (en marche)" : "")).join(", "));
+  box.hidden = false; box.className = "wbox";
+  box.innerHTML = `Sauvegarde de <b>${esc(d.from?.hostname || "?")}</b> (${esc(d.from?.model || "?")}), ${esc((d.exported || "").replace("T", " ").slice(0, 16))}, page ${esc(d.version || "?")} · ${d.secrets ? "avec" : "<b>sans</b>"} les mots de passe
+    <ul>${parts.map(p => `<li>${p}</li>`).join("")}</ul>
+    <div class="actions"><button class="btn sm" type="button" id="bkNo">Annuler</button><button class="btn primary" type="button" id="bkGo">Restaurer sur ce Pi</button></div>`;
+  $("#bkNo").onclick = () => { bkData = null; box.hidden = true; };
+  $("#bkGo").onclick = bkRestore;
+};
+async function bkRestore() {
+  if (!bkData || !confirm("Remplacer la configuration de ce Pi par celle du fichier ? Les flux redémarrent (coupure de quelques secondes).")) return;
+  $("#bkGo").disabled = true;
+  try {
+    const r = await api("/api/backup/import", bkData);
+    const ul = $("#bkRep");
+    ul.innerHTML = r.report.map(([lvl, msg]) => `<li class="${esc(lvl)}">${esc(msg)}</li>`).join("");
+    ul.hidden = false; $("#bkSum").hidden = true; bkData = null;
+    toast("Configuration restaurée", "Détail ci-dessous.", "ok");
+    loadConfig(); api("/api/eq").then(e => { EQ = {...EQDEF, ...e}; renderEq(); }).catch(() => {});
+    bkWatch();
+  } catch (e) { toast("Restauration refusée", e.message, "err"); $("#bkGo").disabled = false; }
+  setTimeout(poll, 1500); setTimeout(wfPoll, 2000);
+}
+async function bkWatch() {                         // plugins restaurés en arrière-plan
+  clearTimeout(bkT);
+  try {
+    const j = await api("/api/backup");
+    if (j.state === "running") { bkT = setTimeout(bkWatch, 3000); return; }
+    if (j.state === "ok" && j.log && j.log.length) {
+      $("#bkRep").insertAdjacentHTML("beforeend", j.log.map(m => `<li class="info">${esc(m)}</li>`).join(""));
+    }
+  } catch (_) {}
+}
+window.sysTabHook(location.hash.slice(1) === "system");
 
 /* ---------- Démarrage ---------- */
 api("/api/eq").then(e => { EQ = {...EQDEF, ...e}; renderEq(); }).catch(() => renderEq());

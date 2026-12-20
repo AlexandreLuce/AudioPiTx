@@ -41,7 +41,8 @@ fi
 
 # 1. Dépendances (seulement si elles manquent)
 # libopus0 : encodeur Opus du plugin Discord
-PKGS="build-essential libasound2-dev alsa-utils device-tree-compiler python3 python3-venv libopus0"
+# iw, dnsmasq-base : point d'accès Wi-Fi de secours (clients connectés ; adresses et DNS des appareils connectés)
+PKGS="build-essential libasound2-dev alsa-utils device-tree-compiler python3 python3-venv libopus0 iw dnsmasq-base"
 dpkg -s $PKGS >/dev/null 2>&1 || { apt-get update; apt-get install -y $PKGS; }
 # ffmpeg : formats DLNA FLAC, MP3 et 16 bits / 48 kHz (facultatif : sans lui, WAV et LPCM au format de la source)
 if ! dpkg -s ffmpeg >/dev/null 2>&1; then
@@ -109,7 +110,8 @@ fi
 
 # 7. Services, page web (port 80) et flux DLNA (Python standard, port 8930 et SSDP 1900)
 install -d /opt/audiopitx-web /opt/audiopitx-dlna
-install -m 644 web/audiopitx_web.py web/audiopitx_plugins.py web/index.html /opt/audiopitx-web/
+install -m 644 web/audiopitx_web.py web/audiopitx_plugins.py web/audiopitx_wifi.py web/audiopitx_backup.py \
+    web/index.html /opt/audiopitx-web/
 install -m 644 dlna/audiopitx_dlna.py /opt/audiopitx-dlna/
 # Plugins : bibliothèque des plugins, et catalogue des plugins fournis (installés depuis la page web, onglet Plugins ;
 # les plugins installés, dans /opt/audiopitx-plugins/ID, ne sont pas touchés)
@@ -122,7 +124,8 @@ for d in plugins/*/; do
 done
 find /opt/audiopitx-web/plugins -name __pycache__ -prune -exec rm -rf {} +
 chmod -R u=rwX,go=rX /opt/audiopitx-web/plugins
-cp audiopitx-emitter.service audiopitx-web.service audiopitx-sendspin.service audiopitx-dlna.service /etc/systemd/system/
+cp audiopitx-emitter.service audiopitx-web.service audiopitx-sendspin.service audiopitx-dlna.service \
+   audiopitx-wifi.service /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable audiopitx-emitter audiopitx-web
 systemctl restart audiopitx-emitter audiopitx-web
@@ -141,6 +144,26 @@ else
     systemctl disable --now audiopitx-dlna 2>/dev/null || true
 fi
 
+# Wi-Fi (Pi 3, 4, 5, Zero 2 W ; NetworkManager) : point d'accès de secours quand le Pi n'a plus de réseau.
+# Réglages propres à chaque Pi (nom, mot de passe tiré au hasard) créés une fois dans /etc/default/audiopitx-wifi.
+# Portail captif : sur le point d'accès, toute adresse mène à la page (DNS du point d'accès).
+if systemctl is-active -q NetworkManager; then
+    python3 /opt/audiopitx-web/audiopitx_wifi.py --init
+    if [ -d /etc/NetworkManager ]; then
+        install -d /etc/NetworkManager/dnsmasq-shared.d
+        echo "address=/#/10.42.0.1" > /etc/NetworkManager/dnsmasq-shared.d/audiopitx.conf
+    fi
+    systemctl enable audiopitx-wifi
+    systemctl restart audiopitx-wifi
+else
+    systemctl disable --now audiopitx-wifi 2>/dev/null || true
+fi
+
 echo
+if [ -f /etc/default/audiopitx-wifi ]; then
+    . /etc/default/audiopitx-wifi
+    echo "Point d'accès Wi-Fi de secours : « $WIFI_AP_SSID », mot de passe « $WIFI_AP_PASSWORD » (page : http://10.42.0.1)."
+    echo "Notez-les : le Pi l'ouvre s'il n'a plus de réseau (réglages : page web, onglet Système)."
+fi
 echo "OK. Première installation : redémarrez (sudo reboot)."
 echo "Page web : http://$(hostname -I | cut -d' ' -f1)"

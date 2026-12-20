@@ -1,0 +1,235 @@
+"""Sauvegarde et restauration de la configuration d'AudioPiTx (onglet Système de la page web).
+
+Le fichier exporté (JSON) contient les réglages de l'émetteur, de l'égaliseur, de Sendspin, du DLNA, du Wi-Fi
+(point d'accès de secours, pays, réseaux connus) et des plugins installés. Sans l'option « mots de passe »,
+les mots de passe (réglages de type mot de passe des plugins, Wi-Fi) n'y figurent pas : à la restauration, les
+valeurs déjà présentes sur le Pi sont alors gardées.
+
+Ce qui est propre à un Pi n'est pas exporté : nom d'hôte, identité Sendspin (appairages Music Assistant),
+identifiant DLNA, préférences par lecteur DLNA.
+
+À la restauration, chaque valeur est vérifiée avec les mêmes règles que la page ; une valeur refusée est
+signalée et ignorée, le reste est appliqué. Les plugins absents sont installés depuis le catalogue fourni
+(en arrière-plan) ; ceux venus d'une autre source sont à réinstaller à la main.
+"""
+import os, re, threading, time
+
+FORMAT = 1
+_LOCK = threading.Lock()
+JOB = {}                                    # restauration des plugins en cours
+
+
+def _job(**kw):
+    with _LOCK:
+        JOB.update(kw, t=time.time())
+
+
+def export(web, with_secrets=False):
+    """web : module de la page (réglages et fonctions de lecture)."""
+    plugins, wifi = web.plugins, web.wifi
+    host = web.host_info()
+    conf = web.read_conf()
+    data = {
+        "audiopitx": "configuration", "format": FORMAT, "version": web.VERSION,
+        "exported": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+        "from": {"hostname": host.get("hostname"), "model": host.get("model")},
+        "secrets": bool(with_secrets),
+        "emitter": {k: conf[k] for k in list(web.FIELDS) + ["VBAN_ENABLED"] if k in conf},
+        "eq": web.read_eq(),
+        "sendspin": {k: v for k, v in web.read_kv(web.SS_CONF).items() if k in web.SS_FIELDS},
+        "dlna": {k: v for k, v in web.read_kv(web.DL_CONF).items() if k in web.DL_FIELDS},
+        "plugins": [],
+    }
+    lst = plugins.listing()
+    catalog_ids = {c["id"] for c in lst["catalog"]}
+    for p in lst["plugins"]:
+        if p.get("error"):
+            continue
+        secret = {s["key"] for s in p.get("settings", []) if s.get("type") == "password"}
+        data["plugins"].append({
+            "id": p["id"], "name": p.get("name"), "version": p.get("version"),
+            "source": "catalog" if p["id"] in catalog_ids else "external",
+            "enabled": p.get("service", {}).get("UnitFileState") == "enabled",
+            "settings": {k: v for k, v in (p.get("conf") or {}).items() if with_secrets or k not in secret},
+        })
+    if wifi.wifi_device():
+        c = wifi.read_conf()
+        w = {"ap": {"enabled": c["WIFI_AP_ENABLED"] == "1", "ssid": c["WIFI_AP_SSID"],
+                    "delay": int(c["WIFI_AP_DELAY"])},
+             "country": wifi.country()}
+        if with_secrets:
+            w["ap"]["password"] = c["WIFI_AP_PASSWORD"]
+            w["networks"] = wifi.network_secrets()
+        else:
+            w["networks"] = [{"ssid": n["ssid"], "hidden": n["hidden"]} for n in wifi.known_networks()]
+        data["wifi"] = w
+    return data
+
+
+def _valid(rx, v):
+    return isinstance(v, (str, int, float)) and not isinstance(v, bool) and re.match(rx, str(v).strip()) \
+        and len(str(v).encode()) <= 100
+
+
+def restore(web, d):
+    """Applique un fichier exporté. Retourne la liste des messages [(niveau, texte)]."""
+    if not isinstance(d, dict) or d.get("audiopitx") != "configuration":
+        raise ValueError("ce fichier n'est pas une sauvegarde de configuration AudioPiTx")
+    if d.get("format") != FORMAT:
+        raise ValueError(f"format de sauvegarde {d.get('format')!r} inconnu (attendu : {FORMAT})")
+    plugins, wifi = web.plugins, web.wifi
+    rep = []
+
+    # Émetteur : source audio et flux VBAN
+    em, new, bad = d.get("emitter") or {}, {}, []
+    if isinstance(em, dict):
+        for k, rx in list(web.FIELDS.items()) + [("VBAN_ENABLED", r"^(0|1)$")]:
+            if k in em:
+                (new.__setitem__(k, str(em[k]).strip()) if _valid(rx, em[k]) else bad.append(k))
+        if "VBAN_PORT" in new and not 1 <= int(new["VBAN_PORT"]) <= 65535:
+            bad.append(new.pop("VBAN_PORT") and "VBAN_PORT")
+    if new:
+        web.write_conf(new)
+        if "VBAN_ENABLED" in new:
+            web.write_atomic(web.VBAN_LIVE, new["VBAN_ENABLED"] + "\n")
+        rep.append(("ok", f"Source audio et flux VBAN : {len(new)} réglage(s) appliqué(s), émetteur redémarré"))
+    if bad:
+        rep.append(("warn", "Émetteur : valeurs refusées, ignorées : " + ", ".join(bad)))
+
+    # Égaliseur
+    eq = d.get("eq")
+    if isinstance(eq, dict) and eq:
+        cur = web.read_eq()
+        cur.update({k: v for k, v in eq.items() if k in web.EQ})
+        web.EQSTORE.set(web.eq_clean(cur))
+        web.EQSTORE.flush()
+        rep.append(("ok", "Égaliseur appliqué"))
+
+    # Sendspin et DLNA : réglages, puis service en marche ou arrêté
+    for name, key, fields, conf, svc, script in (
+            ("Sendspin", "sendspin", web.SS_FIELDS, web.SS_CONF, web.SS_SERVICE, web.SS_PYTHON),
+            ("DLNA", "dlna", web.DL_FIELDS, web.DL_CONF, web.DL_SERVICE, web.DL_SCRIPT)):
+        sec = d.get(key)
+        if not isinstance(sec, dict) or not sec:
+            continue
+        new, bad = {}, []
+        for k, rx in fields.items():
+            if k in sec:
+                (new.__setitem__(k, str(sec[k]).strip()) if _valid(rx, sec[k]) else bad.append(k))
+        if "SENDSPIN_SIGNAL_DB" in new and not -90 <= int(new["SENDSPIN_SIGNAL_DB"]) <= -10:
+            bad.append(new.pop("SENDSPIN_SIGNAL_DB") and "SENDSPIN_SIGNAL_DB")
+        en = key.upper() + "_ENABLED"
+        if new.get(en) == "1" and not os.path.exists(script):
+            new[en] = "0"
+            rep.append(("warn", f"{name} : non installé sur ce Pi (relancer install.sh), laissé arrêté"))
+        if new:
+            web.write_conf(new, conf)
+            on = web.read_kv(conf).get(en) == "1"
+            if on:
+                web.run("systemctl", "enable", svc)
+                web.run("systemctl", "restart", svc)
+            else:
+                web.run("systemctl", "disable", "--now", svc)
+            rep.append(("ok", f"{name} : réglages appliqués, {'en marche' if on else 'arrêté'}"))
+        if bad:
+            rep.append(("warn", f"{name} : valeurs refusées, ignorées : " + ", ".join(bad)))
+    web.run("systemctl", "restart", web.SERVICE)
+
+    # Wi-Fi
+    w = d.get("wifi")
+    if isinstance(w, dict):
+        if not wifi.wifi_device():
+            rep.append(("info", "Wi-Fi : ce Pi n'a pas de Wi-Fi, réglages Wi-Fi ignorés"))
+        else:
+            ap = w.get("ap") if isinstance(w.get("ap"), dict) else {}
+            ap = dict(ap)
+            if re.match(r"^AudioPiTx-[0-9A-F]{4}$", str(ap.get("ssid", ""))):
+                ap.pop("ssid")                              # nom propre à l'autre Pi : ce Pi garde le sien
+            try:
+                c = wifi.clean_ap(ap, wifi.read_conf())
+                wifi.write_conf(c)
+                wifi.request("reload")
+                rep.append(("ok", "Point d'accès de secours : réglages appliqués"))
+            except ValueError as e:
+                rep.append(("warn", f"Point d'accès de secours : {e}"))
+            if w.get("country") and w["country"] != wifi.country():
+                try:
+                    wifi.set_country(w["country"])
+                    rep.append(("ok", f"Pays Wi-Fi : {w['country']}"))
+                except (ValueError, RuntimeError) as e:
+                    rep.append(("warn", f"Pays Wi-Fi : {e}"))
+            known = {n["ssid"] for n in wifi.known_networks()}
+            added, skipped = [], []
+            for n in w.get("networks") or []:
+                if not isinstance(n, dict) or not n.get("ssid"):
+                    continue
+                if n.get("psk"):
+                    try:
+                        wifi.save_network(n["ssid"], n["psk"], bool(n.get("hidden")))
+                        added.append(n["ssid"])
+                    except (ValueError, RuntimeError) as e:
+                        rep.append(("warn", f"Réseau « {n['ssid']} » : {e}"))
+                elif n["ssid"] not in known:
+                    skipped.append(n["ssid"])
+            if added:
+                rep.append(("ok", "Réseaux Wi-Fi enregistrés : " + ", ".join(added)))
+            if skipped:
+                rep.append(("info", "Réseaux sans mot de passe dans la sauvegarde, à ajouter à la main : "
+                            + ", ".join(skipped)))
+
+    # Plugins
+    items = [p for p in (d.get("plugins") or []) if isinstance(p, dict) and isinstance(p.get("id"), str)
+             and plugins.ID_RX.match(p["id"])]
+    if items:
+        installed = set(plugins.installed_ids())
+        catalog_ids = {c["id"] for c in plugins.catalog()}
+        todo = [p for p in items if p["id"] in installed or p["id"] in catalog_ids]
+        missing = [p.get("name") or p["id"] for p in items if p not in todo]
+        if missing:
+            rep.append(("warn", "Plugins à réinstaller à la main (ni installés, ni fournis) : " + ", ".join(missing)))
+        if todo:
+            with _LOCK:
+                if JOB.get("state") == "running":
+                    rep.append(("warn", "Plugins : une restauration est déjà en cours"))
+                    return rep
+                JOB.clear()
+                JOB.update(state="running", msg="Plugins : restauration…", t=time.time(), log=[])
+            threading.Thread(target=_plugins, args=(plugins, todo), daemon=True).start()
+            rep.append(("info", f"Plugins : {len(todo)} en cours de restauration (installation éventuelle "
+                                "depuis le catalogue, réglages, marche / arrêt), voir l'onglet Plugins"))
+    return rep
+
+
+def _wait_install(plugins, timeout=1800):
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        with plugins.LOCK:
+            st = plugins.JOB.get("state")
+            msg = plugins.JOB.get("msg", "")
+        if st != "running":
+            return st, msg
+        time.sleep(1)
+    return "error", "installation trop longue"
+
+
+def _plugins(plugins, items):
+    notes = []
+    for p in items:
+        pid, name = p["id"], p.get("name") or p["id"]
+        try:
+            if pid not in plugins.installed_ids():
+                _job(msg=f"Plugins : installation de {name}…")
+                _wait_install(plugins)                      # une installation à la fois
+                plugins.start_install("catalog", pid)
+                st, msg = _wait_install(plugins)
+                if st != "ok":
+                    notes.append(f"{name} : {msg}")
+                    continue
+            values = p.get("settings") if isinstance(p.get("settings"), dict) else {}
+            if values:
+                plugins.save_settings(pid, values)
+            plugins.set_enabled(pid, bool(p.get("enabled")))
+            notes.append(f"{name} : restauré, {'en marche' if p.get('enabled') else 'arrêté'}")
+        except (ValueError, RuntimeError, KeyError, OSError) as e:
+            notes.append(f"{name} : {e}")
+    _job(state="ok", msg="Plugins : " + " ; ".join(notes), log=notes)
