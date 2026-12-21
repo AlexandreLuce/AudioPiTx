@@ -135,11 +135,6 @@ systemctl stop audiopitx-sendspin 2>/dev/null || true
 rm -f /dev/shm/audiopitx-sendspin.json /dev/shm/audiopitx-monitor-sendspin /dev/shm/audiopitx-sendspin-cmd
 systemctl enable audiopitx-emitter audiopitx-web
 systemctl restart audiopitx-emitter audiopitx-web
-# 1.9 : fichiers de commande des services root (égaliseur en cours, VBAN, écoute, Wi-Fi) passés de /dev/shm, partagé
-# avec les services sans droits, à /run/audiopitx : anciens fichiers retirés (l'égaliseur est enregistré à l'arrêt de
-# l'ancienne page web)
-rm -f /dev/shm/audiopitx-eq /dev/shm/audiopitx-eq.tmp /dev/shm/audiopitx-vban /dev/shm/audiopitx-bands \
-      /dev/shm/audiopitx-monitor /dev/shm/audiopitx-wifi.json /dev/shm/audiopitx-wifi-cmd /dev/shm/audiopitx-monitor-plugin-*
 # Sendspin : actif seulement si activé (page web, onglet Flux & réglages)
 if grep -q '^SENDSPIN_ENABLED=1' /etc/default/audiopitx-sendspin && [ -x /opt/audiopitx-sendspin/venv/bin/python ]; then
     systemctl enable audiopitx-sendspin
@@ -174,6 +169,12 @@ if systemctl is-active -q NetworkManager; then
 else
     systemctl disable --now audiopitx-wifi 2>/dev/null || true
 fi
+
+# 1.9 : fichiers de commande des services root (égaliseur en cours, VBAN, écoute, Wi-Fi) passés de /dev/shm, partagé
+# avec les services sans droits, à /run/audiopitx : anciens fichiers retirés une fois tous les services
+# redémarrés (l'ancien service Wi-Fi réécrivait le sien jusqu'à son redémarrage)
+rm -f /dev/shm/audiopitx-eq /dev/shm/audiopitx-eq.tmp /dev/shm/audiopitx-vban /dev/shm/audiopitx-bands \
+      /dev/shm/audiopitx-monitor /dev/shm/audiopitx-wifi.json /dev/shm/audiopitx-wifi-cmd /dev/shm/audiopitx-monitor-plugin-*
 
 echo
 if [ -f /etc/default/audiopitx-wifi ]; then
