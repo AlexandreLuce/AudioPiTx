@@ -54,7 +54,7 @@ def read_kv(path):
     try:
         with open(path) as f:
             for line in f:
-                m = re.match(r"^\s*([A-Z_]+)=(.*)$", line)
+                m = re.match(r"^\s*([A-Z][A-Z0-9_]*)=(.*)$", line)
                 if m:
                     kv[m.group(1)] = m.group(2).strip().strip('"')
     except OSError:

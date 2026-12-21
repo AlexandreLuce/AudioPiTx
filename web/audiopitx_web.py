@@ -12,7 +12,7 @@ import audiopitx_backup as backup
 import audiopitx_plugins as plugins
 import audiopitx_wifi as wifi
 
-VERSION = "2.13.0"
+VERSION = "2.13.1"
 CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 EQ_LIVE = os.environ.get("AUDIOPITX_EQ_LIVE", "/dev/shm/audiopitx-eq")          # réglage en cours (tmpfs)
 EQ_SAVED = os.environ.get("AUDIOPITX_EQ_SAVED", "/etc/default/audiopitx-eq")    # réglage conservé au redémarrage
@@ -128,7 +128,7 @@ def read_file(path, default=""):
 def read_kv(path):
     kv = {}
     for line in read_file(path).splitlines():
-        m = re.match(r"^\s*([A-Z_]+)=(.*)$", line)
+        m = re.match(r"^\s*([A-Z][A-Z0-9_]*)=(.*)$", line)     # chiffres compris : EQ_B1_GAIN…
         if m:
             kv[m.group(1)] = m.group(2).strip().strip('"')
     return kv
@@ -160,7 +160,7 @@ def read_conf():
 def write_conf(new, path=CONF):
     lines, seen = [], set()
     for line in read_file(path).splitlines(keepends=True):
-        m = re.match(r"^\s*([A-Z_]+)=", line)
+        m = re.match(r"^\s*([A-Z][A-Z0-9_]*)=", line)
         if m and m.group(1) in new:
             lines.append(f"{m.group(1)}={new[m.group(1)]}\n")
             seen.add(m.group(1))
@@ -276,6 +276,7 @@ class EqStore:
 
 
 EQSTORE = EqStore()
+EQ_LOCK = threading.Lock()                  # lecture + modification + écriture d'un changement partiel
 
 
 # ---------------------------------------------------------------- Écoute
@@ -704,10 +705,11 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, {"ok": True})
 
         if self.path == "/api/eq":
-            eq = read_eq()
-            eq.update({k: v for k, v in body.items() if k in EQ})
-            eq = eq_clean(eq)
-            EQSTORE.set(eq)
+            with EQ_LOCK:                   # page, appli et plugins à la fois : aucun changement perdu
+                eq = read_eq()
+                eq.update({k: v for k, v in body.items() if k in EQ})
+                eq = eq_clean(eq)
+                EQSTORE.set(eq)
             return self.send(200, eq)
 
         if self.path == "/api/vban":
