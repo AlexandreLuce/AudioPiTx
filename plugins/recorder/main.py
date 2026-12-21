@@ -390,11 +390,12 @@ def main():
                 if now - shown >= 1 or acts:
                     shown = now
                     recs = recordings()
+                    free = shutil.disk_usage(DIR).free
                     auto = ("suspendu" if not STATE["auto"] else
                             "en attente d'un silence" if STATE["hold"] else f"actif (seuil {frg(THRESHOLD)} dBFS)")
                     items = {"Automatique": auto, "Format": FORMAT.upper(), "Fichiers": len(recs),
                              "Place utilisée": f"{fr(sum(s for _, s in recs) / 1e6)} Mo / {fr(MAX_BYTES / 1e6)} Mo",
-                             "Libre sur la carte": f"{fr(shutil.disk_usage(DIR).free / 1e9, 1)} Go"}
+                             "Libre sur la carte": f"{fr(free / 1e9, 1)} Go"}
                     if note:
                         items["Remarque"] = note
                     if rec:
@@ -410,10 +411,15 @@ def main():
                     else:
                         text, ok = "Arrêté (bouton « Démarrer », ou reprendre l'automatique)", None
                     STATE["state"] = text
-                    # état lisible par les autres plugins (surface de contrôle MIDI…)
+                    # état lisible par la console de la page web et les autres plugins (surface de contrôle MIDI…)
                     ap.status(text, ok, data={"recording": bool(rec), "forced": STATE["forced"], "auto": STATE["auto"],
                                               "hold": STATE["hold"], "format": FORMAT,
-                                              "file": rec.name if rec else None}, **items)
+                                              "file": rec.name if rec else None,
+                                              "seconds": round(rec.seconds(), 1) if rec else 0,
+                                              "bytes": rec.disk() if rec else 0, "threshold": THRESHOLD,
+                                              "files": len(recs), "free_gb": round(free / 1e9, 1),
+                                              "emitter": not (pkt is None and ap.level() is None),
+                                              "note": note}, **items)
         finally:
             finish()
 

@@ -326,7 +326,7 @@ sur une pastille ouvre la zone correspondante ; bouton ⏻ : éteindre ou redém
 
 | Onglet       | Contenu                                                                                  |
 |--------------|------------------------------------------------------------------------------------------|
-| **Console**  | Vumètres **entrée** (ADC, après le gain d'entrée) et **sortie** (ce qui part sur le réseau) : crête, RMS, crête maintenue, voyant de saturation. **Gain d'entrée**. **Écouter** : le flux envoyé, joué dans le navigateur. Égaliseur, et égaliseur 10 bandes si son plugin est activé. |
+| **Console**  | Vumètres **entrée** (ADC, après le gain d'entrée) et **sortie** (ce qui part sur le réseau) : crête, RMS, crête maintenue, voyant de saturation. **Gain d'entrée**. **Écouter** : le flux envoyé, joué dans le navigateur. Égaliseur, et égaliseur 10 bandes si son plugin est activé. **Enregistreur** (au-dessus des vumètres) si son plugin est en marche. |
 | **Statut**   | Une rangée par flux. **VBAN** : paquets/s (attendu ≈ 401,7/s à 96 kHz en 24 bits, 375/s en 16 bits), débit, incidents (paquets perdus quand le réseau est trop lent, envois UDP refusés, débordements ALSA). **Sendspin** : connexion à Music Assistant, blocs audio/s, signal. **DLNA** : lecteurs à l'écoute, débit, paquets perdus. **Raspberry Pi** : CPU de l'émetteur, température, durée d'émission. |
 | **Flux & réglages** | Chaîne audio, puis les zones Source audio, Flux VBAN, Flux Sendspin et Flux DLNA (voir ci-dessus). |
 | **Plugins**  | Plugins installés (état, réglages, actions, journal) et ajout de plugins : voir *Plugins* plus bas. |
@@ -652,7 +652,19 @@ Réglages : démarrage **automatique** (quand le son dépasse le seuil, arrêt a
 demande** ; format **WAV** ou **FLAC** (compression 0 à 8, 5 par défaut) ; pré-enregistrement (0 à 10 s gardées
 avant le déclenchement, pour ne pas couper le début) ; durée d'un fichier, place maximale, place à laisser libre.
 Les boutons de la carte (et de sa page, port 8940, rafraîchie toutes les 5 s) pilotent l'enregistrement **sans
-redémarrer le plugin** (aussi depuis les pads d'un contrôleur MIDI, avec le plugin Surface de contrôle MIDI) :
+redémarrer le plugin** (aussi depuis les pads d'un contrôleur MIDI, avec le plugin Surface de contrôle MIDI).
+
+Tant que le plugin est **en marche** (qu'il enregistre ou non), la **console** montre aussi ses commandes, sur
+une ligne au-dessus des vumètres : statut, détail (durée, taille et fichier pendant l'enregistrement ; seuil
+et place libre sinon), **Enregistrer** / **Arrêter**, **Nouveau fichier**, interrupteur **Automatique**
+(suspendre / reprendre) et lien **Fichiers** vers sa page. Plugin arrêté : la ligne disparaît.
+
+| Statut         | Signification                                                                              |
+|----------------|--------------------------------------------------------------------------------------------|
+| **En cours**   | Un fichier s'écrit (voyant rouge clignotant)                                               |
+| **En attente** | L'automatique démarrera au son (au-dessus du seuil) ; ou **Enregistrer** attend le son de l'émetteur |
+| **En pause**   | **Arrêter** pendant le son, en automatique : reprise au prochain son, après un silence     |
+| **Arrêt**      | Rien ne démarrera seul (automatique suspendu, ou démarrage *à la demande*)                 |
 
 | Bouton                        | Effet                                                                                   |
 |-------------------------------|-----------------------------------------------------------------------------------------|

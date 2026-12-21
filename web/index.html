@@ -347,6 +347,23 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
 .pkrow .glv{height:96px;margin-top:2px}
 .band.off .pkrow .glv,.eq.byp .band .glv{opacity:.7}
 .geq.byp .gb .kw{opacity:.45;filter:saturate(.3)}
+/* enregistreur (plugin) : une ligne au-dessus des niveaux, tant qu'il est en marche */
+.card.rec{padding:12px 20px}.rec .chead{margin:0;gap:10px 16px}
+#recCard[hidden]+.card{margin-top:0}
+.recst{display:flex;align-items:center;gap:8px 16px;flex:1 1 320px;min-width:0}
+.rec h2{flex:none}
+#recSt{display:inline-flex;align-items:center;gap:6px;flex:none}
+.recdot{width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
+.rec.on .recdot{background:var(--bad);box-shadow:0 0 7px var(--bad);animation:recblink 1.6s infinite}
+@keyframes recblink{50%{opacity:.35}}
+.rec.on{border-color:rgba(239,68,68,.35);box-shadow:inset 0 2px 18px -10px rgba(239,68,68,.6)}
+#recTxt{min-width:0;font:500 13px/1.3 var(--mono);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#recTxt b{font-weight:700;color:#fca5a5;margin-right:4px}
+#recTxt.warn{color:#fde047}
+.recico{width:10px;height:10px;border-radius:50%;background:var(--bad);flex:none}
+#recGo.stop{background:rgba(239,68,68,.15);color:#fca5a5;border-color:rgba(239,68,68,.4)}
+#recGo.stop .recico{border-radius:2px;background:#fca5a5}
+#recWeb{font-size:13px;font-weight:700;white-space:nowrap}
 @media(max-width:1000px){.bands{grid-template-columns:repeat(4,minmax(0,1fr))}.band.out{grid-column:1/-1}.geqb{grid-template-columns:repeat(5,minmax(0,1fr))}}
 @media(max-width:900px){.g3{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:640px){.bands{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -359,7 +376,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
   .wfgrid{grid-template-columns:1fr}.apgrid{grid-template-columns:1fr 1fr}
   .plgrid{grid-template-columns:1fr}}
 @media(max-width:520px){
-  header{padding:14px 10px 0}main{padding:0 10px 32px}.card{padding:16px}
+  header{padding:14px 10px 0}main{padding:0 10px 32px}.card{padding:16px}.card.rec{padding:12px 16px}
   .pwr{margin-left:auto}
   .pills{order:3;margin-left:0;width:100%;flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
   .pills::-webkit-scrollbar{display:none}.pill{flex:none}
@@ -401,6 +418,18 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
 
   <!-- ============ Console ============ -->
   <section class="tab" id="t-console">
+    <div class="card rec" id="recCard" hidden>
+      <div class="chead">
+        <div class="recst"><h2>Enregistreur</h2><span class="b bmut" id="recSt"><i class="recdot"></i><span>Arrêt</span></span><span id="recTxt"></span></div>
+        <div class="eqtools">
+          <button class="btn sm" type="button" id="recGo"><i class="recico"></i><span>Enregistrer</span></button>
+          <button class="btn sm" type="button" id="recSplit" title="Termine le fichier en cours et continue aussitôt dans un nouveau, sans perte">Nouveau fichier</button>
+          <button class="sw go" type="button" role="switch" aria-checked="false" id="recAuto"><i></i>Automatique</button>
+          <a id="recWeb" target="_blank" rel="noopener" title="Page des enregistrements : télécharger, effacer">Fichiers ↗</a>
+        </div>
+      </div>
+    </div>
+
     <div class="card">
       <div class="chead"><h2>Niveaux</h2>
         <div class="listen">
@@ -848,6 +877,7 @@ function showTab(n) {
   if (location.hash.slice(1) !== n) history.replaceState(null, "", "#" + n);
   if (window.plTabHook) window.plTabHook(n === "plugins");   // liste des plugins relue seulement sur son onglet
   if (window.sysTabHook) window.sysTabHook(n === "system");  // Wi-Fi relu seulement sur l'onglet Système
+  if (window.recTabHook) window.recTabHook(n === "console"); // carte de l'enregistreur relue seulement sur la console
 }
 TABS.forEach(b => b.onclick = () => showTab(b.dataset.t));
 /* ---------- Cartes repliables (Flux & réglages, Plugins, Système) : repliées par défaut ; les cartes
@@ -2190,6 +2220,74 @@ $("#plUrl").onkeydown = e => { if (e.key === "Enter") $("#plUrlBtn").click(); };
 document.addEventListener("visibilitychange", () => { if (!document.hidden && plOn) plPoll(); });
 window.plTabHook = plTab;
 plTab(location.hash.slice(1) === "plugins");
+
+/* ---------- Enregistreur (plugin) : sa carte dans la console tant que le plugin est en marche, qu'il
+   enregistre ou non ; relue chaque seconde, seulement onglet Console affiché ---------- */
+let recT = 0, recOn = false;
+const hms = s => { s = Math.floor(s || 0); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60;
+  return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(x).padStart(2, "0"); };
+const sizeTxt = b => b >= 1e9 ? nf(b / 1e9, 2) + " Go" : nf(b / 1e6, b < 1e7 ? 1 : 0) + " Mo";
+function recRender(r) {
+  const card = $("#recCard"), s = r && r.status;
+  card.hidden = !s;
+  if (!s) return;
+  const d = s.data || {}, known = "recording" in d, on = !!d.recording, txt = $("#recTxt");
+  card.classList.toggle("on", on);
+  const thr = nf(d.threshold, 0).replace("-", "−");
+  // statut : en cours (un fichier s'écrit), en attente (démarrera au son, ou dès que l'émetteur en fournit),
+  // en pause (arrêté pendant le son en automatique : reprise au son suivant un silence), arrêt
+  const [cls, lab] = !known ? ["bmut", "—"] : on ? ["bbad", "En cours"] : d.forced || (d.auto && !d.hold) ? ["bok", "En attente"]
+    : d.hold ? ["bwarn", "En pause"] : ["bmut", "Arrêt"];
+  $("#recSt").className = "b " + cls;
+  $("#recSt").hidden = !known;
+  $("#recSt span").textContent = lab;
+  let t, tip = s.text;
+  if (!known) t = esc(s.text);                                 // état sans détail (programme flac absent…)
+  else if (on) {
+    t = `<b>${hms(d.seconds)}</b>${sizeTxt(d.bytes || 0)} · ${esc(d.file || "")}`;   // nom à la fin : seul coupé si la place manque
+    tip = (d.forced ? "Démarré à la main" : "Démarré sur le son") + " · " + (d.file || "");
+  } else if (!d.emitter) t = "Émetteur arrêté";
+  else if (d.forced) t = "Démarre dès que le son arrive";
+  else if (d.hold) t = "Reprise au son après un silence";
+  else if (d.auto) t = `Seuil ${thr} dBFS`;
+  else t = "";
+  if (known && d.note) { t = (t ? t + " · " : "") + esc(d.note); tip = d.note; }
+  else if (known && !on && !d.hold && typeof d.free_gb === "number") t += `${t ? " · " : ""}${nf(d.free_gb, 1)} Go libres`;
+  txt.innerHTML = t;
+  txt.title = tip;
+  txt.classList.toggle("warn", s.ok === false || (known && !!d.note));
+  const go = $("#recGo"), stop = on || !!d.forced, has = a => (r.actions || []).includes(a);
+  go.classList.toggle("stop", stop);
+  $("span", go).textContent = stop ? "Arrêter" : "Enregistrer";
+  go.title = stop ? (d.auto ? "Termine le fichier ; en automatique, reprise au prochain son après un silence" : "Termine le fichier")
+    : "Enregistre tout de suite, même sans son, jusqu'à « Arrêter »";
+  go.disabled = !known || !has(stop ? "stop" : "start");
+  $("#recSplit").disabled = !known || !on || !has("split");
+  const au = $("#recAuto");
+  au.setAttribute("aria-checked", !!d.auto);
+  au.disabled = !known;
+  au.title = d.auto ? `Démarrage sur le son en marche (seuil ${thr} dBFS) : cliquer pour le suspendre` : "Démarrage sur le son suspendu : cliquer pour le reprendre";
+  const web = $("#recWeb");
+  web.hidden = !r.web_port;
+  if (r.web_port) web.href = `${location.protocol}//${location.hostname}:${r.web_port}/`;
+}
+async function recPoll() {
+  clearTimeout(recT);
+  if (!recOn || document.hidden) return;
+  try { recRender((await api("/api/console")).recorder); } catch (_) {}
+  if (recOn && !document.hidden) recT = setTimeout(recPoll, $("#recCard").hidden ? 3000 : 1000);
+}
+async function recCmd(c, what) {
+  try { await api("/api/plugins", {action: "command", id: "recorder", command: c}); }
+  catch (err) { toast(what, err.message, "err"); }
+  setTimeout(recPoll, 600);                               // le plugin traite la demande en moins d'une demi-seconde
+}
+$("#recGo").onclick = () => recCmd($("#recGo").classList.contains("stop") ? "stop" : "start", "Enregistreur");
+$("#recSplit").onclick = () => recCmd("split", "Nouveau fichier");
+$("#recAuto").onclick = () => recCmd($("#recAuto").getAttribute("aria-checked") === "true" ? "auto_off" : "auto_on", "Automatique");
+window.recTabHook = on => { if (on !== recOn) { recOn = on; on ? recPoll() : clearTimeout(recT); } };
+document.addEventListener("visibilitychange", () => { if (!document.hidden) recPoll(); });
+recTabHook(TABS.find(b => b.classList.contains("on"))?.dataset.t === "console");
 
 /* ---------- Wi-Fi (onglet Système, Pi avec Wi-Fi) ---------- */
 let WF = null, wfT = 0, wfOn = false, wfScanList = [];

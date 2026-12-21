@@ -570,6 +570,35 @@ def catalog():
     return out
 
 
+def web_port(m, conf):
+    """Port de la page du plugin : un nombre, ou le nom du réglage qui le donne."""
+    wp = m["web_port"]
+    if isinstance(wp, str):
+        try:
+            wp = int(conf.get(wp) or 0) or None
+        except ValueError:
+            wp = None
+    return wp
+
+
+def running(pid):
+    """Plugin installé et en marche, pour la console : son état publié et le port de sa page, sinon None.
+    Sans systemd : le dossier /run du plugin n'existe que pendant qu'il tourne, et un état périmé veut dire
+    qu'il ne répond plus. Assez léger pour être relu chaque seconde."""
+    d = os.path.join(ROOT, pid)
+    if not ID_RX.match(pid) or pid in RESERVED:
+        return None
+    st = read_status(pid)
+    if not st or st["stale"]:
+        return None
+    try:
+        m = manifest_cached(d)
+    except ValueError:
+        return None
+    return {"id": pid, "name": m["name"], "version": m["version"], "status": st,
+            "actions": [a["id"] for a in m["actions"]], "web_port": web_port(m, merged_conf(m))}
+
+
 def listing():
     ids = installed_ids()
     states = unit_states(ids)
@@ -582,12 +611,7 @@ def listing():
             plugins.append({"id": pid, "name": pid, "error": str(e), "service": states.get(pid, {})})
             continue
         conf = merged_conf(m)
-        wp = m["web_port"]
-        if isinstance(wp, str):
-            try:
-                wp = int(conf.get(wp) or 0) or None
-            except ValueError:
-                wp = None
+        wp = web_port(m, conf)
         plugins.append(dict(m, conf=conf, web_port=wp, service=states.get(pid, {}),
                             status=read_status(pid),
                             missing=[c for c in m["requires"] if not shutil.which(c)],

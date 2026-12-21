@@ -12,7 +12,7 @@ import audiopitx_backup as backup
 import audiopitx_plugins as plugins
 import audiopitx_wifi as wifi
 
-VERSION = "2.14.0"
+VERSION = "2.15.0"
 CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 BANDS_FLAG = "/dev/shm/audiopitx-bands"         # rafraîchi tant qu'une page affiche les indicateurs du 10 bandes
 EQ_LIVE = os.environ.get("AUDIOPITX_EQ_LIVE", "/dev/shm/audiopitx-eq")          # réglage en cours (tmpfs)
@@ -604,6 +604,8 @@ class H(BaseHTTPRequestHandler):
                 self.send(200, plugins.listing_for_plugins() if self.plugin_api else plugins.listing())
             except Exception as e:
                 self.send(500, {"error": str(e)})
+        elif path == "/api/console":              # plugins qui ont une carte dans la console, s'ils sont en marche
+            self.send(200, {"recorder": plugins.running("recorder")})
         elif path == "/api/plugins/log":
             try:
                 self.send(200, {"log": plugins.log(query.get("id", ""))})
