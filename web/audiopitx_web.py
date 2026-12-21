@@ -12,7 +12,7 @@ import audiopitx_backup as backup
 import audiopitx_plugins as plugins
 import audiopitx_wifi as wifi
 
-VERSION = "2.10.0"
+VERSION = "2.10.1"
 CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 EQ_LIVE = os.environ.get("AUDIOPITX_EQ_LIVE", "/dev/shm/audiopitx-eq")          # réglage en cours (tmpfs)
 EQ_SAVED = os.environ.get("AUDIOPITX_EQ_SAVED", "/etc/default/audiopitx-eq")    # réglage conservé au redémarrage
@@ -453,7 +453,7 @@ def status():
     emitter = None
     if lv:
         emitter = {k: lv.get(k) for k in ("version", "rate", "bits", "ch", "fpp", "period", "buffer", "fmt",
-                                          "pk", "err", "xrun", "stall", "eq_src", "vban", "mclk", "adc")}
+                                          "pk", "err", "drop", "xrun", "stall", "eq_src", "vban", "mclk", "adc")}
         emitter["expected_pps"] = round(lv["rate"] / lv["fpp"], 1) if lv.get("fpp") else None
         emitter["packet_bytes"] = 28 + lv["fpp"] * lv["ch"] * lv["bits"] // 8
     return {

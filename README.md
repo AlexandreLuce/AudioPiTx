@@ -306,7 +306,7 @@ sur une pastille ouvre la zone correspondante ; bouton ⏻ : éteindre ou redém
 | Onglet       | Contenu                                                                                  |
 |--------------|------------------------------------------------------------------------------------------|
 | **Console**  | Vumètres **entrée** (ADC) et **sortie** (ce qui part sur le réseau) : crête, RMS, crête maintenue, voyant de saturation. **Écouter** : le flux envoyé, joué dans le navigateur. Égaliseur. |
-| **Statut**   | Une rangée par flux. **VBAN** : paquets/s (attendu ≈ 401,7/s à 96 kHz en 24 bits, 375/s en 16 bits), débit, incidents (envois UDP refusés, débordements ALSA). **Sendspin** : connexion à Music Assistant, blocs audio/s, signal. **DLNA** : lecteurs à l'écoute, débit, paquets perdus. **Raspberry Pi** : CPU de l'émetteur, température, durée d'émission. |
+| **Statut**   | Une rangée par flux. **VBAN** : paquets/s (attendu ≈ 401,7/s à 96 kHz en 24 bits, 375/s en 16 bits), débit, incidents (paquets perdus quand le réseau est trop lent, envois UDP refusés, débordements ALSA). **Sendspin** : connexion à Music Assistant, blocs audio/s, signal. **DLNA** : lecteurs à l'écoute, débit, paquets perdus. **Raspberry Pi** : CPU de l'émetteur, température, durée d'émission. |
 | **Flux & réglages** | Chaîne audio, puis les zones Source audio, Flux VBAN, Flux Sendspin et Flux DLNA (voir ci-dessus). |
 | **Plugins**  | Plugins installés (état, réglages, actions, journal) et ajout de plugins : voir *Plugins* plus bas. |
 | **Système**  | Démarrer / arrêter / redémarrer l'émetteur ; état du Pi (modèle, système, mémoire, carte SD, **alimentation** : sous-tension détectée) ; **redémarrer** ou **éteindre** le Pi. **Wi-Fi** (Pi avec Wi-Fi) : réseaux, point d'accès de secours, pays. **Sauvegarde de la configuration** : exporter, restaurer. Détails techniques : paramètres réels de la capture ALSA, émetteur en cours (version, format, tampon, paquets envoyés), journal de l'émetteur. |
@@ -718,6 +718,7 @@ gcc -O2 -o /tmp/test_dsp emitter/test_dsp.c -lasound -lm && /tmp/test_dsp
 | Vumètre au plancher, pas d'erreur                | DOUT mal branché (GPIO20 / broche 38) ou pas de signal  |
 | Voyant de saturation en **sortie** seulement     | Égaliseur ou gain trop poussés : baisser le gain général |
 | Craquements, « débordements ALSA » qui augmentent | Tampon ALSA → 4096, période → 512 ; utiliser l'Ethernet |
+| « Paquets perdus, réseau lent » qui augmentent   | Réseau trop lent pour le flux VBAN (Wi-Fi chargé, Pi loin de la box) : Ethernet, ou 16 bits / 48 kHz. La capture, l'écoute, Sendspin, DLNA et les plugins ne sont pas touchés |
 | Paquets UDP/s à 0                                | Service arrêté : voir le journal sur la page            |
 | Alimentation « sous-tension »                    | Alimentation 5 V trop faible ou câble trop fin (voir § 1 pour chaque modèle) |
 | Pi 3, 4 ou 5 en Wi-Fi : trous dans le son        | Passer en Ethernet, ou couper l'économie d'énergie du Wi-Fi : `sudo iw wlan0 set power_save off` (les réseaux ajoutés depuis la page l'ont déjà coupée) |
@@ -815,7 +816,10 @@ gcc -O2 -o /tmp/test_dsp emitter/test_dsp.c -lasound -lm && /tmp/test_dsp
     `/var/lib/audiopitx-dlna` ;
   - réglage en cours lu dans `/dev/shm/audiopitx-eq` (écrit par la page web, mémoire vive), sinon dans
     `/etc/default/audiopitx-eq` (écrit 2 s après le dernier changement, pour épargner la carte SD) ;
-  - niveaux d'entrée et de sortie, compteurs (paquets, erreurs d'envoi, débordements) publiés
+  - envoi VBAN sans attente : si le réseau est saturé (Wi-Fi lent), le paquet est abandonné et compté
+    (« paquets perdus ») au lieu de bloquer l'émetteur ; la capture ne déborde pas et les autres flux
+    (écoute, Sendspin, DLNA, plugins) restent continus ;
+  - niveaux d'entrée et de sortie, compteurs (paquets, paquets perdus, erreurs d'envoi, débordements) publiés
     20 fois par seconde dans `/dev/shm/audiopitx-level`, lus par la page web : plus de second lecteur
     audio pour le vumètre ;
   - priorité temps réel modérée (`SCHED_FIFO` 20) pour ne pas déborder si le Pi est chargé.

@@ -1376,11 +1376,12 @@ function render(s) {
   setBar("#mTempB", typeof t === "number" ? (t - 20) / 65 : 0, t < 60 ? "var(--ok)" : t < 75 ? "var(--warn)" : "var(--bad)");
   $("#mUp").textContent = dur(s.since_s);
   $("#mUpD").textContent = +sv.NRestarts ? `${sv.NRestarts} redémarrage(s) automatique(s)` : act ? "sans redémarrage automatique" : "—";
-  $("#mErr").textContent = em ? em.err + em.xrun : "—";
-  $("#mErrD").textContent = em ? `${em.err} envoi(s) UDP refusé(s) · ${em.xrun} débordement(s) ALSA` : "—";
+  const drop = em ? em.drop || 0 : 0;                                  // paquets abandonnés : réseau saturé
+  $("#mErr").textContent = em ? em.err + em.xrun + drop : "—";
+  $("#mErrD").textContent = em ? `${drop} paquet(s) perdu(s), réseau lent · ${em.err} envoi(s) UDP refusé(s) · ${em.xrun} débordement(s) ALSA` : "—";
   $("#zvPps").textContent = typeof pps === "number" ? nf(pps, 1) + (exp ? (ok ? " ✓" : " ⚠") : "") : "—";
   $("#zvRate").textContent = mbps === null ? "—" : nf(mbps, 2) + " Mbit/s";
-  $("#zvErr").textContent = em ? String(em.err + em.xrun) : "—";
+  $("#zvErr").textContent = em ? String(em.err + em.xrun + drop) : "—";
   $("#sCapture").textContent = s.capture && s.capture.length
     ? s.capture.map(x => `[${x.card}]\n${x.hw_params}`).join("\n\n")
     : "Aucune capture en cours.\n\n" + (s.cards || "");

@@ -38,7 +38,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define VERSION          "1.8"
+#define VERSION          "1.9"
 #define VBAN_HEADER      28
 #define VBAN_MAX_PACKET  1464
 #define VBAN_MAX_DATA    (VBAN_MAX_PACKET - VBAN_HEADER)
@@ -427,7 +427,7 @@ static int write_atomic(const char *path, const char *txt, size_t len)
 }
 
 typedef struct {
-    unsigned long packets, send_err, xruns;
+    unsigned long packets, send_err, xruns, drops;   /* drops : paquets VBAN abandonnés, réseau saturé */
     int stall, vban;                                 /* vban : 1 = paquets envoyés à Music Assistant */
     const char *eq_src;
     int mclk, adc;                                   /* SCKI fournie par le Pi (GPIO4) ; carte : 0 inconnue, 1 à quartz, 2 sans */
@@ -464,12 +464,12 @@ static void write_levels(const char *path, meters_t *m, const dsp_t *d, const st
     clock_gettime(CLOCK_REALTIME, &ts);
     n = snprintf(buf, sizeof buf,
         "{\"t\":%.3f,\"pid\":%d,\"version\":\"" VERSION "\",\"rate\":%u,\"bits\":%d,\"ch\":%d,\"fpp\":%d,"
-        "\"period\":%lu,\"buffer\":%lu,\"fmt\":\"%s\",\"pk\":%lu,\"err\":%lu,\"xrun\":%lu,\"stall\":%d,\"mix\":%.3f,"
+        "\"period\":%lu,\"buffer\":%lu,\"fmt\":\"%s\",\"pk\":%lu,\"err\":%lu,\"drop\":%lu,\"xrun\":%lu,\"stall\":%d,\"mix\":%.3f,"
         "\"vban\":%d,\"mclk\":%d,\"adc\":%d,\"eq_src\":\"%s\",\"eq\":%s,"
         "\"in\":[[%.1f,%.1f,%d],[%.1f,%.1f,%d]],\"out\":[[%.1f,%.1f,%d],[%.1f,%.1f,%d]]}\n",
         ts.tv_sec + ts.tv_nsec / 1e9, (int)getpid(), rate, bits, out_ch, fpp,
         (unsigned long)period, (unsigned long)buffer, snd_pcm_format_name(fmt),
-        s->packets, s->send_err, s->xruns, s->stall, d->mix, s->vban, s->mclk, s->adc, s->eq_src, eqs,
+        s->packets, s->send_err, s->drops, s->xruns, s->stall, d->mix, s->vban, s->mclk, s->adc, s->eq_src, eqs,
         v[0][0][0], v[0][0][1], m->in[0].clip, v[0][1][0], v[0][1][1], m->in[1].clip,
         v[1][0][0], v[1][0][1], m->out[0].clip, v[1][1][0], v[1][1][1], m->out[1].clip);
     if (n > 0 && n < (int)sizeof buf)
@@ -801,7 +801,7 @@ int main(int argc, char **argv)
     int32_t *cap;
     dsp_t dsp;
     meters_t meters;
-    stats_t stats = { 0, 0, 0, 0, 1, "default", 0, 0 };
+    stats_t stats = { 0, 0, 0, 0, 0, 1, "default", 0, 0 };
     fwatch_t vwatch;
     eqwatch_t watch;
     monitor_t mon[MAX_MONITORS + MAX_PLUGIN_MONITORS];
@@ -1044,8 +1044,14 @@ int main(int argc, char **argv)
                 nu++;
                 if (!stats.vban)
                     ;                                /* flux VBAN arrêté : copies locales seulement */
-                else if (send(sock, pkt, VBAN_HEADER + fpp * frame_bytes, 0) < 0) {
-                    if (stats.send_err++ % 1000 == 0)
+                /* Sans attente : réseau saturé (Wi-Fi lent…), le paquet est abandonné et la capture continue.
+                 * Avant, l'envoi attendait : le tampon de capture débordait et tous les flux avaient un trou. */
+                else if (send(sock, pkt, VBAN_HEADER + fpp * frame_bytes, MSG_DONTWAIT) < 0) {
+                    if (errno == EAGAIN || errno == EWOULDBLOCK || errno == ENOBUFS) {
+                        if (stats.drops++ % 1000 == 0)
+                            logmsg("Réseau saturé : paquets VBAN abandonnés (%lu), la capture et les autres flux continuent",
+                                   stats.drops);
+                    } else if (stats.send_err++ % 1000 == 0)
                         logmsg("Envoi UDP impossible (%lu) : %s", stats.send_err, strerror(errno));
                 } else
                     stats.packets++;
