@@ -13,7 +13,7 @@ Un plugin est un dossier avec un fichier plugin.json (voir le README) :
 
 Bibliothèque standard uniquement ; les opérations longues (téléchargement, pip) tournent en tâche de fond.
 """
-import io, json, os, re, shutil, stat, subprocess, tempfile, threading, time, urllib.request, zipfile
+import hmac, io, json, os, re, secrets, shutil, stat, subprocess, tempfile, threading, time, urllib.request, zipfile
 
 ROOT = os.environ.get("AUDIOPITX_PLUGINS", "/opt/audiopitx-plugins")          # plugins installés
 LIB = os.path.join(ROOT, "lib")                                                 # audiopitx_plugin.py
@@ -33,6 +33,8 @@ ENV_RESERVED = {"PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LANGUAGE", 
                 "STATE_DIRECTORY", "RUNTIME_DIRECTORY", "INVOCATION_ID", "JOURNAL_STREAM", "NOTIFY_SOCKET"}
 ENV_PREFIXES = ("AUDIOPITX_", "PYTHON", "LD_", "LC_", "SYSTEMD_")
 GROUPS = ("audio", "gpio", "i2c", "spi", "dialout", "video")
+# Parties de l'API de la page web qu'un plugin peut piloter (champ « api » de plugin.json), avec un jeton à lui
+APIS = ("eq", "plugins")
 TYPES = ("text", "password", "number", "bool", "select", "url")
 INTERP = {"python3": "/usr/bin/python3", "sh": "/bin/sh", "bash": "/bin/bash"}
 MAX_ZIP = 20 << 20                  # archive envoyée ou téléchargée
@@ -90,6 +92,52 @@ def unit_name(pid):
 
 def conf_path(pid):
     return os.path.join(CONF_DIR, PREFIX + pid)
+
+
+def token_path(pid):
+    """Jeton d'accès à l'API d'un plugin qui déclare « api » : à part des réglages (que /api/plugins renvoie)."""
+    return os.path.join(CONF_DIR, PREFIX + pid + ".token")
+
+
+def ensure_token(m):
+    path = token_path(m["id"])
+    if not m["api"]:
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+        return
+    if not os.path.exists(path):
+        write_atomic(path, f"AUDIOPITX_API_TOKEN={secrets.token_hex(24)}\n", 0o600)
+    _TOKENS.clear()
+
+
+_TOKENS = {}                        # jeton -> (id du plugin, droits), relu au plus toutes les 10 s
+_TOKENS_T = [0.0]
+
+
+def token_lookup(tok):
+    """(id, droits) du plugin à qui appartient ce jeton, ou None."""
+    if not tok or len(tok) > 100:
+        return None
+    if not _TOKENS or time.time() - _TOKENS_T[0] > 10:
+        found = {}
+        for pid in installed_ids():
+            try:
+                m = manifest_cached(os.path.join(ROOT, pid))
+                with open(token_path(pid), encoding="utf-8") as f:
+                    t = f.read().strip().partition("=")[2]
+            except (OSError, ValueError):
+                continue
+            if m["api"] and t:
+                found[t] = (pid, tuple(m["api"]))
+        _TOKENS.clear()
+        _TOKENS.update(found)
+        _TOKENS_T[0] = time.time()
+    for t, v in _TOKENS.items():
+        if hmac.compare_digest(t, tok):
+            return v
+    return None
 
 
 def write_atomic(path, txt, mode=0o644):
@@ -256,6 +304,10 @@ def load_manifest(d):
     if not isinstance(pkgs, list) or len(pkgs) > 10 or any(not isinstance(p, str) or not PKG_RX.match(p) for p in pkgs):
         raise ValueError("plugin.json : « apt » : liste de paquets Debian (10 max)")
     out["apt"] = pkgs
+    apis = m.get("api") or []
+    if not isinstance(apis, list) or any(a not in APIS for a in apis):
+        raise ValueError(f"plugin.json : « api » possibles : {', '.join(APIS)}")
+    out["api"] = sorted(set(apis))
     out["settings"] = _settings(m.get("settings"))
 
     acts = m.get("actions") or []
@@ -358,6 +410,7 @@ Environment=PYTHONPATH={LIB}
 Environment=PYTHONUNBUFFERED=1
 Environment=PYTHONDONTWRITEBYTECODE=1
 EnvironmentFile=-{conf_path(m['id'])}
+{"EnvironmentFile=-" + token_path(m['id']) if m["api"] else "# Pas d'accès à l'API de la page web (champ « api » de plugin.json)"}
 WorkingDirectory={d}
 ExecStart={' '.join(_q(a) for a in exe)}
 # Utilisateur sans droits créé par systemd, système en lecture seule sauf ses dossiers
@@ -387,6 +440,7 @@ WantedBy=multi-user.target
 
 def write_unit(m):
     """Écrit le service s'il a changé ; renvoie True dans ce cas (daemon-reload à faire)."""
+    ensure_token(m)
     path = os.path.join(UNIT_DIR, unit_name(m["id"]))
     txt = unit_text(m)
     try:
@@ -485,9 +539,12 @@ def read_status(pid):
         return None
     age = time.time() - (st.get("t") or 0)
     items = st.get("items") if isinstance(st.get("items"), list) else []
+    data = st.get("data") if isinstance(st.get("data"), dict) else {}
+    data = {str(k)[:40]: (v[:200] if isinstance(v, str) else v) for k, v in list(data.items())[:20]
+            if v is None or isinstance(v, (bool, int, float, str))}
     return {"text": str(st.get("text", ""))[:300], "ok": st.get("ok") if st.get("ok") in (True, False, None) else None,
             "items": [[str(i[0])[:60], str(i[1])[:300]] for i in items[:20] if isinstance(i, list) and len(i) == 2],
-            "stale": age > STATUS_MAX_AGE}
+            "data": data, "stale": age > STATUS_MAX_AGE}
 
 
 def catalog():
@@ -502,7 +559,7 @@ def catalog():
             m = manifest_cached(d)
         except ValueError:
             continue
-        out.append({k: m[k] for k in ("id", "name", "version", "description", "author", "apt")})
+        out.append({k: m[k] for k in ("id", "name", "version", "description", "author", "apt", "api")})
     return out
 
 
@@ -532,6 +589,23 @@ def listing():
     with LOCK:
         job = dict(JOB)
     return {"plugins": plugins, "catalog": catalog(), "job": job or None}
+
+
+def listing_for_plugins():
+    """Ce qu'un plugin voit des autres (jeton « plugins ») : ni réglages (mots de passe) ni journal."""
+    ids = installed_ids()
+    states = unit_states(ids)
+    out = []
+    for pid in ids:
+        try:
+            m = manifest_cached(os.path.join(ROOT, pid))
+        except ValueError:
+            continue
+        sv = states.get(pid, {})
+        out.append({"id": pid, "name": m["name"], "version": m["version"], "actions": [a["id"] for a in m["actions"]],
+                    "active": sv.get("ActiveState") == "active", "enabled": sv.get("UnitFileState") == "enabled",
+                    "status": read_status(pid) if sv.get("ActiveState") == "active" else None})
+    return {"plugins": out}
 
 
 def log(pid, n=80):
@@ -819,7 +893,8 @@ def uninstall(pid):
         m = _manifest(pid)
         unit = unit_name(pid)
         run("systemctl", "disable", "--now", unit)
-        for p in (os.path.join(UNIT_DIR, unit), conf_path(pid), f"/dev/shm/audiopitx-monitor-plugin-{pid}"):
+        for p in (os.path.join(UNIT_DIR, unit), conf_path(pid), token_path(pid),
+                  f"/dev/shm/audiopitx-monitor-plugin-{pid}"):
             try:
                 os.unlink(p)
             except OSError:

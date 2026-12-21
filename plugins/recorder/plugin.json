@@ -1,7 +1,7 @@
 {
   "id": "recorder",
   "name": "Enregistreur",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "author": "AudioPiTx",
   "description": "Enregistre l'entrée ligne (après l'égaliseur) en fichiers WAV ou FLAC sur la carte SD, dès que le son arrive ou à la demande ; commandes en direct (démarrer, arrêter, nouveau fichier, suspendre l'automatique). Les enregistrements se téléchargent depuis sa page.",
   "exec": ["python3", "main.py"],

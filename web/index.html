@@ -1925,7 +1925,7 @@ function plBuild(p) {
         <div class="zact"><span class="dirty">Modifications non enregistrées</span>
           <button class="btn sm" type="reset">Annuler</button><button class="btn primary" type="submit" disabled>Appliquer</button></div></form>` : ""}
       <details class="pllog"><summary>Journal</summary><pre data-log>…</pre></details>
-      <div class="plfoot"><small>${esc([p.author && "par " + p.author, p.id, p.venv && "dépendances Python installées"].filter(Boolean).join(" · "))}${p.homepage ? ` · <a href="${esc(p.homepage)}" target="_blank" rel="noopener">site</a>` : ""}</small>
+      <div class="plfoot"><small>${esc([p.author && "par " + p.author, p.id, p.venv && "dépendances Python installées", apiText(p.api)].filter(Boolean).join(" · "))}${p.homepage ? ` · <a href="${esc(p.homepage)}" target="_blank" rel="noopener">site</a>` : ""}</small>
         <button class="btn sm" type="button" data-restart>Redémarrer</button>
         <button class="btn sm danger" type="button" data-del>Désinstaller</button></div>
     </div>`;
@@ -2010,7 +2010,13 @@ function plUpdate(el, p) {
   if (form && !form.classList.contains("dirty")) fillForm(form, p.conf || {});
 }
 
-function plSig(p) { return JSON.stringify([p.version, p.name, p.description, p.settings, p.actions, p.error, p.venv]); }
+// Droits « api » d'un plugin : ce qu'il peut piloter dans AudioPiTx
+function apiText(a) {
+  const n = {eq: "l'égaliseur et le gain d'entrée", plugins: "les actions des autres plugins"};
+  return (a || []).length ? "Pilote " + a.map(x => n[x] || x).join(" et ") : "";
+}
+
+function plSig(p) { return JSON.stringify([p.version, p.name, p.description, p.settings, p.actions, p.error, p.venv, p.api]); }
 
 function renderPl(d) {
   PLUG = d;
@@ -2034,7 +2040,7 @@ function renderPl(d) {
   const cat = d.catalog.map(c => {
     const v = inst[c.id], same = v === c.version;
     const lab = v === undefined ? "Installer" : same ? "Installé" : `Mettre à jour (${v} → ${c.version})`;
-    const apt = (c.apt || []).length ? `<em>Installe aussi : ${esc(c.apt.join(", "))}</em>` : "";
+    const apt = [(c.apt || []).length && `Installe aussi : ${c.apt.join(", ")}`, apiText(c.api)].filter(Boolean).map(t => `<em>${esc(t)}</em>`).join("");
     return `<div class="cat"><span class="zi">${PL_ICON}</span><div class="cinfo"><b>${esc(c.name)}<small>${esc(c.version)}</small></b><span>${esc(c.description)}</span>${apt}</div>
       <button class="btn sm" type="button" data-cat="${esc(c.id)}"${same || running ? " disabled" : ""}>${esc(lab)}</button></div>`;
   }).join("") || '<p class="hint">Aucun plugin fourni (relancer install.sh).</p>';

@@ -9,6 +9,8 @@ Un plugin tourne comme service systemd « audiopitx-plugin-ID », sous un utilis
     ap.level()                             # niveaux publiés par l'émetteur (20 fois par seconde), ou None
     ap.status("Signal présent", ok=True, Niveau="-12 dBFS")   # état affiché dans la page web
     ap.command()                           # bouton d'action pressé dans la page web, ou None
+    ap.eq()  /  ap.set_eq(b1_gain=3.0)     # égaliseur : lu, modifié (manifeste : "api": ["eq"])
+    ap.plugins()  /  ap.plugin_command("recorder", "start")   # autres plugins ("api": ["plugins"])
     with ap.Audio() as audio:              # copie du flux audio (après l'égaliseur)
         for pkt in audio:                  # pkt.pcm : octets PCM entrelacés (16 ou 24 bits, petit-boutiste)
             ...
@@ -16,10 +18,10 @@ Un plugin tourne comme service systemd « audiopitx-plugin-ID », sous un utilis
 
 Dossiers : ap.STATE_DIR (données conservées, /var/lib/private/audiopitx-plugin-ID), ap.RUN_DIR (tmpfs).
 """
-import json, os, signal, socket, threading, time
+import json, os, signal, socket, threading, time, urllib.error, urllib.request
 from collections import namedtuple
 
-__version__ = "1.0.1"
+__version__ = "1.1.0"
 
 PLUGIN_ID = os.environ.get("AUDIOPITX_PLUGIN_ID", "dev")
 PLUGIN_DIR = os.environ.get("AUDIOPITX_PLUGIN_DIR") or os.getcwd()
@@ -29,6 +31,8 @@ SHM = os.environ.get("AUDIOPITX_SHM", "/dev/shm")
 LEVEL = os.path.join(SHM, "audiopitx-level")
 MONITOR = os.path.join(SHM, f"audiopitx-monitor-plugin-{PLUGIN_ID}")
 STATUS = os.path.join(RUN_DIR, "status.json")
+API = os.environ.get("AUDIOPITX_API", "http://127.0.0.1")
+API_TOKEN = os.environ.get("AUDIOPITX_API_TOKEN", "")      # plugins qui déclarent "api" dans plugin.json
 CMD = os.path.join(RUN_DIR, "cmd")
 
 # Fréquences VBAN (index dans l'en-tête de paquet)
@@ -80,14 +84,18 @@ def _write_atomic(path, txt):
     os.replace(tmp, path)
 
 
-def status(text="", ok=True, **items):
+def status(text="", ok=True, data=None, **items):
     """État affiché dans la carte du plugin : une phrase, une couleur (ok=True vert, False orange,
     None gris) et des lignes « clé : valeur ». La page le considère périmé au bout de 30 s : le
-    republier régulièrement (même inchangé) si le plugin vit longtemps sans changement."""
-    data = {"t": time.time(), "text": str(text), "ok": ok,
-            "items": [[str(k).replace("_", " "), str(v)] for k, v in items.items()]}
+    republier régulièrement (même inchangé) si le plugin vit longtemps sans changement.
+    data : petit dictionnaire (valeurs simples) lisible par les autres plugins, par exemple
+    {"recording": True} ; non affiché."""
+    st = {"t": time.time(), "text": str(text), "ok": ok,
+          "items": [[str(k).replace("_", " "), str(v)] for k, v in items.items()]}
+    if data:
+        st["data"] = data
     try:
-        _write_atomic(STATUS, json.dumps(data, ensure_ascii=False))
+        _write_atomic(STATUS, json.dumps(st, ensure_ascii=False))
     except OSError as e:
         log("État non publié :", e)
 
@@ -101,6 +109,58 @@ def command():
         return act or None
     except OSError:
         return None
+
+
+class ApiError(Exception):
+    """Appel refusé ou impossible (page web arrêtée, droit "api" non déclaré, plugin inconnu…)."""
+
+
+def api(method, path, body=None, timeout=3.0):
+    """Appel de l'API de la page web d'AudioPiTx (JSON). Les droits viennent du champ "api" de plugin.json :
+    "eq" (GET et POST /api/eq), "plugins" (GET /api/plugins, POST /api/plugins action « command »). Sans mot de
+    passe sur la page web, tout est ouvert ; avec, seul ce qui est déclaré passe."""
+    hdr = {"X-AudioPiTx": "1", "Content-Type": "application/json"}
+    if API_TOKEN:
+        hdr["X-AudioPiTx-Token"] = API_TOKEN
+    data = None if body is None else json.dumps(body).encode()
+    req = urllib.request.Request(API + path, data, hdr, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.loads(r.read() or b"null")
+    except urllib.error.HTTPError as e:
+        try:
+            msg = json.loads(e.read()).get("error")
+        except Exception:
+            msg = None
+        raise ApiError(msg or f"HTTP {e.code}") from None
+    except (OSError, ValueError) as e:
+        raise ApiError(str(e)) from None
+
+
+def eq():
+    """Réglages de l'égaliseur et du gain d'entrée (dictionnaire : bypass, gain, in_gain, b1_gain, b1_freq, b1_q,
+    b1_kill, b1_byp, b1_shelf… b4_*). Lus dans le relevé de l'émetteur (sans appel réseau) s'il tourne."""
+    lv = level()
+    if lv and isinstance(lv.get("eq"), dict):
+        return dict(lv["eq"])
+    return api("GET", "/api/eq")
+
+
+def set_eq(**patch):
+    """Change des réglages de l'égaliseur (mêmes clés que eq()), appliqués en direct et sans clic ; renvoie les
+    réglages complets (bornés par la page web). Pas plus de 20 appels par seconde."""
+    return api("POST", "/api/eq", patch)
+
+
+def plugins():
+    """Plugins installés : liste de dictionnaires id, name, version, active (bool), actions (identifiants),
+    status (text, ok, items, data : l'état publié par le plugin, ou None)."""
+    return api("GET", "/api/plugins").get("plugins", [])
+
+
+def plugin_command(pid, action):
+    """Déclenche une action d'un autre plugin (identifiant déclaré dans son plugin.json « actions »)."""
+    return api("POST", "/api/plugins", {"action": "command", "id": pid, "command": action})
 
 
 def level():

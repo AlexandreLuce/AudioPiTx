@@ -410,7 +410,10 @@ def main():
                     else:
                         text, ok = "Arrêté (bouton « Démarrer », ou reprendre l'automatique)", None
                     STATE["state"] = text
-                    ap.status(text, ok, **items)
+                    # état lisible par les autres plugins (surface de contrôle MIDI…)
+                    ap.status(text, ok, data={"recording": bool(rec), "forced": STATE["forced"], "auto": STATE["auto"],
+                                              "hold": STATE["hold"], "format": FORMAT,
+                                              "file": rec.name if rec else None}, **items)
         finally:
             finish()
 

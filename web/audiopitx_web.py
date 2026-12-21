@@ -12,7 +12,7 @@ import audiopitx_backup as backup
 import audiopitx_plugins as plugins
 import audiopitx_wifi as wifi
 
-VERSION = "2.12.0"
+VERSION = "2.13.0"
 CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 EQ_LIVE = os.environ.get("AUDIOPITX_EQ_LIVE", "/dev/shm/audiopitx-eq")          # réglage en cours (tmpfs)
 EQ_SAVED = os.environ.get("AUDIOPITX_EQ_SAVED", "/etc/default/audiopitx-eq")    # réglage conservé au redémarrage
@@ -515,7 +515,23 @@ class H(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    # Ce qu'un plugin peut faire avec son jeton (champ « api » de son plugin.json) : méthode, chemin -> droit
+    PLUGIN_API = {("GET", "/api/eq"): "eq", ("POST", "/api/eq"): "eq",
+                  ("GET", "/api/plugins"): "plugins", ("POST", "/api/plugins"): "plugins"}
+
     def guard(self):
+        self.plugin_api = None
+        tok = self.headers.get("X-AudioPiTx-Token")
+        if tok:
+            # Appel d'un plugin : son jeton seul compte (mot de passe de la page ou non), limité à ce qu'il a déclaré
+            who = plugins.token_lookup(tok)
+            need = self.PLUGIN_API.get((self.command, self.path.split("?", 1)[0]))
+            if who and need in who[1]:
+                self.plugin_api = who
+                return True
+            self.close_connection = True
+            self.send(403, {"error": "jeton de plugin invalide, ou droit non déclaré dans son plugin.json (« api »)"})
+            return False
         if self.auth_ok():
             return True
         self.send_response(401)
@@ -561,7 +577,7 @@ class H(BaseHTTPRequestHandler):
             self.stream_audio()
         elif path == "/api/plugins":
             try:
-                self.send(200, plugins.listing())
+                self.send(200, plugins.listing_for_plugins() if self.plugin_api else plugins.listing())
             except Exception as e:
                 self.send(500, {"error": str(e)})
         elif path == "/api/plugins/log":
@@ -865,6 +881,8 @@ class H(BaseHTTPRequestHandler):
     def plugin_cmd(self, body):
         """Gestion des plugins : installation (catalogue, adresse), activation, réglages, actions, désinstallation."""
         action, pid = body.get("action"), body.get("id")
+        if self.plugin_api and action != "command":
+            return self.send(403, {"error": "un plugin peut seulement déclencher les actions des autres plugins"})
         try:
             if action == "install":
                 if body.get("url"):

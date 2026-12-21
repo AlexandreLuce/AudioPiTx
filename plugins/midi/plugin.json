@@ -1,0 +1,21 @@
+{
+  "id": "midi",
+  "name": "Surface de contrôle MIDI",
+  "version": "1.0.0",
+  "author": "AudioPiTx",
+  "description": "Un contrôleur MIDI USB (Akai MPK mini…) règle l'égaliseur et le gain d'entrée avec ses boutons, et démarre ou arrête l'enregistrement (manuel ou automatique) avec ses pads. Sa page associe chaque commande par apprentissage et écrit un préréglage dans le MPK mini.",
+  "exec": ["python3", "main.py"],
+  "groups": ["audio"],
+  "api": ["eq", "plugins"],
+  "web_port": "WEB_PORT",
+  "settings": [
+    {"key": "DEVICE", "label": "Contrôleur MIDI", "type": "text", "default": "auto",
+     "help": "auto : le premier branché (un MPK mini en priorité) ; sinon une partie de son nom, par exemple MPK"},
+    {"key": "KNOB_MODE", "label": "Boutons rotatifs", "type": "select", "default": "direct",
+     "options": [["direct", "Direct : le réglage suit le bouton"],
+                 ["pickup", "Rattrapage : le bouton agit quand il passe par la valeur actuelle"]],
+     "help": "Rattrapage : pas de saut quand le réglage a été changé ailleurs (page web, appli)"},
+    {"key": "WEB_PORT", "label": "Port de la page de configuration", "type": "number", "min": 1024,
+     "max": 65535, "step": 1, "default": 8942}
+  ]
+}

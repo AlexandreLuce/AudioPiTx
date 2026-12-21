@@ -28,7 +28,8 @@ au Pi devient une source écoutable sur tous les lecteurs de la maison, avec ou 
   réseau ; **sauvegarde de la configuration** dans un fichier, restaurable sur un autre Pi.
 - **Plugins** : fonctions ajoutées depuis la page web, aucune installée d'office (alerte quand le son arrive,
   enregistreur WAV ou FLAC, **analyse audio** : spectre, rapport signal/bruit, ronflement secteur, diaphonie…,
-  diffusion dans un salon vocal Discord, ou les vôtres), chacune dans un service isolé qui reçoit une copie du son.
+  diffusion dans un salon vocal Discord, **surface de contrôle MIDI** : un Akai MPK mini règle l'égaliseur et
+  pilote l'enregistreur, ou les vôtres), chacune dans un service isolé qui reçoit une copie du son.
 - **Léger** : émetteur en C, environ 15 % d'un cœur du Pi 2, égaliseur compris.
 
 > **In English:** AudioPiTx turns a Raspberry Pi (2, 3, 4 or 5) with an I2S ADC board (WM8782 with crystal, or PCM1802
@@ -44,7 +45,8 @@ au Pi devient une source écoutable sur tous les lecteurs de la maison, avec ou 
 > French) shows input and output **level meters**, lets you **listen to the stream in the browser** (~0.25 s
 > latency), turns each stream on and off, and installs and manages sandboxed **plugins** (signal-triggered
 > webhook for Home Assistant, WAV/FLAC recorder, audio analyzer (RMS/peak, SNR, clipping, L/R balance, DC offset,
-> FFT spectrum, mains hum, crosstalk), Discord voice channel bot, or your own: a `plugin.json` manifest plus a program that receives a
+> FFT spectrum, mains hum, crosstalk), Discord voice channel bot, MIDI control surface (a USB controller such as
+> an Akai MPK mini drives the equalizer and the recorder), or your own: a `plugin.json` manifest plus a program that receives a
 > copy of the audio). On Wi-Fi models it manages networks from the page and opens a **fallback access point**
 > when the Pi loses its network; the whole configuration can be **exported and restored** on another Pi.
 > An Android companion app, [AudioPiTx Companion](https://github.com/AlexandreLuce/AudioPiTx-AndroidCompanion),
@@ -603,6 +605,7 @@ Plugins fournis :
 | **Alerte de signal**  | Appelle une adresse web quand le son arrive, puis après un silence réglable : allumer un ampli ou lancer une scène Home Assistant (webhook), notification (ntfy.sh)… Corps JSON `{"event": "on", "level_db": -12.5}` en POST. Boutons de test. |
 | **Enregistreur**      | Enregistre l'entrée en **WAV** ou **FLAC** (sans perte, 40 à 60 % de la taille du WAV ; format de la source) sur la carte SD, quand le son arrive ou à la demande, avec quelques secondes de **pré-enregistrement** ; fichiers découpés, plus anciens effacés au-delà de la place permise, arrêt si la carte se remplit. Voir ci-dessous. |
 | **Analyse audio**     | Page de mesure de l'entrée (port 8941) : RMS et crête en dBFS, rapport signal/bruit, saturation, déséquilibre gauche/droite, composante continue, spectre FFT, ronflement secteur 50 Hz et harmoniques, diaphonie entre canaux. Voir ci-dessous. |
+| **Surface de contrôle MIDI** | Un contrôleur MIDI USB (Akai MPK mini…) règle l'égaliseur et le gain d'entrée avec ses boutons rotatifs, et démarre ou arrête l'enregistrement (manuel ou automatique) avec ses pads. Page de configuration (port 8942) : associations par apprentissage, activité MIDI, préréglage écrit dans le MPK mini. Voir ci-dessous. |
 | **Discord**           | Diffuse l'entrée dans un **salon vocal Discord** par un bot : en permanence, quand le son arrive (quitte le salon après un silence réglable) ou à la demande ; se tait pendant les silences. Opus au débit du salon, chiffrement de bout en bout DAVE. Voir ci-dessous. |
 
 ### Plugin Discord
@@ -638,7 +641,7 @@ Réglages : démarrage **automatique** (quand le son dépasse le seuil, arrêt a
 demande** ; format **WAV** ou **FLAC** (compression 0 à 8, 5 par défaut) ; pré-enregistrement (0 à 10 s gardées
 avant le déclenchement, pour ne pas couper le début) ; durée d'un fichier, place maximale, place à laisser libre.
 Les boutons de la carte (et de sa page, port 8940, rafraîchie toutes les 5 s) pilotent l'enregistrement **sans
-redémarrer le plugin** :
+redémarrer le plugin** (aussi depuis les pads d'un contrôleur MIDI, avec le plugin Surface de contrôle MIDI) :
 
 | Bouton                        | Effet                                                                                   |
 |-------------------------------|-----------------------------------------------------------------------------------------|
@@ -676,9 +679,46 @@ Processeur, page fermée / ouverte : Pi 3 9 % / 18 % d'un cœur, Pi 2 18 % / 39 
 
 ![Page du plugin Analyse audio sur un Pi 3 pendant de la musique : RMS −24 dBFS, facteur de crête 13 dB, canaux équilibrés (corrélation 0,95), spectre de la musique, aucun ronflement ni sinus de test détecté](docs/img/plugin-analyse.png)
 
+### Plugin Surface de contrôle MIDI
+
+Brancher le contrôleur en USB sur le Pi (il est reconnu en quelques secondes, et retrouvé s'il est débranché puis
+rebranché), installer le plugin puis l'activer. Sa page (lien **Ouvrir sa page**, port 8942) montre le dessin du
+contrôleur avec la fonction de chaque bouton et sa valeur ; un clic sur un bouton ou un pad change sa fonction, et
+**Apprendre** associe une fonction à la prochaine commande touchée sur le contrôleur (CC, note ou pitch bend, sur
+n'importe quel canal). Le panneau **Activité MIDI** affiche ce que le contrôleur envoie.
+
+| Fonction                    | Commande                                                                          |
+|-----------------------------|-----------------------------------------------------------------------------------|
+| **Gain d'entrée, gain général** | Bouton rotatif : −24 à +12 dB par pas de 0,5 dB                              |
+| **Bandes 1 à 4**            | Bouton rotatif : gain (±12 dB), fréquence (bornes de la bande, échelle logarithmique), largeur Q ; pad : kill, hors service |
+| **Bande choisie**           | Quatre pads choisissent la bande ; trois boutons rotatifs règlent alors son gain, sa fréquence ou son Q, un pad son kill |
+| **Bypass, égaliseur à plat**| Pad : bypass marche / arrêt ; les 4 bandes à 0 dB, sans kill ni bande hors service |
+| **Enregistreur**            | Pad : démarrer / arrêter, automatique marche / arrêt, nouveau fichier (s'il est installé et en marche) |
+
+Associations par défaut (préréglage AudioPiTx du MPK mini) : K1 à K4 gain des bandes 1 à 4, K5 gain d'entrée,
+K6 gain général, K7 et K8 fréquence et Q de la bande choisie ; pads 1 à 4 de la banque A : kill des bandes 1 à 4,
+pad 5 : bypass, 6 : nouveau fichier, 7 : enregistrer / arrêter, 8 : automatique ; banque B : pads 1 à 4 choisissent
+la bande, pad 5 : égaliseur à plat.
+
+Avec un **Akai MPK mini mk2**, la page lit les 4 programmes mémorisés dans le contrôleur (SysEx) et peut :
+**Utiliser ce programme** (les associations suivent ses boutons et ses pads), ou **Écrire le préréglage AudioPiTx**
+dans un programme : pads sur le canal 10 (notes 36 à 51, sans maintien), boutons rotatifs en CC 70 à 77, canal et
+octave du clavier gardés. Les pads ne jouent alors pas de notes du clavier, et le joystick (CC 1) ne tourne aucun
+bouton. L'original est sauvegardé avant la première écriture (**Remettre l'original**), et chaque écriture est
+relue pour vérification. Sur le MPK mini, maintenir **PROG SELECT** et toucher un pad choisit le programme.
+Si le contrôleur envoie sur un canal où rien n'est associé (un autre programme), la page le signale.
+
+Réglages : contrôleur (auto : le premier branché, un MPK mini en priorité ; ou une partie de son nom), boutons
+rotatifs **direct** (le réglage suit le bouton) ou **rattrapage** (le bouton n'agit qu'en passant par la valeur
+actuelle : pas de saut si le réglage a été changé depuis la page ou l'appli). Les changements sont envoyés au plus
+20 fois par seconde, appliqués en direct sans clic, et suivis aussitôt par la console de la page web. Le plugin lit le
+MIDI brut d'ALSA (`/dev/snd/midiC*D*`, groupe `audio`), sans bibliothèque ; processeur négligeable.
+
+![Page du plugin Surface de contrôle MIDI : dessin de l'Akai MPK mini avec la fonction et la valeur de chaque bouton rotatif et de chaque pad](docs/img/plugin-midi.png)
+
 **Sécurité.** Chaque plugin tourne dans son propre service (`audiopitx-plugin-ID`), sous un **utilisateur sans
 droits créé par systemd** (`DynamicUser`) : système en lecture seule, son propre code compris ; pas d'accès aux
-réglages d'AudioPiTx ni aux autres plugins ; pas d'accès aux périphériques, sauf groupes demandés (`gpio`, `i2c`…) ;
+réglages d'AudioPiTx ni aux autres plugins, sauf ce que son champ `api` déclare (affiché dans le catalogue) ; pas d'accès aux périphériques, sauf groupes demandés (`gpio`, `i2c`…) ;
 mémoire limitée à 300 Mo ; priorité plus basse que l'émetteur et les flux. Les dépendances Python s'installent sous
 l'utilisateur `nobody`, jamais en root. Un plugin peut tout de même utiliser le réseau et lire le son :
 **n'installez que des plugins de confiance**, et protégez la page par un mot de passe si le réseau est partagé.
@@ -717,6 +757,7 @@ Un dossier (ou une archive ZIP de ce dossier) avec un fichier `plugin.json` et l
 | `web_port`   | Port de la page du plugin (lien « Ouvrir sa page »), ou clé du réglage qui le contient      |
 | `apt`        | Paquets Debian nécessaires (10 max, par exemple `["flac"]`) : installés avec le plugin, en root par la page, jamais par le plugin |
 | `groups`     | Accès matériel : `audio`, `gpio`, `i2c`, `spi`, `dialout`, `video`                         |
+| `api`        | API de la page web permise : `eq` (lire et changer l'égaliseur et le gain d'entrée), `plugins` (voir les plugins installés et leur état, déclencher leurs actions). Le plugin reçoit un jeton propre (`AUDIOPITX_API_TOKEN`), valable même si la page a un mot de passe, et limité à ce qu'il déclare |
 | `requires`   | Programmes système nécessaires (`ffmpeg`…) : le plugin ne s'active pas s'ils manquent (à installer avec `apt`) |
 | `requirements.txt` | (fichier à côté de `plugin.json`) dépendances Python, installées dans un environnement propre au plugin |
 
@@ -740,6 +781,9 @@ with ap.Audio() as audio:                      # copie du flux de l'émetteur, a
 
 Aussi : `ap.level()` (niveaux et format publiés par l'émetteur 20 fois par seconde), `ap.peak_db()`,
 `ap.STATE_DIR` (données conservées : `/var/lib/private/audiopitx-plugin-ID`), `ap.stopping` (arrêt demandé).
+Avec `"api"` : `ap.eq()` et `ap.set_eq(b1_gain=3.0, bypass=0)` (clés de `/api/eq`), `ap.plugins()` (plugins
+installés, avec l'état publié par chacun, dont `status["data"]`), `ap.plugin_command("recorder", "start")` ; erreur :
+`ap.ApiError`. Un plugin publie pour les autres un petit dictionnaire avec `ap.status(..., data={"recording": True})`.
 Pour un plugin dans un autre langage : réglages en variables d'environnement, état dans
 `$RUNTIME_DIRECTORY/status.json` (`{"t": heure_unix, "text": "…", "ok": true, "items": [["clé", "valeur"]]}`),
 actions dans `$RUNTIME_DIRECTORY/cmd`, flux audio : écrire chaque seconde le port UDP local où recevoir les paquets
@@ -845,7 +889,7 @@ gcc -O2 -o /tmp/test_dsp emitter/test_dsp.c -lasound -lm && /tmp/test_dsp
 | `web/audiopitx_backup.py`        | Sauvegarde et restauration de la configuration (fichier JSON)          |
 | `web/index.html`                 | Page web : console (écoute, égaliseur), statut, flux & réglages, plugins, système |
 | `plugins/sdk/audiopitx_plugin.py`| Bibliothèque des plugins (réglages, état, niveaux, flux audio, actions) |
-| `plugins/signal-webhook/`, `plugins/recorder/`, `plugins/analyzer/`, `plugins/discord/` | Plugins fournis : Alerte de signal, Enregistreur, Analyse audio, Discord |
+| `plugins/signal-webhook/`, `plugins/recorder/`, `plugins/analyzer/`, `plugins/midi/`, `plugins/discord/` | Plugins fournis : Alerte de signal, Enregistreur, Analyse audio, Surface de contrôle MIDI, Discord |
 
 ### Détails techniques
 - Le noyau Raspberry Pi n'inclut pas de pilote `wm8782` : l'overlay utilise le codec générique
