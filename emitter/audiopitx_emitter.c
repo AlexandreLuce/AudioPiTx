@@ -3,7 +3,7 @@
  *
  *   ADC (ALSA, S32) -> gain d'entrée -> égaliseur paramétrique 4 bandes + gain général (ou bypass) -> paquets VBAN/UDP
  *
- * - Gain d'entrée (-12 à +24 dB) : appliqué avant les vumètres d'entrée et l'égaliseur, même en bypass ; il
+ * - Gain d'entrée (-24 à +12 dB) : appliqué avant les vumètres d'entrée et l'égaliseur, même en bypass ; il
  *   rattrape une source trop faible (les cartes ADC n'ont pas de réglage de gain). Le voyant de saturation de
  *   l'entrée s'allume si la carte sature, ou si le gain fait dépasser la pleine échelle.
  * - Chaque bande : gain, fréquence, largeur (Q), « kill » (bande coupée à -40 dB) et bypass
@@ -94,8 +94,8 @@ static const eq_t EQ_DEFAULT = { 0, 0.0, {
     { 1, 0, 0.0, 100.0, 0.71, 0 }, { 0, 0, 0.0, 400.0, 1.0, 0 }, { 0, 0, 0.0, 2500.0, 1.0, 0 }, { 1, 0, 0.0, 8000.0, 0.71, 0 }
 } };
 
-#define IN_GAIN_MIN (-12.0)
-#define IN_GAIN_MAX 24.0
+#define IN_GAIN_MIN (-24.0)
+#define IN_GAIN_MAX 12.0
 
 static double clampd(double v, double lo, double hi) { return v < lo ? lo : v > hi ? hi : v; }
 

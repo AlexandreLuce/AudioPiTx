@@ -17,7 +17,7 @@ au Pi devient une source écoutable sur tous les lecteurs de la maison, avec ou 
   **Sendspin** (protocole natif de Music Assistant 2.11+ : le Pi y apparaît comme entrée ligne, liaison chiffrée)
   et **DLNA** (serveur de médias et envoi direct vers les lecteurs DLNA/UPnP : PC Windows, Volumio, amplis réseau).
 - **Haute résolution** : 96 kHz / 24 bits stéréo (ou 48 kHz, 16 bits), transmis sans conversion.
-- **Gain d'entrée** (−12 à +24 dB) pour une source trop faible, et **égaliseur paramétrique 4 bandes** : gain,
+- **Gain d'entrée** (−24 à +12 dB) pour adapter le niveau de la source, et **égaliseur paramétrique 4 bandes** : gain,
   fréquence et largeur par bande, *kill* et bypass par bande, gain général, bypass au bit près ; réglages en direct, sans clic.
 - **Page web** (port 80) : vumètres d'entrée et de sortie, **écoute du flux dans le navigateur**,
   marche / arrêt et réglages de chaque flux, statut, redémarrage et extinction propre du Pi.
@@ -40,7 +40,7 @@ au Pi devient une source écoutable sur tous les lecteurs de la maison, avec ou 
 > - **DLNA/UPnP** (built-in media server, or pushed from the web page to Windows Media Player, Volumio, network
 >   amplifiers and smart TVs as WAV, LPCM, FLAC or MP3; latency down to 0.1 s on Volumio).
 >
-> Audio goes through an **input gain** (−12 to +24 dB) and a 4-band **parametric equalizer** (per-band kill and bypass). A built-in web interface (in
+> Audio goes through an **input gain** (−24 to +12 dB) and a 4-band **parametric equalizer** (per-band kill and bypass). A built-in web interface (in
 > French) shows input and output **level meters**, lets you **listen to the stream in the browser** (~0.25 s
 > latency), turns each stream on and off, and installs and manages sandboxed **plugins** (signal-triggered
 > webhook for Home Assistant, WAV/FLAC recorder, audio analyzer (RMS/peak, SNR, clipping, L/R balance, DC offset,
@@ -346,7 +346,7 @@ la relaie ; sans auditeur, rien n'est copié. Débit vers le navigateur : enviro
 
 ### Gain d'entrée
 
-Les cartes ADC n'ont pas de réglage de niveau : le bouton **Gain d'entrée** de la carte *Niveaux* (−12 à +24 dB,
+Les cartes ADC n'ont pas de réglage de niveau : le bouton **Gain d'entrée** de la carte *Niveaux* (−24 à +12 dB,
 par pas de 0,5 dB, double-clic : 0 dB) relève une source trop faible, ou baisse une source trop forte. Il agit
 **avant** l'égaliseur et les vumètres d'entrée, et reste appliqué en bypass. Viser des crêtes d'entrée vers −6 dBFS :
 le voyant rouge de l'entrée s'allume si la carte sature (baisser alors le niveau de la source : le gain n'y peut
@@ -662,7 +662,7 @@ d'entrée à 0 dB pour mesurer la carte seule.
 |----------------------------|----------------------------------------------------------------------------------------|
 | **Niveaux**                | RMS et crête en dBFS par canal (instantané, sur 1 s, crête maximale), facteur de crête, historique de 60 s |
 | **Rapport signal/bruit**   | Niveau moyen du son face au bruit de fond. Bruit : estimé seul dans les silences de la dernière minute, ou **mesuré** (bouton *Mesurer le bruit de fond*, 5 s, source coupée) et retenu. Plage dynamique (sinus pleine échelle / bruit) |
-| **Sinus de test**          | Quand un sinus domine (générateur, appli de téléphone…) : fréquence, niveau, THD (harmoniques 2 à 10), THD + bruit et rapport signal/bruit sur 20 Hz – 20 kHz |
+| **Sinus de test**          | Quand un sinus domine nettement (plus de 90 % de la puissance : générateur, appli de téléphone… ; la musique ne compte pas) : fréquence, niveau, THD (harmoniques 2 à 10, au-dessus de 165 Hz avec la FFT de 8192 points), THD + bruit et rapport signal/bruit sur 20 Hz – 20 kHz |
 | **Saturation**             | Nombre d'écrêtages (3 échantillons de suite ou plus à pleine échelle) et d'échantillons, et saturation signalée par l'émetteur à l'entrée (carte ou gain) |
 | **Déséquilibre G/D**       | Écart de niveau en dB et corrélation entre canaux, sur les 30 dernières secondes de son |
 | **Composante continue**    | Moyenne de chaque canal sur 1 s, en dBFS et en % de la pleine échelle ; alerte au-delà d'un seuil (−60 dBFS) |

@@ -374,18 +374,30 @@ class Analyzer:
         L = 7
         lobe = lambda k: slice(max(k - L, 1), k + L + 1)
         tone = P[lobe(k0)].sum()
-        if tone < 0.5 * tot or db10(tone) < -80:
+        # un sinus de test porte presque toute la puissance (THD+N meilleur que −10 dB) : la musique, même avec une
+        # note de basse dominante, n'est pas prise pour un sinus
+        if tone < 0.9 * tot or db10(tone) < -80:
             return None
         f0 = self._interp(self.spec_slow[c], k0) * df
-        harm = 0.0
+        # chaque raie comptée une fois : aux basses fréquences, les lobes des harmoniques se chevauchent
+        used = np.zeros(len(P), bool)
+        used[lobe(k0)] = True
+        hm = np.zeros(len(P), bool)
         for h in range(2, 11):
             k = int(round(h * f0 / df))
             if h * f0 > self.fmax:
                 break
-            harm += P[lobe(k)].sum()
-        noise = max(tot - tone - harm, 1e-30)
-        return {"f": round(f0, 1), "level": r1(db10(2 * tone)), "thd": r1(db10(harm / tone)),
-                "thdn": r1(db10((harm + noise) / tone)), "snr": r1(db10(tone / noise))}
+            hm[lobe(k)] = True
+        hm &= ~used & band
+        harm = P[hm].sum()
+        noise = P[band & ~used & ~hm].sum()
+        if noise <= 0:
+            return None
+        # sous 2 × 7 cases (165 Hz avec la FFT de 8192 points à 96 kHz), la 2e harmonique tombe dans le lobe du
+        # fondamental : pas de THD plutôt qu'une valeur fausse
+        sep = f0 / df > 2 * L
+        return {"f": round(f0, 1), "level": r1(db10(2 * tone)), "thd": r1(db10(harm / tone)) if sep else None,
+                "thdn": r1(db10((harm + noise) / tone)) if sep else None, "snr": r1(db10(tone / noise))}
 
     @staticmethod
     def _interp(p, k):
@@ -774,7 +786,10 @@ def main():
                     ap.log(f"Analyse de {pkt.rate} Hz, {pkt.bits} bits, {pkt.ch} canal(aux) ; FFT {an.n} points "
                            f"({pkt.rate / an.n:.1f} Hz)")
                 if next_seq is not None and pkt.seq != next_seq:
-                    an.gap((pkt.seq - next_seq) & 0xFFFFFFFF)
+                    # paquets perdus ; un écart négatif ou de plus de 10 s : émetteur redémarré (numéros repartis
+                    # de 0) ou paquet en retard, une discontinuité sans perte à compter
+                    miss = (pkt.seq - next_seq) & 0xFFFFFFFF
+                    an.gap(miss if miss * pkt.frames < 10 * pkt.rate else 0)
                 next_seq = (pkt.seq + 1) & 0xFFFFFFFF
                 an.feed(pkt.pcm)
             if now - cmd_t >= 0.2:

@@ -446,7 +446,8 @@ function toneTable(d) {
   const row = (lab, k, unit, n = 1) => `<tr><td style="font-family:inherit">${lab}</td>${t.map(v => `<td>${v ? NF(v[k], n) + " " + unit : "—"}</td>`).join("")}</tr>`;
   $("#toneT").innerHTML = row("Fréquence", "f", "Hz") + row("Niveau (amplitude)", "level", "dBFS") + row("THD", "thd", "dB") +
     row("THD + bruit", "thdn", "dB") + row("Signal / bruit", "snr", "dB") +
-    `<tr><td style="font-family:inherit">THD en %</td>${t.map(v => `<td>${v ? (100 * Math.pow(10, v.thd / 20)).toLocaleString("fr-FR", {maximumSignificantDigits: 3}) + " %" : "—"}</td>`).join("")}</tr>`;
+    (t.some(v => v && v.thd === null) ? `<tr><td colspan="3" class="muted" style="font-family:inherit">Sinus trop grave pour la résolution de la FFT (harmoniques confondues avec le fondamental) : THD non mesurée ; une FFT plus grande abaisse cette limite.</td></tr>` : "") +
+    `<tr><td style="font-family:inherit">THD en %</td>${t.map(v => `<td>${v && v.thd !== null ? (100 * Math.pow(10, v.thd / 20)).toLocaleString("fr-FR", {maximumSignificantDigits: 3}) + " %" : "—"}</td>`).join("")}</tr>`;
 }
 
 /* ---------- données ---------- */

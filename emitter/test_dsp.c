@@ -137,7 +137,7 @@ int main(void)
     TRUE("bornes respectées", e.b[0].freq == 20 && e.b[3].freq == 20000 && e.b[3].q == 2 && e.b[1].q == 0.3
          && e.gain == 12 && e.b[1].shelf == 0 && e.b[2].kill == 1);
     e = EQ_DEFAULT; e.in_gain = 40; eq_sanitize(&e, 96000); l = EQ_DEFAULT; l.in_gain = -40; eq_sanitize(&l, 96000);
-    TRUE("gain d'entrée borné à -12 / +24 dB", e.in_gain == 24 && l.in_gain == -12);
+    TRUE("gain d'entrée borné à -24 / +12 dB", e.in_gain == 12 && l.in_gain == -24);
     e = EQ_DEFAULT; e.b[3].freq = 30000; eq_sanitize(&e, 44100);
     TRUE("B4 limitée à 0,45 x fs (44,1 kHz)", fabs(e.b[3].freq - 19845) < 0.01);
 

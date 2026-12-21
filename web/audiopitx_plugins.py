@@ -711,6 +711,7 @@ def _install(kind, payload):
             write_unit(m)
             run("systemctl", "daemon-reload")
             if was_active:
+                run("systemctl", "reset-failed", unit)
                 run("systemctl", "restart", unit)
         _job(state="ok", msg=f"{m['name']} {m['version']} {'mis à jour' if update else 'installé'}"
                               + ("" if update else " : réglez-le puis activez-le."))
@@ -796,6 +797,9 @@ def save_settings(pid, values):
         unit = unit_name(pid)
         active = run("systemctl", "is-active", unit).strip() == "active"
         if active:
+            # redémarrage voulu : il ne compte pas dans la limite des démarrages (5 en 2 min, faite pour un plugin
+            # qui plante en boucle), sinon quelques réglages enregistrés de suite laisseraient le plugin arrêté
+            run("systemctl", "reset-failed", unit)
             run("systemctl", "restart", unit)
         return active
 

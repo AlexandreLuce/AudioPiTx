@@ -70,7 +70,7 @@ EQ_FLAGS = {"bypass"}                       # clés 0/1
 # clé JSON -> (clé du fichier, min, max, défaut)
 # in_gain : gain d'entrée (avant l'égaliseur et les vumètres d'entrée, appliqué aussi en bypass), même fichier
 # que l'égaliseur : appliqué en direct, enregistré 2 s après le dernier changement
-EQ = {"bypass": ("EQ_BYPASS", 0, 1, 0), "gain": ("EQ_GAIN", -24, 12, 0.0), "in_gain": ("IN_GAIN", -12, 24, 0.0)}
+EQ = {"bypass": ("EQ_BYPASS", 0, 1, 0), "gain": ("EQ_GAIN", -24, 12, 0.0), "in_gain": ("IN_GAIN", -24, 12, 0.0)}
 for _i, (_lo, _hi, _can, _sh, _f, _q) in enumerate(EQ_BANDS, 1):
     if _can:
         EQ[f"b{_i}_shelf"] = (f"EQ_B{_i}_SHELF", 0, 1, _sh)       # 1 = plateau, 0 = cloche
