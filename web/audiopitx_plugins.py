@@ -35,6 +35,9 @@ ENV_PREFIXES = ("AUDIOPITX_", "PYTHON", "LD_", "LC_", "SYSTEMD_")
 GROUPS = ("audio", "gpio", "i2c", "spi", "dialout", "video")
 # Parties de l'API de la page web qu'un plugin peut piloter (champ « api » de plugin.json), avec un jeton à lui
 APIS = ("eq", "plugins")
+# Traitements de l'émetteur qu'un plugin met en service tant qu'il est activé (champ « dsp » de plugin.json)
+DSP = {"geq10": "égaliseur 10 bandes"}
+ON_CHANGE = None                            # rappelé après installation, activation, désactivation, désinstallation
 TYPES = ("text", "password", "number", "bool", "select", "url")
 INTERP = {"python3": "/usr/bin/python3", "sh": "/bin/sh", "bash": "/bin/bash"}
 MAX_ZIP = 20 << 20                  # archive envoyée ou téléchargée
@@ -308,6 +311,10 @@ def load_manifest(d):
     if not isinstance(apis, list) or any(a not in APIS for a in apis):
         raise ValueError(f"plugin.json : « api » possibles : {', '.join(APIS)}")
     out["api"] = sorted(set(apis))
+    dsp = m.get("dsp") or []
+    if not isinstance(dsp, list) or any(x not in DSP for x in dsp):
+        raise ValueError(f"plugin.json : « dsp » possibles : {', '.join(DSP)}")
+    out["dsp"] = sorted(set(dsp))
     out["settings"] = _settings(m.get("settings"))
 
     acts = m.get("actions") or []
@@ -559,7 +566,7 @@ def catalog():
             m = manifest_cached(d)
         except ValueError:
             continue
-        out.append({k: m[k] for k in ("id", "name", "version", "description", "author", "apt", "api")})
+        out.append({k: m[k] for k in ("id", "name", "version", "description", "author", "apt", "api", "dsp")})
     return out
 
 
@@ -789,6 +796,7 @@ def _install(kind, payload):
                 run("systemctl", "restart", unit)
         _job(state="ok", msg=f"{m['name']} {m['version']} {'mis à jour' if update else 'installé'}"
                               + ("" if update else " : réglez-le puis activez-le."))
+        _changed()
     except ValueError as e:
         _job(state="error", msg=str(e))
     except Exception as e:                  # erreur inattendue : affichée plutôt que perdue
@@ -821,7 +829,33 @@ def _manifest(pid):
     return load_manifest(os.path.join(ROOT, pid))
 
 
+def dsp_state(block):
+    """(installé, activé) : un plugin installé déclare ce traitement de l'émetteur ; l'un d'eux est activé."""
+    ids = []
+    for pid in installed_ids():
+        try:
+            if block in manifest_cached(os.path.join(ROOT, pid))["dsp"]:
+                ids.append(pid)
+        except ValueError:
+            pass
+    states = unit_states(ids)
+    return bool(ids), any(states.get(i, {}).get("UnitFileState") == "enabled" for i in ids)
+
+
+def _changed():
+    if ON_CHANGE:
+        try:
+            ON_CHANGE()
+        except Exception as e:              # la gestion des plugins ne doit pas échouer pour autant
+            print("Plugins, rappel :", e, flush=True)
+
+
 def set_enabled(pid, on):
+    _set_enabled(pid, on)
+    _changed()
+
+
+def _set_enabled(pid, on):
     with LOCK:
         m = _manifest(pid)
         unit = unit_name(pid)
@@ -889,6 +923,12 @@ def send_action(pid, act):
 
 
 def uninstall(pid):
+    name = _uninstall(pid)
+    _changed()
+    return name
+
+
+def _uninstall(pid):
     with LOCK:
         m = _manifest(pid)
         unit = unit_name(pid)

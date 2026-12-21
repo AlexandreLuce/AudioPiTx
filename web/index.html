@@ -332,7 +332,22 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
 #toast.err{border-color:rgba(239,68,68,.6);color:#fca5a5}#toast.ok{border-color:rgba(45,212,191,.5)}
 #toast small{display:block;color:var(--muted);font-weight:400;margin-top:2px}
 
-@media(max-width:1000px){.bands{grid-template-columns:repeat(4,minmax(0,1fr))}.band.out{grid-column:1/-1}}
+/* égaliseur 10 bandes : un bouton de gain et un indicateur de niveau par bande, pas de courbe */
+.geqb{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:8px;margin-top:14px}
+.gb{--c:var(--acc);display:flex;flex-direction:column;align-items:center;gap:8px;min-width:0;padding:12px 2px 10px;border-radius:14px;
+  background:linear-gradient(180deg,color-mix(in srgb,var(--c) 7%,transparent),transparent 70%);border:1px solid color-mix(in srgb,var(--c) 22%,var(--line))}
+.gb h3{margin:0;font:700 12px/1 var(--mono);color:var(--c);white-space:nowrap}
+.glv{position:relative;width:12px;height:92px;border-radius:3px;overflow:hidden;flex:none;
+  background:linear-gradient(0deg,#15803d 0%,#22c55e 45%,#84cc16 68%,#eab308 82%,#f97316 91%,#ef4444 97%)}
+.glv::after{content:"";position:absolute;inset:0;z-index:3;background:repeating-linear-gradient(0deg,transparent 0 4px,rgba(7,11,21,.9) 4px 5px)}
+.glv .gm{position:absolute;left:0;right:0;top:0;height:100%;background:#0c1220}
+.glv .gh{position:absolute;left:0;right:0;bottom:0;height:2px;background:#fff;box-shadow:0 0 5px #fff;z-index:2;opacity:0}
+.gb .kw .klab{display:none}
+.pkrow{display:flex;align-items:flex-start;gap:10px}
+.pkrow .glv{height:96px;margin-top:2px}
+.band.off .pkrow .glv,.eq.byp .band .glv{opacity:.7}
+.geq.byp .gb .kw{opacity:.45;filter:saturate(.3)}
+@media(max-width:1000px){.bands{grid-template-columns:repeat(4,minmax(0,1fr))}.band.out{grid-column:1/-1}.geqb{grid-template-columns:repeat(5,minmax(0,1fr))}}
 @media(max-width:900px){.g3{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:640px){.bands{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){.meters{grid-template-columns:1fr}
@@ -419,7 +434,17 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
         <g id="ghdl"></g>
       </svg>
       <div class="bands" id="bands"></div>
-      <p class="hint">Boutons : glisser vers le haut ou le bas, molette ou flèches du clavier (Maj : réglage fin) · double-clic : valeur par défaut · les pastilles 1 à 4 de la courbe se déplacent aussi (molette : gain, Maj + molette : largeur Q). <b>ON/BYP</b> : met une bande hors service sans perdre ses réglages · <b>Kill</b> : coupe la bande (−40 dB) · bandes 1 et 4 : plateau ou cloche. Appliqué en direct et enregistré automatiquement. La courbe n'inclut pas le gain de sortie. Bypass général : signal transmis sans égaliseur ni gain général (le gain d'entrée, carte Niveaux, reste appliqué).</p>
+    </div>
+
+    <div class="card eq geq" id="geqCard" style="display:none">
+      <div class="chead">
+        <h2>Égaliseur 10 bandes<span class="byptag">BYPASS</span></h2>
+        <div class="eqtools">
+          <button class="btn sm" type="button" id="geqFlat" title="Remet les dix bandes à 0 dB">À plat</button>
+          <button class="sw" type="button" role="switch" aria-checked="false" id="geqBypass"><i></i>Bypass</button>
+        </div>
+      </div>
+      <div class="geqb" id="geqBands"></div>
     </div>
   </section>
 
@@ -865,6 +890,7 @@ showTab(TABS.some(b => b.dataset.t === location.hash.slice(1)) ? location.hash.s
 
 /* ---------- Vumètres ---------- */
 const MIN_DB = -60, pct = db => clamp((db - MIN_DB) / -MIN_DB * 100, 0, 100);
+const GLO = -66, GHI = -6;                          // échelle des indicateurs du 10 bandes (RMS d'une octave, dBFS)
 const MTR = {};
 (function buildMeters() {
   const marks = [-60, -48, -36, -24, -18, -12, -6, -3, 0].map(d => `<span${[-48, -18, -3].includes(d) ? ' class="n"' : ""} style="left:${pct(d)}%">${d}</span>`).join("");
@@ -897,7 +923,7 @@ function onLevel(d) {
   }
 }
 function connectLevel() {
-  const es = new EventSource("/api/level");
+  const es = new EventSource("/api/level?bands=1");     // bands=1 : l'émetteur calcule les indicateurs des bandes
   es.onmessage = e => { try { onLevel(JSON.parse(e.data)); } catch (_) {} };
   es.onerror = () => onLevel({error: "Connexion au vumètre perdue, nouvelle tentative…"});
 }
@@ -913,6 +939,7 @@ function drawMeters(t) {
     m.holdEl.style.opacity = m.hold > MIN_DB ? 1 : 0;
     m.clip.classList.toggle("on", t - m.clipT < 2000);
   }
+  drawGeq(t);
   requestAnimationFrame(drawMeters);
 }
 
@@ -930,7 +957,13 @@ for (const b of BANDS) {
   Object.assign(EQDEF, {[p + "gain"]: 0, [p + "freq"]: b.f, [p + "q"]: b.q, [p + "kill"]: 0, [p + "byp"]: 0});
   if (b.side) EQDEF[p + "shelf"] = b.shelf;
 }
-const isFlag = k => k === "bypass" || /_(kill|byp|shelf)$/.test(k);
+const GEQ = [31.5, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
+const GEQ_COL = ["#fbbf24", "#f59e0b", "#a3e635", "#4ade80", "#2dd4bf", "#22d3ee", "#38bdf8", "#60a5fa", "#818cf8", "#a78bfa"];
+EQDEF.geq_on = 0;                           // plugin « Égaliseur 10 bandes » activé (jamais envoyé par la page)
+EQDEF.geq_bypass = 0;
+GEQ.forEach((f, i) => EQDEF[`geq_${i + 1}`] = 0);
+const isFlag = k => k === "bypass" || k === "geq_bypass" || k === "geq_on" || /_(kill|byp|shelf)$/.test(k);
+const geqOn = () => !!EQ.geq_on && !EQ.geq_bypass && GEQ.some((f, i) => EQ[`geq_${i + 1}`]);   // agit réellement sur le son
 let EQ = {...EQDEF}, FS = 96000, eqTouched = -1e9, dragging = false;
 
 const isShelf = b => !!(b.side && EQ[b.p + "shelf"]);
@@ -1101,7 +1134,7 @@ const KN = {};
         <button class="led" type="button" role="switch" data-byp="${b.i}" title="Bande en service (ON) ou hors service (BYP, réglages conservés)"></button></div>
       ${b.side ? `<div class="seg" role="group" aria-label="Forme de la bande ${b.i}"><button type="button" data-shape="${b.i}" data-v="1">Plateau</button><button type="button" data-shape="${b.i}" data-v="0">Cloche</button></div>`
                : `<div class="seg"><span>Cloche</span></div>`}
-      <div class="kn"><div data-k="${b.p}gain"></div><div class="sub-k"><div data-k="${b.p}freq"></div><div data-k="${b.p}q"></div></div></div>
+      <div class="kn"><div class="pkrow"><div data-k="${b.p}gain"></div><div class="glv" title="Niveau du son en sortie autour de cette bande"><i class="gm"></i><i class="gh"></i></div></div><div class="sub-k"><div data-k="${b.p}freq"></div><div data-k="${b.p}q"></div></div></div>
       <button class="kill" type="button" data-kill="${b.i}" aria-pressed="false" title="Coupe la bande (−40 dB) ; ses réglages sont conservés">Kill</button>
     </div>`).join("") +
     `<div class="band out" style="--c:#c4b5fd"><div class="bhead"><h3>Sortie</h3></div><div class="kn"><div data-k="gain"></div></div></div>`;
@@ -1120,6 +1153,40 @@ const KN = {};
   for (const el of $$("[data-shape]", box)) el.onclick = () => eqChange({[`b${el.dataset.shape}_shelf`]: +el.dataset.v});
 })();
 
+const GLV = [], PLV = [];
+const mkLv = el => ({lv: GLO, hold: GLO, holdT: 0, m: $(".gm", el), h: $(".gh", el)});
+BANDS.forEach(b => PLV.push(mkLv($(`#band-${b.i} .glv`))));
+(function buildGeq() {
+  const box = $("#geqBands");
+  box.innerHTML = GEQ.map((f, i) => `<div class="gb" style="--c:${GEQ_COL[i]}"><h3>${f < 1000 ? Math.round(f) : f / 1000 + "k"}</h3>
+      <div class="glv" title="Niveau de la bande ${fmtHz(f).join(" ")} en sortie"><i class="gm"></i><i class="gh"></i></div>
+      <div data-k="geq_${i + 1}"></div></div>`).join("");
+  GEQ.forEach((f, i) => {
+    const key = `geq_${i + 1}`, el = $$(".glv", box)[i];
+    KN[key] = Knob($(`[data-k="${key}"]`, box), {label: fmtHz(f).join(" "), aria: `Égaliseur 10 bandes, ${fmtHz(f).join(" ")}`,
+      min: -12, max: 12, step: 0.5, bip: true, small: true, fmt: fmtDb, def: 0, change: v => eqChange({[key]: v})});
+    GLV.push(mkLv(el));
+  });
+  $("#geqBypass").onclick = () => eqChange({geq_bypass: EQ.geq_bypass ? 0 : 1});
+  $("#geqFlat").onclick = () => { const z = {}; GEQ.forEach((f, i) => z[`geq_${i + 1}`] = 0); eqChange(z); };
+})();
+// indicateurs : niveau RMS de chaque bande en sortie (relevé de l'émetteur 1.11 ou plus), retombée douce
+function drawLv(list, b, t) {
+  list.forEach((g, i) => {
+    const v = b ? Math.max(GLO, b[i]) : GLO;
+    g.lv = v > g.lv ? v : Math.max(v, g.lv - 0.5);
+    if (g.lv >= g.hold || t - g.holdT > 1500) { g.hold = g.lv; g.holdT = t; }
+    const p = clamp((g.lv - GLO) / (GHI - GLO), 0, 1), ph = clamp((g.hold - GLO) / (GHI - GLO), 0, 1);
+    g.m.style.height = (100 - p * 100) + "%";
+    g.h.style.bottom = `calc(${ph * 100}% - 1px)`;
+    g.h.style.opacity = g.hold > GLO + 1 ? 1 : 0;
+  });
+}
+function drawGeq(t) {
+  drawLv(PLV, LV && LV.pbands, t);
+  if (EQ.geq_on) drawLv(GLV, LV && LV.bands, t);
+}
+
 function renderEq() {
   for (const b of BANDS) KN[b.p + "q"].range(0.3, qMax(b));
   for (const k in KN) KN[k].set(EQ[k]);
@@ -1134,16 +1201,20 @@ function renderEq() {
     for (const s of $$("[data-shape]", card)) s.setAttribute("aria-pressed", +s.dataset.v === (isShelf(b) ? 1 : 0));
     if (kill && !byp) kills++;
   }
-  const byp = !!EQ.bypass;
+  const byp = !!EQ.bypass, gOn = geqOn();
   $("#eqCard").classList.toggle("byp", byp);
   $("#bypass").setAttribute("aria-checked", byp);
-  const p = $("#pEq");
-  $(".dot", p).className = "dot " + (byp ? "warn" : kills ? "bad" : "acc");
-  $("span", p).textContent = byp ? "Bypass" : kills ? `Égaliseur · ${kills} kill` : "Égaliseur actif";
+  $("#geqCard").style.display = EQ.geq_on ? "" : "none";
+  $("#geqCard").classList.toggle("byp", !!EQ.geq_bypass);
+  $("#geqBypass").setAttribute("aria-checked", !!EQ.geq_bypass);
+  const p = $("#pEq"), off = byp && !gOn;
+  $(".dot", p).className = "dot " + (off ? "warn" : kills && !byp ? "bad" : "acc");
+  $("span", p).textContent = off ? "Bypass" : byp ? "Égaliseur 10 bandes" : kills ? `Égaliseur · ${kills} kill` : gOn ? "Égaliseurs actifs" : "Égaliseur actif";
   const active = BANDS.filter(b => !EQ[b.p + "byp"]).length;
   const ig = EQ.in_gain ? ` · entrée ${EQ.in_gain > 0 ? "+" : ""}${nf(EQ.in_gain, 1)} dB` : "";
-  $("#fEq").textContent = (byp ? "bypass (aucun traitement)" : `${active} bande${active > 1 ? "s" : ""} active${active > 1 ? "s" : ""}${kills ? ` · ${kills} kill` : ""} · sortie ${EQ.gain > 0 ? "+" : ""}${nf(EQ.gain, 1)} dB`) + ig;
-  $("#fEqN").style.setProperty("--z", byp ? "var(--warn)" : "var(--acc2)");
+  const geqT = !EQ.geq_on ? "" : EQ.geq_bypass ? " · 10 bandes en bypass" : gOn ? " · 10 bandes actif" : "";
+  $("#fEq").textContent = (byp ? "paramétrique en bypass" : `${active} bande${active > 1 ? "s" : ""} active${active > 1 ? "s" : ""}${kills ? ` · ${kills} kill` : ""} · sortie ${EQ.gain > 0 ? "+" : ""}${nf(EQ.gain, 1)} dB`) + geqT + ig;
+  $("#fEqN").style.setProperty("--z", off ? "var(--warn)" : "var(--acc2)");
   drawCurve();
 }
 
@@ -1937,7 +2008,7 @@ function plBuild(p) {
         <div class="zact"><span class="dirty">Modifications non enregistrées</span>
           <button class="btn sm" type="reset">Annuler</button><button class="btn primary" type="submit" disabled>Appliquer</button></div></form>` : ""}
       <details class="pllog"><summary>Journal</summary><pre data-log>…</pre></details>
-      <div class="plfoot"><small>${esc([p.author && "par " + p.author, p.id, p.venv && "dépendances Python installées", apiText(p.api)].filter(Boolean).join(" · "))}${p.homepage ? ` · <a href="${esc(p.homepage)}" target="_blank" rel="noopener">site</a>` : ""}</small>
+      <div class="plfoot"><small>${esc([p.author && "par " + p.author, p.id, p.venv && "dépendances Python installées", dspText(p.dsp), apiText(p.api)].filter(Boolean).join(" · "))}${p.homepage ? ` · <a href="${esc(p.homepage)}" target="_blank" rel="noopener">site</a>` : ""}</small>
         <button class="btn sm" type="button" data-restart>Redémarrer</button>
         <button class="btn sm danger" type="button" data-del>Désinstaller</button></div>
     </div>`;
@@ -2023,12 +2094,15 @@ function plUpdate(el, p) {
 }
 
 // Droits « api » d'un plugin : ce qu'il peut piloter dans AudioPiTx
+function dspText(d) {                                      // traitement de l'émetteur mis en service par le plugin
+  return (d || []).includes("geq10") ? "Ajoute l'égaliseur 10 bandes à la console" : "";
+}
 function apiText(a) {
   const n = {eq: "l'égaliseur et le gain d'entrée", plugins: "les actions des autres plugins"};
   return (a || []).length ? "Pilote " + a.map(x => n[x] || x).join(" et ") : "";
 }
 
-function plSig(p) { return JSON.stringify([p.version, p.name, p.description, p.settings, p.actions, p.error, p.venv, p.api]); }
+function plSig(p) { return JSON.stringify([p.version, p.name, p.description, p.settings, p.actions, p.error, p.venv, p.api, p.dsp]); }
 
 function renderPl(d) {
   PLUG = d;
@@ -2052,7 +2126,7 @@ function renderPl(d) {
   const cat = d.catalog.map(c => {
     const v = inst[c.id], same = v === c.version;
     const lab = v === undefined ? "Installer" : same ? "Installé" : `Mettre à jour (${v} → ${c.version})`;
-    const apt = [(c.apt || []).length && `Installe aussi : ${c.apt.join(", ")}`, apiText(c.api)].filter(Boolean).map(t => `<em>${esc(t)}</em>`).join("");
+    const apt = [(c.apt || []).length && `Installe aussi : ${c.apt.join(", ")}`, dspText(c.dsp), apiText(c.api)].filter(Boolean).map(t => `<em>${esc(t)}</em>`).join("");
     return `<div class="cat"><span class="zi">${PL_ICON}</span><div class="cinfo"><b>${esc(c.name)}<small>${esc(c.version)}</small></b><span>${esc(c.description)}</span>${apt}</div>
       <button class="btn sm" type="button" data-cat="${esc(c.id)}"${same || running ? " disabled" : ""}>${esc(lab)}</button></div>`;
   }).join("") || '<p class="hint">Aucun plugin fourni (relancer install.sh).</p>';

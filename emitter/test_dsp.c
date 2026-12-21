@@ -1,4 +1,5 @@
-/* Tests du traitement de audiopitx-emitter (gain d'entrée, égaliseur 4 bandes, kill, bypass par bande, gain, bypass), sans carte son :
+/* Tests du traitement de audiopitx-emitter (gain d'entrée, égaliseur 4 bandes, kill, bypass par bande, gain, bypass,
+ * égaliseur graphique 10 bandes, son bypass et son plugin, niveaux par bande des deux égaliseurs), sans carte son :
  *   gcc -O2 -o test_dsp emitter/test_dsp.c -lasound -lm && ./test_dsp */
 #define main emitter_main
 #include "audiopitx_emitter.c"   /* teste les fonctions internes de l'émetteur */
@@ -39,6 +40,9 @@ static int fails;
     printf("%-50s %+7.2f dB (attendu %+6.2f) %s\n", name, g_, (double)(want), ok_ ? "OK" : "ÉCHEC"); fails += !ok_; } while (0)
 #define TRUE(name, cond) do { int ok_ = (cond); printf("%-50s %s\n", name, ok_ ? "OK" : "ÉCHEC"); fails += !ok_; } while (0)
 
+/* 10 bandes en service (plugin activé) */
+#define GEQ0 ((eq_t){ .bypass = 0, .gain = 0, .b = { EQ_DEFAULT.b[0], EQ_DEFAULT.b[1], EQ_DEFAULT.b[2], EQ_DEFAULT.b[3] }, .geq_on = 1 })
+
 static eq_t band(int i, int shelf, double g, double f, double q)
 {
     eq_t e = EQ_DEFAULT;
@@ -48,7 +52,7 @@ static eq_t band(int i, int shelf, double g, double f, double q)
 
 int main(void)
 {
-    int ex, fin;
+    int ex, fin, i;
     eq_t e = EQ_DEFAULT, l;
     CHECK("plat, 1 kHz", run(e, 1000, 24, 2, NULL), 0, 0.05);
     CHECK("plat, 30 Hz", run(e, 30, 24, 2, NULL), 0, 0.05);
@@ -130,6 +134,83 @@ int main(void)
         TRUE("  saturation d'entrée signalée (+12 dB sur 0,5 FS), pas sur 0,1 FS", m.in[0].clip && !m.in[1].clip);
     }
 
+    /* ---- égaliseur graphique 10 bandes ---- */
+    e = GEQ0; e.geq[5] = 6;  CHECK("10 bandes : 1 kHz +6, mesure 1 kHz", run(e, 1000, 24, 2, NULL), 6, 0.1);
+                                   CHECK("10 bandes : 1 kHz +6, mesure 4 kHz (2 octaves)", run(e, 4000, 24, 2, NULL), 0.5, 0.5);
+    e = GEQ0; e.geq[0] = -12; CHECK("10 bandes : 31 Hz -12, mesure 31,5 Hz", run(e, 31.5, 24, 2, NULL), -12, 0.2);
+    e = GEQ0; e.geq[9] = 9;  CHECK("10 bandes : 16 kHz +9, mesure 16 kHz", run(e, 16000, 24, 2, NULL), 9, 0.1);
+    e = GEQ0; for (i = 0; i < NG; i++) e.geq[i] = 3;
+    CHECK("10 bandes toutes +3 : 1 kHz (bandes voisines cumulées)", run(e, 1000, 24, 2, NULL), 4.5, 1.5);
+    /* les deux égaliseurs, ensemble ou séparément : paramétrique B2 -9 à 1 kHz, graphique +6 à 1 kHz, gain général -2 */
+    e = band(1, 0, -9, 1000, 1); e.geq_on = 1; e.geq[5] = 6; e.gain = -2;
+    e.bypass = 0; e.geq_bypass = 0; CHECK("les deux actifs : -9 + 6 - 2", run(e, 1000, 24, 2, NULL), -5, 0.1);
+    e.bypass = 1; e.geq_bypass = 0; CHECK("paramétrique en bypass, 10 bandes actif : +6", run(e, 1000, 24, 2, NULL), 6, 0.1);
+    e.bypass = 0; e.geq_bypass = 1; CHECK("paramétrique actif, 10 bandes en bypass : -9 - 2", run(e, 1000, 24, 2, NULL), -11, 0.1);
+    e.bypass = 1; e.geq_bypass = 1; CHECK("les deux en bypass : 0", run(e, 1000, 24, 2, &ex), 0, 0.01);
+    TRUE("  les deux en bypass : identique au bit près", ex);
+    e = GEQ0; e.bypass = 1;  run(e, 1000, 24, 2, &ex);
+    TRUE("paramétrique en bypass, 10 bandes à plat : au bit près", ex);
+    e = GEQ0; e.bypass = 1; e.geq[5] = 6; run(e, 1000, 24, 2, &ex);
+    TRUE("paramétrique en bypass, 10 bandes actif : pas au bit près", !ex);
+    e = GEQ0; e.geq[3] = 8; l = e; l.geq_bypass = 1;
+    CHECK("10 bandes mis en bypass en cours de lecture, 250 Hz", run2(e, &l, 250, 24, 2, NULL, &fin), 0, 0.05);
+    TRUE("  aucune valeur non finie", fin);
+    e = l; l.geq_bypass = 0;
+    CHECK("10 bandes remis en service en cours de lecture, 250 Hz", run2(e, &l, 250, 24, 2, NULL, &fin), 8, 0.1);
+    e = GEQ0; l = e; l.geq[7] = -10;
+    CHECK("bande 4 kHz tournée en cours de lecture", run2(e, &l, 4000, 24, 2, NULL, NULL), -10, 0.1);
+    e = GEQ0; e.geq[5] = 6; CHECK("10 bandes en mono 16 bits", run(e, 1000, 16, 1, NULL), 6, 0.1);
+    {   /* niveau par bande de la sortie : un sinus à 1 kHz (0,25 FS, -15 dBFS RMS) tombe dans la bande 1 kHz */
+        dsp_t d; meters_t m; int32_t in[2 * 240]; uint8_t out[240 * 6]; int n, j, best = 0; double lv[NG];
+        e = GEQ0; eq_sanitize(&e, 96000); dsp_init(&d, 96000, &e); d.bands_on = 1;
+        for (n = 0; n < 200; n++) {
+            if (n == 100) memset(&m, 0, sizeof m);
+            for (i = 0; i < 240; i++) in[2 * i] = in[2 * i + 1] = (int32_t)lrint(0.25 * sin(2 * M_PI * 1000 * (n * 240 + i) / 96000.0) * 2147483647.0);
+            process(&d, &m, in, 240, out, 2, 24);
+        }
+        for (j = 0; j < NG; j++) { lv[j] = to_db(sqrt(m.band[j] / m.frames)); if (lv[j] > lv[best]) best = j; }
+        printf("niveaux par bande (dBFS) :"); for (j = 0; j < NG; j++) printf(" %.0f", lv[j]); printf("\n");
+        TRUE("  sinus 1 kHz : bande 1 kHz la plus forte, vers -15 dBFS", best == 5 && fabs(lv[5] + 15) < 0.5);
+        TRUE("  bandes voisines au moins 10 dB plus bas, à 2 octaves 25 dB", lv[4] < lv[5] - 10 && lv[6] < lv[5] - 10
+             && lv[3] < lv[5] - 25 && lv[7] < lv[5] - 25);
+    }
+    /* plugin « Égaliseur 10 bandes » désactivé (GEQ_ON=0) : réglages gardés, mais hors du son */
+    e = EQ_DEFAULT; e.geq[5] = 6; CHECK("10 bandes réglé, plugin désactivé : neutre", run(e, 1000, 24, 2, NULL), 0, 0.01);
+    e.bypass = 1; run(e, 1000, 24, 2, &ex);
+    TRUE("  paramétrique en bypass, plugin désactivé : au bit près", ex);
+    e = GEQ0; e.geq[3] = 8; l = e; l.geq_on = 0;
+    CHECK("plugin désactivé en cours de lecture, 250 Hz", run2(e, &l, 250, 24, 2, NULL, &fin), 0, 0.05);
+    TRUE("  aucune valeur non finie", fin);
+    e = l; l.geq_on = 1;
+    CHECK("plugin réactivé en cours de lecture, 250 Hz", run2(e, &l, 250, 24, 2, NULL, &fin), 8, 0.1);
+    {   /* indicateurs des 4 bandes du paramétrique : B1 plateau 100 Hz (passe-bas), B2 400 Hz, B3 1 kHz, B4 plateau 8 kHz */
+        dsp_t d; meters_t m; int32_t in[2 * 240]; uint8_t out[240 * 6]; int n, j; double lv[NB];
+        e = EQ_DEFAULT; e.b[2].freq = 1000; e.geq[5] = 6; eq_sanitize(&e, 96000); dsp_init(&d, 96000, &e); d.bands_on = 1;
+        for (n = 0; n < 200; n++) {
+            if (n == 100) memset(&m, 0, sizeof m);
+            for (i = 0; i < 240; i++) in[2 * i] = in[2 * i + 1] = (int32_t)lrint(0.25 * sin(2 * M_PI * 1000 * (n * 240 + i) / 96000.0) * 2147483647.0);
+            process(&d, &m, in, 240, out, 2, 24);
+        }
+        for (j = 0; j < NB; j++) lv[j] = to_db(sqrt(m.pband[j] / m.frames));
+        printf("niveaux des bandes du paramétrique (dBFS) :"); for (j = 0; j < NB; j++) printf(" %.0f", lv[j]); printf("\n");
+        TRUE("  sinus 1 kHz : bande B3 (1 kHz) vers -15 dBFS", fabs(lv[2] + 15) < 0.5);
+        TRUE("  B2 (400 Hz) 10 dB plus bas, plateaux 100 Hz et 8 kHz 25 dB", lv[1] < lv[2] - 10 && lv[0] < lv[2] - 25 && lv[3] < lv[2] - 25);
+        ex = 1; for (j = 0; j < NG; j++) ex &= m.band[j] == 0;
+        TRUE("  10 bandes hors service : ses niveaux ne sont pas calculés", ex);
+        e = band(3, 1, 0, 8000, 0.71); e.b[3].kill = 1; eq_sanitize(&e, 96000); d.tgt = e;
+        memset(&m, 0, sizeof m);
+        for (n = 0; n < 100; n++) {
+            for (i = 0; i < 240; i++) in[2 * i] = in[2 * i + 1] = (int32_t)lrint(0.25 * sin(2 * M_PI * 12000 * (n * 240 + i) / 96000.0) * 2147483647.0);
+            if (n == 50) memset(&m, 0, sizeof m);
+            process(&d, &m, in, 240, out, 2, 24);
+        }
+        lv[3] = to_db(sqrt(m.pband[3] / m.frames));
+        printf("B4 coupée (kill), sinus 12 kHz : %.0f dBFS\n", lv[3]);
+        TRUE("  B4 coupée : son indicateur baisse d'au moins 25 dB", lv[3] < -15 - 25);
+    }
+    e = GEQ0; e.geq[2] = 30; e.geq[4] = -30; e.geq[9] = 6; e.geq_bypass = 5; eq_sanitize(&e, 32000);
+    TRUE("10 bandes : bornes ±12, bande 16 kHz neutre à 32 kHz", e.geq[2] == 12 && e.geq[4] == -12 && e.geq[9] == 0 && e.geq_bypass == 1);
+
     e = EQ_DEFAULT; e.b[0].freq = 1; e.b[3].freq = 1e9; e.b[1].q = -5; e.b[3].q = 5; e.gain = 99;
     e.b[1].shelf = 1; e.b[2].kill = 7;
     eq_sanitize(&e, 96000);
@@ -145,20 +226,24 @@ int main(void)
         const char *p = "/tmp/test_audiopitx_eq";
         FILE *f = fopen(p, "w");
         fputs("# test\nEQ_BYPASS=0\nEQ_GAIN=-3\nEQ_B2_GAIN=4.5\nEQ_B2_FREQ=750\nEQ_B2_Q=2.5\nEQ_B3_KILL=1\n"
-              "EQ_B4_SHELF=0\nEQ_B4_BYPASS=1\nEQ_B9_GAIN=5\nEQ_LOW_GAIN=9\nIN_GAIN=7.5\n", f);
+              "EQ_B4_SHELF=0\nEQ_B4_BYPASS=1\nEQ_B9_GAIN=5\nEQ_LOW_GAIN=9\nIN_GAIN=7.5\n"
+              "GEQ_ON=1\nGEQ_BYPASS=1\nGEQ_1=-4\nGEQ_10=2.5\nGEQ_11=9\nGEQ_0=9\nGEQ_3X=9\n", f);
         fclose(f);
         eq_load(p, &e);
         unlink(p);
         TRUE("lecture du fichier (clés inconnues ignorées)", e.gain == -3 && e.b[1].gain == 4.5 && e.b[1].freq == 750
              && e.b[1].q == 2.5 && e.b[2].kill == 1 && e.b[3].shelf == 0 && e.b[3].byp == 1 && e.b[2].byp == 0
              && e.b[0].gain == 0 && e.b[0].shelf == 1 && e.in_gain == 7.5);
+        TRUE("lecture du 10 bandes (GEQ_11, GEQ_0, GEQ_3X ignorées)", e.geq_on == 1 && e.geq_bypass == 1 && e.geq[0] == -4 && e.geq[9] == 2.5
+             && e.geq[1] == 0 && e.geq[2] == 0);
     }
     {   /* démarrage sans aucun fichier de réglage : valeurs par défaut, jamais de valeurs indéterminées */
         eqwatch_t w; const char *src = "?"; int ok = 1, i;
         memset(&w, 0, sizeof w); w.which = -1;
         memset(&e, 0x7f, sizeof e);
         eq_poll(&w, "/inexistant/eq-live", "/inexistant/eq-saved", 96000, &e, &src);
-        ok = e.bypass == 0 && e.gain == 0 && e.in_gain == 0 && !strcmp(src, "default");
+        ok = e.bypass == 0 && e.gain == 0 && e.in_gain == 0 && e.geq_bypass == 0 && e.geq_on == 0 && !strcmp(src, "default");
+        for (i = 0; i < NG; i++) ok &= e.geq[i] == 0;
         for (i = 0; i < NB; i++)
             ok &= e.b[i].shelf == EQ_DEFAULT.b[i].shelf && e.b[i].kill == 0 && e.b[i].byp == 0 && e.b[i].gain == 0
                 && e.b[i].freq == EQ_DEFAULT.b[i].freq && e.b[i].q == EQ_DEFAULT.b[i].q;

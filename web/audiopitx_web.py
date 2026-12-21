@@ -12,8 +12,9 @@ import audiopitx_backup as backup
 import audiopitx_plugins as plugins
 import audiopitx_wifi as wifi
 
-VERSION = "2.13.2"
+VERSION = "2.14.0"
 CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
+BANDS_FLAG = "/dev/shm/audiopitx-bands"         # rafraîchi tant qu'une page affiche les indicateurs du 10 bandes
 EQ_LIVE = os.environ.get("AUDIOPITX_EQ_LIVE", "/dev/shm/audiopitx-eq")          # réglage en cours (tmpfs)
 EQ_SAVED = os.environ.get("AUDIOPITX_EQ_SAVED", "/etc/default/audiopitx-eq")    # réglage conservé au redémarrage
 LEVEL = os.environ.get("AUDIOPITX_LEVEL", "/dev/shm/audiopitx-level")           # niveaux publiés par audiopitx-emitter
@@ -80,6 +81,14 @@ for _i, (_lo, _hi, _can, _sh, _f, _q) in enumerate(EQ_BANDS, 1):
     EQ[f"b{_i}_kill"] = (f"EQ_B{_i}_KILL", 0, 1, 0)                # 1 = bande coupée (-40 dB)
     EQ[f"b{_i}_byp"] = (f"EQ_B{_i}_BYPASS", 0, 1, 0)               # 1 = bande neutre (0 dB)
     EQ_FLAGS |= {f"b{_i}_shelf", f"b{_i}_kill", f"b{_i}_byp"}
+# Égaliseur graphique 10 bandes (31 Hz à 16 kHz), avec son propre bypass : indépendant du paramétrique
+GEQ_FREQS = (31.5, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000)
+EQ["geq_bypass"] = ("GEQ_BYPASS", 0, 1, 0)
+for _i in range(1, len(GEQ_FREQS) + 1):
+    EQ[f"geq_{_i}"] = (f"GEQ_{_i}", -12, 12, 0.0)
+EQ["geq_on"] = ("GEQ_ON", 0, 1, 0)          # plugin « Égaliseur 10 bandes » activé : écrit par la page seule
+EQ_FLAGS |= {"geq_bypass", "geq_on"}
+EQ_SERVER = {"geq_on"}                      # jamais pris d'une requête ni d'une sauvegarde
 
 
 def run(*cmd, timeout=10):
@@ -277,6 +286,20 @@ class EqStore:
 
 EQSTORE = EqStore()
 EQ_LOCK = threading.Lock()                  # lecture + modification + écriture d'un changement partiel
+
+
+def geq_sync():
+    """L'égaliseur 10 bandes est en service tant qu'un plugin qui le déclare (« dsp » : geq10) est activé ;
+    plugin désinstallé : ses réglages repartent à plat, comme ceux de tout plugin."""
+    installed, on = plugins.dsp_state("geq10")
+    with EQ_LOCK:
+        eq = read_eq()
+        new = dict(eq, geq_on=int(on))
+        if not installed:
+            new.update({k: EQ[k][3] for k in EQ if k.startswith("geq_") and k != "geq_on"})
+        if new != eq:
+            EQSTORE.set(eq_clean(new))
+            EQSTORE.flush()
 
 
 # ---------------------------------------------------------------- Écoute
@@ -622,8 +645,18 @@ class H(BaseHTTPRequestHandler):
         self.end_headers()
         self.close_connection = True
         last, last_t = None, 0.0
+        bands = "bands=1" in self.path.partition("?")[2].split("&")     # page web : indicateurs du 10 bandes
+        flag_t = 0.0
         try:
             while True:
+                if bands and time.monotonic() - flag_t >= 1:
+                    flag_t = time.monotonic()
+                    try:                    # l'émetteur ne calcule les niveaux par bande que si ce fichier est récent
+                        with open(BANDS_FLAG, "w"):
+                            pass
+                        os.utime(BANDS_FLAG)
+                    except OSError:
+                        pass
                 lv = read_level()
                 msg = json.dumps(lv, separators=(",", ":")) if lv else \
                     '{"ok":false,"error":"Aucune mesure : émetteur arrêté ou en démarrage"}'
@@ -707,7 +740,7 @@ class H(BaseHTTPRequestHandler):
         if self.path == "/api/eq":
             with EQ_LOCK:                   # page, appli et plugins à la fois : aucun changement perdu
                 eq = read_eq()
-                eq.update({k: v for k, v in body.items() if k in EQ})
+                eq.update({k: v for k, v in body.items() if k in EQ and k not in EQ_SERVER})
                 eq = eq_clean(eq)
                 EQSTORE.set(eq)
             return self.send(200, eq)
@@ -923,6 +956,11 @@ if __name__ == "__main__":
         plugins.refresh_units()
     except Exception as e:                  # la page web doit démarrer même si un plugin est abîmé
         print("Plugins :", e, flush=True)
+    plugins.ON_CHANGE = geq_sync
+    try:
+        geq_sync()
+    except Exception as e:
+        print("Égaliseur 10 bandes :", e, flush=True)
     try:
         wifi.ensure_conf()
     except Exception as e:

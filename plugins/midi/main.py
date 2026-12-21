@@ -47,6 +47,12 @@ _f("sel_gain", "Bande choisie", "Gain de la bande choisie", "knob", part="gain",
 _f("sel_freq", "Bande choisie", "Fréquence de la bande choisie", "knob", part="freq", lo=20.0, hi=20000.0, log=True, unit="Hz")
 _f("sel_q", "Bande choisie", "Largeur (Q) de la bande choisie", "knob", part="q", lo=0.3, hi=5.0, log=True, unit="")
 _f("sel_kill", "Bande choisie", "Kill de la bande choisie", "toggle", part="kill")
+GEQ = (31.5, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000)
+GEQ_NAMES = [f"{round(f)} Hz" if f < 1000 else f"{f // 1000:g} kHz" for f in GEQ]
+for _n, _name in enumerate(GEQ_NAMES, 1):
+    _f(f"geq_{_n}", "Égaliseur 10 bandes (plugin)", f"Bande {_name}", "knob", key=f"geq_{_n}", lo=-12.0, hi=12.0, step=0.5, unit="dB")
+_f("geq_bypass", "Égaliseur 10 bandes (plugin)", "Bypass du 10 bandes (marche / arrêt)", "toggle", key="geq_bypass")
+_f("geq_flat", "Égaliseur 10 bandes (plugin)", "10 bandes à plat (toutes à 0 dB)", "button")
 _f("rec_toggle", "Enregistreur", "Enregistrement : démarrer / arrêter", "button", rec=True)
 _f("rec_auto", "Enregistreur", "Démarrage automatique : marche / arrêt", "button", rec=True)
 _f("rec_split", "Enregistreur", "Nouveau fichier (coupure sans perte)", "button", rec=True)
@@ -55,7 +61,8 @@ _f("rec_split", "Enregistreur", "Nouveau fichier (coupure sans perte)", "button"
 SHORT = {"in_gain": "Gain d'entrée", "gain": "Gain général", "bypass": "Bypass égaliseur", "flat": "Égaliseur à plat",
          "sel_gain": "Gain (bande choisie)", "sel_freq": "Fréquence (bande choisie)", "sel_q": "Q (bande choisie)",
          "sel_kill": "Kill (bande choisie)", "rec_toggle": "Enregistrer / arrêter", "rec_auto": "Automatique",
-         "rec_split": "Nouveau fichier"}
+         "rec_split": "Nouveau fichier", "geq_bypass": "Bypass 10 bandes", "geq_flat": "10 bandes à plat"}
+SHORT.update({f"geq_{_n}": f"10 bandes : {_name}" for _n, _name in enumerate(GEQ_NAMES, 1)})
 for _n, _b in enumerate(BANDS, 1):
     SHORT.update({f"b{_n}_gain": f"{_b} : gain", f"b{_n}_freq": f"{_b} : fréquence", f"b{_n}_q": f"{_b} : Q",
                   f"b{_n}_kill": f"{_b} : kill", f"b{_n}_byp": f"{_b} : hors service", f"sel_b{_n}": f"Bande {_n} ({_b})"})
@@ -193,6 +200,8 @@ def eq_now():
             return dict(EQC["eq"], **PENDING)
     try:
         e = ap.eq()
+        if S["error"].startswith("égaliseur illisible"):     # page web redémarrée (mise à jour) : erreur passée
+            S["error"] = ""
     except ap.ApiError as ex:
         S["error"] = f"égaliseur illisible : {ex}"
         e = {}
@@ -284,6 +293,10 @@ def press(fn):
     if "sel" in f:
         S["sel"] = f["sel"]
         note(fn, f"bande {f['sel']} ({BANDS[f['sel'] - 1]}) sur les boutons « bande choisie »")
+        return
+    if fn == "geq_flat":
+        eq_set({f"geq_{n}": 0 for n in range(1, len(GEQ) + 1)})
+        note(fn, "10 bandes à 0 dB")
         return
     if fn == "flat":
         eq_set({f"b{n}_{k}": 0 for n in range(1, 5) for k in ("gain", "kill", "byp")})
@@ -785,6 +798,8 @@ def main():
     threading.Thread(target=serve, daemon=True).start()
     while not ap.stopping.wait(2):
         rec_refresh()
+        if S["error"].startswith("égaliseur illisible"):          # réessaie : l'erreur s'efface d'elle-même
+            eq_now()
         with LOCK:
             n = len(MAP["mapping"])
         items = {"Contrôleur": S["device"] or "aucun",

@@ -102,7 +102,7 @@ def restore(web, d):
     eq = d.get("eq")
     if isinstance(eq, dict) and eq:
         cur = web.read_eq()
-        cur.update({k: v for k, v in eq.items() if k in web.EQ})
+        cur.update({k: v for k, v in eq.items() if k in web.EQ and k not in web.EQ_SERVER})
         web.EQSTORE.set(web.eq_clean(cur))
         web.EQSTORE.flush()
         rep.append(("ok", "Égaliseur appliqué"))

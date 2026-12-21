@@ -18,7 +18,8 @@ au Pi devient une source écoutable sur tous les lecteurs de la maison, avec ou 
   et **DLNA** (serveur de médias et envoi direct vers les lecteurs DLNA/UPnP : PC Windows, Volumio, amplis réseau).
 - **Haute résolution** : 96 kHz / 24 bits stéréo (ou 48 kHz, 16 bits), transmis sans conversion.
 - **Gain d'entrée** (−24 à +12 dB) pour adapter le niveau de la source, et **égaliseur paramétrique 4 bandes** : gain,
-  fréquence et largeur par bande, *kill* et bypass par bande, gain général, bypass au bit près ; réglages en direct, sans clic.
+  fréquence et largeur par bande, *kill* et bypass par bande, indicateur de niveau par bande, gain général, bypass au bit
+  près ; réglages en direct, sans clic. En plugin : **égaliseur graphique 10 bandes**, ajouté à la console.
 - **Page web** (port 80) : vumètres d'entrée et de sortie, **écoute du flux dans le navigateur**,
   marche / arrêt et réglages de chaque flux, statut, redémarrage et extinction propre du Pi.
 - **Appli Android** : [AudioPiTx Companion](https://github.com/AlexandreLuce/AudioPiTx-AndroidCompanion) pilote
@@ -63,7 +64,7 @@ au Pi devient une source écoutable sur tous les lecteurs de la maison, avec ou 
                                       + page web :80
 ```
 
-![AudioPiTx, onglet Console : gain d'entrée, vumètres d'entrée et de sortie sur de la musique, égaliseur (ici en bypass)](docs/img/interface-console.png)
+![AudioPiTx, onglet Console : gain d'entrée, vumètres d'entrée et de sortie sur de la musique, égaliseur paramétrique avec l'indicateur de niveau de chaque bande, égaliseur 10 bandes (plugin) avec ses indicateurs](docs/img/interface-console.png)
 
 ---
 
@@ -324,7 +325,7 @@ sur une pastille ouvre la zone correspondante ; bouton ⏻ : éteindre ou redém
 
 | Onglet       | Contenu                                                                                  |
 |--------------|------------------------------------------------------------------------------------------|
-| **Console**  | Vumètres **entrée** (ADC, après le gain d'entrée) et **sortie** (ce qui part sur le réseau) : crête, RMS, crête maintenue, voyant de saturation. **Gain d'entrée**. **Écouter** : le flux envoyé, joué dans le navigateur. Égaliseur. |
+| **Console**  | Vumètres **entrée** (ADC, après le gain d'entrée) et **sortie** (ce qui part sur le réseau) : crête, RMS, crête maintenue, voyant de saturation. **Gain d'entrée**. **Écouter** : le flux envoyé, joué dans le navigateur. Égaliseur, et égaliseur 10 bandes si son plugin est activé. |
 | **Statut**   | Une rangée par flux. **VBAN** : paquets/s (attendu ≈ 401,7/s à 96 kHz en 24 bits, 375/s en 16 bits), débit, incidents (paquets perdus quand le réseau est trop lent, envois UDP refusés, débordements ALSA). **Sendspin** : connexion à Music Assistant, blocs audio/s, signal. **DLNA** : lecteurs à l'écoute, débit, paquets perdus. **Raspberry Pi** : CPU de l'émetteur, température, durée d'émission. |
 | **Flux & réglages** | Chaîne audio, puis les zones Source audio, Flux VBAN, Flux Sendspin et Flux DLNA (voir ci-dessus). |
 | **Plugins**  | Plugins installés (état, réglages, actions, journal) et ajout de plugins : voir *Plugins* plus bas. |
@@ -358,8 +359,9 @@ Un gain numérique relève le bruit de fond autant que le signal : il ne remplac
 
 ### Égaliseur
 
-Quatre bandes paramétriques ; chacune a son gain, sa fréquence, sa largeur (Q), un bouton **Kill**
-et un interrupteur **ON/BYP**.
+Quatre bandes paramétriques ; chacune a son gain, sa fréquence, sa largeur (Q), un bouton **Kill**,
+un interrupteur **ON/BYP** et un **indicateur de niveau**. Un égaliseur graphique 10 bandes peut s'y ajouter
+(plugin *Égaliseur 10 bandes*, voir plus bas).
 
 | Bande               | Forme              | Gain         | Fréquence        | Largeur Q                        |
 |---------------------|--------------------|--------------|------------------|----------------------------------|
@@ -377,14 +379,19 @@ et un interrupteur **ON/BYP**.
 - Boutons rotatifs : glisser vers le haut ou le bas, molette, flèches du clavier (Maj : réglage fin),
   double-clic pour revenir à la valeur par défaut. Les pastilles **1** à **4** de la courbe de réponse
   se déplacent aussi à la souris ou au doigt (molette : gain, Maj + molette : largeur Q). La courbe
-  montre la réponse totale et, en trait fin, celle de chaque bande.
+  montre la réponse totale et, en trait fin, celle de chaque bande ; elle n'inclut pas le gain général.
+- **Indicateur** à côté du gain de chaque bande : niveau du son en sortie (après les égaliseurs et le gain)
+  autour de la bande, une octave autour de sa fréquence ; bande en plateau : tout ce que couvre le plateau
+  (passe-bas ou passe-haut à sa fréquence). Il montre ce qu'un réglage change vraiment : une bande coupée (kill)
+  voit son indicateur tomber. Calculé par l'émetteur seulement tant qu'une page l'affiche.
 - Les changements s'appliquent **en direct** (moins de 100 ms, avec des transitions lissées : pas de
   clic) et sont **enregistrés automatiquement** 2 s après le dernier réglage
   (`/etc/default/audiopitx-eq`) : ils sont conservés au redémarrage.
 - **Plusieurs commandes à la fois** (deux navigateurs, l'appli, le plugin MIDI) : chacune n'envoie que le réglage
   touché, sans écraser ceux des autres, et reprend leurs changements dès qu'on ne la touche plus.
-- **Bypass** : le signal est transmis sans égaliseur ni gain général, identique au bit près à ce que fournit
-  la carte si le gain d'entrée est à 0 dB (fondu de 20 ms au basculement).
+- **Bypass** : le signal est transmis sans égaliseur paramétrique ni gain général (le gain d'entrée reste
+  appliqué), fondu de 20 ms au basculement. Identique au bit près à ce que fournit la carte si le gain d'entrée
+  est à 0 dB et si l'égaliseur 10 bandes est absent, à plat ou lui aussi en bypass.
 - **Remise à zéro** : bandes et gain général à 0 dB, kill et bypass des bandes relâchés (fréquences,
   largeurs et formes conservées).
 - Mise à jour depuis l'ancien égaliseur 3 bandes : `install.sh` conserve l'ancien réglage dans
@@ -598,7 +605,7 @@ chacun s'ajoute d'un clic quand on en a besoin (avec les paquets système qu'il 
   plugin, comme les autres zones : **Appliquer** redémarre le plugin), **boutons d'action**, **état** en direct,
   **journal**, lien vers **sa page** s'il en a une, **redémarrer**, **désinstaller** (réglages et données effacés).
 
-![Onglet Plugins : Analyse audio, Surface de contrôle MIDI (dépliée : Akai MPK mini prêt, réglages, droits « Pilote l'égaliseur et le gain d'entrée et les actions des autres plugins ») et Enregistreur installés ; catalogue des plugins fournis](docs/img/interface-plugins.png)
+![Onglet Plugins : Analyse audio, Égaliseur 10 bandes (déplié : état « À plat », boutons Bypass et À plat, « Ajoute l'égaliseur 10 bandes à la console »), Surface de contrôle MIDI et Enregistreur installés](docs/img/interface-plugins.png)
 
 Plugins fournis :
 
@@ -607,6 +614,7 @@ Plugins fournis :
 | **Alerte de signal**  | Appelle une adresse web quand le son arrive, puis après un silence réglable : allumer un ampli ou lancer une scène Home Assistant (webhook), notification (ntfy.sh)… Corps JSON `{"event": "on", "level_db": -12.5}` en POST. Boutons de test. |
 | **Enregistreur**      | Enregistre l'entrée en **WAV** ou **FLAC** (sans perte, 40 à 60 % de la taille du WAV ; format de la source) sur la carte SD, quand le son arrive ou à la demande, avec quelques secondes de **pré-enregistrement** ; fichiers découpés, plus anciens effacés au-delà de la place permise, arrêt si la carte se remplit. Voir ci-dessous. |
 | **Analyse audio**     | Page de mesure de l'entrée (port 8941) : RMS et crête en dBFS, rapport signal/bruit, saturation, déséquilibre gauche/droite, composante continue, spectre FFT, ronflement secteur 50 Hz et harmoniques, diaphonie entre canaux. Voir ci-dessous. |
+| **Égaliseur 10 bandes** | Ajoute à la console un égaliseur graphique 10 bandes (31 Hz à 16 kHz), avec son bypass et un indicateur de niveau par bande ; traitement fait par l'émetteur. Voir ci-dessous. |
 | **Surface de contrôle MIDI** | Un contrôleur MIDI USB (Akai MPK mini…) règle l'égaliseur et le gain d'entrée avec ses boutons rotatifs, et démarre ou arrête l'enregistrement (manuel ou automatique) avec ses pads. Page de configuration (port 8942) : associations par apprentissage, activité MIDI, préréglage écrit dans le MPK mini. Voir ci-dessous. |
 | **Discord**           | Diffuse l'entrée dans un **salon vocal Discord** par un bot : en permanence, quand le son arrive (quitte le salon après un silence réglable) ou à la demande ; se tait pendant les silences. Opus au débit du salon, chiffrement de bout en bout DAVE. Voir ci-dessous. |
 
@@ -681,6 +689,28 @@ Processeur, page fermée / ouverte : Pi 3 9 % / 18 % d'un cœur, Pi 2 18 % / 39 
 
 ![Page du plugin Analyse audio sur un Pi 3 pendant de la musique : RMS −24 dBFS, facteur de crête 13 dB, canaux équilibrés (corrélation 0,95), spectre de la musique, aucun ronflement ni sinus de test détecté](docs/img/plugin-analyse.png)
 
+### Plugin Égaliseur 10 bandes
+
+Installé et activé, il ajoute à la console, sous l'égaliseur paramétrique, un **égaliseur graphique** : une bande
+par octave (31, 63, 125, 250, 500 Hz, 1, 2, 4, 8 et 16 kHz), ±12 dB par pas de 0,5 dB, un bouton rotatif et un
+**indicateur de niveau** par bande, **À plat** et **Bypass**. Il agit après l'égaliseur paramétrique et chacun a
+son bypass : les deux marchent ensemble ou séparément (l'un en bypass et l'autre actif, les deux en bypass, les
+deux actifs) ; la pastille de l'en-tête dit lequel agit sur le son.
+
+- Boutons rotatifs comme ceux du paramétrique (glisser, molette, flèches, double-clic : 0 dB) ; changements
+  appliqués en direct, sans clic, enregistrés avec le reste de l'égaliseur (`GEQ_BYPASS`, `GEQ_1` à `GEQ_10`).
+- Indicateurs : niveau du son de chaque bande en sortie (après les deux égaliseurs), une octave de large.
+- La carte du plugin (onglet Plugins) montre son état (en service, en bypass, bandes réglées) et a deux boutons :
+  **Bypass** et **À plat** ; le plugin MIDI peut aussi le piloter.
+- **Désactiver** le plugin retire l'égaliseur du son et de la console en gardant ses réglages ;
+  le **désinstaller** les remet à plat.
+
+Le filtrage est fait par l'émetteur (en C, comme le paramétrique) : un plugin ne reçoit qu'une copie du son et
+ne peut pas le modifier. Le plugin déclare ce traitement (`"dsp": ["geq10"]` dans son `plugin.json`) ; la page
+web le met en service tant que le plugin est activé (`GEQ_ON`), et le plugin lui-même ne fait que publier son
+état et répondre à ses boutons. Bandes à 0 dB et bypass établi : rien n'est calculé. Processeur de l'émetteur
+sur un Pi 2, à 96 kHz / 24 bits : voir *Détails techniques*.
+
 ### Plugin Surface de contrôle MIDI
 
 Brancher le contrôleur en USB sur le Pi (il est reconnu en quelques secondes, et retrouvé s'il est débranché puis
@@ -695,6 +725,7 @@ n'importe quel canal). Le panneau **Activité MIDI** affiche ce que le contrôle
 | **Bandes 1 à 4**            | Bouton rotatif : gain (±12 dB), fréquence (bornes de la bande, échelle logarithmique), largeur Q ; pad : kill, hors service |
 | **Bande choisie**           | Quatre pads choisissent la bande ; trois boutons rotatifs règlent alors son gain, sa fréquence ou son Q, un pad son kill |
 | **Bypass, égaliseur à plat**| Pad : bypass marche / arrêt ; les 4 bandes à 0 dB, sans kill ni bande hors service |
+| **Égaliseur 10 bandes**     | Bouton rotatif : gain de chaque bande (±12 dB) ; pad : bypass, à plat (si son plugin est activé) |
 | **Enregistreur**            | Pad : démarrer / arrêter, automatique marche / arrêt, nouveau fichier (s'il est installé et en marche) |
 
 Associations par défaut (préréglage AudioPiTx du MPK mini) : K1 à K4 gain des bandes 1 à 4, K5 gain d'entrée,
@@ -762,6 +793,7 @@ Un dossier (ou une archive ZIP de ce dossier) avec un fichier `plugin.json` et l
 | `apt`        | Paquets Debian nécessaires (10 max, par exemple `["flac"]`) : installés avec le plugin, en root par la page, jamais par le plugin |
 | `groups`     | Accès matériel : `audio`, `gpio`, `i2c`, `spi`, `dialout`, `video`                         |
 | `api`        | API de la page web permise : `eq` (lire et changer l'égaliseur et le gain d'entrée), `plugins` (voir les plugins installés et leur état, déclencher leurs actions). Le plugin reçoit un jeton propre (`AUDIOPITX_API_TOKEN`), valable même si la page a un mot de passe, et limité à ce qu'il déclare |
+| `dsp`        | Traitement de l'émetteur mis en service tant que le plugin est activé : `geq10` (égaliseur 10 bandes) |
 | `requires`   | Programmes système nécessaires (`ffmpeg`…) : le plugin ne s'active pas s'ils manquent (à installer avec `apt`) |
 | `requirements.txt` | (fichier à côté de `plugin.json`) dépendances Python, installées dans un environnement propre au plugin |
 
@@ -785,7 +817,8 @@ with ap.Audio() as audio:                      # copie du flux de l'émetteur, a
 
 Aussi : `ap.level()` (niveaux et format publiés par l'émetteur 20 fois par seconde), `ap.peak_db()`,
 `ap.STATE_DIR` (données conservées : `/var/lib/private/audiopitx-plugin-ID`), `ap.stopping` (arrêt demandé).
-Avec `"api"` : `ap.eq()` et `ap.set_eq(b1_gain=3.0, bypass=0)` (clés de `/api/eq`), `ap.plugins()` (plugins
+Avec `"api"` : `ap.eq()` et `ap.set_eq(b1_gain=3.0, bypass=0)` (clés de `/api/eq`, dont `geq_bypass` et
+`geq_1` à `geq_10` pour l'égaliseur 10 bandes ; `geq_on` se lit seulement), `ap.plugins()` (plugins
 installés, avec l'état publié par chacun, dont `status["data"]`), `ap.plugin_command("recorder", "start")` ; erreur :
 `ap.ApiError`. Un plugin publie pour les autres un petit dictionnaire avec `ap.status(..., data={"recording": True})`.
 Pour un plugin dans un autre langage : réglages en variables d'environnement, état dans
@@ -874,7 +907,7 @@ gcc -O2 -o /tmp/test_dsp emitter/test_dsp.c -lasound -lm && /tmp/test_dsp
 |----------------------------------|------------------------------------------------------------------------|
 | `install.sh`                     | Installation complète, mise à jour et migration depuis vban-pi         |
 | `emitter/audiopitx_emitter.c`    | Émetteur : capture ALSA, égaliseur, paquets VBAN, niveaux, copies locales, horloge SCKI des cartes sans quartz |
-| `emitter/test_dsp.c`             | Tests de l'égaliseur (bandes, kill, bypass, transitions)               |
+| `emitter/test_dsp.c`             | Tests des égaliseurs (bandes, kill, bypass, 10 bandes, transitions, indicateurs) |
 | `i2s-adc-slave.dts`              | Overlay I2S (carte maître, pilote générique `adau7002`)                |
 | `audiopitx-emitter.conf`         | Configuration par défaut → `/etc/default/audiopitx-emitter`            |
 | `audiopitx-eq.conf`              | Égaliseur par défaut (plat) → `/etc/default/audiopitx-eq`              |
@@ -894,7 +927,7 @@ gcc -O2 -o /tmp/test_dsp emitter/test_dsp.c -lasound -lm && /tmp/test_dsp
 | `web/audiopitx_backup.py`        | Sauvegarde et restauration de la configuration (fichier JSON)          |
 | `web/index.html`                 | Page web : console (écoute, égaliseur), statut, flux & réglages, plugins, système |
 | `plugins/sdk/audiopitx_plugin.py`| Bibliothèque des plugins (réglages, état, niveaux, flux audio, actions) |
-| `plugins/signal-webhook/`, `plugins/recorder/`, `plugins/analyzer/`, `plugins/midi/`, `plugins/discord/` | Plugins fournis : Alerte de signal, Enregistreur, Analyse audio, Surface de contrôle MIDI, Discord |
+| `plugins/signal-webhook/`, `plugins/recorder/`, `plugins/analyzer/`, `plugins/eq10/`, `plugins/midi/`, `plugins/discord/` | Plugins fournis : Alerte de signal, Enregistreur, Analyse audio, Égaliseur 10 bandes, Surface de contrôle MIDI, Discord |
 
 ### Détails techniques
 - Le noyau Raspberry Pi n'inclut pas de pilote `wm8782` : l'overlay utilise le codec générique
@@ -915,9 +948,15 @@ gcc -O2 -o /tmp/test_dsp emitter/test_dsp.c -lasound -lm && /tmp/test_dsp
     (2048 ou 4096 trames) n'est qu'une marge contre les débordements : il n'ajoute pas de retard. L'ancienne chaîne (`vban_emitter` sur
     dsnoop + `arecord` pour le vumètre) attendait en boucle active et occupait **deux cœurs à 100 %** ;
     `audiopitx-emitter` utilise environ **15 % d'un cœur**, égaliseur 4 bandes compris ;
+  - égaliseur 10 bandes et indicateurs, mesurés sur un Pi 2 à 96 kHz / 24 bits (calcul de l'égaliseur seul,
+    en % d'un cœur, sans page ouverte / avec une page qui affiche les indicateurs) : paramétrique seul 8,6 / 11,8 ;
+    10 bandes en bypass 8,7 / 19,2 ; 10 bandes réglées 15,9 / 26,5 ; le reste de l'émetteur (capture, paquets)
+    ajoute environ 7 %. Les filtres passent par blocs, les deux voies ensemble (le Cortex-A7 du Pi 2 n'exécute
+    pas dans le désordre : deux calculs indépendants à la fois l'occupent mieux). Les niveaux par bande ne sont
+    calculés que tant que la page web rafraîchit `/dev/shm/audiopitx-bands` (un navigateur affiche la console) ;
   - égaliseur en double précision (filtres biquadratiques du *Audio EQ Cookbook*), réglages lissés
-    sur ~10 ms, fondu de 20 ms pour le bypass ; en bypass établi, les échantillons sont recopiés
-    tels quels ;
+    sur ~10 ms, fondu de 20 ms pour chaque bypass ; les deux égaliseurs en bypass établi (ou le 10 bandes
+    absent ou à plat), les échantillons sont recopiés tels quels ;
   - copies locales du flux : la page web (`/dev/shm/audiopitx-monitor`), la passerelle Sendspin
     (`/dev/shm/audiopitx-monitor-sendspin`) et le flux DLNA (`/dev/shm/audiopitx-monitor-dlna`) écrivent le port UDP local où elles attendent les paquets et
     le rafraîchissent chaque seconde ; `audiopitx-emitter` relit ces fichiers toutes les 100 ms et n'envoie de
