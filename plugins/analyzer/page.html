@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Analyse audio · AudioPiTx</title>
+<style>
+:root{--bg:#0a0f1c;--card:rgba(19,27,44,.82);--card2:rgba(255,255,255,.035);--line:rgba(255,255,255,.08);--text:#e8ecf4;--muted:#8a94a8;--faint:#5d677c;
+  --acc:#2dd4bf;--acc2:#38bdf8;--L:#2dd4bf;--R:#f472b6;--ok:#22c55e;--warn:#f59e0b;--bad:#ef4444;--mono:ui-monospace,"Cascadia Mono",Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--text);
+  background:radial-gradient(1200px 600px at 10% -10%,rgba(45,212,191,.09),transparent 60%),radial-gradient(900px 500px at 100% 0,rgba(56,189,248,.08),transparent 60%),var(--bg);min-height:100vh}
+header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;max-width:1180px;margin:0 auto;padding:20px 16px 4px}
+.logo{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;flex:none;background:linear-gradient(135deg,var(--acc),var(--acc2));box-shadow:0 6px 24px rgba(45,212,191,.25)}
+.logo svg{width:26px;height:26px}
+h1{font-size:21px;margin:0;font-weight:800}h1 span{background:linear-gradient(135deg,var(--acc),var(--acc2));-webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{color:var(--muted);font-size:13px}
+.tools{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.pill{display:inline-flex;align-items:center;gap:7px;padding:6px 11px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-size:13px;white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}.dot.ok{background:var(--ok);box-shadow:0 0 8px var(--ok)}.dot.warn{background:var(--warn);box-shadow:0 0 8px var(--warn)}.dot.bad{background:var(--bad);box-shadow:0 0 8px var(--bad)}
+.btn{font:inherit;font-size:13px;font-weight:600;color:var(--text);background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:10px;padding:7px 12px;cursor:pointer;transition:.2s}
+.btn:hover{border-color:var(--acc);background:rgba(45,212,191,.1)}.btn:disabled{opacity:.45;cursor:default}
+.btn.on{border-color:var(--acc);color:var(--acc)}
+a{color:var(--acc)}
+main{max-width:1180px;margin:0 auto;padding:10px 16px 36px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px 20px;margin-top:16px;backdrop-filter:blur(8px);min-width:0}
+.chead{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:1.2px;color:var(--muted);margin:0;font-weight:600}
+h2 small{margin-left:8px;text-transform:none;letter-spacing:0;font:500 12px var(--mono);color:var(--faint)}
+.hint{font-size:12.5px;color:var(--muted);margin:10px 0 0}
+.alerts{display:flex;flex-direction:column;gap:6px;margin-top:14px}
+.alert{display:flex;gap:10px;align-items:center;padding:9px 14px;border-radius:12px;font-size:14px;border:1px solid}
+.alert.bad{background:rgba(239,68,68,.12);border-color:rgba(239,68,68,.4);color:#fca5a5}
+.alert.warn{background:rgba(245,158,11,.1);border-color:rgba(245,158,11,.35);color:#fcd34d}
+.alert.ok{background:rgba(34,197,94,.08);border-color:rgba(34,197,94,.3);color:#86efac}
+.alert.mut{background:var(--card2);border-color:var(--line);color:var(--muted)}
+/* vumètres */
+.meters{display:grid;gap:14px}
+.mrow{display:grid;grid-template-columns:22px 1fr;gap:10px;align-items:center}
+.mrow>b{font:800 14px var(--mono);color:var(--c)}
+.mbar{position:relative;height:26px;border-radius:8px;background:rgba(0,0,0,.45);overflow:hidden;box-shadow:inset 0 1px 3px rgba(0,0,0,.6)}
+.mbar .rms{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,#0d9488,#2dd4bf 55%,#facc15 82%,#ef4444);transition:width .18s}
+.mrow.r .mbar .rms{background:linear-gradient(90deg,#9d174d,#f472b6 55%,#facc15 82%,#ef4444)}
+.mbar .pk{position:absolute;top:0;bottom:0;width:3px;margin-left:-1.5px;background:#fff;opacity:.85;transition:left .12s}
+.mbar .hold{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:#facc15}
+.mbar .clip{position:absolute;right:0;top:0;bottom:0;width:8px;background:var(--bad);opacity:0;transition:opacity .3s}.mbar .clip.on{opacity:1;box-shadow:0 0 12px var(--bad)}
+.scale{position:relative;height:16px;margin-left:32px;font:500 10.5px var(--mono);color:var(--faint)}
+.scale span{position:absolute;transform:translateX(-50%)}
+.mnum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:12px 0 0 32px}
+.mnum div{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:8px 12px;min-width:0}
+.mnum small{display:block;color:var(--muted);font-size:11.5px;text-transform:uppercase;letter-spacing:.06em}
+.mnum span{font:600 15px var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+.mnum i{font-style:normal;color:var(--faint);font-size:11px;margin-left:3px}
+.L{color:var(--L)}.R{color:var(--R)}
+/* tuiles */
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:16px}
+.tile{--s:var(--faint);position:relative;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px 13px;overflow:hidden;min-width:0}
+.tile::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--s)}
+.tile.ok{--s:var(--ok)}.tile.warn{--s:var(--warn)}.tile.bad{--s:var(--bad)}
+.tile .k{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.08em;font-weight:600}
+.tile .k svg{width:16px;height:16px;flex:none;color:var(--s)}
+.tile .k em{margin-left:auto;font-style:normal;text-transform:none;letter-spacing:0;font:600 11px var(--mono);padding:2px 8px;border-radius:999px;background:rgba(255,255,255,.06);color:var(--s)}
+.tile .v{display:flex;gap:16px;align-items:baseline;margin-top:8px;flex-wrap:wrap}
+.tile .v span{font:700 22px var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+.tile .v span small{font-size:12px;color:var(--muted);font-weight:500;margin-left:3px}
+.tile .v span b{font-size:12px;margin-right:5px}
+.tile .d{margin-top:6px;font-size:12.5px;color:var(--muted);min-height:18px}
+.tile .d b{color:var(--text);font-weight:600}
+/* graphiques */
+.chart{position:relative;width:100%;min-width:0}
+.chart canvas{display:block;width:100%;border-radius:12px;background:rgba(0,0,0,.28)}
+.readout{position:absolute;top:8px;right:10px;font:500 12px var(--mono);color:var(--text);background:rgba(10,15,28,.82);padding:4px 9px;border-radius:8px;border:1px solid var(--line);pointer-events:none}
+.legend{display:flex;gap:14px;align-items:center;flex-wrap:wrap;font-size:12.5px;color:var(--muted)}
+.legend i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle;background:var(--c)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{font:inherit;font-size:12.5px;color:var(--muted);background:none;border:0;padding:6px 10px;cursor:pointer}
+.seg button.on{background:rgba(45,212,191,.14);color:var(--acc)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}.two>.card{margin-top:16px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+td,th{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums}
+th{color:var(--muted);font-weight:600;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em}
+td:first-child,th:first-child{text-align:left}
+td{font-family:var(--mono)}
+.muted{color:var(--faint)}
+footer{max-width:1180px;margin:0 auto;padding:0 16px 30px;color:var(--faint);font-size:12px}
+@media(max-width:980px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:620px){.tiles{grid-template-columns:1fr}.mnum{grid-template-columns:repeat(2,minmax(0,1fr));margin-left:0}.mnum span{white-space:normal;font-size:13.5px}
+  .scale span:nth-child(even){display:none}h1{font-size:19px}.card{padding:14px 12px}main{padding:6px 10px 30px}.tools{margin-left:0}
+  .tile .v span{font-size:19px}.legend{gap:8px}}
+html,body{overflow-x:hidden}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#0a0f1c" stroke-width="2.4" stroke-linecap="round"><path d="M3 12h2l2-6 3 12 3-9 2 5 2-2h4"/></svg></div>
+  <div><h1>Analyse <span>audio</span></h1><div class="sub" id="sub">AudioPiTx · connexion…</div></div>
+  <div class="tools">
+    <span class="pill" id="live"><i class="dot"></i><span>…</span></span>
+    <button class="btn" type="button" id="bNoise" title="Coupez la source (ou mettez-la en pause) puis lancez : le bruit de fond est mesuré pendant 5 s et sert de référence au rapport signal/bruit">Mesurer le bruit de fond</button>
+    <button class="btn" type="button" id="bAuto" hidden title="Revenir à l'estimation automatique du bruit de fond (5 % des moments les plus calmes de la dernière minute)">Bruit : estimation auto</button>
+    <button class="btn" type="button" id="bReset" title="Remet à zéro crêtes maximales, saturations, diaphonie et moyennes">Remise à zéro</button>
+    <a class="btn" id="home" href="/" style="text-decoration:none">AudioPiTx</a>
+  </div>
+</header>
+<main>
+  <div class="alerts" id="alerts"></div>
+
+  <section class="card">
+    <div class="chead"><h2>Niveaux<small id="lvFmt"></small></h2><span class="sub" id="lvIn"></span></div>
+    <div class="meters">
+      <div class="mrow l" style="--c:var(--L)"><b>G</b><div class="mbar"><i class="rms"></i><i class="pk"></i><i class="hold"></i><i class="clip"></i></div></div>
+      <div class="mrow r" style="--c:var(--R)"><b>D</b><div class="mbar"><i class="rms"></i><i class="pk"></i><i class="hold"></i><i class="clip"></i></div></div>
+    </div>
+    <div class="scale" id="scale"></div>
+    <div class="mnum">
+      <div><small>RMS (1 s)</small><span id="nRms">—</span></div>
+      <div><small>Crête (1 s)</small><span id="nPk">—</span></div>
+      <div><small>Crête maximale</small><span id="nMax">—</span></div>
+      <div><small>Facteur de crête</small><span id="nCrest">—</span></div>
+    </div>
+  </section>
+
+  <div class="tiles">
+    <div class="tile" id="tSnr"><div class="k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 20h18M6 16V9M10 16V5M14 16v-4M18 16v-2"/></svg>Rapport signal/bruit<em></em></div><div class="v"></div><div class="d"></div></div>
+    <div class="tile" id="tClip"><div class="k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12h3l2-7h8l2 7h3"/><path d="M8 5v14M16 5v14"/></svg>Saturation<em></em></div><div class="v"></div><div class="d"></div></div>
+    <div class="tile" id="tBal"><div class="k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v18M5 7h14M5 7l-3 7a3 3 0 0 0 6 0zM19 7l-3 7a3 3 0 0 0 6 0z"/></svg>Déséquilibre G/D<em></em></div><div class="v"></div><div class="d"></div></div>
+    <div class="tile" id="tDc"><div class="k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9h16M4 15h4M10 15h4M16 15h4"/></svg>Composante continue<em></em></div><div class="v"></div><div class="d"></div></div>
+    <div class="tile" id="tHum"><div class="k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 12c2-6 4-6 6 0s4 6 6 0 4-6 6 0 2 3 2 3"/></svg>Ronflement secteur<em></em></div><div class="v"></div><div class="d"></div></div>
+    <div class="tile" id="tXt"><div class="k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h11l-3-3M20 17H9l3 3"/></svg>Diaphonie<em></em></div><div class="v"></div><div class="d"></div></div>
+  </div>
+
+  <section class="card">
+    <div class="chead"><h2>Spectre FFT<small id="spInfo"></small></h2>
+      <div class="legend">
+        <span style="--c:var(--L)"><i></i>Gauche</span><span style="--c:var(--R)"><i></i>Droite</span>
+        <div class="seg" id="spCh"><button type="button" data-v="lr" class="on">G + D</button><button type="button" data-v="l">G</button><button type="button" data-v="r">D</button></div>
+        <div class="seg" id="spRange"><button type="button" data-v="120">−120 dB</button><button type="button" data-v="160" class="on">−160 dB</button></div>
+        <button class="btn" type="button" id="spHold" title="Maintien des maxima (cliquer de nouveau pour l'effacer)">Maxima</button>
+        <button class="btn on" type="button" id="spMains" title="Repères aux harmoniques du secteur">Repères secteur</button>
+      </div></div>
+    <div class="chart"><canvas id="cSpec" height="320"></canvas><div class="readout" id="spRead" hidden></div></div>
+    <p class="hint">Amplitude en dBFS (un sinus pleine échelle = 0 dBFS), fenêtre de Kaiser, moyenne glissante sur environ 0,5 s. Le niveau du bruit affiché dépend de la résolution : plus la FFT est longue (réglage du plugin), plus il paraît bas. Survoler le graphique pour lire une valeur.</p>
+  </section>
+
+  <div class="two">
+    <section class="card">
+      <div class="chead"><h2>Ronflement secteur<small id="humInfo"></small></h2>
+        <div class="legend"><span style="--c:var(--L)"><i></i>G</span><span style="--c:var(--R)"><i></i>D</span><span style="--c:var(--warn)"><i></i>seuil d'alerte</span></div></div>
+      <div class="chart"><canvas id="cHum" height="240"></canvas><div class="readout" id="humRead" hidden></div></div>
+      <p class="hint" id="humHint">Raies aux multiples de la fréquence du secteur, mesurées sur 1 s (résolution 1 Hz). Une raie est retenue si elle dépasse de 10 dB le bruit voisin et tombe sur un multiple exact de la fréquence du secteur ; alerte au-dessus du seuil. Mesure fiable dans un silence (source branchée mais à l'arrêt) : pendant la musique, une note grave peut tomber sur une raie.</p>
+    </section>
+    <section class="card">
+      <div class="chead"><h2>Historique des niveaux<small>60 s</small></h2>
+        <div class="legend"><span style="--c:var(--L)"><i></i>RMS G</span><span style="--c:var(--R)"><i></i>RMS D</span><span style="--c:#94a3b8"><i></i>bruit de fond</span><span style="--c:var(--warn)"><i></i>seuil du son</span></div></div>
+      <div class="chart"><canvas id="cHist" height="240"></canvas></div>
+      <p class="hint">L'écart entre le niveau du son et le bruit de fond est le rapport signal/bruit. Traits fins : crêtes.</p>
+    </section>
+  </div>
+
+  <div class="two">
+    <section class="card">
+      <div class="chead"><h2>Diaphonie par bande d'octave</h2>
+        <div class="legend"><span style="--c:var(--L)"><i></i>G → D</span><span style="--c:var(--R)"><i></i>D → G</span></div></div>
+      <div class="chart"><canvas id="cXt" height="240"></canvas></div>
+      <p class="hint">Part du son d'un canal retrouvée dans l'autre. Mesure automatique quand <b>un seul canal reçoit du son</b> (l'autre au moins 30 dB plus bas) : par exemple un sinus de 1 kHz sur la voie gauche, l'entrée droite reliée à la masse ou à une source muette ; puis l'inverse. Seule la part cohérente compte : le bruit de fond de l'autre canal ne fausse pas le résultat (barre grisée : sous la limite de mesure).</p>
+    </section>
+    <section class="card">
+      <div class="chead"><h2>Sinus de test</h2></div>
+      <table><thead><tr><th></th><th class="L">Gauche</th><th class="R">Droite</th></tr></thead><tbody id="toneT"></tbody></table>
+      <p class="hint">Quand un sinus domine (plus de la moitié de la puissance entre 20 Hz et 20 kHz) : distorsion harmonique (THD, harmoniques 2 à 10), THD + bruit et rapport signal/bruit sur la bande 20 Hz – 20 kHz. Un générateur de sinus en entrée (téléphone, ordinateur, générateur) donne ainsi les performances de la chaîne.</p>
+    </section>
+  </div>
+</main>
+<footer>RMS en dBFS comme les vumètres d'AudioPiTx (sinus pleine échelle : −3 dBFS RMS) · spectre et raies en amplitude (sinus pleine échelle : 0 dBFS) · mesures sur le flux de l'émetteur, après le gain d'entrée et l'égaliseur (bypass pour mesurer la carte seule). <span id="ver"></span></footer>
+
+<script>
+"use strict";
+const $ = (s, el = document) => el.querySelector(s), $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const NF = (x, n = 1) => x === null || x === undefined ? "—" : x < -150 ? "< −150" : x.toLocaleString("fr-FR", {minimumFractionDigits: n, maximumFractionDigits: n}).replace("-", "−");
+const pc = v => Math.abs(v) < 5e-7 ? "0 %" : (v * 100).toLocaleString("fr-FR", {maximumSignificantDigits: 2}).replace("-", "−") + " %";
+const sgn = (x, n = 1) => x === null || x === undefined ? "—" : (x > 0 ? "+" : "") + NF(x, n);
+const ago = t => { if (!t) return "jamais"; const d = Date.now() / 1000 - t; return d < 120 ? `il y a ${Math.round(d)} s` : d < 7200 ? `il y a ${Math.round(d / 60)} min` : new Date(t * 1000).toLocaleString("fr-FR", {day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit"}); };
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const COL = {L: css("--L"), R: css("--R"), warn: css("--warn"), grid: "rgba(255,255,255,.07)", txt: "#5d677c"};
+let D = null, hold = null, holdOn = false, chSel = "lr", spMin = -160, mainsOn = true, failures = 0;
+$("#home").href = `${location.protocol}//${location.hostname}/`;
+
+/* ---------- vumètres ---------- */
+const MMIN = -90, mp = db => Math.max(0, Math.min(100, (db - MMIN) / -MMIN * 100));
+$("#scale").innerHTML = [-90, -72, -60, -48, -36, -24, -18, -12, -6, -3, 0].map(d => `<span style="left:${mp(d)}%">${d}</span>`).join("");
+const MH = [{v: MMIN, t: 0}, {v: MMIN, t: 0}];
+function meters(lv, cl) {
+  $$(".mrow").forEach((row, c) => {
+    const rms = lv ? lv.rms[c] : null, pk = lv ? lv.peak[c] : null, now = performance.now();
+    $(".rms", row).style.width = (rms === null ? 0 : mp(rms)) + "%";
+    $(".pk", row).style.left = (pk === null ? 0 : mp(pk)) + "%";
+    const h = MH[c];
+    if (pk !== null && (pk >= h.v || now - h.t > 2000)) { h.v = pk; h.t = now; }
+    $(".hold", row).style.left = mp(h.v) + "%";
+    $(".clip", row).classList.toggle("on", !!(cl && cl.recent[c]));
+  });
+}
+const pair = (a, unit = "dBFS", n = 1) => a ? `<b class="L">${NF(a[0], n)}</b> · <b class="R">${NF(a[1], n)}</b><i>${unit}</i>` : "—";
+
+/* ---------- tuiles ---------- */
+function tile(id, st, badge, vals, desc) {
+  const el = $("#" + id);
+  el.className = "tile " + (st || "");
+  $("em", el).textContent = badge || "";
+  $(".v", el).innerHTML = vals;
+  $(".d", el).innerHTML = desc;
+}
+const vLR = (a, unit, n = 1, f = NF) => `<span><b class="L">G</b>${f(a[0], n)}<small>${unit}</small></span><span><b class="R">D</b>${f(a[1], n)}<small>${unit}</small></span>`;
+
+function tiles(d) {
+  const mono = d.fmt && d.fmt.mono;
+  // signal/bruit
+  const s = d.snr;
+  if (s) {
+    const tone = s.tone && (s.tone[0] || s.tone[1]);
+    let st = "", badge = s.src === "ref" ? "bruit mesuré" : "estimé", vals, desc;
+    if (tone) {
+      vals = vLR(s.tone.map(t => t && t.snr), "dB");
+      desc = `sinus de test ${NF((s.tone[0] || s.tone[1]).f, 0)} Hz, sur la bande 20 Hz – 20 kHz` + (s.dyn[0] !== null ? ` · plage dynamique <b>${NF(s.dyn[0])}</b> / <b>${NF(s.dyn[1])}</b> dB` : "");
+      badge = "sinus";
+      st = Math.min(...s.tone.map(t => t ? t.snr : 999)) >= 80 ? "ok" : "warn";
+    } else if (s.snr[0] !== null) {
+      vals = vLR(s.snr, "dB");
+      desc = `signal <b>${NF(s.signal[0])}</b> / <b>${NF(s.signal[1])}</b> · bruit <b>${NF(s.noise[0])}</b> / <b>${NF(s.noise[1])}</b> dBFS RMS`;
+
+      st = Math.min(...s.snr) >= 60 ? "ok" : Math.min(...s.snr) >= 40 ? "" : "warn";
+    } else {
+      vals = vLR(s.dyn, "dB");
+      badge = "plage dynamique";
+      desc = s.noise[0] === null ? "Pas de silence dans la dernière minute pour estimer le bruit de fond : coupez la source 2 s, ou « Mesurer le bruit de fond »."
+        : s.signal[0] === null ? `Pas de son au-dessus du seuil (${NF(d.settings.threshold, 0)} dBFS) · bruit de fond <b>${NF(s.noise[0])}</b> / <b>${NF(s.noise[1])}</b> dBFS RMS · plage dynamique (sinus pleine échelle / bruit)`
+        : "";
+      if (s.noise[0] === null) badge = "bruit inconnu";
+    }
+    if (s.measuring !== null) { badge = `mesure du bruit ${Math.round(s.measuring * 100)} %`; st = "warn"; }
+    else if (s.src === "ref") desc += ` · référence ${ago(s.ref_t)}`;
+    tile("tSnr", st, badge, vals, desc);
+    $("#bAuto").hidden = s.src !== "ref";
+  }
+  // saturation
+  const c = d.clip, em = d.emitter || {};
+  if (c) {
+    const recent = c.recent[0] || c.recent[1], inRecent = (em.in_last || []).some(t => t && Date.now() / 1000 - t < 10);
+    const any = c.events[0] + c.events[1] + (em.in_clip || [0, 0])[0] + (em.in_clip || [0, 0])[1];
+    const last = Math.max(...c.last.map(t => t || 0));
+    tile("tClip", recent || inRecent ? "bad" : any ? "warn" : "ok", recent || inRecent ? "saturation !" : any ? "passée" : "aucune",
+      vLR(c.events, "fois", 0),
+      `${NF(c.samples[0] + (mono ? 0 : c.samples[1]), 0)} échantillon(s) à pleine échelle${last ? " · dernière " + ago(last) : ""}` +
+      ` · entrée (ADC ou gain) : <b>${(em.in_clip || [0, 0])[0] + (em.in_clip || [0, 0])[1]}</b>`);
+  }
+  // déséquilibre
+  const b = d.balance;
+  if (b) {
+    if (mono) tile("tBal", "", "flux mono", "<span>—</span>", "Flux VBAN en mono : un seul canal.");
+    else if (b.db === null) tile("tBal", "", "pas de son", "<span>—</span>", `mesuré sur les ${NF(30, 0)} dernières secondes avec du son`);
+    else {
+      const big = Math.abs(b.db) >= d.settings.imb_alert;
+      tile("tBal", b.single ? "" : big ? "warn" : "ok", b.single ? "un seul canal" : big ? (b.db > 0 ? "G plus fort" : "D plus fort") : "équilibré",
+        `<span>${sgn(b.db)}<small>dB</small></span><span>${NF(b.corr, 2)}<small>corrélation</small></span>`,
+        `G − D sur ${NF(b.active_s, 0)} s de son · corrélation : 1 = mono, 0 = canaux indépendants, &lt; 0 = opposition de phase`);
+    }
+  }
+  // continu
+  const dc = d.dc;
+  if (dc) {
+    const al = dc.alert[0] || dc.alert[1];
+    tile("tDc", al ? "warn" : "ok", al ? "décalage" : "normal", vLR(dc.db, "dBFS"),
+      `G ${pc(dc.v[0])} · D ${pc(dc.v[1])} de la pleine échelle (moyenne sur 1 s ; alerte à ${NF(d.settings.dc_alert, 0)} dBFS)`);
+  }
+  // ronflement
+  const h = d.hum;
+  if (h) {
+    const n = h.rows.filter(r => r[3] || r[6]).length;
+    tile("tHum", h.alert ? "warn" : h.detected ? "" : "ok", h.alert ? `${n} raie${n > 1 ? "s" : ""}` : h.detected ? `faible · ${n} raie${n > 1 ? "s" : ""}` : "non détecté",
+      h.detected ? vLR(h.total, "dBFS") : `<span>—</span>`,
+      (h.detected ? `secteur ${h.freq ? NF(h.freq, 2) + " Hz" : ""} · total des raies (RMS) · ${h.alert ? "au-dessus" : "sous"} le seuil d'alerte (${NF(d.settings.hum_alert, 0)} dBFS par raie)`
+                  : `aucune raie à ${d.settings.mains} Hz et harmoniques (10 dB au-dessus du bruit voisin)`) +
+      (h.during_signal ? " · <span style='color:#fcd34d'>mesuré pendant le son</span>" : " · mesuré dans un silence"));
+  } else tile("tHum", "", "…", "<span>—</span>", "Analyse sur 1 s en cours…");
+  // diaphonie
+  const x = d.xt || [null, null];
+  if (mono) tile("tXt", "", "flux mono", "<span>—</span>", "Flux VBAN en mono.");
+  else if (!x[0] && !x[1]) tile("tXt", "", "en attente", "<span>—</span>", "Envoyez du son sur un seul canal (voir plus bas).");
+  else {
+    const fmt = v => v ? (v.below ? "< " : "") + NF(v.db) : "—";
+    const worst = Math.max(...x.filter(Boolean).map(v => v.db));
+    tile("tXt", worst <= -60 ? "ok" : worst <= -40 ? "" : "warn", "large bande",
+      `<span><b class="L">G→D</b>${fmt(x[0])}<small>dB</small></span><span><b class="R">D→G</b>${fmt(x[1])}<small>dB</small></span>`,
+      x.map((v, i) => v ? `${i ? "D→G" : "G→D"} à ${NF(v.tone_f, 0)} Hz : <b>${(v.tone_below ? "< " : "") + NF(v.tone_db)}</b> dB (${ago(Date.now() / 1000 - v.age)}, limite ${NF(v.limit)})` : "").filter(Boolean).join("<br>"));
+  }
+}
+
+/* ---------- canvas ---------- */
+function setup(cv) {
+  const r = devicePixelRatio || 1, w = cv.clientWidth, h = +cv.getAttribute("height");
+  if (cv.width !== Math.round(w * r)) { cv.width = Math.round(w * r); cv.height = Math.round(h * r); cv.style.height = h + "px"; }
+  const g = cv.getContext("2d");
+  g.setTransform(r, 0, 0, r, 0, 0);
+  g.clearRect(0, 0, w, h);
+  g.font = "10.5px ui-monospace,Consolas,monospace";
+  return [g, w, h];
+}
+const fLabel = f => f >= 1000 ? f / 1000 + "k" : String(f);
+
+let SP = null;
+function drawSpec() {
+  const cv = $("#cSpec"), [g, W, H] = setup(cv), sp = D && D.spec;
+  const PL = 44, PR = 10, PT = 10, PB = 22, fmin = 10, fmax = D && D.fmt ? D.fmt.rate / 2 : 48000;
+  const X = f => PL + Math.log(f / fmin) / Math.log(fmax / fmin) * (W - PL - PR), Y = db => PT + (0 - db) / -spMin * (H - PT - PB);
+  SP = {X, Y, PL, PR, PT, PB, W, H, fmin, fmax};
+  g.strokeStyle = COL.grid; g.fillStyle = COL.txt; g.lineWidth = 1;
+  for (const f of [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 40000]) {
+    if (f > fmax) continue;
+    const x = X(f); g.beginPath(); g.moveTo(x, PT); g.lineTo(x, H - PB); g.stroke();
+    g.textAlign = "center"; g.fillText(fLabel(f), x, H - 7);
+  }
+  for (let db = 0; db >= spMin; db -= 20) {
+    const y = Y(db); g.beginPath(); g.moveTo(PL, y); g.lineTo(W - PR, y); g.stroke();
+    g.textAlign = "right"; g.fillText(db, PL - 6, y + 3);
+  }
+  if (mainsOn && D && D.settings) {
+    g.strokeStyle = "rgba(245,158,11,.22)"; g.setLineDash([3, 4]);
+    for (let k = 1; k <= 20; k++) { const x = X(k * D.settings.mains); g.beginPath(); g.moveTo(x, PT); g.lineTo(x, H - PB); g.stroke(); }
+    g.setLineDash([]);
+  }
+  if (!sp) { g.fillStyle = COL.txt; g.textAlign = "center"; g.fillText("en attente du son…", W / 2, H / 2); return; }
+  const line = (arr, col, fill) => {
+    g.beginPath();
+    arr.forEach((v, i) => { const x = X(sp.f[i]), y = Y(Math.max(v, spMin)); i ? g.lineTo(x, y) : g.moveTo(x, y); });
+    if (fill) {
+      g.lineTo(X(sp.f[sp.f.length - 1]), H - PB); g.lineTo(X(sp.f[0]), H - PB); g.closePath();
+      const gr = g.createLinearGradient(0, PT, 0, H - PB); gr.addColorStop(0, col + "55"); gr.addColorStop(1, col + "05");
+      g.fillStyle = gr; g.fill();
+    } else { g.strokeStyle = col; g.lineWidth = 1.4; g.stroke(); }
+  };
+  if (holdOn && hold) {
+    g.globalAlpha = .45;
+    if (chSel !== "r") line(hold.l, COL.L); if (chSel !== "l") line(hold.r, COL.R);
+    g.globalAlpha = 1;
+  }
+  if (chSel !== "r") { line(sp.l, COL.L, true); line(sp.l, COL.L); }
+  if (chSel !== "l") { line(sp.r, COL.R, true); line(sp.r, COL.R); }
+  // sommet
+  if (sp.peak && Math.max(...sp.peak.db) > spMin + 10) {
+    const x = X(Math.max(fmin, sp.peak.f)), y = Y(Math.max(...sp.peak.db));
+    g.fillStyle = "#fff"; g.beginPath(); g.arc(x, y, 3, 0, 7); g.fill();
+    g.textAlign = x > W - 160 ? "right" : "left"; g.fillStyle = "#e8ecf4";
+    g.fillText(`${NF(sp.peak.f, sp.peak.f < 100 ? 1 : 0)} Hz · ${NF(sp.peak.db[0])} / ${NF(sp.peak.db[1])} dBFS`, x + (x > W - 160 ? -8 : 8), Math.max(PT + 12, y - 6));
+  }
+}
+$("#cSpec").addEventListener("pointermove", e => {
+  const sp = D && D.spec; if (!sp || !SP) return;
+  const r = e.target.getBoundingClientRect(), x = e.clientX - r.left;
+  if (x < SP.PL || x > SP.W - SP.PR) { $("#spRead").hidden = true; return; }
+  const f = SP.fmin * Math.pow(SP.fmax / SP.fmin, (x - SP.PL) / (SP.W - SP.PL - SP.PR));
+  let i = 0; while (i < sp.f.length - 1 && sp.f[i + 1] <= f) i++;
+  $("#spRead").hidden = false;
+  $("#spRead").innerHTML = `${NF(f, f < 100 ? 1 : 0)} Hz · <span class="L">${NF(sp.l[i])}</span> · <span class="R">${NF(sp.r[i])}</span> dBFS`;
+});
+$("#cSpec").addEventListener("pointerleave", () => $("#spRead").hidden = true);
+
+let HU = null;
+function drawHum() {
+  const cv = $("#cHum"), [g, W, H] = setup(cv), h = D && D.hum;
+  const PL = 40, PR = 8, PT = 10, PB = 22, lo = -150, hi = -20;
+  const Y = db => PT + (hi - Math.max(lo, Math.min(hi, db))) / (hi - lo) * (H - PT - PB);
+  g.strokeStyle = COL.grid; g.fillStyle = COL.txt;
+  for (let db = hi; db >= lo; db -= 20) { const y = Y(db); g.beginPath(); g.moveTo(PL, y); g.lineTo(W - PR, y); g.stroke(); g.textAlign = "right"; g.fillText(db, PL - 6, y + 3); }
+  if (!h) { g.textAlign = "center"; g.fillText("mesure sur 1 s en cours…", W / 2, H / 2); HU = null; return; }
+  const n = h.rows.length, bw = (W - PL - PR) / n;
+  HU = {PL, bw, n};
+  h.rows.forEach((r, i) => {
+    const x0 = PL + i * bw;
+    [[r[1], r[3], COL.L, 0], [r[4], r[6], COL.R, 1]].forEach(([v, det, col, k]) => {
+      const x = x0 + bw * (0.14 + k * 0.38), w = bw * 0.34, y = Y(v);
+      g.fillStyle = r[7] ? "rgba(255,255,255,.08)" : det ? col : col + "44";
+      g.fillRect(x, y, w, H - PB - y);
+      if (det) { g.shadowColor = col; g.shadowBlur = 8; g.fillRect(x, y, w, 2); g.shadowBlur = 0; }
+    });
+    if (n <= 12 || i % 2 === 0 || i === 0) { g.fillStyle = COL.txt; g.textAlign = "center"; g.fillText(r[0], x0 + bw / 2, H - 7); }
+  });
+  const ya = Y(D.settings.hum_alert);
+  g.strokeStyle = COL.warn; g.setLineDash([5, 4]); g.beginPath(); g.moveTo(PL, ya); g.lineTo(W - PR, ya); g.stroke(); g.setLineDash([]);
+  $("#humInfo").textContent = `${D.settings.mains} Hz × 1 à ${n}` + (h.freq ? ` · secteur ${NF(h.freq, 2)} Hz` : "");
+}
+$("#cHum").addEventListener("pointermove", e => {
+  const h = D && D.hum; if (!h || !HU) return;
+  const r = e.target.getBoundingClientRect(), i = Math.floor((e.clientX - r.left - HU.PL) / HU.bw);
+  if (i < 0 || i >= HU.n) { $("#humRead").hidden = true; return; }
+  const row = h.rows[i];
+  $("#humRead").hidden = false;
+  $("#humRead").innerHTML = row[7] ? `${row[0]} Hz : masqué par le sinus de test` :
+    `${row[0]} Hz · <span class="L">${NF(row[1])}</span> (+${NF(row[2], 0)}) · <span class="R">${NF(row[4])}</span> (+${NF(row[5], 0)}) dBFS`;
+});
+$("#cHum").addEventListener("pointerleave", () => $("#humRead").hidden = true);
+
+function drawHist() {
+  const cv = $("#cHist"), [g, W, H] = setup(cv), hs = D && D.hist;
+  const PL = 40, PR = 8, PT = 10, PB = 22, lo = -140, hi = 0;
+  const Y = db => PT + (hi - Math.max(lo, Math.min(hi, db === null ? lo : db))) / (hi - lo) * (H - PT - PB);
+  const N = 120, X = i => PL + i / (N - 1) * (W - PL - PR);
+  g.strokeStyle = COL.grid; g.fillStyle = COL.txt;
+  for (let db = hi; db >= lo; db -= 20) { const y = Y(db); g.beginPath(); g.moveTo(PL, y); g.lineTo(W - PR, y); g.stroke(); g.textAlign = "right"; g.fillText(db, PL - 6, y + 3); }
+  for (let s = 0; s <= 60; s += 10) { const x = PL + (1 - s / 60) * (W - PL - PR); g.textAlign = "center"; g.fillText(s ? `−${s} s` : "0", x, H - 7); }
+  if (!hs || !hs.l.length) return;
+  const off = N - hs.l.length;
+  const path = (arr, col, w, a) => {
+    g.beginPath(); arr.forEach((v, i) => { const x = X(i + off), y = Y(v); i ? g.lineTo(x, y) : g.moveTo(x, y); });
+    g.strokeStyle = col; g.globalAlpha = a; g.lineWidth = w; g.stroke(); g.globalAlpha = 1;
+  };
+  path(hs.pl, COL.L, 1, .35); path(hs.pr, COL.R, 1, .35);
+  path(hs.l, COL.L, 2, 1); path(hs.r, COL.R, 2, 1);
+  const hline = (db, col, dash) => { if (db === null || db === undefined) return; const y = Y(db); g.strokeStyle = col; g.setLineDash(dash); g.lineWidth = 1.2; g.beginPath(); g.moveTo(PL, y); g.lineTo(W - PR, y); g.stroke(); g.setLineDash([]); };
+  if (D.snr) hline(Math.max(...D.snr.noise.filter(v => v !== null)), "#94a3b8", [6, 4]);
+  hline(D.settings.threshold, COL.warn, [2, 4]);
+}
+
+function drawXt() {
+  const cv = $("#cXt"), [g, W, H] = setup(cv), x = D && D.xt || [null, null];
+  const PL = 40, PR = 8, PT = 10, PB = 22, lo = -140, hi = 0;
+  const Y = db => PT + (hi - Math.max(lo, Math.min(hi, db))) / (hi - lo) * (H - PT - PB);
+  const bands = ["31,5", "63", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"], n = bands.length, bw = (W - PL - PR) / n;
+  g.strokeStyle = COL.grid; g.fillStyle = COL.txt;
+  for (let db = hi; db >= lo; db -= 20) { const y = Y(db); g.beginPath(); g.moveTo(PL, y); g.lineTo(W - PR, y); g.stroke(); g.textAlign = "right"; g.fillText(db, PL - 6, y + 3); }
+  bands.forEach((b, i) => { g.fillStyle = COL.txt; g.textAlign = "center"; g.fillText(b, PL + (i + .5) * bw, H - 7); });
+  if (!x[0] && !x[1]) { g.textAlign = "center"; g.fillText("aucune mesure : un seul canal doit recevoir du son", W / 2, H / 2); return; }
+  x.forEach((v, k) => {
+    if (!v) return;
+    v.bands.forEach((bd, i) => {
+      if (!bd) return;
+      const xx = PL + i * bw + bw * (0.14 + k * 0.38), w = bw * 0.34, y = Y(bd[0]);
+      g.fillStyle = bd[2] ? "rgba(148,163,184,.25)" : (k ? COL.R : COL.L);
+      g.fillRect(xx, y, w, H - PB - y);      // plus la barre est basse, meilleure est la séparation des canaux
+    });
+  });
+}
+
+function toneTable(d) {
+  const t = d.snr ? d.snr.tone : [null, null];
+  if (!t || (!t[0] && !t[1])) { $("#toneT").innerHTML = `<tr><td colspan="3" class="muted" style="font-family:inherit">Aucun sinus dominant détecté.</td></tr>`; return; }
+  const row = (lab, k, unit, n = 1) => `<tr><td style="font-family:inherit">${lab}</td>${t.map(v => `<td>${v ? NF(v[k], n) + " " + unit : "—"}</td>`).join("")}</tr>`;
+  $("#toneT").innerHTML = row("Fréquence", "f", "Hz") + row("Niveau (amplitude)", "level", "dBFS") + row("THD", "thd", "dB") +
+    row("THD + bruit", "thdn", "dB") + row("Signal / bruit", "snr", "dB") +
+    `<tr><td style="font-family:inherit">THD en %</td>${t.map(v => `<td>${v ? (100 * Math.pow(10, v.thd / 20)).toLocaleString("fr-FR", {maximumSignificantDigits: 3}) + " %" : "—"}</td>`).join("")}</tr>`;
+}
+
+/* ---------- données ---------- */
+function render() {
+  const d = D;
+  if (!d || !d.settings) return;
+  const em = d.emitter || {}, f = d.fmt;
+  const live = $("#live");
+  const [cls, txt] = !em.running ? ["bad", "Émetteur arrêté"] : em.stall ? ["warn", "Pas de signal I2S"] : !d.level ? ["warn", "En attente du son"] : ["ok", "Analyse en direct"];
+  $(".dot", live).className = "dot " + cls; $("span", live).textContent = txt;
+  $("#sub").textContent = `AudioPiTx · ${location.hostname}` + (f ? ` · ${(f.rate / 1000).toLocaleString("fr-FR")} kHz · ${f.bits} bits · ${f.mono ? "mono" : "stéréo"}` : "") + (d.lost ? ` · ${d.lost} paquet(s) perdu(s)` : "");
+  $("#lvFmt").textContent = d.level ? "RMS et crête en dBFS" : "";
+  $("#lvIn").textContent = em.in_gain !== null && em.in_gain !== undefined ? `gain d'entrée ${sgn(em.in_gain)} dB · égaliseur ${em.eq_bypass ? "en bypass" : "actif"}` : "";
+  const al = d.alerts || [];
+  $("#alerts").innerHTML = al.map(([c, t]) => `<div class="alert ${c}">${c === "bad" ? "⛔" : "⚠"} ${t.replace(/</g, "&lt;")}</div>`).join("");
+  meters(d.level, d.clip);
+  if (d.level) {
+    const l = d.level;
+    $("#nRms").innerHTML = pair(l.rms1); $("#nPk").innerHTML = pair(l.peak1); $("#nMax").innerHTML = pair(l.max); $("#nCrest").innerHTML = pair(l.crest, "dB");
+  }
+  tiles(d);
+  if (d.spec) {
+    $("#spInfo").textContent = `${d.spec.n} points · résolution ${NF(d.spec.res, 1)} Hz`;
+    if (holdOn) {
+      if (!hold || hold.l.length !== d.spec.l.length) hold = {l: d.spec.l.slice(), r: d.spec.r.slice()};
+      else for (let i = 0; i < hold.l.length; i++) { hold.l[i] = Math.max(hold.l[i], d.spec.l[i]); hold.r[i] = Math.max(hold.r[i], d.spec.r[i]); }
+    }
+  }
+  drawSpec(); drawHum(); drawHist(); drawXt(); toneTable(d);
+  $("#humHint").style.color = d.hum && d.hum.during_signal ? "#fcd34d" : "";
+}
+async function poll() {
+  try {
+    const r = await fetch("api/data", {cache: "no-store", signal: AbortSignal.timeout(3000)});
+    const d = await r.json();
+    if (d.settings) { D = d; failures = 0; render(); }
+  } catch (_) {
+    if (++failures >= 3) { $(".dot", $("#live")).className = "dot bad"; $("span", $("#live")).textContent = "Plugin injoignable"; }
+  }
+  setTimeout(poll, document.hidden ? 2000 : 250);
+}
+async function cmd(c, label) {
+  try {
+    const r = await fetch("api/cmd", {method: "POST", headers: {"X-Analyzer": "1", "Content-Type": "application/json"}, body: JSON.stringify({cmd: c})});
+    if (!r.ok) throw new Error("HTTP " + r.status);
+  } catch (e) { alert(label + " : " + e.message); }
+}
+$("#bReset").onclick = () => { hold = null; MH.forEach(h => h.v = MMIN); cmd("reset", "Remise à zéro"); };
+$("#bNoise").onclick = () => { if (confirm("Coupez la source (ou mettez-la en pause), puis OK : le bruit de fond est mesuré pendant 5 s.")) cmd("noise", "Mesure du bruit"); };
+$("#bAuto").onclick = () => cmd("noise_auto", "Estimation automatique");
+$("#spHold").onclick = () => { holdOn = !holdOn; hold = null; $("#spHold").classList.toggle("on", holdOn); drawSpec(); };
+$("#spMains").onclick = () => { mainsOn = !mainsOn; $("#spMains").classList.toggle("on", mainsOn); drawSpec(); };
+$$("#spCh button").forEach(b => b.onclick = () => { chSel = b.dataset.v; $$("#spCh button").forEach(x => x.classList.toggle("on", x === b)); drawSpec(); });
+$$("#spRange button").forEach(b => b.onclick = () => { spMin = -b.dataset.v; $$("#spRange button").forEach(x => x.classList.toggle("on", x === b)); drawSpec(); });
+addEventListener("resize", () => D && render());
+poll();
+</script>
+</body>
+</html>

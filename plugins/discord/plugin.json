@@ -1,10 +1,11 @@
 {
   "id": "discord",
   "name": "Discord",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "AudioPiTx",
   "description": "Diffuse l'entrée ligne (après l'égaliseur) dans un salon vocal Discord, par un bot : en permanence, quand le son arrive, ou à la demande. Le bot se tait pendant les silences.",
   "exec": ["python3", "main.py"],
+  "apt": ["libopus0"],
   "settings": [
     {"key": "TOKEN", "label": "Jeton du bot", "type": "password", "required": true, "maxlength": 200,
      "help": "Portail des développeurs Discord → votre application → Bot → Reset Token (voir le README)"},

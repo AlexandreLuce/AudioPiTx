@@ -1,4 +1,4 @@
-/* Tests du traitement de audiopitx-emitter (égaliseur 4 bandes, kill, bypass par bande, gain, bypass), sans carte son :
+/* Tests du traitement de audiopitx-emitter (gain d'entrée, égaliseur 4 bandes, kill, bypass par bande, gain, bypass), sans carte son :
  *   gcc -O2 -o test_dsp emitter/test_dsp.c -lasound -lm && ./test_dsp */
 #define main emitter_main
 #include "audiopitx_emitter.c"   /* teste les fonctions internes de l'émetteur */
@@ -100,12 +100,44 @@ int main(void)
     TRUE("bypass 16 bits identique au bit près", ex);
     e = EQ_DEFAULT; e.gain = 3;    CHECK("mono 16 bits, gain +3", run(e, 1000, 16, 1, NULL), 3, 0.05);
 
+    e = EQ_DEFAULT; e.in_gain = 6; CHECK("gain d'entrée +6, mesure 1 kHz", run(e, 1000, 24, 2, NULL), 6, 0.05);
+    e.gain = -6;                   CHECK("gain d'entrée +6 et gain général -6", run(e, 1000, 24, 2, NULL), 0, 0.05);
+    e = EQ_DEFAULT; e.in_gain = 6; e.bypass = 1;
+    CHECK("gain d'entrée +6 en bypass : appliqué", run(e, 1000, 24, 2, &ex), 6, 0.05);
+    TRUE("  bypass avec gain d'entrée : pas une copie au bit près", !ex);
+    e = EQ_DEFAULT; l = e; l.in_gain = -12;
+    CHECK("gain d'entrée -12 en cours de lecture", run2(e, &l, 1000, 24, 2, NULL, NULL), -12, 0.05);
+    e = EQ_DEFAULT; e.in_gain = 6; e.bypass = 1; l = e; l.in_gain = 0;
+    run2(e, &l, 1000, 24, 2, NULL, NULL);
+    {   /* retour à 0 dB en bypass : de nouveau au bit près une fois la transition finie */
+        dsp_t d; meters_t m; int32_t in[2 * 239]; uint8_t out[239 * 6]; int n, i, same = 1;
+        eq_sanitize(&e, 96000); dsp_init(&d, 96000, &e); memset(&m, 0, sizeof m); d.tgt = l;
+        for (n = 0; n < 400; n++) {
+            for (i = 0; i < 2 * 239; i++) in[i] = (int32_t)lrint(0.3 * sin(n * 239 + i) * 2147483647.0);
+            process(&d, &m, in, 239, out, 2, 24);
+        }
+        for (i = 0; i < 239 * 2; i++) {
+            int32_t v = (int32_t)((uint32_t)(out[3 * i] | out[3 * i + 1] << 8 | out[3 * i + 2] << 16) << 8) >> 8;
+            if (v != in[i] >> 8) same = 0;
+        }
+        TRUE("  gain d'entrée ramené à 0 en bypass : au bit près", same);
+    }
+    {   /* saturation : la carte (échantillon à pleine échelle) ou le gain qui fait dépasser */
+        dsp_t d; meters_t m; int32_t in[2 * 64]; uint8_t out[64 * 6]; int i;
+        e = EQ_DEFAULT; e.in_gain = 12; eq_sanitize(&e, 96000); dsp_init(&d, 96000, &e); memset(&m, 0, sizeof m);
+        for (i = 0; i < 128; i++) in[i] = (int32_t)lrint((i & 1 ? 0.1 : 0.5) * sin(i * 0.3) * 2147483647.0);
+        process(&d, &m, in, 64, out, 2, 24);
+        TRUE("  saturation d'entrée signalée (+12 dB sur 0,5 FS), pas sur 0,1 FS", m.in[0].clip && !m.in[1].clip);
+    }
+
     e = EQ_DEFAULT; e.b[0].freq = 1; e.b[3].freq = 1e9; e.b[1].q = -5; e.b[3].q = 5; e.gain = 99;
     e.b[1].shelf = 1; e.b[2].kill = 7;
     eq_sanitize(&e, 96000);
     printf("bornes : B1 %.0f Hz, B4 %.0f Hz (Q %.1f), B2 Q %.1f, gain %+.0f dB\n", e.b[0].freq, e.b[3].freq, e.b[3].q, e.b[1].q, e.gain);
     TRUE("bornes respectées", e.b[0].freq == 20 && e.b[3].freq == 20000 && e.b[3].q == 2 && e.b[1].q == 0.3
          && e.gain == 12 && e.b[1].shelf == 0 && e.b[2].kill == 1);
+    e = EQ_DEFAULT; e.in_gain = 40; eq_sanitize(&e, 96000); l = EQ_DEFAULT; l.in_gain = -40; eq_sanitize(&l, 96000);
+    TRUE("gain d'entrée borné à -12 / +24 dB", e.in_gain == 24 && l.in_gain == -12);
     e = EQ_DEFAULT; e.b[3].freq = 30000; eq_sanitize(&e, 44100);
     TRUE("B4 limitée à 0,45 x fs (44,1 kHz)", fabs(e.b[3].freq - 19845) < 0.01);
 
@@ -113,20 +145,20 @@ int main(void)
         const char *p = "/tmp/test_audiopitx_eq";
         FILE *f = fopen(p, "w");
         fputs("# test\nEQ_BYPASS=0\nEQ_GAIN=-3\nEQ_B2_GAIN=4.5\nEQ_B2_FREQ=750\nEQ_B2_Q=2.5\nEQ_B3_KILL=1\n"
-              "EQ_B4_SHELF=0\nEQ_B4_BYPASS=1\nEQ_B9_GAIN=5\nEQ_LOW_GAIN=9\n", f);
+              "EQ_B4_SHELF=0\nEQ_B4_BYPASS=1\nEQ_B9_GAIN=5\nEQ_LOW_GAIN=9\nIN_GAIN=7.5\n", f);
         fclose(f);
         eq_load(p, &e);
         unlink(p);
         TRUE("lecture du fichier (clés inconnues ignorées)", e.gain == -3 && e.b[1].gain == 4.5 && e.b[1].freq == 750
              && e.b[1].q == 2.5 && e.b[2].kill == 1 && e.b[3].shelf == 0 && e.b[3].byp == 1 && e.b[2].byp == 0
-             && e.b[0].gain == 0 && e.b[0].shelf == 1);
+             && e.b[0].gain == 0 && e.b[0].shelf == 1 && e.in_gain == 7.5);
     }
     {   /* démarrage sans aucun fichier de réglage : valeurs par défaut, jamais de valeurs indéterminées */
         eqwatch_t w; const char *src = "?"; int ok = 1, i;
         memset(&w, 0, sizeof w); w.which = -1;
         memset(&e, 0x7f, sizeof e);
         eq_poll(&w, "/inexistant/eq-live", "/inexistant/eq-saved", 96000, &e, &src);
-        ok = e.bypass == 0 && e.gain == 0 && !strcmp(src, "default");
+        ok = e.bypass == 0 && e.gain == 0 && e.in_gain == 0 && !strcmp(src, "default");
         for (i = 0; i < NB; i++)
             ok &= e.b[i].shelf == EQ_DEFAULT.b[i].shelf && e.b[i].kill == 0 && e.b[i].byp == 0 && e.b[i].gain == 0
                 && e.b[i].freq == EQ_DEFAULT.b[i].freq && e.b[i].q == EQ_DEFAULT.b[i].q;

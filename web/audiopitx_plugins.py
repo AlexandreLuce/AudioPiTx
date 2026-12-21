@@ -7,7 +7,9 @@ Un plugin est un dossier avec un fichier plugin.json (voir le README) :
 - réglages déclarés dans plugin.json, saisis dans la page web, enregistrés dans
   /etc/default/audiopitx-plugin-ID et passés en variables d'environnement ;
 - dépendances Python éventuelles (requirements.txt) dans un environnement à part (.venv), installées
-  sous l'utilisateur nobody : le code téléchargé ne s'exécute jamais en root.
+  sous l'utilisateur nobody : le code téléchargé ne s'exécute jamais en root ;
+- paquets Debian éventuels (« apt » dans plugin.json : bibliothèque Opus, numpy, flac…) installés avec le
+  plugin depuis les dépôts du système : rien n'est installé pour un plugin tant qu'on ne l'ajoute pas.
 
 Bibliothèque standard uniquement ; les opérations longues (téléchargement, pip) tournent en tâche de fond.
 """
@@ -24,6 +26,7 @@ ID_RX = re.compile(r"^[a-z0-9][a-z0-9-]{1,31}$")
 KEY_RX = re.compile(r"^[A-Z][A-Z0-9_]{0,39}$")
 ACT_RX = re.compile(r"^[a-z0-9_-]{1,32}$")
 CMD_RX = re.compile(r"^[A-Za-z0-9._+-]{1,40}$")
+PKG_RX = re.compile(r"^[a-z0-9][a-z0-9+.-]{1,62}$")             # nom de paquet Debian
 CTRL_RX = re.compile(r"[\x00-\x1f\x7f]")
 RESERVED = {"lib", "catalog"}
 ENV_RESERVED = {"PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LANGUAGE", "TZ", "PWD", "TERM", "TMPDIR",
@@ -46,6 +49,39 @@ def run(*cmd, timeout=30):
         return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout).stdout
     except Exception as e:
         return str(e)
+
+
+def apt_missing(pkgs):
+    """Paquets Debian absents (dpkg : état « install ok installed »)."""
+    if not pkgs:
+        return []
+    out = run("dpkg-query", "-W", "-f=${Package} ${db:Status-Status}\n", *pkgs, timeout=15)
+    ok = {l.split()[0] for l in out.splitlines() if l.endswith(" installed")}
+    return [p for p in pkgs if p not in ok]
+
+
+def _apt(pkgs):
+    """Installe les paquets Debian du plugin qui manquent (dépôts du système, sans paquets recommandés)."""
+    todo = apt_missing(pkgs)
+    if not todo:
+        return
+    _job(msg=f"Installation des paquets système : {' '.join(todo)}…")
+    env = dict(os.environ, DEBIAN_FRONTEND="noninteractive", LANG="C.UTF-8")
+    cmd = ["apt-get", "install", "-y", "-q", "--no-install-recommends", *todo]
+    for attempt in (1, 2):
+        try:
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=1800, env=env)
+        except subprocess.TimeoutExpired:
+            raise ValueError("apt : délai dépassé (30 min)") from None
+        out = "".join(l + "\n" for l in r.stdout.splitlines() if not l.startswith("(Reading database"))
+        _job_log(f"$ {' '.join(cmd)}\n" + out[-2500:] + r.stderr[-1500:])
+        if r.returncode == 0 and not apt_missing(todo):
+            return
+        if attempt == 1:                    # liste des paquets périmée : mise à jour puis nouvel essai
+            _job_log("$ apt-get update\n")
+            u = subprocess.run(["apt-get", "update", "-q"], capture_output=True, text=True, timeout=600, env=env)
+            _job_log(u.stdout[-1500:] + u.stderr[-1000:])
+    raise ValueError(f"paquets système non installés : {' '.join(apt_missing(todo))} (accès internet ? voir le détail)")
 
 
 def unit_name(pid):
@@ -216,6 +252,10 @@ def load_manifest(d):
     if not isinstance(req, list) or len(req) > 10 or any(not isinstance(c, str) or not CMD_RX.match(c) for c in req):
         raise ValueError("plugin.json : « requires » : liste de commandes système (10 max)")
     out["requires"] = req
+    pkgs = m.get("apt") or []
+    if not isinstance(pkgs, list) or len(pkgs) > 10 or any(not isinstance(p, str) or not PKG_RX.match(p) for p in pkgs):
+        raise ValueError("plugin.json : « apt » : liste de paquets Debian (10 max)")
+    out["apt"] = pkgs
     out["settings"] = _settings(m.get("settings"))
 
     acts = m.get("actions") or []
@@ -421,6 +461,20 @@ def manifest_cached(d):
     return m
 
 
+_ACACHE = {}
+
+
+def cached_apt_missing(pkgs):
+    """Paquets absents, revérifiés au plus toutes les 30 s (la liste est demandée toutes les 2,5 s)."""
+    key = tuple(pkgs)
+    hit = _ACACHE.get(key)
+    if hit and time.monotonic() - hit[0] < 30:
+        return hit[1]
+    val = apt_missing(pkgs)
+    _ACACHE[key] = (time.monotonic(), val)
+    return val
+
+
 def read_status(pid):
     try:
         with open(f"/run/{PREFIX}{pid}/status.json", encoding="utf-8") as f:
@@ -448,7 +502,7 @@ def catalog():
             m = manifest_cached(d)
         except ValueError:
             continue
-        out.append({k: m[k] for k in ("id", "name", "version", "description", "author")})
+        out.append({k: m[k] for k in ("id", "name", "version", "description", "author", "apt")})
     return out
 
 
@@ -473,6 +527,7 @@ def listing():
         plugins.append(dict(m, conf=conf, web_port=wp, service=states.get(pid, {}),
                             status=read_status(pid),
                             missing=[c for c in m["requires"] if not shutil.which(c)],
+                            missing_apt=cached_apt_missing(m["apt"]),
                             venv=os.path.isdir(os.path.join(d, ".venv"))))
     with LOCK:
         job = dict(JOB)
@@ -640,6 +695,8 @@ def _install(kind, payload):
         _job(id=m["id"], msg=f"Installation de {m['name']} {m['version']}…")
         _fix_perms(base)
         dest = os.path.join(ROOT, m["id"])
+        _apt(m["apt"])
+        _ACACHE.clear()
         _pip(base, dest)
         unit = unit_name(m["id"])
         with LOCK:
@@ -698,6 +755,10 @@ def set_enabled(pid, on):
             if missing:
                 raise ValueError("programme(s) système manquant(s) : " + ", ".join(missing)
                                  + " (à installer avec apt)")
+            missing = apt_missing(m["apt"])
+            if missing:
+                raise ValueError("paquet(s) système manquant(s) : " + ", ".join(missing)
+                                 + " (réinstaller le plugin depuis la page, ou sudo apt install " + " ".join(missing) + ")")
             for s in m["settings"]:
                 if s["required"] and not merged_conf(m).get(s["key"]):
                     raise ValueError(f"réglage obligatoire : {s['label']}")

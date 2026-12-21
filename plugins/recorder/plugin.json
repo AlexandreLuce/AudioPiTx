@@ -1,29 +1,40 @@
 {
   "id": "recorder",
   "name": "Enregistreur",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "AudioPiTx",
-  "description": "Enregistre l'entrée ligne (après l'égaliseur) en fichiers WAV sur la carte SD, dès que le son arrive ou à la demande. Les enregistrements se téléchargent depuis sa page.",
+  "description": "Enregistre l'entrée ligne (après l'égaliseur) en fichiers WAV ou FLAC sur la carte SD, dès que le son arrive ou à la demande ; commandes en direct (démarrer, arrêter, nouveau fichier, suspendre l'automatique). Les enregistrements se téléchargent depuis sa page.",
   "exec": ["python3", "main.py"],
+  "apt": ["flac"],
   "web_port": "WEB_PORT",
   "settings": [
     {"key": "MODE", "label": "Démarrage", "type": "select", "default": "signal",
-     "options": [["signal", "Automatique : quand le son arrive"], ["manual", "À la demande (boutons ci-dessous)"]]},
+     "options": [["signal", "Automatique : quand le son arrive"], ["manual", "À la demande (boutons ci-dessous)"]],
+     "help": "État au lancement du plugin ; les boutons « Suspendre / Reprendre l'automatique » le changent sans redémarrer"},
+    {"key": "FORMAT", "label": "Format des fichiers", "type": "select", "default": "wav",
+     "options": [["wav", "WAV (non compressé)"], ["flac", "FLAC (sans perte, environ deux fois plus petit)"]]},
+    {"key": "FLAC_LEVEL", "label": "Compression FLAC (0 à 8)", "type": "number", "min": 0, "max": 8, "step": 1,
+     "default": 5, "help": "Plus haut : fichiers un peu plus petits, plus de calcul. 5 convient à tous les Pi"},
     {"key": "THRESHOLD_DB", "label": "Seuil de présence du son (dBFS)", "type": "number",
      "min": -90, "max": -10, "step": 1, "default": -50},
     {"key": "SILENCE_STOP", "label": "Arrêt après un silence de (s)", "type": "number", "min": 5, "max": 3600,
      "step": 1, "default": 30, "help": "Mode automatique"},
+    {"key": "PREROLL", "label": "Pré-enregistrement (s)", "type": "number", "min": 0, "max": 10, "step": 0.5,
+     "default": 2, "help": "Secondes gardées avant le déclenchement : le début du son n'est pas coupé"},
     {"key": "MAX_MINUTES", "label": "Durée d'un fichier (min)", "type": "number", "min": 1, "max": 720,
      "step": 1, "default": 60, "help": "Au-delà, l'enregistrement continue dans un nouveau fichier"},
     {"key": "MAX_GB", "label": "Place maximale des enregistrements (Go)", "type": "number", "min": 0.1,
-     "max": 100, "step": 0.1, "default": 2, "help": "Les plus anciens sont effacés au-delà. 96 kHz · 24 bits : 2 Go par heure"},
+     "max": 100, "step": 0.1, "default": 2, "help": "Les plus anciens sont effacés au-delà. 96 kHz · 24 bits : 2 Go par heure en WAV"},
     {"key": "MIN_FREE_MB", "label": "Place à laisser libre sur la carte SD (Mo)", "type": "number",
      "min": 200, "max": 100000, "step": 50, "default": 500},
     {"key": "WEB_PORT", "label": "Port de la page des enregistrements", "type": "number", "min": 1024,
      "max": 65535, "step": 1, "default": 8940}
   ],
   "actions": [
-    {"id": "start", "label": "Démarrer l'enregistrement"},
-    {"id": "stop", "label": "Arrêter l'enregistrement"}
+    {"id": "start", "label": "Démarrer"},
+    {"id": "stop", "label": "Arrêter"},
+    {"id": "split", "label": "Nouveau fichier"},
+    {"id": "auto_off", "label": "Suspendre l'automatique"},
+    {"id": "auto_on", "label": "Reprendre l'automatique"}
   ]
 }

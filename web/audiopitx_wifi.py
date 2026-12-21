@@ -266,6 +266,24 @@ def known_networks():
     return nets
 
 
+def powersave_off():
+    """Économie d'énergie du Wi-Fi coupée sur tous les réseaux connus, y compris ceux créés avec le système
+    (Raspberry Pi Imager, netplan, raspi-config), et sur la carte en marche. Sinon la carte s'endort entre deux
+    trames : le son arrive par rafales (trous à l'écoute, retards, paquets VBAN groupés). Les profils sont
+    modifiés sans être réactivés : pas de coupure. Renvoie les réseaux modifiés."""
+    changed = []
+    for n in known_networks():
+        rc, out, _ = nmcli("-t", "-g", "802-11-wireless.powersave", "connection", "show", n["uuid"], timeout=8)
+        v = out.strip()
+        if rc == 0 and not (v.startswith("2") or "disable" in v):
+            if nmcli("connection", "modify", n["uuid"], "802-11-wireless.powersave", "2", timeout=15)[0] == 0:
+                changed.append(n["ssid"])
+    dev = wifi_device()
+    if dev:
+        run("iw", "dev", dev, "set", "power_save", "off", timeout=5)
+    return changed
+
+
 def country():
     if shutil.which("raspi-config"):
         rc, out, _ = run("raspi-config", "nonint", "get_wifi_country", timeout=10)
@@ -571,6 +589,9 @@ def log(msg):
 
 def watchdog():
     ensure_conf()
+    changed = powersave_off()
+    if changed:
+        log("Économie d'énergie du Wi-Fi coupée : " + ", ".join(changed))
     w = Watchdog()
     log("Surveillance du réseau : point d'accès de secours")
     while True:
@@ -592,6 +613,7 @@ def watchdog():
 if __name__ == "__main__":
     if "--init" in sys.argv:
         ensure_conf()
+        powersave_off()
     elif "--watchdog" in sys.argv:
         watchdog()
     else:

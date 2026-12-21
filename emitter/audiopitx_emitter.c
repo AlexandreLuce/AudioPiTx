@@ -1,8 +1,11 @@
 /*
  * audiopitx-emitter : émetteur VBAN pour Raspberry Pi + ADC I2S, avec égaliseur.
  *
- *   ADC (ALSA, S32) -> égaliseur paramétrique 4 bandes + gain général (ou bypass) -> paquets VBAN/UDP
+ *   ADC (ALSA, S32) -> gain d'entrée -> égaliseur paramétrique 4 bandes + gain général (ou bypass) -> paquets VBAN/UDP
  *
+ * - Gain d'entrée (-12 à +24 dB) : appliqué avant les vumètres d'entrée et l'égaliseur, même en bypass ; il
+ *   rattrape une source trop faible (les cartes ADC n'ont pas de réglage de gain). Le voyant de saturation de
+ *   l'entrée s'allume si la carte sature, ou si le gain fait dépasser la pleine échelle.
  * - Chaque bande : gain, fréquence, largeur (Q), « kill » (bande coupée à -40 dB) et bypass
  *   (bande neutre), réglages conservés. Bandes 1 et 4 : plateau ou cloche ; 2 et 3 : cloche.
  * - Lit la carte directement (sans dsnoop ni conversion) par périodes entières : le
@@ -38,7 +41,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define VERSION          "1.9"
+#define VERSION          "1.10"
 #define VBAN_HEADER      28
 #define VBAN_MAX_PACKET  1464
 #define VBAN_MAX_DATA    (VBAN_MAX_PACKET - VBAN_HEADER)
@@ -78,6 +81,7 @@ typedef struct {
     int    bypass;
     double gain;                /* gain général, dB */
     band_t b[NB];
+    double in_gain;             /* gain d'entrée, dB (avant l'égaliseur, appliqué aussi en bypass) */
 } eq_t;
 
 /* Plages de fréquence de chaque bande ; seules les bandes extrêmes peuvent être en plateau. */
@@ -90,6 +94,9 @@ static const eq_t EQ_DEFAULT = { 0, 0.0, {
     { 1, 0, 0.0, 100.0, 0.71, 0 }, { 0, 0, 0.0, 400.0, 1.0, 0 }, { 0, 0, 0.0, 2500.0, 1.0, 0 }, { 1, 0, 0.0, 8000.0, 0.71, 0 }
 } };
 
+#define IN_GAIN_MIN (-12.0)
+#define IN_GAIN_MAX 24.0
+
 static double clampd(double v, double lo, double hi) { return v < lo ? lo : v > hi ? hi : v; }
 
 static void eq_sanitize(eq_t *e, double fs)
@@ -97,6 +104,7 @@ static void eq_sanitize(eq_t *e, double fs)
     int i;
     e->bypass = e->bypass ? 1 : 0;
     e->gain   = clampd(e->gain, -24.0, 12.0);
+    e->in_gain = clampd(e->in_gain, IN_GAIN_MIN, IN_GAIN_MAX);
     for (i = 0; i < NB; i++) {
         band_t *b = &e->b[i];
         b->shelf = BAND_LIM[i].can_shelf && b->shelf ? 1 : 0;
@@ -108,7 +116,7 @@ static void eq_sanitize(eq_t *e, double fs)
     }
 }
 
-/* Fichier KEY=VALUE (EQ_BYPASS, EQ_GAIN, EQ_B1_GAIN, EQ_B1_FREQ, EQ_B1_Q, EQ_B1_KILL, EQ_B1_BYPASS,
+/* Fichier KEY=VALUE (IN_GAIN, EQ_BYPASS, EQ_GAIN, EQ_B1_GAIN, EQ_B1_FREQ, EQ_B1_Q, EQ_B1_KILL, EQ_B1_BYPASS,
  * EQ_B1_SHELF...).
  * Clés absentes : valeurs par défaut. */
 static int eq_load(const char *path, eq_t *e)
@@ -135,6 +143,8 @@ static int eq_load(const char *path, eq_t *e)
             e->bypass = d != 0;
         else if (!strcmp(k, "EQ_GAIN"))
             e->gain = d;
+        else if (!strcmp(k, "IN_GAIN"))
+            e->in_gain = d;
         else if (!strncmp(k, "EQ_B", 4) && k[4] >= '1' && k[4] < '1' + NB && k[5] == '_') {
             band_t *b = &e->b[k[4] - '1'];
             const char *p = k + 6;
@@ -198,6 +208,7 @@ typedef struct {
     coef_t c[NB];
     bq_t   st[2][NB];
     double gain_lin;        /* gain linéaire appliqué en fin de bloc précédent */
+    double in_lin;          /* gain d'entrée linéaire, idem */
     double mix;             /* 0 = bypass, 1 = égaliseur */
 } dsp_t;
 
@@ -242,6 +253,7 @@ static void dsp_init(dsp_t *d, double fs, const eq_t *e)
     for (i = 0; i < NB; i++)
         d->cur.b[i].gain = band_target(&e->b[i]);
     d->gain_lin = pow(10.0, e->gain / 20.0);
+    d->in_lin = pow(10.0, e->in_gain / 20.0);
     d->mix = e->bypass ? 0.0 : 1.0;
     dsp_design(d);
 }
@@ -265,7 +277,7 @@ static void process(dsp_t *d, meters_t *m, const int32_t *in, int n, uint8_t *ou
     const double tau = 0.010 * d->fs;                /* lissage des réglages : ~10 ms */
     const double k = 1.0 - exp(-n / tau);
     const double inv = 1.0 / 2147483648.0;
-    double g0, g1, m0, m1;
+    double g0, g1, m0, m1, i0, i1;
     int i, ch, exact, changed = 0;
 
     for (i = 0; i < NB; i++) {
@@ -285,22 +297,26 @@ static void process(dsp_t *d, meters_t *m, const int32_t *in, int n, uint8_t *ou
     if (changed)
         dsp_design(d);
     approach(&d->cur.gain, d->tgt.gain, k, 0.005);
+    approach(&d->cur.in_gain, d->tgt.in_gain, k, 0.005);
 
     g0 = d->gain_lin;
     g1 = pow(10.0, d->cur.gain / 20.0);
+    i0 = d->in_lin;
+    i1 = d->cur.in_gain == 0.0 ? 1.0 : pow(10.0, d->cur.in_gain / 20.0);
     m0 = d->mix;                                     /* fondu enchaîné bypass ~20 ms */
     m1 = d->tgt.bypass ? fmax(0.0, m0 - n / (0.020 * d->fs)) : fmin(1.0, m0 + n / (0.020 * d->fs));
-    exact = m0 == 0.0 && m1 == 0.0 && out_ch == 2;   /* bypass établi : copie au bit près */
+    /* bypass établi, gain d'entrée nul : copie au bit près */
+    exact = m0 == 0.0 && m1 == 0.0 && out_ch == 2 && i0 == 1.0 && i1 == 1.0;
 
     for (i = 0; i < n; i++) {
-        double t = (i + 1.0) / n, g = g0 + (g1 - g0) * t, mx = m0 + (m1 - m0) * t;
+        double t = (i + 1.0) / n, g = g0 + (g1 - g0) * t, mx = m0 + (m1 - m0) * t, gi = i0 + (i1 - i0) * t;
         double y[2];
         for (ch = 0; ch < 2; ch++) {
-            double x = in[2 * i + ch] * inv, ax = fabs(x), w;
+            double raw = in[2 * i + ch] * inv, x = raw * gi, ax = fabs(x), w;
             meter_t *mi = &m->in[ch];
             if (ax > mi->peak) mi->peak = ax;
             mi->sum += x * x;
-            if (ax >= 0.9999) mi->clip = 1;
+            if (ax >= 0.9999 || fabs(raw) >= 0.9999) mi->clip = 1;   /* carte saturée, ou gain trop fort */
             /* les filtres tournent aussi en bypass : leur état reste chaud pour le retour */
             w = x + 1e-18;                           /* évite les nombres dénormalisés */
             w = biquad(&d->c[0], &d->st[ch][0], w);
@@ -332,6 +348,7 @@ static void process(dsp_t *d, meters_t *m, const int32_t *in, int n, uint8_t *ou
         }
     }
     d->gain_lin = g1;
+    d->in_lin = i1;
     d->mix = m1;
     m->frames += n;
 }
@@ -437,13 +454,13 @@ static void write_levels(const char *path, meters_t *m, const dsp_t *d, const st
                          unsigned rate, int bits, int out_ch, int fpp,
                          snd_pcm_uframes_t period, snd_pcm_uframes_t buffer, snd_pcm_format_t fmt)
 {
-    char buf[2048], eqs[640];
+    char buf[2048], eqs[768];
     struct timespec ts;
     const eq_t *e = &d->tgt;
     double v[2][2][2];
     int n, io, ch, i, el;
 
-    el = snprintf(eqs, sizeof eqs, "{\"bypass\":%d,\"gain\":%.2f", e->bypass, e->gain);
+    el = snprintf(eqs, sizeof eqs, "{\"bypass\":%d,\"gain\":%.2f,\"in_gain\":%.2f", e->bypass, e->gain, e->in_gain);
     for (i = 0; i < NB && el > 0 && el < (int)sizeof eqs; i++) {
         const band_t *b = &e->b[i];
         el += snprintf(eqs + el, sizeof eqs - el, ",\"b%d_gain\":%.2f,\"b%d_freq\":%.1f,\"b%d_q\":%.3f,\"b%d_kill\":%d,\"b%d_byp\":%d",

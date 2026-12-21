@@ -17,8 +17,8 @@ au Pi devient une source écoutable sur tous les lecteurs de la maison, avec ou 
   **Sendspin** (protocole natif de Music Assistant 2.11+ : le Pi y apparaît comme entrée ligne, liaison chiffrée)
   et **DLNA** (serveur de médias et envoi direct vers les lecteurs DLNA/UPnP : PC Windows, Volumio, amplis réseau).
 - **Haute résolution** : 96 kHz / 24 bits stéréo (ou 48 kHz, 16 bits), transmis sans conversion.
-- **Égaliseur paramétrique 4 bandes** : gain, fréquence et largeur par bande, *kill* et bypass par bande,
-  gain général, bypass au bit près ; réglages en direct, sans clic.
+- **Gain d'entrée** (−12 à +24 dB) pour une source trop faible, et **égaliseur paramétrique 4 bandes** : gain,
+  fréquence et largeur par bande, *kill* et bypass par bande, gain général, bypass au bit près ; réglages en direct, sans clic.
 - **Page web** (port 80) : vumètres d'entrée et de sortie, **écoute du flux dans le navigateur**,
   marche / arrêt et réglages de chaque flux, statut, redémarrage et extinction propre du Pi.
 - **Appli Android** : [AudioPiTx Companion](https://github.com/AlexandreLuce/AudioPiTx-AndroidCompanion) pilote
@@ -26,9 +26,9 @@ au Pi devient une source écoutable sur tous les lecteurs de la maison, avec ou 
   sans rien installer sur les Pi.
 - **Wi-Fi** (Pi 3, 4, 5) : réseaux gérés depuis la page, **point d'accès de secours** quand le Pi n'a plus de
   réseau ; **sauvegarde de la configuration** dans un fichier, restaurable sur un autre Pi.
-- **Plugins** : fonctions ajoutées depuis la page web (alerte quand le son arrive, enregistreur, diffusion dans un
-  salon vocal Discord, ou les vôtres),
-  chacune dans un service isolé qui reçoit une copie du son.
+- **Plugins** : fonctions ajoutées depuis la page web, aucune installée d'office (alerte quand le son arrive,
+  enregistreur WAV ou FLAC, **analyse audio** : spectre, rapport signal/bruit, ronflement secteur, diaphonie…,
+  diffusion dans un salon vocal Discord, ou les vôtres), chacune dans un service isolé qui reçoit une copie du son.
 - **Léger** : émetteur en C, environ 15 % d'un cœur du Pi 2, égaliseur compris.
 
 > **In English:** AudioPiTx turns a Raspberry Pi (2, 3, 4 or 5) with an I2S ADC board (WM8782 with crystal, or PCM1802
@@ -40,10 +40,11 @@ au Pi devient une source écoutable sur tous les lecteurs de la maison, avec ou 
 > - **DLNA/UPnP** (built-in media server, or pushed from the web page to Windows Media Player, Volumio, network
 >   amplifiers and smart TVs as WAV, LPCM, FLAC or MP3; latency down to 0.1 s on Volumio).
 >
-> Audio goes through a 4-band **parametric equalizer** (per-band kill and bypass). A built-in web interface (in
+> Audio goes through an **input gain** (−12 to +24 dB) and a 4-band **parametric equalizer** (per-band kill and bypass). A built-in web interface (in
 > French) shows input and output **level meters**, lets you **listen to the stream in the browser** (~0.25 s
 > latency), turns each stream on and off, and installs and manages sandboxed **plugins** (signal-triggered
-> webhook for Home Assistant, WAV recorder, Discord voice channel bot, or your own: a `plugin.json` manifest plus a program that receives a
+> webhook for Home Assistant, WAV/FLAC recorder, audio analyzer (RMS/peak, SNR, clipping, L/R balance, DC offset,
+> FFT spectrum, mains hum, crosstalk), Discord voice channel bot, or your own: a `plugin.json` manifest plus a program that receives a
 > copy of the audio). On Wi-Fi models it manages networks from the page and opens a **fallback access point**
 > when the Pi loses its network; the whole configuration can be **exported and restored** on another Pi.
 > An Android companion app, [AudioPiTx Companion](https://github.com/AlexandreLuce/AudioPiTx-AndroidCompanion),
@@ -321,7 +322,7 @@ sur une pastille ouvre la zone correspondante ; bouton ⏻ : éteindre ou redém
 
 | Onglet       | Contenu                                                                                  |
 |--------------|------------------------------------------------------------------------------------------|
-| **Console**  | Vumètres **entrée** (ADC) et **sortie** (ce qui part sur le réseau) : crête, RMS, crête maintenue, voyant de saturation. **Écouter** : le flux envoyé, joué dans le navigateur. Égaliseur. |
+| **Console**  | Vumètres **entrée** (ADC, après le gain d'entrée) et **sortie** (ce qui part sur le réseau) : crête, RMS, crête maintenue, voyant de saturation. **Gain d'entrée**. **Écouter** : le flux envoyé, joué dans le navigateur. Égaliseur. |
 | **Statut**   | Une rangée par flux. **VBAN** : paquets/s (attendu ≈ 401,7/s à 96 kHz en 24 bits, 375/s en 16 bits), débit, incidents (paquets perdus quand le réseau est trop lent, envois UDP refusés, débordements ALSA). **Sendspin** : connexion à Music Assistant, blocs audio/s, signal. **DLNA** : lecteurs à l'écoute, débit, paquets perdus. **Raspberry Pi** : CPU de l'émetteur, température, durée d'émission. |
 | **Flux & réglages** | Chaîne audio, puis les zones Source audio, Flux VBAN, Flux Sendspin et Flux DLNA (voir ci-dessus). |
 | **Plugins**  | Plugins installés (état, réglages, actions, journal) et ajout de plugins : voir *Plugins* plus bas. |
@@ -342,6 +343,16 @@ Assistant (après égaliseur et gain), avec un réglage de volume et un retard d
 Tant qu'un navigateur écoute, `audiopitx-emitter` envoie une copie de chaque paquet au serveur web local, qui
 la relaie ; sans auditeur, rien n'est copié. Débit vers le navigateur : environ 4,6 Mbit/s en 96 kHz
 24 bits stéréo (prévoir le Wi-Fi ou l'Ethernet du réseau local, pas une connexion lente).
+
+### Gain d'entrée
+
+Les cartes ADC n'ont pas de réglage de niveau : le bouton **Gain d'entrée** de la carte *Niveaux* (−12 à +24 dB,
+par pas de 0,5 dB, double-clic : 0 dB) relève une source trop faible, ou baisse une source trop forte. Il agit
+**avant** l'égaliseur et les vumètres d'entrée, et reste appliqué en bypass. Viser des crêtes d'entrée vers −6 dBFS :
+le voyant rouge de l'entrée s'allume si la carte sature (baisser alors le niveau de la source : le gain n'y peut
+rien) ou si le gain fait dépasser la pleine échelle (baisser le gain). Comme l'égaliseur : appliqué en direct,
+sans clic, enregistré dans `/etc/default/audiopitx-eq` (`IN_GAIN`), compris dans la sauvegarde de la configuration.
+Un gain numérique relève le bruit de fond autant que le signal : il ne remplace pas une source au bon niveau.
 
 ### Égaliseur
 
@@ -368,8 +379,8 @@ et un interrupteur **ON/BYP**.
 - Les changements s'appliquent **en direct** (moins de 100 ms, avec des transitions lissées : pas de
   clic) et sont **enregistrés automatiquement** 2 s après le dernier réglage
   (`/etc/default/audiopitx-eq`) : ils sont conservés au redémarrage.
-- **Bypass** : le signal est transmis sans aucun traitement, identique au bit près à ce que fournit
-  la carte (fondu de 20 ms au basculement).
+- **Bypass** : le signal est transmis sans égaliseur ni gain général, identique au bit près à ce que fournit
+  la carte si le gain d'entrée est à 0 dB (fondu de 20 ms au basculement).
 - **Remise à zéro** : bandes et gain général à 0 dB, kill et bypass des bandes relâchés (fréquences,
   largeurs et formes conservées).
 - Mise à jour depuis l'ancien égaliseur 3 bandes : `install.sh` conserve l'ancien réglage dans
@@ -572,7 +583,9 @@ le choix est retenu pour ce lecteur.
 
 Un **plugin** ajoute une fonction à AudioPiTx sans toucher au reste : il reçoit une copie du son (après
 l'égaliseur) ou les niveaux de l'émetteur, et en fait ce qu'il veut. Tout se gère depuis l'onglet **Plugins**
-de la page web :
+de la page web. **Aucun plugin n'est installé d'office** : `install.sh` les copie seulement dans le catalogue, et
+chacun s'ajoute d'un clic quand on en a besoin (avec les paquets système qu'il demande, par exemple `flac` ou
+`python3-numpy`).
 
 - **Ajouter** : un plugin fourni avec AudioPiTx (un clic), une **archive ZIP** envoyée depuis le navigateur,
   ou une **adresse** (archive `.zip`, ou dépôt GitHub `https://github.com/compte/plugin`). Une nouvelle version
@@ -588,7 +601,8 @@ Plugins fournis :
 | Plugin                | Rôle                                                                                         |
 |-----------------------|----------------------------------------------------------------------------------------------|
 | **Alerte de signal**  | Appelle une adresse web quand le son arrive, puis après un silence réglable : allumer un ampli ou lancer une scène Home Assistant (webhook), notification (ntfy.sh)… Corps JSON `{"event": "on", "level_db": -12.5}` en POST. Boutons de test. |
-| **Enregistreur**      | Enregistre l'entrée en WAV (format de la source) sur la carte SD, quand le son arrive ou à la demande ; fichiers découpés, plus anciens effacés au-delà de la place permise, arrêt si la carte se remplit. Les enregistrements se téléchargent sur sa page (port 8940). 96 kHz / 24 bits : 2 Go par heure, environ 8 % d'un cœur. |
+| **Enregistreur**      | Enregistre l'entrée en **WAV** ou **FLAC** (sans perte, 40 à 60 % de la taille du WAV ; format de la source) sur la carte SD, quand le son arrive ou à la demande, avec quelques secondes de **pré-enregistrement** ; fichiers découpés, plus anciens effacés au-delà de la place permise, arrêt si la carte se remplit. Voir ci-dessous. |
+| **Analyse audio**     | Page de mesure de l'entrée (port 8941) : RMS et crête en dBFS, rapport signal/bruit, saturation, déséquilibre gauche/droite, composante continue, spectre FFT, ronflement secteur 50 Hz et harmoniques, diaphonie entre canaux. Voir ci-dessous. |
 | **Discord**           | Diffuse l'entrée dans un **salon vocal Discord** par un bot : en permanence, quand le son arrive (quitte le salon après un silence réglable) ou à la demande ; se tait pendant les silences. Opus au débit du salon, chiffrement de bout en bout DAVE. Voir ci-dessous. |
 
 ### Plugin Discord
@@ -616,7 +630,51 @@ les salons vocaux ; la carte affiche le code de confidentialité, le même que d
 plugin : 60 à 150 ms, plus le réseau et le client Discord. Sur le Pi 2 : environ 45 % d'un cœur en diffusion
 (un peu plus d'un dixième du processeur ; complexité Opus réglable), 2 % hors du salon. Sorti du salon par un
 membre, le bot y revient au bout d'une minute (mode *en permanence*) : le désactiver dans la page pour qu'il
-reste dehors. Bibliothèque système : `libopus0` (installée par `install.sh`).
+reste dehors. Bibliothèque système : `libopus0` (installée avec le plugin).
+
+### Plugin Enregistreur
+
+Réglages : démarrage **automatique** (quand le son dépasse le seuil, arrêt après un silence réglable) ou **à la
+demande** ; format **WAV** ou **FLAC** (compression 0 à 8, 5 par défaut) ; pré-enregistrement (0 à 10 s gardées
+avant le déclenchement, pour ne pas couper le début) ; durée d'un fichier, place maximale, place à laisser libre.
+Les boutons de la carte (et de sa page, port 8940, rafraîchie toutes les 5 s) pilotent l'enregistrement **sans
+redémarrer le plugin** :
+
+| Bouton                        | Effet                                                                                   |
+|-------------------------------|-----------------------------------------------------------------------------------------|
+| **Démarrer**                  | Enregistre tout de suite, même sans son, jusqu'à **Arrêter**                             |
+| **Arrêter**                   | Termine le fichier. En automatique, pendant le son : reprise seulement après un silence (sinon il redémarrerait aussitôt) |
+| **Nouveau fichier**           | Coupe le fichier en cours et continue dans un nouveau, sans perdre un échantillon       |
+| **Suspendre l'automatique**   | Plus de démarrage sur le son (l'enregistrement automatique en cours s'arrête)            |
+| **Reprendre l'automatique**   | Démarrage sur le son de nouveau actif (le réglage *Démarrage* ne fixe que l'état au lancement) |
+
+En FLAC, le fichier est encodé au fil de l'eau par le programme `flac` (installé avec le plugin) ; après une
+coupure de courant il reste lisible. 96 kHz / 24 bits : environ 2 Go par heure en WAV. Mesuré sur le Pi 2 :
+17 % d'un cœur en WAV, 33 % en FLAC (niveau 5).
+
+### Plugin Analyse audio
+
+Une page de mesure (lien **Ouvrir sa page**, port 8941) pour régler et vérifier la chaîne d'entrée. Elle mesure le
+flux de l'émetteur, donc après le gain d'entrée et l'égaliseur : mettre l'égaliseur en **bypass** et le gain
+d'entrée à 0 dB pour mesurer la carte seule.
+
+| Mesure                     | Ce qui est affiché                                                                     |
+|----------------------------|----------------------------------------------------------------------------------------|
+| **Niveaux**                | RMS et crête en dBFS par canal (instantané, sur 1 s, crête maximale), facteur de crête, historique de 60 s |
+| **Rapport signal/bruit**   | Niveau moyen du son face au bruit de fond. Bruit : estimé seul dans les silences de la dernière minute, ou **mesuré** (bouton *Mesurer le bruit de fond*, 5 s, source coupée) et retenu. Plage dynamique (sinus pleine échelle / bruit) |
+| **Sinus de test**          | Quand un sinus domine (générateur, appli de téléphone…) : fréquence, niveau, THD (harmoniques 2 à 10), THD + bruit et rapport signal/bruit sur 20 Hz – 20 kHz |
+| **Saturation**             | Nombre d'écrêtages (3 échantillons de suite ou plus à pleine échelle) et d'échantillons, et saturation signalée par l'émetteur à l'entrée (carte ou gain) |
+| **Déséquilibre G/D**       | Écart de niveau en dB et corrélation entre canaux, sur les 30 dernières secondes de son |
+| **Composante continue**    | Moyenne de chaque canal sur 1 s, en dBFS et en % de la pleine échelle ; alerte au-delà d'un seuil (−60 dBFS) |
+| **Spectre FFT**            | 4 096 à 32 768 points (fenêtre de Kaiser), échelle logarithmique, maxima, repères du secteur, lecture au survol |
+| **Ronflement secteur**     | Raies à 50 Hz (ou 60 Hz) et à leurs multiples jusqu'à 1 kHz, mesurées sur 1 s (résolution 1 Hz). Une raie compte si elle dépasse de 10 dB le bruit voisin et tombe sur un multiple exact du secteur ; alerte au-delà de −90 dBFS par raie |
+| **Diaphonie**              | Part d'un canal retrouvée dans l'autre, globale, sur le sinus et par bande d'octave : mesurée automatiquement quand **un seul canal reçoit du son** (l'autre au moins 30 dB plus bas, par exemple relié à la masse). Seule la part cohérente compte : le bruit de fond de l'autre canal ne fausse pas le résultat (limite de mesure affichée) |
+
+La carte du plugin résume les mesures et les alertes même page fermée ; l'analyse fine (spectre, sinus,
+diaphonie) ne tourne à pleine cadence que page ouverte. Paquet système : `python3-numpy` (installé avec le plugin).
+Processeur, page fermée / ouverte : Pi 3 9 % / 17 % d'un cœur, Pi 2 18 % / 39 %, à 96 kHz / 24 bits.
+
+![Page du plugin Analyse audio sur un Pi 3 au repos (source débranchée) : bruit de fond à −91 dBFS, plage dynamique 88 dB, raies de ronflement faibles, sous le seuil d'alerte](docs/img/plugin-analyse.png)
 
 **Sécurité.** Chaque plugin tourne dans son propre service (`audiopitx-plugin-ID`), sous un **utilisateur sans
 droits créé par systemd** (`DynamicUser`) : système en lecture seule, son propre code compris ; pas d'accès aux
@@ -657,6 +715,7 @@ Un dossier (ou une archive ZIP de ce dossier) avec un fichier `plugin.json` et l
 | `settings`   | Réglages de la page (40 max) : `key` (MAJUSCULES, passée en **variable d'environnement**), `label`, `type` (`text`, `password`, `number`, `bool`, `select`, `url`), `default`, `help`, `required` ; `min`, `max`, `step` (nombres), `options` (choix), `maxlength` (textes) |
 | `actions`    | Boutons de la page (8 max) ; le plugin les lit avec `ap.command()`                          |
 | `web_port`   | Port de la page du plugin (lien « Ouvrir sa page »), ou clé du réglage qui le contient      |
+| `apt`        | Paquets Debian nécessaires (10 max, par exemple `["flac"]`) : installés avec le plugin, en root par la page, jamais par le plugin |
 | `groups`     | Accès matériel : `audio`, `gpio`, `i2c`, `spi`, `dialout`, `video`                         |
 | `requires`   | Programmes système nécessaires (`ffmpeg`…) : le plugin ne s'active pas s'ils manquent (à installer avec `apt`) |
 | `requirements.txt` | (fichier à côté de `plugin.json`) dépendances Python, installées dans un environnement propre au plugin |
@@ -737,7 +796,7 @@ gcc -O2 -o /tmp/test_dsp emitter/test_dsp.c -lasound -lm && /tmp/test_dsp
 | « Paquets perdus, réseau lent » qui augmentent   | Réseau trop lent pour le flux VBAN (Wi-Fi chargé, Pi loin de la box) : Ethernet, ou 16 bits / 48 kHz. La capture, l'écoute, Sendspin, DLNA et les plugins ne sont pas touchés |
 | Paquets UDP/s à 0                                | Service arrêté : voir le journal sur la page            |
 | Alimentation « sous-tension »                    | Alimentation 5 V trop faible ou câble trop fin (voir § 1 pour chaque modèle) |
-| Pi 3, 4 ou 5 en Wi-Fi : trous dans le son        | Passer en Ethernet, ou couper l'économie d'énergie du Wi-Fi : `sudo iw wlan0 set power_save off` (les réseaux ajoutés depuis la page l'ont déjà coupée) |
+| Pi 3, 4 ou 5 en Wi-Fi : trous dans le son        | L'économie d'énergie du Wi-Fi est coupée par AudioPiTx (1.5.0 ou plus) sur tous les réseaux, à chaque démarrage. Vérifier : `iw wlan0 get power_save` doit répondre `off`. Sinon passer en Ethernet, ou rapprocher le Pi de la box |
 | Pi injoignable après un changement de box        | Attendre le point d'accès de secours `AudioPiTx-XXXX` (2 min par défaut), s'y connecter : la page s'ouvre (`http://10.42.0.1`) |
 | Téléphone : connexion au point d'accès impossible | Mettre AudioPiTx à jour (1.3.1 ou plus : WPA2 seul), puis oublier le réseau sur le téléphone et s'y reconnecter |
 | Carte Wi-Fi absente de l'onglet Système          | Pi sans Wi-Fi (Pi 2), ou système sans NetworkManager |
@@ -786,7 +845,7 @@ gcc -O2 -o /tmp/test_dsp emitter/test_dsp.c -lasound -lm && /tmp/test_dsp
 | `web/audiopitx_backup.py`        | Sauvegarde et restauration de la configuration (fichier JSON)          |
 | `web/index.html`                 | Page web : console (écoute, égaliseur), statut, flux & réglages, plugins, système |
 | `plugins/sdk/audiopitx_plugin.py`| Bibliothèque des plugins (réglages, état, niveaux, flux audio, actions) |
-| `plugins/signal-webhook/`, `plugins/recorder/` | Plugins fournis : Alerte de signal, Enregistreur              |
+| `plugins/signal-webhook/`, `plugins/recorder/`, `plugins/analyzer/`, `plugins/discord/` | Plugins fournis : Alerte de signal, Enregistreur, Analyse audio, Discord |
 
 ### Détails techniques
 - Le noyau Raspberry Pi n'inclut pas de pilote `wm8782` : l'overlay utilise le codec générique

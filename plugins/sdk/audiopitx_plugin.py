@@ -19,7 +19,7 @@ Dossiers : ap.STATE_DIR (données conservées, /var/lib/private/audiopitx-plugin
 import json, os, signal, socket, threading, time
 from collections import namedtuple
 
-__version__ = "1.0.0"
+__version__ = "1.0.1"
 
 PLUGIN_ID = os.environ.get("AUDIOPITX_PLUGIN_ID", "dev")
 PLUGIN_DIR = os.environ.get("AUDIOPITX_PLUGIN_DIR") or os.getcwd()
@@ -75,7 +75,7 @@ def setting(key, default=None, cast=str):
 
 def _write_atomic(path, txt):
     tmp = path + ".tmp"
-    with open(tmp, "w") as f:
+    with open(tmp, "w", encoding="utf-8") as f:            # état en UTF-8 quelle que soit la langue du système
         f.write(txt)
     os.replace(tmp, path)
 

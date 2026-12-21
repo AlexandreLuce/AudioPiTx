@@ -12,7 +12,7 @@ import audiopitx_backup as backup
 import audiopitx_plugins as plugins
 import audiopitx_wifi as wifi
 
-VERSION = "2.11.0"
+VERSION = "2.12.0"
 CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 EQ_LIVE = os.environ.get("AUDIOPITX_EQ_LIVE", "/dev/shm/audiopitx-eq")          # réglage en cours (tmpfs)
 EQ_SAVED = os.environ.get("AUDIOPITX_EQ_SAVED", "/etc/default/audiopitx-eq")    # réglage conservé au redémarrage
@@ -68,7 +68,9 @@ EQ_BANDS = [(20, 2000, True, 1, 100.0, 0.71), (40, 8000, False, 0, 400.0, 1.0),
             (200, 16000, False, 0, 2500.0, 1.0), (1000, 20000, True, 1, 8000.0, 0.71)]
 EQ_FLAGS = {"bypass"}                       # clés 0/1
 # clé JSON -> (clé du fichier, min, max, défaut)
-EQ = {"bypass": ("EQ_BYPASS", 0, 1, 0), "gain": ("EQ_GAIN", -24, 12, 0.0)}
+# in_gain : gain d'entrée (avant l'égaliseur et les vumètres d'entrée, appliqué aussi en bypass), même fichier
+# que l'égaliseur : appliqué en direct, enregistré 2 s après le dernier changement
+EQ = {"bypass": ("EQ_BYPASS", 0, 1, 0), "gain": ("EQ_GAIN", -24, 12, 0.0), "in_gain": ("IN_GAIN", -12, 24, 0.0)}
 for _i, (_lo, _hi, _can, _sh, _f, _q) in enumerate(EQ_BANDS, 1):
     if _can:
         EQ[f"b{_i}_shelf"] = (f"EQ_B{_i}_SHELF", 0, 1, _sh)       # 1 = plateau, 0 = cloche
@@ -241,7 +243,7 @@ def read_eq():
 
 
 def eq_text(eq):
-    return ("# Égaliseur d'AudioPiTx (modifié par la page web)\n"
+    return ("# Gain d'entrée et égaliseur d'AudioPiTx (modifiés par la page web)\n"
             + "".join(f"{EQ[k][0]}={eq[k]}\n" for k in EQ))
 
 

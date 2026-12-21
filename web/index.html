@@ -68,6 +68,8 @@ input:focus,select:focus{border-color:var(--acc);box-shadow:0 0 0 3px rgba(45,21
 
 /* ---------- Vumètres ---------- */
 .meters{display:grid;grid-template-columns:1fr 1fr;gap:6px 34px}
+.ingain{--c:#f472b6;display:flex;align-items:center;gap:16px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.ingain .hint{margin:0;flex:1;min-width:0}.ingain .hint b{color:var(--c)}
 .mgroup h3{display:flex;align-items:baseline;justify-content:space-between;margin:0 0 6px;font:600 11px/1.4 system-ui,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
 .mgroup h3 small{font:500 11px var(--mono);letter-spacing:0;text-transform:none;color:var(--faint)}
 .meter{display:grid;grid-template-columns:14px 1fr 118px;align-items:center;gap:10px;margin:8px 0}
@@ -259,6 +261,7 @@ details.pllog pre{margin-top:10px}
 .cat .zi{--z:var(--zpl)}.cinfo{flex:1;min-width:0}
 .cinfo b{display:block;font-size:14px}.cinfo b small{margin-left:6px;font:500 11.5px var(--mono);color:var(--muted)}
 .cinfo span{display:block;font-size:12.5px;color:var(--muted)}
+.cinfo em{display:block;margin-top:3px;font:500 11.5px var(--mono);font-style:normal;color:var(--faint)}
 .pladd{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:8px}.pladd input{flex:1 1 260px;width:auto}
 #plJob{margin-top:14px;padding:12px 14px;border-radius:12px;background:var(--in);border:1px solid var(--line)}
 #plJob p{margin:0;font-weight:600}#plJob.ok p{color:#86efac}#plJob.error p{color:#fca5a5}
@@ -392,6 +395,8 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
         </div>
       </div>
       <div class="meters" id="meters"></div>
+      <div class="ingain"><div data-k="in_gain"></div>
+        <p class="hint"><b>Gain d'entrée</b> : relève une source trop faible (les cartes ADC n'ont pas de réglage de gain). Appliqué avant l'égaliseur et les vumètres d'entrée, même en bypass ; viser des crêtes vers −6 dBFS. Le voyant rouge de l'entrée s'allume si la carte sature, ou si le gain fait dépasser la pleine échelle (baisser alors le gain, ou le niveau de la source). Double-clic : 0 dB.</p></div>
       <div id="lsInfo" hidden></div>
       <div id="vuErr"></div>
     </div>
@@ -415,7 +420,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
         <g id="ghdl"></g>
       </svg>
       <div class="bands" id="bands"></div>
-      <p class="hint">Boutons : glisser vers le haut ou le bas, molette ou flèches du clavier (Maj : réglage fin) · double-clic : valeur par défaut · les pastilles 1 à 4 de la courbe se déplacent aussi (molette : gain, Maj + molette : largeur Q). <b>ON/BYP</b> : met une bande hors service sans perdre ses réglages · <b>Kill</b> : coupe la bande (−40 dB) · bandes 1 et 4 : plateau ou cloche. Appliqué en direct et enregistré automatiquement. La courbe n'inclut pas le gain de sortie. Bypass général : signal transmis sans aucun traitement.</p>
+      <p class="hint">Boutons : glisser vers le haut ou le bas, molette ou flèches du clavier (Maj : réglage fin) · double-clic : valeur par défaut · les pastilles 1 à 4 de la courbe se déplacent aussi (molette : gain, Maj + molette : largeur Q). <b>ON/BYP</b> : met une bande hors service sans perdre ses réglages · <b>Kill</b> : coupe la bande (−40 dB) · bandes 1 et 4 : plateau ou cloche. Appliqué en direct et enregistré automatiquement. La courbe n'inclut pas le gain de sortie. Bypass général : signal transmis sans égaliseur ni gain général (le gain d'entrée, carte Niveaux, reste appliqué).</p>
     </div>
   </section>
 
@@ -920,7 +925,7 @@ const BANDS = [
   {i: 3, name: "Haut-médium", color: "#2dd4bf", fmin: 200, fmax: 16000, f: 2500, q: 1},
   {i: 4, name: "Aigus", color: "#38bdf8", fmin: 1000, fmax: 20000, side: "hs", f: 8000, q: 0.71, shelf: 1},
 ];
-const EQDEF = {bypass: 0, gain: 0};
+const EQDEF = {bypass: 0, gain: 0, in_gain: 0};
 for (const b of BANDS) {
   const p = b.p = `b${b.i}_`;
   Object.assign(EQDEF, {[p + "gain"]: 0, [p + "freq"]: b.f, [p + "q"]: b.q, [p + "kill"]: 0, [p + "byp"]: 0});
@@ -1109,6 +1114,8 @@ const KN = {};
       fmt: v => [v.toLocaleString("fr-FR", {minimumFractionDigits: 2, maximumFractionDigits: 2}), ""]});
   }
   mk("gain", {label: "Gain général", min: -24, max: 12, step: 0.5, bip: true, fmt: fmtDb});
+  KN.in_gain = Knob($('[data-k="in_gain"]'), {label: "Gain d'entrée", min: -12, max: 24, step: 0.5, bip: true, fmt: fmtDb,
+    def: 0, small: true, change: v => eqChange({in_gain: v})});
   for (const el of $$("[data-byp]", box)) el.onclick = () => { const k = `b${el.dataset.byp}_byp`; eqChange({[k]: EQ[k] ? 0 : 1}); };
   for (const el of $$("[data-kill]", box)) el.onclick = () => { const k = `b${el.dataset.kill}_kill`; eqChange({[k]: EQ[k] ? 0 : 1}); };
   for (const el of $$("[data-shape]", box)) el.onclick = () => eqChange({[`b${el.dataset.shape}_shelf`]: +el.dataset.v});
@@ -1135,7 +1142,8 @@ function renderEq() {
   $(".dot", p).className = "dot " + (byp ? "warn" : kills ? "bad" : "acc");
   $("span", p).textContent = byp ? "Bypass" : kills ? `Égaliseur · ${kills} kill` : "Égaliseur actif";
   const active = BANDS.filter(b => !EQ[b.p + "byp"]).length;
-  $("#fEq").textContent = byp ? "bypass (aucun traitement)" : `${active} bande${active > 1 ? "s" : ""} active${active > 1 ? "s" : ""}${kills ? ` · ${kills} kill` : ""} · sortie ${EQ.gain > 0 ? "+" : ""}${nf(EQ.gain, 1)} dB`;
+  const ig = EQ.in_gain ? ` · entrée ${EQ.in_gain > 0 ? "+" : ""}${nf(EQ.in_gain, 1)} dB` : "";
+  $("#fEq").textContent = (byp ? "bypass (aucun traitement)" : `${active} bande${active > 1 ? "s" : ""} active${active > 1 ? "s" : ""}${kills ? ` · ${kills} kill` : ""} · sortie ${EQ.gain > 0 ? "+" : ""}${nf(EQ.gain, 1)} dB`) + ig;
   $("#fEqN").style.setProperty("--z", byp ? "var(--warn)" : "var(--acc2)");
   drawCurve();
 }
@@ -1993,6 +2001,7 @@ function plUpdate(el, p) {
   const warn = $("[data-warn]", el);
   const msg = p.error ? "plugin.json invalide : " + p.error
     : (p.missing || []).length ? `Programme système manquant : ${p.missing.join(", ")} (sudo apt install ${p.missing.join(" ")})`
+    : (p.missing_apt || []).length ? `Paquet système manquant : ${p.missing_apt.join(", ")} (réinstaller le plugin depuis le catalogue, ou sudo apt install ${p.missing_apt.join(" ")})`
     : sv.ActiveState === "failed" || cls === "bbad" ? "Le plugin s'est arrêté sur une erreur : voir le journal ci-dessous." : "";
   warn.hidden = !msg;
   warn.textContent = msg;
@@ -2026,7 +2035,8 @@ function renderPl(d) {
   const cat = d.catalog.map(c => {
     const v = inst[c.id], same = v === c.version;
     const lab = v === undefined ? "Installer" : same ? "Installé" : `Mettre à jour (${v} → ${c.version})`;
-    return `<div class="cat"><span class="zi">${PL_ICON}</span><div class="cinfo"><b>${esc(c.name)}<small>${esc(c.version)}</small></b><span>${esc(c.description)}</span></div>
+    const apt = (c.apt || []).length ? `<em>Installe aussi : ${esc(c.apt.join(", "))}</em>` : "";
+    return `<div class="cat"><span class="zi">${PL_ICON}</span><div class="cinfo"><b>${esc(c.name)}<small>${esc(c.version)}</small></b><span>${esc(c.description)}</span>${apt}</div>
       <button class="btn sm" type="button" data-cat="${esc(c.id)}"${same || running ? " disabled" : ""}>${esc(lab)}</button></div>`;
   }).join("") || '<p class="hint">Aucun plugin fourni (relancer install.sh).</p>';
   if ($("#plCat").dataset.html !== cat) { $("#plCat").innerHTML = cat; $("#plCat").dataset.html = cat; }
