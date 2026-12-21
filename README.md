@@ -23,7 +23,7 @@ au Pi devient une source écoutable sur tous les lecteurs de la maison, avec ou 
 - **Page web** (port 80) : vumètres d'entrée et de sortie, **écoute du flux dans le navigateur**,
   marche / arrêt et réglages de chaque flux, statut, redémarrage et extinction propre du Pi.
 - **Appli Android** : [AudioPiTx Companion](https://github.com/AlexandreLuce/AudioPiTx-AndroidCompanion) pilote
-  tous les émetteurs depuis un téléphone (vumètres, écoute, égaliseurs au doigt, 10 bandes compris, VBAN, Sendspin, DLNA, plugins),
+  tous les émetteurs depuis un téléphone (vumètres, écoute, enregistreur, égaliseurs au doigt, 10 bandes compris, VBAN, Sendspin, DLNA, plugins),
   sans rien installer sur les Pi.
 - **Wi-Fi** (Pi 3, 4, 5) : réseaux gérés depuis la page, **point d'accès de secours** quand le Pi n'a plus de
   réseau ; **sauvegarde de la configuration** dans un fichier, restaurable sur un autre Pi.
@@ -657,7 +657,9 @@ redémarrer le plugin** (aussi depuis les pads d'un contrôleur MIDI, avec le pl
 Tant que le plugin est **en marche** (qu'il enregistre ou non), la **console** montre aussi ses commandes, sur
 une ligne au-dessus des vumètres : statut, détail (durée, taille et fichier pendant l'enregistrement ; seuil
 et place libre sinon), **Enregistrer** / **Arrêter**, **Nouveau fichier**, interrupteur **Automatique**
-(suspendre / reprendre) et lien **Fichiers** vers sa page. Plugin arrêté : la ligne disparaît.
+(suspendre / reprendre) et lien **Fichiers** vers sa page. Plugin arrêté : la ligne disparaît. L'appli
+[Companion](https://github.com/AlexandreLuce/AudioPiTx-AndroidCompanion) (1.4.0 ou plus) montre la même carte
+en haut de son onglet Direct.
 
 | Statut         | Signification                                                                              |
 |----------------|--------------------------------------------------------------------------------------------|
