@@ -61,7 +61,7 @@ au Pi devient une source écoutable sur tous les lecteurs de la maison, avec ou 
                                       + page web :80
 ```
 
-![AudioPiTx, onglet Console : vumètres d'entrée et de sortie, égaliseur](docs/img/interface-console.png)
+![AudioPiTx, onglet Console : gain d'entrée, vumètres d'entrée et de sortie sur de la musique, égaliseur (ici en bypass)](docs/img/interface-console.png)
 
 ---
 
@@ -594,7 +594,7 @@ chacun s'ajoute d'un clic quand on en a besoin (avec les paquets système qu'il 
   plugin, comme les autres zones : **Appliquer** redémarre le plugin), **boutons d'action**, **état** en direct,
   **journal**, lien vers **sa page** s'il en a une, **redémarrer**, **désinstaller** (réglages et données effacés).
 
-![Onglet Plugins : Discord, Enregistreur et Alerte de signal installés, ajout d'un plugin](docs/img/interface-plugins.png)
+![Onglet Plugins : Analyse audio et Enregistreur installés avec leurs mesures et commandes, Discord et Alerte de signal disponibles dans le catalogue](docs/img/interface-plugins.png)
 
 Plugins fournis :
 
@@ -662,19 +662,19 @@ d'entrée à 0 dB pour mesurer la carte seule.
 |----------------------------|----------------------------------------------------------------------------------------|
 | **Niveaux**                | RMS et crête en dBFS par canal (instantané, sur 1 s, crête maximale), facteur de crête, historique de 60 s |
 | **Rapport signal/bruit**   | Niveau moyen du son face au bruit de fond. Bruit : estimé seul dans les silences de la dernière minute, ou **mesuré** (bouton *Mesurer le bruit de fond*, 5 s, source coupée) et retenu. Plage dynamique (sinus pleine échelle / bruit) |
-| **Sinus de test**          | Quand un sinus domine nettement (plus de 90 % de la puissance : générateur, appli de téléphone… ; la musique ne compte pas) : fréquence, niveau, THD (harmoniques 2 à 10, au-dessus de 165 Hz avec la FFT de 8192 points), THD + bruit et rapport signal/bruit sur 20 Hz – 20 kHz |
+| **Sinus de test**          | Quand un sinus domine nettement (plus de 99 % de la puissance, fréquence et niveau stables depuis 3 s : générateur, appli de téléphone… ; la musique ne compte pas) : fréquence, niveau, THD (harmoniques 2 à 10, au-dessus de 165 Hz avec la FFT de 8192 points), THD + bruit et rapport signal/bruit sur 20 Hz – 20 kHz |
 | **Saturation**             | Nombre d'écrêtages (3 échantillons de suite ou plus à pleine échelle) et d'échantillons, et saturation signalée par l'émetteur à l'entrée (carte ou gain) |
 | **Déséquilibre G/D**       | Écart de niveau en dB et corrélation entre canaux, sur les 30 dernières secondes de son |
 | **Composante continue**    | Moyenne de chaque canal sur 1 s, en dBFS et en % de la pleine échelle ; alerte au-delà d'un seuil (−60 dBFS) |
 | **Spectre FFT**            | 4 096 à 32 768 points (fenêtre de Kaiser), échelle logarithmique, maxima, repères du secteur, lecture au survol |
-| **Ronflement secteur**     | Raies à 50 Hz (ou 60 Hz) et à leurs multiples jusqu'à 1 kHz, mesurées sur 1 s (résolution 1 Hz). Une raie compte si elle dépasse de 10 dB le bruit voisin et tombe sur un multiple exact du secteur ; alerte au-delà de −90 dBFS par raie |
+| **Ronflement secteur**     | Raies à 50 Hz (ou 60 Hz) et à leurs multiples jusqu'à 1 kHz, mesurées sur 1 s (résolution 1 Hz). Une raie compte si elle dépasse de 10 dB le bruit voisin et tombe sur un multiple exact du secteur (secteur à 0,2 Hz près : les notes de musique voisines, comme le sol grave à 49 Hz, sont écartées). Les mêmes raies doivent être là depuis 10 s ; pendant le son, il en faut au moins deux, dont une des trois premières (50, 100 ou 150 Hz) ; alerte au-delà de −90 dBFS par raie |
 | **Diaphonie**              | Part d'un canal retrouvée dans l'autre, globale, sur le sinus et par bande d'octave : mesurée automatiquement quand **un seul canal reçoit du son** (l'autre au moins 30 dB plus bas, par exemple relié à la masse). Seule la part cohérente compte : le bruit de fond de l'autre canal ne fausse pas le résultat (limite de mesure affichée) |
 
 La carte du plugin résume les mesures et les alertes même page fermée ; l'analyse fine (spectre, sinus,
 diaphonie) ne tourne à pleine cadence que page ouverte. Paquet système : `python3-numpy` (installé avec le plugin).
-Processeur, page fermée / ouverte : Pi 3 9 % / 17 % d'un cœur, Pi 2 18 % / 39 %, à 96 kHz / 24 bits.
+Processeur, page fermée / ouverte : Pi 3 9 % / 18 % d'un cœur, Pi 2 18 % / 39 %, à 96 kHz / 24 bits.
 
-![Page du plugin Analyse audio sur un Pi 3 au repos (source débranchée) : bruit de fond à −91 dBFS, plage dynamique 88 dB, raies de ronflement faibles, sous le seuil d'alerte](docs/img/plugin-analyse.png)
+![Page du plugin Analyse audio sur un Pi 3 pendant de la musique : RMS −24 dBFS, facteur de crête 13 dB, canaux équilibrés (corrélation 0,95), spectre de la musique, aucun ronflement ni sinus de test détecté](docs/img/plugin-analyse.png)
 
 **Sécurité.** Chaque plugin tourne dans son propre service (`audiopitx-plugin-ID`), sous un **utilisateur sans
 droits créé par systemd** (`DynamicUser`) : système en lecture seule, son propre code compris ; pas d'accès aux

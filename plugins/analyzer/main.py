@@ -197,6 +197,8 @@ class Analyzer:
         self.dc = deque(maxlen=10)
         self.corr = deque(maxlen=int(BAL_S / BLOCK_S))
         self.spec_fast = self.spec_slow = None
+        self.tone_seen = [None, None]                   # sinus de test : (fréquence, niveau, depuis) par canal
+        self.hum_seen = None                            # ronflement pendant le son : (fréquence, raies, depuis)
         self.hum_avg = None
         self.hum = None
         self.xt = [Crosstalk(), Crosstalk()]
@@ -374,11 +376,17 @@ class Analyzer:
         L = 7
         lobe = lambda k: slice(max(k - L, 1), k + L + 1)
         tone = P[lobe(k0)].sum()
-        # un sinus de test porte presque toute la puissance (THD+N meilleur que −10 dB) : la musique, même avec une
-        # note de basse dominante, n'est pas prise pour un sinus
-        if tone < 0.9 * tot or db10(tone) < -80:
+        # un sinus de test porte presque toute la puissance (THD+N meilleur que −20 dB), à fréquence et niveau
+        # constants depuis 3 s : la musique, même sur une note de basse tenue, n'est pas prise pour un sinus
+        if tone < 0.99 * tot or db10(tone) < -80:
+            self.tone_seen[c] = None
             return None
         f0 = self._interp(self.spec_slow[c], k0) * df
+        now, seen = self.pos / self.rate, self.tone_seen[c]
+        if seen is None or abs(f0 - seen[0]) > max(0.5, 0.002 * f0) or abs(db10(tone) - seen[1]) > 1:
+            seen = self.tone_seen[c] = (f0, db10(tone), now)     # écarts mesurés depuis le début du sinus
+        if now - seen[2] < 3:
+            return None
         # chaque raie comptée une fois : aux basses fréquences, les lobes des harmoniques se chevauchent
         used = np.zeros(len(P), bool)
         used[lobe(k0)] = True
@@ -449,8 +457,25 @@ class Analyzer:
         if cand:
             fm = float(np.median([fp / k for k, _, _, _, fp in cand]))
             ok = [e for e in cand if abs(e[4] - e[0] * fm) <= 0.15 + 0.003 * e[0] * fm]
-            if during and len({e[0] for e in ok}) < 2:
+            # pendant le son : au moins deux raies, dont une des trois premières (un ronflement, boucle de masse ou
+            # alimentation, en a toujours de fortes ; une note de musique qui tombe près de 350 ou 700 Hz, non)
+            if during and (len({e[0] for e in ok}) < 2 or not {e[0] for e in ok} & {1, 2, 3}):
                 ok = []
+            # le secteur reste à ±0,2 Hz de sa valeur : une série plus loin est une note de musique (sol grave à
+            # 49,0 Hz, la dièse à 58,3 Hz… aucune note accordée sur le la 440 ne tombe à 0,2 Hz de 50 ou 60 Hz)
+            if abs(fm - MAINS) > 0.2:
+                ok = []
+        # des partiels de la musique (fondus de fin de morceau compris) tombent parfois près de multiples de 50 Hz,
+        # chaque fois d'autres : un ronflement garde les mêmes raies ; il doit durer 10 s pour être annoncé
+        if ok:
+            ks, now, seen = {e[0] for e in ok}, self.pos / self.rate, self.hum_seen
+            if seen is None or abs(fm - seen[0]) > 0.1 or not ks & seen[1]:
+                seen = (fm, ks, now)
+            self.hum_seen = seen
+            if now - seen[2] < 10:
+                ok = []
+        else:
+            self.hum_seen = None
         for k, c, lvl, _, _ in ok:
             rows[k - 1][3 + 3 * c] = True
             total[c] += 10 ** (lvl / 10) / 2

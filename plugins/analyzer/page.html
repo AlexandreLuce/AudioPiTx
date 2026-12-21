@@ -147,7 +147,7 @@ html,body{overflow-x:hidden}
       <div class="chead"><h2>Ronflement secteur<small id="humInfo"></small></h2>
         <div class="legend"><span style="--c:var(--L)"><i></i>G</span><span style="--c:var(--R)"><i></i>D</span><span style="--c:var(--warn)"><i></i>seuil d'alerte</span></div></div>
       <div class="chart"><canvas id="cHum" height="240"></canvas><div class="readout" id="humRead" hidden></div></div>
-      <p class="hint" id="humHint">Raies aux multiples de la fréquence du secteur, mesurées sur 1 s (résolution 1 Hz). Une raie est retenue si elle dépasse de 10 dB le bruit voisin et tombe sur un multiple exact de la fréquence du secteur ; alerte au-dessus du seuil. Mesure fiable dans un silence (source branchée mais à l'arrêt) : pendant la musique, une note grave peut tomber sur une raie.</p>
+      <p class="hint" id="humHint">Raies aux multiples de la fréquence du secteur, mesurées sur 1 s (résolution 1 Hz). Une raie est retenue si elle dépasse de 10 dB le bruit voisin et tombe sur un multiple exact de la fréquence du secteur (à 0,2 Hz près), et le ronflement annoncé si les mêmes raies sont là depuis 10 s ; pendant la musique, il en faut au moins deux, dont une des trois premières (50, 100 ou 150 Hz ; 60, 120 ou 180 Hz en 60 Hz). Alerte au-dessus du seuil. Mesure la plus fine dans un silence (source branchée mais à l'arrêt) : pendant la musique, un ronflement faible reste caché sous le son.</p>
     </section>
     <section class="card">
       <div class="chead"><h2>Historique des niveaux<small>60 s</small></h2>
@@ -167,7 +167,7 @@ html,body{overflow-x:hidden}
     <section class="card">
       <div class="chead"><h2>Sinus de test</h2></div>
       <table><thead><tr><th></th><th class="L">Gauche</th><th class="R">Droite</th></tr></thead><tbody id="toneT"></tbody></table>
-      <p class="hint">Quand un sinus domine (plus de la moitié de la puissance entre 20 Hz et 20 kHz) : distorsion harmonique (THD, harmoniques 2 à 10), THD + bruit et rapport signal/bruit sur la bande 20 Hz – 20 kHz. Un générateur de sinus en entrée (téléphone, ordinateur, générateur) donne ainsi les performances de la chaîne.</p>
+      <p class="hint">Quand un sinus domine (plus de 99 % de la puissance entre 20 Hz et 20 kHz, fréquence et niveau stables depuis 3 s ; la musique ne compte pas) : distorsion harmonique (THD, harmoniques 2 à 10), THD + bruit et rapport signal/bruit sur la bande 20 Hz – 20 kHz. Un générateur de sinus en entrée (téléphone, ordinateur, générateur) donne ainsi les performances de la chaîne.</p>
     </section>
   </div>
 </main>
