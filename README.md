@@ -23,7 +23,7 @@ au Pi devient une source écoutable sur tous les lecteurs de la maison, avec ou 
 - **Page web** (port 80) : vumètres d'entrée et de sortie, **écoute du flux dans le navigateur**,
   marche / arrêt et réglages de chaque flux, statut, redémarrage et extinction propre du Pi.
 - **Appli Android** : [AudioPiTx Companion](https://github.com/AlexandreLuce/AudioPiTx-AndroidCompanion) pilote
-  tous les émetteurs depuis un téléphone (vumètres, écoute, égaliseur au doigt, VBAN, Sendspin, DLNA, plugins),
+  tous les émetteurs depuis un téléphone (vumètres, écoute, égaliseurs au doigt, 10 bandes compris, VBAN, Sendspin, DLNA, plugins),
   sans rien installer sur les Pi.
 - **Wi-Fi** (Pi 3, 4, 5) : réseaux gérés depuis la page, **point d'accès de secours** quand le Pi n'a plus de
   réseau ; **sauvegarde de la configuration** dans un fichier, restaurable sur un autre Pi.
@@ -42,10 +42,11 @@ au Pi devient une source écoutable sur tous les lecteurs de la maison, avec ou 
 > - **DLNA/UPnP** (built-in media server, or pushed from the web page to Windows Media Player, Volumio, network
 >   amplifiers and smart TVs as WAV, LPCM, FLAC or MP3; latency down to 0.1 s on Volumio).
 >
-> Audio goes through an **input gain** (−24 to +12 dB) and a 4-band **parametric equalizer** (per-band kill and bypass). A built-in web interface (in
+> Audio goes through an **input gain** (−24 to +12 dB), a 4-band **parametric equalizer** (per-band kill, bypass and
+> level meter) and, as a plugin, a **10-band graphic equalizer** with its own bypass. A built-in web interface (in
 > French) shows input and output **level meters**, lets you **listen to the stream in the browser** (~0.25 s
 > latency), turns each stream on and off, and installs and manages sandboxed **plugins** (signal-triggered
-> webhook for Home Assistant, WAV/FLAC recorder, audio analyzer (RMS/peak, SNR, clipping, L/R balance, DC offset,
+> webhook for Home Assistant, 10-band graphic equalizer, WAV/FLAC recorder, audio analyzer (RMS/peak, SNR, clipping, L/R balance, DC offset,
 > FFT spectrum, mains hum, crosstalk), Discord voice channel bot, MIDI control surface (a USB controller such as
 > an Akai MPK mini drives the equalizer and the recorder), or your own: a `plugin.json` manifest plus a program that receives a
 > copy of the audio). On Wi-Fi models it manages networks from the page and opens a **fallback access point**
@@ -701,7 +702,8 @@ deux actifs) ; la pastille de l'en-tête dit lequel agit sur le son.
   appliqués en direct, sans clic, enregistrés avec le reste de l'égaliseur (`GEQ_BYPASS`, `GEQ_1` à `GEQ_10`).
 - Indicateurs : niveau du son de chaque bande en sortie (après les deux égaliseurs), une octave de large.
 - La carte du plugin (onglet Plugins) montre son état (en service, en bypass, bandes réglées) et a deux boutons :
-  **Bypass** et **À plat** ; le plugin MIDI peut aussi le piloter.
+  **Bypass** et **À plat** ; le plugin MIDI et l'appli [Companion](https://github.com/AlexandreLuce/AudioPiTx-AndroidCompanion)
+  (1.3.0 ou plus) peuvent aussi le piloter.
 - **Désactiver** le plugin retire l'égaliseur du son et de la console en gardant ses réglages ;
   le **désinstaller** les remet à plat.
 
