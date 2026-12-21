@@ -1,0 +1,80 @@
+# Feuille de route d'AudioPiTx
+
+Cette liste est le fil conducteur du projet. Les chantiers sont dans l'ordre prévu. Une case est cochée quand le
+chantier est publié dans une version.
+
+- [ ] **1. Limiter l'usure de la carte SD**
+- [ ] **2. Analyse des performances audio : carte ADC PCM1802**
+- [ ] **3. Analyse des performances audio : carte ADC WM8782**
+- [ ] **4. Intégration du protocole Snapcast**
+- [ ] **5. Plugin filtre résonant**
+- [ ] **6. Plugin émetteur infrarouge**
+- [ ] **7. Wiki de documentation**
+
+---
+
+## 1. Limiter l'usure de la carte SD
+
+Le Pi tourne en continu : chaque écriture évitable use la carte.
+
+Déjà en place :
+- état, niveaux et commandes en mémoire vive (`/dev/shm`, `/run/audiopitx`) ;
+- égaliseur enregistré 2 s après le dernier changement seulement.
+
+Pistes :
+- relever ce qui écrit encore sur la carte, et combien (journal systemd, pip, plugins, Enregistreur) ;
+- journal système en mémoire vive ou limité en taille ;
+- options de montage (`noatime`, `commit`) ;
+- enregistrements sur clé ou disque USB plutôt que sur la carte ;
+- en option : système de fichiers en lecture seule (overlay).
+
+## 2. Analyse des performances audio : carte ADC PCM1802
+
+Le PCM1802 n'a pas de quartz : son horloge SCKI vient du Pi (GPIO4).
+
+À mesurer avec le plugin Analyse audio et un disque de signaux de test :
+- bruit de fond, dynamique, THD et THD+N selon le niveau ;
+- réponse en fréquence, diaphonie, ronflement, marge avant saturation.
+
+Effet propre à cette carte : la gigue de l'horloge fournie par le Pi.
+
+Livrable : une fiche de résultats avec la méthode, et les réglages conseillés.
+
+## 3. Analyse des performances audio : carte ADC WM8782
+
+Mêmes mesures sur la carte WM8782, qui a son propre quartz, pour comparer les deux cartes dans les mêmes conditions
+(même source, même méthode).
+
+## 4. Intégration du protocole Snapcast
+
+Ajouter Snapcast (lecture synchronisée sur plusieurs pièces) comme nouveau flux, à côté de VBAN, Sendspin et DLNA :
+- le Pi comme source d'un serveur Snapcast existant, ou serveur intégré ;
+- marche / arrêt et réglages depuis la page web et l'appli Companion ;
+- charge processeur mesurée sur Pi 2.
+
+## 5. Plugin filtre résonant
+
+Filtre passe-bas, passe-haut ou passe-bande avec résonance réglable, appliqué au flux en direct :
+- fréquence et résonance réglables depuis la page ;
+- pilotage possible par la surface de contrôle MIDI.
+
+## 6. Plugin émetteur infrarouge
+
+Envoyer des codes infrarouges depuis le Pi (LED infrarouge sur une broche GPIO) pour piloter les appareils de la
+chaîne, par exemple :
+- allumer l'amplificateur quand le son arrive, l'éteindre après un silence ;
+- changer d'entrée.
+
+Prévoir l'apprentissage ou la saisie des codes de la télécommande.
+
+## 7. Wiki de documentation
+
+Le README dépasse 1 000 lignes. Il faut répartir la documentation dans un wiki GitHub :
+- installation et matériel (branchements, cartes ADC) ;
+- page web et réglages ;
+- chaque flux (VBAN, Sendspin, DLNA, Snapcast) ;
+- chaque plugin ;
+- écrire un plugin (SDK) ;
+- dépannage, sécurité, résultats des mesures.
+
+Le README restera une présentation courte qui renvoie au wiki.

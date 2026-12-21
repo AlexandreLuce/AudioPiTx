@@ -8,6 +8,9 @@
 ![DLNA / UPnP](https://img.shields.io/badge/DLNA%20%2F%20UPnP-WAV%20%C2%B7%20FLAC%20%C2%B7%20MP3-f472b6)
 ![96 kHz / 24 bits](https://img.shields.io/badge/audio-96%20kHz%20%2F%2024%20bits-2dd4bf)
 
+**Feuille de route** : les prochains chantiers (usure de la carte SD, mesures des cartes PCM1802 et WM8782, Snapcast,
+plugins filtre résonant et émetteur infrarouge, wiki) sont dans [TODO.md](TODO.md).
+
 **AudioPiTx** transforme un Raspberry Pi (**2, 3, 4 ou 5**, sous Raspberry Pi OS **trixie** 32 ou 64 bits)
 équipé d'une carte ADC I2S **WM8782** (avec quartz) ou **PCM1802** (sans quartz : le Pi lui fournit son horloge),
 reconnue automatiquement, en **entrée ligne réseau** pour **Music Assistant** : une platine, un préampli ou un lecteur CD branché
@@ -939,6 +942,7 @@ gcc -O2 -o /tmp/test_dsp emitter/test_dsp.c -lasound -lm && /tmp/test_dsp
 
 | Fichier                          | Rôle                                                                   |
 |----------------------------------|------------------------------------------------------------------------|
+| `TODO.md`                        | Feuille de route : les prochains chantiers du projet                   |
 | `install.sh`                     | Installation complète, mise à jour et migration depuis vban-pi         |
 | `emitter/audiopitx_emitter.c`    | Émetteur : capture ALSA, égaliseur, paquets VBAN, niveaux, copies locales, horloge SCKI des cartes sans quartz |
 | `emitter/test_dsp.c`             | Tests des égaliseurs (bandes, kill, bypass, 10 bandes, transitions, indicateurs) |
