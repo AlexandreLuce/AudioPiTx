@@ -13,8 +13,9 @@ Bibliothèque standard uniquement ; tourne en root (nmcli, iw, raspi-config).
 import json, os, re, secrets, shutil, subprocess, sys, threading, time
 
 CONF = os.environ.get("AUDIOPITX_WIFI_CONF", "/etc/default/audiopitx-wifi")
-STATE = "/dev/shm/audiopitx-wifi.json"           # état publié par le service (lu par la page web)
-CMD = "/dev/shm/audiopitx-wifi-cmd"              # demandes de la page web au service
+RUN = os.environ.get("AUDIOPITX_RUN", "/run/audiopitx")      # seul root y écrit (pas /dev/shm, partagé)
+STATE = os.path.join(RUN, "wifi.json")           # état publié par le service (lu par la page web)
+CMD = os.path.join(RUN, "wifi-cmd")              # demandes de la page web au service
 AP_CON = "audiopitx-ap"                          # profil NetworkManager du point d'accès
 NET_PREFIX = "audiopitx-wifi-"                   # profils des réseaux ajoutés par la page
 AP_ADDR = "10.42.0.1"
@@ -69,6 +70,7 @@ def terse(line):
 
 
 def write_atomic(path, txt, mode=0o644):
+    os.makedirs(os.path.dirname(path), mode=0o755, exist_ok=True)
     tmp = path + ".tmp"
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
     with os.fdopen(fd, "w", encoding="utf-8") as f:

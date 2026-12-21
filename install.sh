@@ -29,7 +29,7 @@ if [ -e /etc/systemd/system/vban-emitter.service ] || [ -d /opt/vban-web ] || [ 
             rm -f /etc/default/vban-$f
         fi
     done
-    [ -f /dev/shm/vban-eq ] && [ ! -f /dev/shm/audiopitx-eq ] && mv /dev/shm/vban-eq /dev/shm/audiopitx-eq
+    [ -f /dev/shm/vban-eq ] && [ ! -f /run/audiopitx/eq ] && install -d /run/audiopitx && mv /dev/shm/vban-eq /run/audiopitx/eq
     [ -d /var/lib/vban-sendspin ] && [ ! -d /var/lib/audiopitx-sendspin ] && mv /var/lib/vban-sendspin /var/lib/audiopitx-sendspin
     [ -d /opt/vban-sendspin ] && [ ! -d /opt/audiopitx-sendspin ] && mv /opt/vban-sendspin /opt/audiopitx-sendspin
     rm -rf /opt/vban-web /opt/vban-sendspin /dev/shm/vban-*
@@ -83,7 +83,7 @@ grep -q '^ADC_MCLK=' /etc/default/audiopitx-emitter || echo 'ADC_MCLK=auto' >> /
 # réglage de l'ancien égaliseur 3 bandes (EQ_LOW_..., sans EQ_B1_...) : conservé à côté, puis remis à plat
 if [ -f /etc/default/audiopitx-eq ] && ! grep -q '^EQ_B1_' /etc/default/audiopitx-eq; then
     mv /etc/default/audiopitx-eq /etc/default/audiopitx-eq.3bandes
-    rm -f /dev/shm/audiopitx-eq
+    rm -f /dev/shm/audiopitx-eq /run/audiopitx/eq
     echo "Égaliseur 4 bandes : ancien réglage 3 bandes conservé dans /etc/default/audiopitx-eq.3bandes, égaliseur remis à plat."
 fi
 [ -f /etc/default/audiopitx-eq ] || cp audiopitx-eq.conf /etc/default/audiopitx-eq
@@ -130,8 +130,16 @@ chmod -R u=rwX,go=rX /opt/audiopitx-web/plugins
 cp audiopitx-emitter.service audiopitx-web.service audiopitx-sendspin.service audiopitx-dlna.service \
    audiopitx-wifi.service /etc/systemd/system/
 systemctl daemon-reload
+# 1.9 : Sendspin tourne sans droits : ses anciens fichiers (écrits en root) sont retirés avant qu'elle reparte
+systemctl stop audiopitx-sendspin 2>/dev/null || true
+rm -f /dev/shm/audiopitx-sendspin.json /dev/shm/audiopitx-monitor-sendspin /dev/shm/audiopitx-sendspin-cmd
 systemctl enable audiopitx-emitter audiopitx-web
 systemctl restart audiopitx-emitter audiopitx-web
+# 1.9 : fichiers de commande des services root (égaliseur en cours, VBAN, écoute, Wi-Fi) passés de /dev/shm, partagé
+# avec les services sans droits, à /run/audiopitx : anciens fichiers retirés (l'égaliseur est enregistré à l'arrêt de
+# l'ancienne page web)
+rm -f /dev/shm/audiopitx-eq /dev/shm/audiopitx-eq.tmp /dev/shm/audiopitx-vban /dev/shm/audiopitx-bands \
+      /dev/shm/audiopitx-monitor /dev/shm/audiopitx-wifi.json /dev/shm/audiopitx-wifi-cmd /dev/shm/audiopitx-monitor-plugin-*
 # Sendspin : actif seulement si activé (page web, onglet Flux & réglages)
 if grep -q '^SENDSPIN_ENABLED=1' /etc/default/audiopitx-sendspin && [ -x /opt/audiopitx-sendspin/venv/bin/python ]; then
     systemctl enable audiopitx-sendspin

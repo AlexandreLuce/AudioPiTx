@@ -47,7 +47,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define VERSION          "1.11"
+#define VERSION          "1.12"
 #define VBAN_HEADER      28
 #define VBAN_MAX_PACKET  1464
 #define VBAN_MAX_DATA    (VBAN_MAX_PACKET - VBAN_HEADER)
@@ -607,16 +607,22 @@ static void to_s32(const void *raw, int32_t *dst, long samples, snd_pcm_format_t
 
 /* ------------------------------------------------------------------ Fichiers d'état */
 
+/* Fichier temporaire recréé à chaque fois, sans suivre de lien : /dev/shm est partagé avec les services sans
+ * droits (DLNA, Sendspin), qui pourraient y avoir préparé un lien ou un fichier à ce nom. */
 static int write_atomic(const char *path, const char *txt, size_t len)
 {
     char tmp[512];
-    FILE *f;
+    int fd;
+    ssize_t w;
     snprintf(tmp, sizeof tmp, "%s.tmp", path);
-    if (!(f = fopen(tmp, "w")))
+    unlink(tmp);
+    if ((fd = open(tmp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0644)) < 0)
         return -1;
-    fwrite(txt, 1, len, f);
-    if (fclose(f) != 0)
+    w = write(fd, txt, len);
+    if (close(fd) != 0 || w != (ssize_t)len) {
+        unlink(tmp);
         return -1;
+    }
     return rename(tmp, path);
 }
 
@@ -695,7 +701,9 @@ static void write_levels(const char *path, meters_t *m, const dsp_t *d, const st
 }
 
 /* Indicateurs du 10 bandes : calculés tant que la page web rafraîchit ce fichier (une page affiche les niveaux). */
-#define BANDS_FLAG "/dev/shm/audiopitx-bands"
+/* Fichiers de commande écrits par la page web (root) : dans /run/audiopitx, où seul root écrit */
+#define RUN_DIR "/run/audiopitx"
+#define BANDS_FLAG RUN_DIR "/bands"
 static int bands_wanted(const char *path)
 {
     struct stat st;
@@ -765,25 +773,30 @@ static int vban_poll(fwatch_t *w, const char *path, int *on)
 /* Copies locales du flux : écoute depuis la page web, ponts Sendspin et DLNA, plugins. Chaque demandeur écrit
  * dans son fichier (tmpfs) le port UDP local où il attend une copie des paquets, et le rafraîchit
  * chaque seconde tant qu'il en a besoin. Fichier absent ou plus vieux que 3 s : plus de copie.
- * Les fichiers des plugins (audiopitx-monitor-plugin-ID) sont découverts toutes les 0,5 s. */
+ * Les fichiers des plugins (/run/audiopitx-plugin-ID/monitor) sont découverts toutes les 0,5 s. Ces fichiers
+ * viennent de services sans droits : lus seulement s'ils sont ordinaires (ni lien, ni tube nommé, dont
+ * l'ouverture bloquerait l'émetteur). */
 #define MAX_MONITORS 4
-#define VBAN_LIVE "/dev/shm/audiopitx-vban"
+#define VBAN_LIVE RUN_DIR "/vban"
 #define MAX_PLUGIN_MONITORS 8
-#define PLUGIN_MONITORS "/dev/shm/audiopitx-monitor-plugin-*"
+#define PLUGIN_MONITORS "/run/audiopitx-plugin-*/monitor"   /* dossier propre à chaque plugin */
 typedef struct { const char *path; int sock, port, dyn; struct sockaddr_in addr; } monitor_t;
 
 static void monitor_poll(monitor_t *m)
 {
     const char *path = m->path;
     struct stat st;
-    int port = 0;
-    if (stat(path, &st) == 0 && time(NULL) - st.st_mtime < 3) {
-        FILE *f = fopen(path, "r");
-        if (f) {
-            if (fscanf(f, "%d", &port) != 1 || port < 1 || port > 65535)
+    int port = 0, fd;
+    char buf[16];
+    ssize_t n;
+    if (lstat(path, &st) == 0 && S_ISREG(st.st_mode) && time(NULL) - st.st_mtime < 3
+            && (fd = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)) >= 0) {
+        if (fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && (n = read(fd, buf, sizeof buf - 1)) > 0) {
+            buf[n] = 0;
+            if (sscanf(buf, "%d", &port) != 1 || port < 1 || port > 65535)
                 port = 0;
-            fclose(f);
         }
+        close(fd);
     }
     if (port == m->port)
         return;
@@ -997,11 +1010,11 @@ static void usage(void)
            "  -x TRAMES   tampon ALSA en trames (1024) : marge contre les débordements\n"
            "  -P TRAMES   période ALSA en trames, lue à chaque réveil (0 = auto : 256, au plus tampon / 2) ;\n"
            "              plus petite = moins de retard à la capture\n"
-           "  -e FICHIER  réglage d'égaliseur en direct (/dev/shm/audiopitx-eq)\n"
+           "  -e FICHIER  réglage d'égaliseur en direct (" RUN_DIR "/eq)\n"
            "  -E FICHIER  réglage d'égaliseur enregistré (/etc/default/audiopitx-eq)\n"
            "  -L FICHIER  niveaux et compteurs, JSON (/dev/shm/audiopitx-level)\n"
            "  -M FICHIER  demande de copie locale du flux, répétable\n"
-           "              (/dev/shm/audiopitx-monitor : page web, /dev/shm/audiopitx-monitor-sendspin : Sendspin,\n"
+           "              (" RUN_DIR "/monitor : page web, /dev/shm/audiopitx-monitor-sendspin : Sendspin,\n"
            "               /dev/shm/audiopitx-monitor-dlna : DLNA)\n"
            "  -V 0|1      flux VBAN arrêté (0) ou en marche (1, défaut) au démarrage ; ensuite, marche / arrêt\n"
            "              en direct par le fichier " VBAN_LIVE " (0 ou 1, écrit par la page web)\n"
@@ -1015,7 +1028,7 @@ static void usage(void)
 int main(int argc, char **argv)
 {
     const char *ip = NULL, *stream = NULL, *dev = "hw:CARD=I2SADC,DEV=0";
-    const char *eq_live = "/dev/shm/audiopitx-eq", *eq_saved = "/etc/default/audiopitx-eq", *lvl = "/dev/shm/audiopitx-level";
+    const char *eq_live = RUN_DIR "/eq", *eq_saved = "/etc/default/audiopitx-eq", *lvl = "/dev/shm/audiopitx-level";
     const char *port = "6980", *plugin_glob = PLUGIN_MONITORS;
     unsigned rate = 48000, bufsize = 1024, persize = 0;
     int out_ch = 2, bits = 16, mclk = 2, adc = 0, verifying = 0, stall_logged = 0, c, sr_idx = -1, sock, fpp, frame_bytes, pkt_frames = 0;
@@ -1069,7 +1082,7 @@ int main(int argc, char **argv)
         return 2;
     }
     if (!n_mon) {
-        mon[n_mon++].path = "/dev/shm/audiopitx-monitor";
+        mon[n_mon++].path = RUN_DIR "/monitor";
         mon[n_mon++].path = "/dev/shm/audiopitx-monitor-sendspin";
         mon[n_mon++].path = "/dev/shm/audiopitx-monitor-dlna";
     }

@@ -143,6 +143,41 @@ def token_lookup(tok):
     return None
 
 
+def write_into_plugin(d, name, txt):
+    """Écrit d/name dans un dossier qui appartient au plugin (/run/audiopitx-plugin-ID) : le plugin peut y avoir
+    préparé un lien symbolique, que root suivrait. Fichier temporaire au nom imprévisible, créé sans suivre de
+    lien (O_EXCL, O_NOFOLLOW), puis renommé : un lien à la place de name est remplacé, jamais suivi."""
+    tmp = os.path.join(d, f".{name}.{secrets.token_hex(8)}")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
+    try:
+        os.write(fd, txt.encode())
+        os.fchmod(fd, 0o644)
+    finally:
+        os.close(fd)
+    try:
+        os.replace(tmp, os.path.join(d, name))
+    except OSError:
+        os.unlink(tmp)
+        raise
+
+
+def read_from_plugin(path, limit=1 << 16):
+    """Contenu d'un fichier écrit par un plugin, ou None : fichier ordinaire seulement (ni lien, ni tube nommé
+    qui bloquerait la lecture), taille bornée."""
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError:
+        return None
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            return None
+        return os.read(fd, limit)
+    except OSError:
+        return None
+    finally:
+        os.close(fd)
+
+
 def write_atomic(path, txt, mode=0o644):
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
@@ -425,6 +460,10 @@ DynamicUser=yes
 StateDirectory={PREFIX}{m['id']}
 RuntimeDirectory={PREFIX}{m['id']}
 {"SupplementaryGroups=" + " ".join(groups) if groups else "PrivateDevices=yes"}
+# /dev/shm : niveaux de l'émetteur lisibles, rien d'écrit (fichiers des autres services) ; demande de copie du
+# flux dans son propre dossier /run/{PREFIX}{m['id']}
+ReadOnlyPaths=/dev/shm
+ProtectProc=invisible
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectKernelLogs=yes
@@ -471,15 +510,17 @@ def installed_ids():
 
 def refresh_units():
     """Au démarrage de la page web : services à jour (après une mise à jour d'AudioPiTx)."""
-    changed = False
+    changed = []
     with LOCK:
         for pid in installed_ids():
             try:
-                changed |= write_unit(load_manifest(os.path.join(ROOT, pid)))
+                if write_unit(load_manifest(os.path.join(ROOT, pid))):
+                    changed.append(unit_name(pid))
             except (ValueError, OSError):
                 pass
         if changed:
             run("systemctl", "daemon-reload")
+            run("systemctl", "try-restart", *changed)     # plugins en marche : nouveau service appliqué
 
 
 SVC_PROPS = "Id,ActiveState,SubState,UnitFileState,NRestarts,Result,ActiveEnterTimestamp"
@@ -537,10 +578,10 @@ def cached_apt_missing(pkgs):
 
 
 def read_status(pid):
+    raw = read_from_plugin(f"/run/{PREFIX}{pid}/status.json")
     try:
-        with open(f"/run/{PREFIX}{pid}/status.json", encoding="utf-8") as f:
-            st = json.load(f)
-    except (OSError, ValueError):
+        st = json.loads(raw.decode("utf-8")) if raw else None
+    except ValueError:
         return None
     if not isinstance(st, dict):
         return None
@@ -943,7 +984,7 @@ def send_action(pid, act):
     d = f"/run/{PREFIX}{pid}"
     if not os.path.isdir(d):
         raise ValueError("plugin arrêté")
-    write_atomic(os.path.join(d, "cmd"), act + "\n")
+    write_into_plugin(d, "cmd", act + "\n")
 
 
 def uninstall(pid):

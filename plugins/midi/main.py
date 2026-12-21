@@ -741,10 +741,14 @@ class Page(BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype + "; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
+        for k, v in ap.SEC_HEADERS:
+            self.send_header(k, v)
         self.end_headers()
         self.wfile.write(data)
 
     def do_GET(self):
+        if not ap.web_guard(self):          # même mot de passe et mêmes noms d'hôte que la page web
+            return
         path = self.path.split("?", 1)[0]
         if path == "/":
             try:
@@ -757,6 +761,8 @@ class Page(BaseHTTPRequestHandler):
         self.send(404, {"error": "introuvable"})
 
     def do_POST(self):
+        if not ap.web_guard(self):
+            return
         if self.path.split("?", 1)[0] != "/api/cmd":
             return self.send(404, {"error": "introuvable"})
         if self.headers.get("X-Midi") != "1":                 # requêtes venues d'un autre site

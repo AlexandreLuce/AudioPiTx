@@ -11,7 +11,7 @@ Music Assistant :
 - il signale la présence d'un signal d'après les vumètres de audiopitx-emitter (démarrage automatique
   possible dans Music Assistant) ;
 - il publie son état dans /dev/shm/audiopitx-sendspin.json et lit les demandes d'appairage de la
-  page web dans /dev/shm/audiopitx-sendspin-cmd.
+  page web dans /run/audiopitx/sendspin-cmd (écrit par root, lu sans être effacé).
 """
 import asyncio
 import json
@@ -30,14 +30,24 @@ from aiosendspin.models.player import SupportedAudioFormat
 from aiosendspin.models.types import AudioCodec, Roles, SignalState
 from aiosendspin.noise import FileClientPairingStore, Identity, b64url_decode, b64url_encode
 
-VERSION = "1.0.3"
+VERSION = "1.1.0"
 CONF = os.environ.get("AUDIOPITX_SENDSPIN_CONF", "/etc/default/audiopitx-sendspin")
 EMITTER_CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 STATE_DIR = Path(os.environ.get("STATE_DIRECTORY", "/var/lib/audiopitx-sendspin"))
 MONITOR = "/dev/shm/audiopitx-monitor-sendspin"     # port local où audiopitx-emitter envoie la copie du flux
 LEVEL = "/dev/shm/audiopitx-level"                   # niveaux et format publiés par audiopitx-emitter
 STATUS = "/dev/shm/audiopitx-sendspin.json"          # état, lu par la page web
-CMD = "/dev/shm/audiopitx-sendspin-cmd"              # demandes de la page web (appairage)
+# Demandes de la page web (appairage) : fichier écrit par root dans /run/audiopitx ; le service, sans droits, le
+# lit sans pouvoir l'effacer : une demande est un fichier nouveau (autre inode ou autre date)
+CMD = os.path.join(os.environ.get("AUDIOPITX_RUN", "/run/audiopitx"), "sendspin-cmd")
+
+
+def cmd_sig():
+    try:
+        st = os.stat(CMD)
+        return st.st_ino, st.st_mtime_ns
+    except OSError:
+        return None
 
 SR_LIST = [6000, 12000, 24000, 48000, 96000, 192000, 384000, 8000, 16000, 32000, 64000, 128000,
            256000, 512000, 11025, 22050, 44100, 88200, 176400, 352800, 705600]
@@ -362,11 +372,15 @@ class Bridge:
                     log.debug("Signal non transmis : %s", err)
 
     async def _status(self):
+        seen = cmd_sig()                    # demande antérieure au démarrage : ignorée
         while True:
             try:
+                sig = cmd_sig()
+                if sig == seen or sig is None:
+                    raise FileNotFoundError
+                seen = sig
                 with open(CMD) as f:
                     cmd = f.read().strip()
-                unlink(CMD)
                 if cmd == "pair":
                     self.client.open_pairing_window()
                     log.info("Fenêtre d'appairage ouverte : lancer l'appairage depuis Music Assistant")

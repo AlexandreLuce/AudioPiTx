@@ -5,7 +5,7 @@ Wants=network-online.target
 
 [Service]
 EnvironmentFile=/etc/default/audiopitx-emitter
-# Égaliseur : /dev/shm/audiopitx-eq (réglage en cours) sinon /etc/default/audiopitx-eq (réglage enregistré)
+# Égaliseur : /run/audiopitx/eq (réglage en cours) sinon /etc/default/audiopitx-eq (réglage enregistré)
 # Niveaux et compteurs pour la page web : /dev/shm/audiopitx-level
 # ADC_MCLK=auto : carte ADC détectée ; sans quartz (PCM1802), l'émetteur produit son horloge SCKI sur GPIO4 (root : /dev/mem)
 ExecStart=/usr/local/bin/audiopitx-emitter -d ${VBAN_DEVICE} -i ${VBAN_IP} -p ${VBAN_PORT} -s ${VBAN_STREAM} -r ${VBAN_RATE} -n ${VBAN_CHANNELS} -f ${VBAN_FORMAT} -x ${VBAN_BUFSIZE} -P ${VBAN_PERIOD} -V ${VBAN_ENABLED} -k ${ADC_MCLK}

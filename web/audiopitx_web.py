@@ -4,7 +4,7 @@ Sendspin, DLNA, plugins, Wi-Fi (point d'accès de secours), sauvegarde de la con
 
 Bibliothèque standard uniquement. Le service tourne en root (systemctl, écriture de /etc).
 """
-import base64, json, math, os, queue, re, shutil, signal, socket, subprocess, sys, threading, time
+import base64, hmac, json, math, os, queue, re, shutil, signal, socket, stat, subprocess, sys, threading, time
 import urllib.error, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -12,19 +12,22 @@ import audiopitx_backup as backup
 import audiopitx_plugins as plugins
 import audiopitx_wifi as wifi
 
-VERSION = "2.15.0"
+VERSION = "2.16.0"
 CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
-BANDS_FLAG = "/dev/shm/audiopitx-bands"         # rafraîchi tant qu'une page affiche les indicateurs du 10 bandes
-EQ_LIVE = os.environ.get("AUDIOPITX_EQ_LIVE", "/dev/shm/audiopitx-eq")          # réglage en cours (tmpfs)
+# Fichiers de commande lus par des services root (émetteur, Wi-Fi) : dans un dossier où seul root écrit. Dans
+# /dev/shm, partagé avec les services sans droits (plugins, DLNA, Sendspin), ils pourraient être créés par eux.
+RUN = os.environ.get("AUDIOPITX_RUN", "/run/audiopitx")
+BANDS_FLAG = os.path.join(RUN, "bands")         # rafraîchi tant qu'une page affiche les indicateurs du 10 bandes
+EQ_LIVE = os.environ.get("AUDIOPITX_EQ_LIVE", os.path.join(RUN, "eq"))          # réglage en cours (tmpfs)
 EQ_SAVED = os.environ.get("AUDIOPITX_EQ_SAVED", "/etc/default/audiopitx-eq")    # réglage conservé au redémarrage
 LEVEL = os.environ.get("AUDIOPITX_LEVEL", "/dev/shm/audiopitx-level")           # niveaux publiés par audiopitx-emitter
-MONITOR = os.environ.get("AUDIOPITX_MONITOR", "/dev/shm/audiopitx-monitor")     # demande d'écoute pour audiopitx-emitter
-VBAN_LIVE = os.environ.get("AUDIOPITX_VBAN_LIVE", "/dev/shm/audiopitx-vban")    # marche / arrêt du flux VBAN en direct
+MONITOR = os.environ.get("AUDIOPITX_MONITOR", os.path.join(RUN, "monitor"))     # demande d'écoute pour audiopitx-emitter
+VBAN_LIVE = os.environ.get("AUDIOPITX_VBAN_LIVE", os.path.join(RUN, "vban"))    # marche / arrêt du flux VBAN en direct
 SERVICE = "audiopitx-emitter"
 SS_SERVICE = "audiopitx-sendspin"
 SS_CONF = os.environ.get("AUDIOPITX_SENDSPIN_CONF", "/etc/default/audiopitx-sendspin")
 SS_STATUS = "/dev/shm/audiopitx-sendspin.json"          # état publié par la passerelle Sendspin
-SS_CMD = "/dev/shm/audiopitx-sendspin-cmd"              # demandes à la passerelle (appairage)
+SS_CMD = os.path.join(RUN, "sendspin-cmd")              # demandes à la passerelle (appairage), lues sans droits
 SS_PYTHON = "/opt/audiopitx-sendspin/venv/bin/python"   # présent si la bibliothèque Sendspin est installée
 SS_FIELDS = {
     "SENDSPIN_ENABLED":   r"^(0|1)$",
@@ -48,6 +51,13 @@ DL_FIELDS = {
 HTML = os.path.join(os.path.dirname(os.path.abspath(__file__)), "index.html")
 PORT = int(os.environ.get("AUDIOPITX_WEB_PORT", "80"))
 PASSWORD = os.environ.get("AUDIOPITX_WEB_PASSWORD", "")
+# Noms sous lesquels la page est jointe, en plus de son adresse IP, de « nom-du-pi », « nom-du-pi.local »… :
+# séparés par des virgules (nom donné par la box, alias DNS). Tout autre nom est refusé (DNS rebinding).
+EXTRA_HOSTS = {h.strip().lower().rstrip(".") for h in os.environ.get("AUDIOPITX_WEB_HOSTS", "").split(",") if h.strip()}
+HOST_SUFFIXES = ("", ".local", ".lan", ".home", ".home.arpa", ".internal", ".localdomain", ".box", ".fritz.box")
+IP_HOST_RX = re.compile(r"^(\d{1,3}(\.\d{1,3}){3}|\[[0-9a-f:.]+(%[\w.-]+)?\])$")
+SEC_HEADERS = (("X-Frame-Options", "DENY"), ("Content-Security-Policy", "frame-ancestors 'none'"),
+               ("X-Content-Type-Options", "nosniff"), ("Referrer-Policy", "same-origin"))
 CLK_TCK = os.sysconf("SC_CLK_TCK")
 
 FIELDS = {
@@ -89,6 +99,24 @@ for _i in range(1, len(GEQ_FREQS) + 1):
 EQ["geq_on"] = ("GEQ_ON", 0, 1, 0)          # plugin « Égaliseur 10 bandes » activé : écrit par la page seule
 EQ_FLAGS |= {"geq_bypass", "geq_on"}
 EQ_SERVER = {"geq_on"}                      # jamais pris d'une requête ni d'une sauvegarde
+
+
+def host_allowed(host):
+    """Nom de la requête (en-tête Host, port retiré) : adresse IP, nom du Pi (seul ou avec un suffixe de réseau
+    local), localhost ou nom déclaré dans AUDIOPITX_WEB_HOSTS. Un site extérieur qui ferait pointer son propre
+    nom vers le Pi (DNS rebinding) est ainsi refusé : il ne peut ni lire ni piloter la page."""
+    h = (host or "").strip().lower()
+    if not h:
+        return True                         # client HTTP/1.0 sans Host (pas un navigateur)
+    if not h.startswith("["):
+        h = h.rsplit(":", 1)[0]
+    elif "]:" in h:
+        h = h.rsplit(":", 1)[0]
+    h = h.rstrip(".")
+    if IP_HOST_RX.match(h) or h == "localhost" or h in EXTRA_HOSTS:
+        return True
+    me = os.uname().nodename.lower()
+    return any(h == me + s for s in HOST_SUFFIXES)
 
 
 def run(*cmd, timeout=10):
@@ -134,6 +162,23 @@ def read_file(path, default=""):
         return default
 
 
+def read_shared(path, limit=256 * 1024):
+    """Fichier publié dans /dev/shm par un service sans droits : fichier ordinaire seulement (pas de lien vers un
+    fichier de root, pas de tube qui bloquerait la page), taille bornée."""
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError:
+        return ""
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            return ""
+        return os.read(fd, limit).decode("utf-8", "replace")
+    except OSError:
+        return ""
+    finally:
+        os.close(fd)
+
+
 def read_kv(path):
     kv = {}
     for line in read_file(path).splitlines():
@@ -144,6 +189,8 @@ def read_kv(path):
 
 
 def write_atomic(path, txt):
+    if os.path.dirname(path) == RUN:
+        os.makedirs(RUN, mode=0o755, exist_ok=True)
     tmp = path + ".tmp"
     with open(tmp, "w") as f:
         f.write(txt)
@@ -182,7 +229,7 @@ def write_conf(new, path=CONF):
 def sendspin_info(svc):
     """Réglages, service et état de la passerelle Sendspin."""
     try:
-        st = json.loads(read_file(SS_STATUS))
+        st = json.loads(read_shared(SS_STATUS))
         if not isinstance(st, dict) or time.time() - st.get("t", 0) > 4:
             st = None
     except ValueError:
@@ -194,7 +241,7 @@ def sendspin_info(svc):
 def dlna_info(svc):
     """Réglages, service et état du flux DLNA."""
     try:
-        st = json.loads(read_file(DL_STATUS))
+        st = json.loads(read_shared(DL_STATUS))
         if not isinstance(st, dict) or time.time() - st.get("t", 0) > 4:
             st = None
     except ValueError:
@@ -383,7 +430,7 @@ MONITOR_HUB = None
 def read_level():
     """Dernier relevé de audiopitx-emitter, ou None s'il est absent ou périmé (émetteur arrêté)."""
     try:
-        d = json.loads(read_file(LEVEL))
+        d = json.loads(read_shared(LEVEL))
     except ValueError:
         return None
     if not isinstance(d, dict) or time.time() - d.get("t", 0) > 2.5:
@@ -525,7 +572,7 @@ class H(BaseHTTPRequestHandler):
         h = self.headers.get("Authorization", "")
         if h.startswith("Basic "):
             try:
-                return base64.b64decode(h[6:]).decode().split(":", 1)[1] == PASSWORD
+                return hmac.compare_digest(base64.b64decode(h[6:]).decode().split(":", 1)[1].encode(), PASSWORD.encode())
             except Exception:
                 return False
         return False
@@ -539,12 +586,22 @@ class H(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def end_headers(self):
+        for k, v in SEC_HEADERS:            # la page ne s'affiche pas dans le cadre d'un autre site (clics piégés)
+            self.send_header(k, v)
+        super().end_headers()
+
     # Ce qu'un plugin peut faire avec son jeton (champ « api » de son plugin.json) : méthode, chemin -> droit
     PLUGIN_API = {("GET", "/api/eq"): "eq", ("POST", "/api/eq"): "eq",
                   ("GET", "/api/plugins"): "plugins", ("POST", "/api/plugins"): "plugins"}
 
     def guard(self):
         self.plugin_api = None
+        if not host_allowed(self.headers.get("Host")):
+            self.close_connection = True
+            self.send(421, {"error": "nom d'hôte non reconnu : ouvrir la page par l'adresse IP ou le nom du Pi "
+                                     "(autre nom : variable AUDIOPITX_WEB_HOSTS)"})
+            return False
         tok = self.headers.get("X-AudioPiTx-Token")
         if tok:
             # Appel d'un plugin : son jeton seul compte (mot de passe de la page ou non), limité à ce qu'il a déclaré
@@ -591,6 +648,13 @@ class H(BaseHTTPRequestHandler):
                 self.send(200, status())
             except Exception as e:
                 self.send(500, {"error": str(e)})
+        elif path == "/api/auth":
+            # Pages des plugins : elles transmettent l'en-tête Authorization et le nom (Host) de la requête reçue ;
+            # même mot de passe et mêmes noms admis que la page
+            if not host_allowed(self.headers.get("X-AudioPiTx-Host")):
+                self.send(421, {"error": "nom d'hôte non reconnu"})
+            else:
+                self.send(200, {"ok": True, "password": bool(PASSWORD)})
         elif path == "/api/config":
             self.send(200, read_conf())
         elif path == "/api/eq":
@@ -952,6 +1016,7 @@ class H(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     print(f"Page web AudioPiTx {VERSION} sur le port {PORT}", flush=True)
     signal.signal(signal.SIGTERM, lambda *a: sys.exit(0))   # arrêt du service : enregistre l'égaliseur
+    os.makedirs(RUN, mode=0o755, exist_ok=True)
     ThreadingHTTPServer.daemon_threads = True
     MONITOR_HUB = Monitor()
     try:

@@ -52,7 +52,9 @@ au Pi devient une source écoutable sur tous les lecteurs de la maison, avec ou 
 > copy of the audio). On Wi-Fi models it manages networks from the page and opens a **fallback access point**
 > when the Pi loses its network; the whole configuration can be **exported and restored** on another Pi.
 > An Android companion app, [AudioPiTx Companion](https://github.com/AlexandreLuce/AudioPiTx-AndroidCompanion),
-> controls all emitters from a phone through the same web API.
+> controls all emitters from a phone through the same web API. An optional password protects the page and the plugin
+> pages; the page only answers to the Pi's IP address or host name (DNS rebinding protection), and every network-facing
+> service except the web server runs as an unprivileged systemd user.
 > The emitter is written in C (about 15 % of one Raspberry Pi 2 core, 2.7 ms capture
 > latency); the web server and the Sendspin and DLNA bridges are in Python; `install.sh` sets up everything on
 > Raspberry Pi OS Lite trixie, 32 or 64-bit (Raspberry Pi 2, 3, 4, 5, 400, 500, Zero 2 W, CM3 to CM5).
@@ -466,6 +468,14 @@ sudo systemctl edit audiopitx-web
 #   Environment=AUDIOPITX_WEB_PASSWORD=monmotdepasse
 sudo systemctl restart audiopitx-web
 ```
+Le même mot de passe protège les pages des plugins (Enregistreur, Analyse audio, MIDI…). Sans mot de passe, toute
+personne du réseau local peut tout régler, et lire la sauvegarde complète (mots de passe Wi-Fi compris).
+
+**Nom de la page.** La page (et celles des plugins) ne s'ouvre que par l'adresse IP du Pi, son nom (`audiopitx`,
+`audiopitx.local`, `.lan`, `.home`…) ou `localhost` ; tout autre nom reçoit une erreur 421. Cela empêche un site
+extérieur ouvert dans le navigateur de faire pointer son propre nom vers le Pi pour le piloter (*DNS rebinding*).
+Pour un autre nom (alias DNS, proxy) : `Environment=AUDIOPITX_WEB_HOSTS=mon-nom,autre.exemple.fr` dans le même
+`systemctl edit`. La page refuse aussi d'être affichée dans le cadre d'un autre site.
 
 ---
 
@@ -503,6 +513,7 @@ Sendspin est le protocole natif de Music Assistant (2.11 ou plus récent). Le Pi
   « présente » ; en dessous pendant 5 s, « absente ». Music Assistant peut s'en servir pour démarrer
   et arrêter la lecture automatiquement.
 - La transmission VBAN continue en parallèle : on peut utiliser l'une, l'autre ou les deux.
+- La passerelle tourne sous un utilisateur sans droits créé par systemd (`DynamicUser`).
 
 ---
 
@@ -565,7 +576,8 @@ le choix est retenu pour ce lecteur.
   Paquets perdus (onglet Statut) : le lecteur lit plus lentement que la source (horloges légèrement
   différentes, réseau saturé) ; quelques-uns par heure sont normaux.
 - **Sécurité** : comme tout serveur DLNA, le flux (port 8930) et le serveur de médias sont accessibles
-  sans mot de passe depuis le réseau local ; le service tourne sous un utilisateur sans droits.
+  sans mot de passe depuis le réseau local ; le service tourne sous un utilisateur sans droits. Il ne contacte
+  un lecteur qu'à l'adresse d'où vient son annonce, et n'envoie les événements UPnP qu'à l'appareil abonné.
 
 **Lecteurs testés ou connus** :
 
@@ -770,9 +782,12 @@ MIDI brut d'ALSA (`/dev/snd/midiC*D*`, groupe `audio`), sans bibliothèque ; pro
 **Sécurité.** Chaque plugin tourne dans son propre service (`audiopitx-plugin-ID`), sous un **utilisateur sans
 droits créé par systemd** (`DynamicUser`) : système en lecture seule, son propre code compris ; pas d'accès aux
 réglages d'AudioPiTx ni aux autres plugins, sauf ce que son champ `api` déclare (affiché dans le catalogue) ; pas d'accès aux périphériques, sauf groupes demandés (`gpio`, `i2c`…) ;
-mémoire limitée à 300 Mo ; priorité plus basse que l'émetteur et les flux. Les dépendances Python s'installent sous
+mémoire limitée à 300 Mo ; priorité plus basse que l'émetteur et les flux ; `/dev/shm` en lecture seule, processus
+des autres services invisibles. La page web n'écrit dans le dossier du plugin et n'en lit les fichiers qu'en
+refusant liens et tubes nommés. Les dépendances Python s'installent sous
 l'utilisateur `nobody`, jamais en root. Un plugin peut tout de même utiliser le réseau et lire le son :
-**n'installez que des plugins de confiance**, et protégez la page par un mot de passe si le réseau est partagé.
+**n'installez que des plugins de confiance** (de préférence par une adresse `https://`), et protégez la page par un
+mot de passe si le réseau est partagé : il protège aussi les pages des plugins.
 
 ### Écrire un plugin
 
@@ -840,7 +855,10 @@ installés, avec l'état publié par chacun, dont `status["data"]`), `ap.plugin_
 Pour un plugin dans un autre langage : réglages en variables d'environnement, état dans
 `$RUNTIME_DIRECTORY/status.json` (`{"t": heure_unix, "text": "…", "ok": true, "items": [["clé", "valeur"]]}`),
 actions dans `$RUNTIME_DIRECTORY/cmd`, flux audio : écrire chaque seconde le port UDP local où recevoir les paquets
-VBAN dans `/dev/shm/audiopitx-monitor-plugin-ID`. Les exemples complets sont dans [`plugins/`](plugins/).
+VBAN dans `$RUNTIME_DIRECTORY/monitor` (SDK 1.2 ; avant : `/dev/shm/audiopitx-monitor-plugin-ID`). Page propre au
+plugin (`http.server`) : appeler `if not ap.web_guard(self): return` au début de `do_GET` et `do_POST`, pour lui
+appliquer le mot de passe et le contrôle du nom de la page web ; `ap.SEC_HEADERS` (en-têtes contre l'affichage
+dans un cadre) à ajouter aux réponses. Les exemples complets sont dans [`plugins/`](plugins/).
 
 Essai sur le Pi sans passer par la page :
 ```bash
@@ -969,17 +987,19 @@ gcc -O2 -o /tmp/test_dsp emitter/test_dsp.c -lasound -lm && /tmp/test_dsp
     10 bandes en bypass 8,7 / 19,2 ; 10 bandes réglées 15,9 / 26,5 ; le reste de l'émetteur (capture, paquets)
     ajoute environ 7 %. Les filtres passent par blocs, les deux voies ensemble (le Cortex-A7 du Pi 2 n'exécute
     pas dans le désordre : deux calculs indépendants à la fois l'occupent mieux). Les niveaux par bande ne sont
-    calculés que tant que la page web rafraîchit `/dev/shm/audiopitx-bands` (un navigateur affiche la console) ;
+    calculés que tant que la page web rafraîchit `/run/audiopitx/bands` (un navigateur affiche la console) ;
   - égaliseur en double précision (filtres biquadratiques du *Audio EQ Cookbook*), réglages lissés
     sur ~10 ms, fondu de 20 ms pour chaque bypass ; les deux égaliseurs en bypass établi (ou le 10 bandes
     absent ou à plat), les échantillons sont recopiés tels quels ;
-  - copies locales du flux : la page web (`/dev/shm/audiopitx-monitor`), la passerelle Sendspin
+  - copies locales du flux : la page web (`/run/audiopitx/monitor`), la passerelle Sendspin
     (`/dev/shm/audiopitx-monitor-sendspin`) et le flux DLNA (`/dev/shm/audiopitx-monitor-dlna`) écrivent le port UDP local où elles attendent les paquets et
     le rafraîchissent chaque seconde ; `audiopitx-emitter` relit ces fichiers toutes les 100 ms et n'envoie de
     copie que s'ils ont moins de 3 s. Flux VBAN arrêté (`VBAN_ENABLED=0`, ou en direct par
-    `/dev/shm/audiopitx-vban`, écrit par la page) : les paquets ne partent plus vers Music Assistant, les copies
-    locales continuent ; une adresse VBAN introuvable n'arrête alors plus l'émetteur. Les plugins (`/dev/shm/audiopitx-monitor-plugin-ID`, 8 au plus) sont
-    découverts toutes les 0,5 s. Le navigateur reçoit les paquets VBAN bruts (`/api/listen`),
+    `/run/audiopitx/vban`, écrit par la page) : les paquets ne partent plus vers Music Assistant, les copies
+    locales continuent ; une adresse VBAN introuvable n'arrête alors plus l'émetteur. Les plugins (`/run/audiopitx-plugin-ID/monitor`, 8 au plus) sont
+    découverts toutes les 0,5 s. Ces fichiers, écrits par des services sans droits, ne sont lus que s'ils sont
+    ordinaires (ni lien, ni tube nommé). Les fichiers de commande des services root (égaliseur en cours, VBAN,
+    écoute, Wi-Fi, appairage Sendspin) sont dans `/run/audiopitx`, où seul root écrit. Le navigateur reçoit les paquets VBAN bruts (`/api/listen`),
     les décode et les joue par Web Audio (environ 15 % d'un cœur pour Python pendant l'écoute) ;
   - passerelle Sendspin : `aiosendspin` 14 (la bibliothèque de Music Assistant 2.11.1) gère le
     chiffrement Noise, l'appairage et la synchronisation d'horloge ; la passerelle regroupe les
@@ -993,7 +1013,7 @@ gcc -O2 -o /tmp/test_dsp emitter/test_dsp.c -lasound -lm && /tmp/test_dsp
     `ffmpeg` par lecteur. Chaque lecteur a sa file d'attente (≈ 3,7 s) : s'il lit plus lentement que
     la source, les paquets les plus anciens sont perdus. Identifiant UPnP et préférences des lecteurs :
     `/var/lib/audiopitx-dlna` ;
-  - réglage en cours lu dans `/dev/shm/audiopitx-eq` (écrit par la page web, mémoire vive), sinon dans
+  - réglage en cours lu dans `/run/audiopitx/eq` (écrit par la page web, mémoire vive), sinon dans
     `/etc/default/audiopitx-eq` (écrit 2 s après le dernier changement, pour épargner la carte SD) ;
   - envoi VBAN sans attente : si le réseau est saturé (Wi-Fi lent), le paquet est abandonné et compté
     (« paquets perdus ») au lieu de bloquer l'émetteur ; la capture ne déborde pas et les autres flux

@@ -721,6 +721,8 @@ class Page(BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
+        if not ap.web_guard(self):          # même mot de passe et mêmes noms d'hôte que la page web
+            return
         path = self.path.split("?", 1)[0]
         if path in ("/", "/index.html"):
             try:
@@ -735,6 +737,8 @@ class Page(BaseHTTPRequestHandler):
         self._send(404, b"introuvable", "text/plain")
 
     def do_POST(self):
+        if not ap.web_guard(self):
+            return
         if self.headers.get("X-Analyzer") != "1" or self.path != "/api/cmd":
             return self._send(403, b'{"error":"refus"}', "application/json")
         try:
@@ -752,6 +756,8 @@ class Page(BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
+        for k, v in ap.SEC_HEADERS:
+            self.send_header(k, v)
         self.end_headers()
         self.wfile.write(data)
 

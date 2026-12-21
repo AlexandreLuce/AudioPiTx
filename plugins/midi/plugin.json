@@ -1,7 +1,7 @@
 {
   "id": "midi",
   "name": "Surface de contrôle MIDI",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "author": "AudioPiTx",
   "description": "Un contrôleur MIDI USB (Akai MPK mini…) règle les égaliseurs (paramétrique et 10 bandes) et le gain d'entrée avec ses boutons, et démarre ou arrête l'enregistrement (manuel ou automatique) avec ses pads. Sa page associe chaque commande par apprentissage et écrit un préréglage dans le MPK mini.",
   "exec": ["python3", "main.py"],

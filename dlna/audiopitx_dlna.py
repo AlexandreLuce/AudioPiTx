@@ -43,7 +43,7 @@ from email.utils import formatdate
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from xml.sax.saxutils import escape as _xesc
 
-VERSION = "1.1.0"
+VERSION = "1.1.1"
 CONF = os.environ.get("AUDIOPITX_DLNA_CONF", "/etc/default/audiopitx-dlna")
 EMITTER_CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 STATE_DIR = os.environ.get("STATE_DIRECTORY", "/var/lib/audiopitx-dlna").split(":")[0]
@@ -640,6 +640,16 @@ def text(el, name):
     return (c.text or "").strip() if c is not None else ""
 
 
+def same_host(url, ip):
+    """Adresse http:// de la machine ip (ou de la machine de location) : un appareil du réseau ne peut pas faire
+    envoyer des requêtes de ce service ailleurs que chez lui (vers la page web locale, par exemple)."""
+    try:
+        u = urllib.parse.urlsplit(url)
+        return u.scheme == "http" and bool(u.hostname) and u.hostname == ip and (u.port or 80) > 0
+    except ValueError:
+        return False
+
+
 def parse_description(data, location):
     """Lecteur décrit par « data » (XML de description) : nom, identifiant et services utiles."""
     root = ET.fromstring(data)
@@ -656,6 +666,8 @@ def parse_description(data, location):
         if not ctrl:
             continue
         url = urllib.parse.urljoin(base, ctrl)
+        if not same_host(url, info["ip"]):
+            continue
         for key, word in (("avt", "AVTransport"), ("rc", "RenderingControl"), ("cm", "ConnectionManager")):
             if f":service:{word}:" in stype and key not in info:
                 info[key] = (stype, url)
@@ -785,10 +797,10 @@ class Manager:
 
     # -------------------------------------------------------- découverte
 
-    def seen(self, location, usn, max_age):
+    def seen(self, location, usn, max_age, sender):
         udn = usn.split("::", 1)[0].strip()
-        if not udn.startswith("uuid:") or not location.startswith("http://"):
-            return
+        if not udn.startswith("uuid:") or not same_host(location, sender):
+            return                          # description ailleurs que chez l'appareil qui s'annonce : ignorée
         with self.lock:
             r = self.r.get(udn)
             if r and r.location == location:
@@ -1194,11 +1206,11 @@ class Ssdp:
             self._answer(h, addr)
         elif first.startswith("NOTIFY") and RENDERER_RX.search(h.get("NT", "")):
             if h.get("NTS") == "ssdp:alive":
-                MANAGER.seen(h.get("LOCATION", ""), h.get("USN", ""), age)
+                MANAGER.seen(h.get("LOCATION", ""), h.get("USN", ""), age, addr[0])
             elif h.get("NTS") == "ssdp:byebye":
                 MANAGER.gone(h.get("USN", ""))
         elif first.startswith("HTTP/1.") and " 200" in first and RENDERER_RX.search(h.get("ST", "")):
-            MANAGER.seen(h.get("LOCATION", ""), h.get("USN", ""), age)
+            MANAGER.seen(h.get("LOCATION", ""), h.get("USN", ""), age, addr[0])
 
     def _answer(self, h, addr):
         if not CFG["server"] or h.get("MAN", "").strip('"') != "ssdp:discover":
@@ -1507,7 +1519,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(404, "", "text/plain")
         sid = self.headers.get("SID")
         if not sid:
-            urls = re.findall(r"<(http://[^>]+)>", self.headers.get("CALLBACK", ""))
+            urls = [u for u in re.findall(r"<(http://[^>]+)>", self.headers.get("CALLBACK", ""))
+                    if same_host(u, self.client_address[0])]  # événements envoyés au demandeur seulement
             if not urls or self.headers.get("NT") != "upnp:event":
                 return self.reply(412, "", "text/plain")
             sid = f"uuid:{uuid.uuid4()}"
