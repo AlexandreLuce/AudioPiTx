@@ -20,6 +20,7 @@
 #define _GNU_SOURCE
 #include <alsa/asoundlib.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <getopt.h>
 #include <glob.h>
 #include <math.h>
@@ -31,12 +32,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
 
-#define VERSION          "1.7"
+#define VERSION          "1.8"
 #define VBAN_HEADER      28
 #define VBAN_MAX_PACKET  1464
 #define VBAN_MAX_DATA    (VBAN_MAX_PACKET - VBAN_HEADER)
@@ -428,6 +430,7 @@ typedef struct {
     unsigned long packets, send_err, xruns;
     int stall, vban;                                 /* vban : 1 = paquets envoyés à Music Assistant */
     const char *eq_src;
+    int mclk, adc;                                   /* SCKI fournie par le Pi (GPIO4) ; carte : 0 inconnue, 1 à quartz, 2 sans */
 } stats_t;
 
 static void write_levels(const char *path, meters_t *m, const dsp_t *d, const stats_t *s,
@@ -462,11 +465,11 @@ static void write_levels(const char *path, meters_t *m, const dsp_t *d, const st
     n = snprintf(buf, sizeof buf,
         "{\"t\":%.3f,\"pid\":%d,\"version\":\"" VERSION "\",\"rate\":%u,\"bits\":%d,\"ch\":%d,\"fpp\":%d,"
         "\"period\":%lu,\"buffer\":%lu,\"fmt\":\"%s\",\"pk\":%lu,\"err\":%lu,\"xrun\":%lu,\"stall\":%d,\"mix\":%.3f,"
-        "\"vban\":%d,\"eq_src\":\"%s\",\"eq\":%s,"
+        "\"vban\":%d,\"mclk\":%d,\"adc\":%d,\"eq_src\":\"%s\",\"eq\":%s,"
         "\"in\":[[%.1f,%.1f,%d],[%.1f,%.1f,%d]],\"out\":[[%.1f,%.1f,%d],[%.1f,%.1f,%d]]}\n",
         ts.tv_sec + ts.tv_nsec / 1e9, (int)getpid(), rate, bits, out_ch, fpp,
         (unsigned long)period, (unsigned long)buffer, snd_pcm_format_name(fmt),
-        s->packets, s->send_err, s->xruns, s->stall, d->mix, s->vban, s->eq_src, eqs,
+        s->packets, s->send_err, s->xruns, s->stall, d->mix, s->vban, s->mclk, s->adc, s->eq_src, eqs,
         v[0][0][0], v[0][0][1], m->in[0].clip, v[0][1][0], v[0][1][1], m->in[1].clip,
         v[1][0][0], v[1][0][1], m->out[0].clip, v[1][1][0], v[1][1][1], m->out[1].clip);
     if (n > 0 && n < (int)sizeof buf)
@@ -613,6 +616,143 @@ static void monitors_poll(monitor_t *mon, int n)
     }
 }
 
+/* ------------------------------------------------------------------ Horloge SCKI (carte sans quartz) */
+
+/* Carte ADC sans quartz (PCM1802 en maître 256 fs) : le Pi lui fournit son horloge système, SCKI = 256 x la
+ * fréquence d'échantillonnage, sur GPIO4 (GPCLK0, broche 7) ; la carte en tire BCK et LRCK, le Pi reste
+ * esclave I2S. Horloge programmée ici, directement dans le gestionnaire d'horloges (/dev/mem) : le pilote
+ * d'horloges du noyau choisit lui-même la source la plus juste, souvent PLLH, l'horloge HDMI, qui change
+ * avec l'écran branché. On impose PLLD (fixe : 500 MHz sur Pi 2 et 3, 750 MHz sur Pi 4), divisée par un
+ * diviseur fractionnaire (MASH 1). Pi 2, 3, 4, Zero 2 W, CM3, CM4 ; pas le Pi 5 (horloges sur le RP1). */
+#define CM_GP0CTL   (0x70 / 4)                       /* registres GPCLK0, page 0x101000 */
+#define CM_GP0DIV   (0x74 / 4)
+#define CM_PASSWD   0x5a000000u
+#define CM_ENAB     (1u << 4)
+#define CM_BUSY     (1u << 7)
+#define CM_MASH1    (1u << 9)
+#define CM_SRC_PLLD 6u
+
+static volatile uint32_t *cm_regs, *gpio_regs;
+static uint32_t mclk_div;                            /* diviseur 12.12 bits */
+static double mclk_hz;
+static int mclk_running;
+
+static uint32_t dt_cell(const unsigned char *p) { return (uint32_t)p[0] << 24 | p[1] << 16 | p[2] << 8 | p[3]; }
+
+static int read_small(const char *path, unsigned char *buf, int size)
+{
+    FILE *f = fopen(path, "rb");
+    int n;
+    if (!f)
+        return -1;
+    n = (int)fread(buf, 1, size - 1, f);
+    fclose(f);
+    buf[n < 0 ? 0 : n] = 0;
+    return n;
+}
+
+/* Prépare SCKI = 256 x rate (registres, diviseur), sans la démarrer. Renvoie 0, ou -1 avec la raison dans why. */
+static int mclk_init(unsigned rate, char *why, size_t len)
+{
+    unsigned char buf[256];
+    uint32_t base;
+    double plld = 0;
+    uint64_t div;
+    void *cm, *gp;
+    int n, fd, i, bcm2711;
+
+    /* Adresse des périphériques vue du processeur : /soc/ranges, comme bcm_host_get_peripheral_address() */
+    n = read_small("/proc/device-tree/soc/ranges", buf, sizeof buf);
+    if (n < 12 || dt_cell(buf) != 0x7e000000) {
+        snprintf(why, len, "modèle non pris en charge (Raspberry Pi 2, 3 ou 4 seulement, pas le Pi 5)");
+        return -1;
+    }
+    base = dt_cell(buf + 4) ? dt_cell(buf + 4) : dt_cell(buf + 8);
+    n = read_small("/proc/device-tree/compatible", buf, sizeof buf);
+    for (i = 0, bcm2711 = 0; i < n; i += (int)strlen((char *)buf + i) + 1)
+        bcm2711 |= !strcmp((char *)buf + i, "brcm,bcm2711");
+    if (read_small("/sys/kernel/debug/clk/plld_per/clk_rate", buf, sizeof buf) > 0)
+        plld = strtod((char *)buf, NULL);            /* fréquence exacte, si debugfs est monté */
+    if (plld < 1e8)
+        plld = bcm2711 ? 750e6 : 500e6;
+
+    div = (uint64_t)(plld * 4096.0 / (256.0 * rate) + 0.5);
+    if (div < (2u << 12) || div >= (1u << 24)) {
+        snprintf(why, len, "%u Hz impossible", 256 * rate);
+        return -1;
+    }
+    if ((fd = open("/dev/mem", O_RDWR | O_SYNC)) < 0) {
+        snprintf(why, len, "/dev/mem : %s (droits root nécessaires)", strerror(errno));
+        return -1;
+    }
+    cm = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_SHARED, fd, base + 0x101000);
+    gp = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_SHARED, fd, base + 0x200000);
+    close(fd);
+    if (cm == MAP_FAILED || gp == MAP_FAILED) {
+        snprintf(why, len, "accès aux registres refusé : %s", strerror(errno));
+        return -1;
+    }
+    cm_regs = cm;
+    gpio_regs = gp;
+    mclk_div = (uint32_t)div;
+    mclk_hz = plld * 4096.0 / div;
+    return 0;
+}
+
+static int mclk_halt(void)                           /* arrêt en fin de cycle ; 0 si arrêtée */
+{
+    int i;
+    cm_regs[CM_GP0CTL] = CM_PASSWD | (cm_regs[CM_GP0CTL] & 0xfff & ~CM_ENAB);
+    for (i = 0; i < 100 && (cm_regs[CM_GP0CTL] & CM_BUSY); i++)
+        usleep(100);
+    return cm_regs[CM_GP0CTL] & CM_BUSY ? -1 : 0;
+}
+
+static void mclk_off(void)
+{
+    if (!cm_regs || !mclk_running)
+        return;
+    gpio_regs[0] &= ~(7u << 12);                     /* GPIO4 rendu en entrée */
+    mclk_halt();
+    mclk_running = 0;
+}
+
+/* Démarre SCKI sur GPIO4 (ordre du BCM2835 : arrêt, diviseur, source et MASH, puis mise en marche). */
+static int mclk_on(void)
+{
+    if (!cm_regs)
+        return -1;
+    if (mclk_halt() < 0) {
+        logmsg("Horloge SCKI : GPCLK0 ne s'arrête pas");
+        return -1;
+    }
+    cm_regs[CM_GP0DIV] = CM_PASSWD | mclk_div;
+    cm_regs[CM_GP0CTL] = CM_PASSWD | CM_MASH1 | CM_SRC_PLLD;
+    usleep(10);
+    cm_regs[CM_GP0CTL] = CM_PASSWD | CM_MASH1 | CM_SRC_PLLD | CM_ENAB;
+    gpio_regs[0] = (gpio_regs[0] & ~(7u << 12)) | (4u << 12);   /* GPIO4 en ALT0 : GPCLK0 */
+    mclk_running = 1;
+    usleep(50000);                                   /* la carte démarre : remise à zéro, puis BCK et LRCK */
+    return 0;
+}
+
+/* Ferme et rouvre la capture (horloges de la carte changées : le contrôleur I2S repart d'une trame entière).
+ * Mêmes réglages, donc même période et même tampon ; NULL si la carte refuse. */
+static snd_pcm_t *reopen_capture(snd_pcm_t *pcm, const char *dev, unsigned rate, unsigned bufsize, unsigned persize,
+                                 snd_pcm_format_t fmt, snd_pcm_uframes_t period, snd_pcm_uframes_t buffer)
+{
+    snd_pcm_format_t f;
+    snd_pcm_uframes_t p, b;
+    snd_pcm_close(pcm);
+    pcm = open_capture(dev, rate, bufsize, persize, &f, &p, &b);
+    if (pcm && (f != fmt || p != period || b != buffer)) {
+        logmsg("%s : réglages changés à la réouverture : redémarrage de l'émetteur", dev);
+        snd_pcm_close(pcm);
+        pcm = NULL;
+    }
+    return pcm;
+}
+
 /* ------------------------------------------------------------------ Programme */
 
 static void usage(void)
@@ -637,7 +777,10 @@ static void usage(void)
            "  -V 0|1      flux VBAN arrêté (0) ou en marche (1, défaut) au démarrage ; ensuite, marche / arrêt\n"
            "              en direct par le fichier " VBAN_LIVE " (0 ou 1, écrit par la page web)\n"
            "  -G MOTIF    demandes des plugins, découvertes au fil de l'eau (" PLUGIN_MONITORS ") ;\n"
-           "              « - » : aucune\n");
+           "              « - » : aucune\n"
+           "  -k auto|0|1 carte ADC : auto (défaut) = détectée ; 0 = à quartz (elle fournit ses horloges) ;\n"
+           "              1 = sans quartz (PCM1802 en maître 256 fs) : horloge système SCKI = 256 x fréquence\n"
+           "              fournie par le Pi sur GPIO4 (GPCLK0, broche 7) ; Pi 2, 3 et 4\n");
 }
 
 int main(int argc, char **argv)
@@ -646,7 +789,7 @@ int main(int argc, char **argv)
     const char *eq_live = "/dev/shm/audiopitx-eq", *eq_saved = "/etc/default/audiopitx-eq", *lvl = "/dev/shm/audiopitx-level";
     const char *port = "6980", *plugin_glob = PLUGIN_MONITORS;
     unsigned rate = 48000, bufsize = 1024, persize = 0;
-    int out_ch = 2, bits = 16, c, sr_idx = -1, sock, fpp, frame_bytes, pkt_frames = 0;
+    int out_ch = 2, bits = 16, mclk = 2, adc = 0, verifying = 0, stall_logged = 0, c, sr_idx = -1, sock, fpp, frame_bytes, pkt_frames = 0;
     struct addrinfo hints, *ai;
     struct sigaction sa;
     snd_pcm_t *pcm;
@@ -658,7 +801,7 @@ int main(int argc, char **argv)
     int32_t *cap;
     dsp_t dsp;
     meters_t meters;
-    stats_t stats = { 0, 0, 0, 0, 1, "default" };
+    stats_t stats = { 0, 0, 0, 0, 1, "default", 0, 0 };
     fwatch_t vwatch;
     eqwatch_t watch;
     monitor_t mon[MAX_MONITORS + MAX_PLUGIN_MONITORS];
@@ -668,7 +811,7 @@ int main(int argc, char **argv)
     unsigned i;
 
     setvbuf(stderr, NULL, _IOLBF, 0);
-    while ((c = getopt(argc, argv, "i:p:s:d:r:n:f:x:P:e:E:L:M:G:V:l:b:h")) != -1) {
+    while ((c = getopt(argc, argv, "i:p:s:d:r:n:f:x:P:e:E:L:M:G:V:k:l:b:h")) != -1) {
         switch (c) {
         case 'i': ip = optarg; break;
         case 'p': port = optarg; break;
@@ -686,6 +829,7 @@ int main(int argc, char **argv)
             if (n_mon < MAX_MONITORS) mon[n_mon++].path = optarg;
             break;
         case 'V': stats.vban = strcmp(optarg, "0") != 0; break;   /* vide : en marche */
+        case 'k': mclk = !strcmp(optarg, "0") ? 0 : !strcmp(optarg, "1") ? 1 : 2; break;   /* 2 : détection */
         case 'G': plugin_glob = strcmp(optarg, "-") ? optarg : NULL; break;
         case 'l': case 'b': break;                   /* compatibilité avec vban_emitter */
         default: usage(); return 2;
@@ -752,9 +896,33 @@ int main(int argc, char **argv)
     unlink(VBAN_LIVE);                               /* au démarrage, -V (réglage enregistré) fait foi */
     memset(&vwatch, 0, sizeof vwatch);
 
+    /* Carte ADC. mclk : 0 = à quartz, 1 = sans quartz (SCKI fournie par le Pi), 2 = détection : la capture
+     * démarre sans horloge ; pas d'échantillon en 1 s : SCKI sur GPIO4 ; des échantillons arrivent alors :
+     * SCKI arrêtée un instant pour vérifier qu'ils viennent bien d'elle (une carte à quartz branchée entre-temps
+     * continuerait). adc : 0 = inconnue, 1 = à quartz, 2 = sans quartz. */
+    if (mclk) {
+        char why[160];
+        if (mclk_init(rate, why, sizeof why) < 0) {
+            logmsg(mclk == 1 ? "Horloge SCKI (carte sans quartz) : %s" : "Détection d'une carte sans quartz impossible : %s ; carte à quartz attendue", why);
+            if (mclk == 1)
+                return 1;
+            mclk = 0;
+        } else if (mclk == 1) {
+            if (mclk_on() < 0)
+                return 1;
+            adc = 2;
+            logmsg("Carte ADC sans quartz (réglage) : horloge SCKI %.4f MHz sur GPIO4, PLLD / %.4f", mclk_hz / 1e6, mclk_div / 4096.0);
+        }
+    }
+    if (!mclk)
+        adc = 1;
     pcm = open_capture(dev, rate, bufsize, persize, &fmt, &period, &buffer);
-    if (!pcm)
+    if (!pcm) {
+        mclk_off();
         return 1;
+    }
+    stats.mclk = mclk_running;
+    stats.adc = adc;
 
     frame_bytes = (bits / 8) * out_ch;
     fpp = VBAN_MAX_DATA / frame_bytes;
@@ -796,9 +964,27 @@ int main(int argc, char **argv)
         if (!running)
             break;
         if (w == 0) {                                /* aucune trame en 1 s : pas d'horloge I2S */
-            if (!stats.stall)
-                logmsg("Aucun échantillon reçu depuis 1 s : la carte ADC fournit-elle les horloges (mode maître) ?");
+            int acted = 0;
+            if (mclk == 2 && verifying) {            /* SCKI arrêtée, plus rien : la carte en a besoin */
+                verifying = 0;
+                adc = 2;
+                acted = mclk_on() == 0;
+                logmsg("Carte ADC sans quartz détectée (PCM1802) : horloge SCKI %.4f MHz sur GPIO4, PLLD / %.4f",
+                       mclk_hz / 1e6, mclk_div / 4096.0);
+            } else if (mclk == 2 && !mclk_running) { /* pas d'horloge de la carte : essai avec SCKI */
+                acted = mclk_on() == 0;
+            }
+            if (acted && !(pcm = reopen_capture(pcm, dev, rate, bufsize, persize, fmt, period, buffer)))
+                break;
+            if (!acted && !stall_logged) {
+                logmsg(mclk == 1 ? "Aucun échantillon reçu depuis 1 s : carte PCM1802 en maître 256 fs (MODE0 et MODE1 à 1), alimentée, POW à 3,3 V, SCKI sur la broche 7 ?"
+                       : mclk == 2 ? "Aucun échantillon reçu depuis 1 s, avec ou sans horloge SCKI : carte ADC branchée et alimentée ? (à quartz : mode maître ; PCM1802 : maître 256 fs, POW à 3,3 V, SCKI sur la broche 7)"
+                                   : "Aucun échantillon reçu depuis 1 s : la carte ADC fournit-elle les horloges (mode maître) ?");
+                stall_logged = 1;
+            }
             stats.stall = 1;
+            stats.mclk = mclk_running;
+            stats.adc = adc;
             memset(&meters, 0, sizeof meters);
             write_levels(lvl, &meters, &dsp, &stats, rate, bits, out_ch, fpp, period, buffer, fmt);
             if (eq_poll(&watch, eq_live, eq_saved, rate, &eq, &stats.eq_src))
@@ -827,9 +1013,23 @@ int main(int argc, char **argv)
             }
             continue;
         }
-        if (stats.stall)
+        if (mclk == 2 && !mclk_running && (adc != 1 || verifying)) {   /* échantillons sans SCKI : à quartz */
+            logmsg("Carte ADC à quartz détectée : elle fournit ses horloges%s", verifying ? " (horloge SCKI arrêtée)" : "");
+            adc = 1;
+            verifying = 0;
+        } else if (mclk == 2 && mclk_running && adc != 2) {   /* échantillons avec SCKI : vérification */
+            mclk_off();
+            verifying = 1;
+            if (!(pcm = reopen_capture(pcm, dev, rate, bufsize, persize, fmt, period, buffer)))
+                break;
+            continue;
+        }
+        if (stall_logged)
             logmsg("Échantillons reçus : émission en cours");
+        stall_logged = 0;
         stats.stall = 0;
+        stats.mclk = mclk_running;
+        stats.adc = adc;
         to_s32(raw, cap, got * 2, fmt);
 
         while (off < got) {
@@ -877,7 +1077,9 @@ int main(int argc, char **argv)
     }
 
     logmsg("Arrêt de l'émetteur (%lu paquets envoyés)", stats.packets);
-    snd_pcm_close(pcm);
+    if (pcm)
+        snd_pcm_close(pcm);
+    mclk_off();                                      /* GPIO4 libéré */
     if (sock >= 0)
         close(sock);
     unlink(lvl);

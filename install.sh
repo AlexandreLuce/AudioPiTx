@@ -77,6 +77,8 @@ sed -i 's/^dtparam=audio=on/#dtparam=audio=on/' $CFG
 grep -q '^VBAN_PERIOD=' /etc/default/audiopitx-emitter || echo 'VBAN_PERIOD=0' >> /etc/default/audiopitx-emitter
 # marche / arrêt du flux VBAN (page web) : en marche par défaut
 grep -q '^VBAN_ENABLED=' /etc/default/audiopitx-emitter || echo 'VBAN_ENABLED=1' >> /etc/default/audiopitx-emitter
+# carte ADC détectée au démarrage : à quartz (WM8782…) ou PCM1802 sans quartz, horloge SCKI fournie par le Pi
+grep -q '^ADC_MCLK=' /etc/default/audiopitx-emitter || echo 'ADC_MCLK=auto' >> /etc/default/audiopitx-emitter
 # réglage de l'ancien égaliseur 3 bandes (EQ_LOW_..., sans EQ_B1_...) : conservé à côté, puis remis à plat
 if [ -f /etc/default/audiopitx-eq ] && ! grep -q '^EQ_B1_' /etc/default/audiopitx-eq; then
     mv /etc/default/audiopitx-eq /etc/default/audiopitx-eq.3bandes

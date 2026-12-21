@@ -12,7 +12,7 @@ import audiopitx_backup as backup
 import audiopitx_plugins as plugins
 import audiopitx_wifi as wifi
 
-VERSION = "2.9.0"
+VERSION = "2.10.0"
 CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 EQ_LIVE = os.environ.get("AUDIOPITX_EQ_LIVE", "/dev/shm/audiopitx-eq")          # réglage en cours (tmpfs)
 EQ_SAVED = os.environ.get("AUDIOPITX_EQ_SAVED", "/etc/default/audiopitx-eq")    # réglage conservé au redémarrage
@@ -59,6 +59,7 @@ FIELDS = {
     "VBAN_FORMAT":   r"^(16I|24I)$",
     "VBAN_BUFSIZE":  r"^(256|512|1024|2048|4096)$",
     "VBAN_PERIOD":   r"^(0|64|128|256|512|1024)$",
+    "ADC_MCLK":      r"^(auto|0|1)$",
 }
 
 # Égaliseur paramétrique 4 bandes, mêmes bornes que audiopitx-emitter.
@@ -138,6 +139,16 @@ def write_atomic(path, txt):
         f.flush()
         os.fsync(f.fileno())
     os.replace(tmp, path)
+
+
+def mclk_supported():
+    """Horloge SCKI fournie par le Pi (PCM1802 sans quartz) : périphériques BCM2835 à 0x7e000000, donc Pi 2, 3
+    et 4 (et Zero 2 W, CM3, CM4) ; pas le Pi 5, dont les horloges et GPIO sont sur le RP1."""
+    try:
+        with open("/proc/device-tree/soc/ranges", "rb") as f:
+            return f.read(4) == b"\x7e\x00\x00\x00"
+    except OSError:
+        return False
 
 
 def read_conf():
@@ -442,7 +453,7 @@ def status():
     emitter = None
     if lv:
         emitter = {k: lv.get(k) for k in ("version", "rate", "bits", "ch", "fpp", "period", "buffer", "fmt",
-                                          "pk", "err", "xrun", "stall", "eq_src", "vban")}
+                                          "pk", "err", "xrun", "stall", "eq_src", "vban", "mclk", "adc")}
         emitter["expected_pps"] = round(lv["rate"] / lv["fpp"], 1) if lv.get("fpp") else None
         emitter["packet_bytes"] = 28 + lv["fpp"] * lv["ch"] * lv["bits"] // 8
     return {
@@ -664,6 +675,8 @@ class H(BaseHTTPRequestHandler):
                     errors.append(k)
             if "VBAN_PORT" in new and not 1 <= int(new["VBAN_PORT"]) <= 65535:
                 errors.append("VBAN_PORT")
+            if new.get("ADC_MCLK") == "1" and not mclk_supported():
+                return self.send(400, {"error": "PCM1802 sans quartz : Raspberry Pi 2, 3 ou 4 seulement (horloge GPCLK0)"})
             if not new and not errors:
                 return self.send(400, {"error": "Aucun réglage reçu"})
             if errors:

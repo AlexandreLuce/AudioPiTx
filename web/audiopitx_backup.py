@@ -88,6 +88,8 @@ def restore(web, d):
                 (new.__setitem__(k, str(em[k]).strip()) if _valid(rx, em[k]) else bad.append(k))
         if "VBAN_PORT" in new and not 1 <= int(new["VBAN_PORT"]) <= 65535:
             bad.append(new.pop("VBAN_PORT") and "VBAN_PORT")
+        if new.get("ADC_MCLK") == "1" and not web.mclk_supported():     # PCM1802 sans quartz : pas sur Pi 5
+            bad.append(new.pop("ADC_MCLK") and "ADC_MCLK")
     if new:
         web.write_conf(new)
         if "VBAN_ENABLED" in new:

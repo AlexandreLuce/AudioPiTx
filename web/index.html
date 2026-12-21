@@ -206,7 +206,7 @@ input:focus,select:focus{border-color:var(--acc);box-shadow:0 0 0 3px rgba(45,21
 .zones{display:flex;flex-direction:column;gap:16px}
 .zones>.zone{margin:0}
 .zsec{margin:18px 0 2px;font:700 11px/1 system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--faint)}
-.srcgrid{display:grid;grid-template-columns:minmax(0,1.6fr) repeat(5,minmax(0,1fr));gap:0 14px}
+.srcgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0 14px}.srcgrid>:first-child{grid-column:span 2}
 .zact{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap;margin-top:16px}
 .zact .dirty{margin-right:auto;font-size:12.5px;font-weight:600;color:var(--warn);visibility:hidden}
 form.dirty .zact .dirty{visibility:visible}
@@ -504,13 +504,15 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
     <section class="zone" id="zSrc" style="--z:var(--zsrc)">
       <div class="zhead">
         <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3 12h1M7 8v8M11 4v16M15 7v10M19 10v4"/></svg></span>
-        <div class="ztit"><h2>Source audio</h2><p>Entrée ligne I2S (ADC WM8782) et format transmis, communs à tous les flux</p></div>
+        <div class="ztit"><h2>Source audio</h2><p>Entrée ligne I2S (carte ADC WM8782 ou PCM1802) et format transmis, communs à tous les flux</p></div>
         <span class="b" id="zSrcB">—</span>
         <button class="zfold" type="button" aria-expanded="true" title="Réduire ou déplier"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
       </div>
       <form class="zbody" id="cfgSrc" autocomplete="off">
         <div class="srcgrid">
           <div><label for="fDev">Carte de capture</label><input id="fDev" name="VBAN_DEVICE" list="devices" required><datalist id="devices"></datalist></div>
+          <div><label for="fAdc">Carte ADC</label>
+            <select id="fAdc" name="ADC_MCLK"><option value="auto">Automatique</option><option value="0">Avec quartz (WM8782…)</option><option value="1">Sans quartz (PCM1802)</option></select></div>
           <div><label for="fRate">Fréquence</label>
             <select id="fRate" name="VBAN_RATE"><option value="96000">96 kHz</option><option value="48000">48 kHz</option><option value="88200">88,2 kHz</option><option value="44100">44,1 kHz</option></select></div>
           <div><label for="fFmt">Résolution</label>
@@ -522,7 +524,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
           <div><label for="fPer">Période</label>
             <select id="fPer" name="VBAN_PERIOD"><option value="0">Auto (256)</option><option value="128">128 trames</option><option value="256">256 trames</option><option value="512">512 trames</option><option value="1024">1024 trames</option></select></div>
         </div>
-        <p class="hint">Quartz 24,576 MHz : 48 ou 96 kHz selon le cavalier de la carte. Tampon : marge contre les débordements (plus grand = plus robuste, sans retard ajouté). Période : audio lu à chaque réveil de l'émetteur, c'est le retard de capture (256 trames = 2,7 ms à 96 kHz) ; au plus la moitié du tampon. VBAN et Sendspin transmettent ce format sans conversion ; DLNA le propose tel quel ou converti.</p>
+        <p class="hint">Carte ADC reconnue au démarrage (Automatique). Avec quartz (WM8782…) : elle fournit ses horloges, la fréquence doit correspondre à son quartz et à ses cavaliers (24,576 MHz : 48 ou 96 kHz). Sans quartz (PCM1802) : le Pi lui fournit son horloge système (256 × la fréquence, GPIO4, broche 7), toutes les fréquences conviennent ; Pi 2, 3 et 4 (README). Tampon : marge contre les débordements (plus grand = plus robuste, sans retard ajouté). Période : audio lu à chaque réveil de l'émetteur, c'est le retard de capture (256 trames = 2,7 ms à 96 kHz) ; au plus la moitié du tampon. VBAN et Sendspin transmettent ce format sans conversion ; DLNA le propose tel quel ou converti.</p>
         <div class="zact"><span class="dirty">Modifications non enregistrées</span>
           <button class="btn sm" type="reset">Annuler</button>
           <button class="btn primary" type="submit" disabled>Appliquer</button></div>
@@ -870,7 +872,7 @@ const MTR = {};
 let LV = null;
 function onLevel(d) {
   LV = d.in ? d : null;
-  $("#vuErr").textContent = d.in ? (d.stall ? "Aucun échantillon reçu : la carte ADC fournit-elle ses horloges (mode maître) ?" : "") : (d.error || "");
+  $("#vuErr").textContent = d.in ? (d.stall ? "Aucun échantillon reçu : carte ADC branchée et alimentée ? (à quartz : mode maître ; PCM1802 : maître 256 fs, POW à 3,3 V, SCKI sur la broche 7)" : "") : (d.error || "");
   for (const io of ["in", "out"]) for (const c of [0, 1]) {
     const m = MTR[io + c], x = LV && LV[io][c];
     m.d = x;
@@ -1390,6 +1392,8 @@ function render(s) {
   $("#sEmit").innerHTML = em ? kv([
     ["Programme", `audiopitx-emitter ${esc(em.version)}`],
     ["Capture", `${esc(em.fmt)} · ${em.rate} Hz · stéréo`],
+    ["Carte ADC", em.adc === 1 ? "à quartz : elle fournit ses horloges" : em.adc === 2 ? `sans quartz : horloge SCKI ${nf(em.rate * 256 / 1e6, 4)} MHz fournie par le Pi (GPIO4)`
+      : em.mclk ? "non reconnue (horloge SCKI en essai sur GPIO4)" : "non reconnue"],
     ["Transmis", `${em.bits} bits · ${em.ch === 1 ? "mono" : "stéréo"} · ${em.fpp} trames/paquet`],
     ["Tampon ALSA", `${em.buffer} trames · période ${em.period} (${nf(em.period / em.rate * 1000, 1)} ms)`],
     ["Paquets envoyés", em.pk.toLocaleString("fr-FR")],

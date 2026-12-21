@@ -9,8 +9,8 @@
 ![96 kHz / 24 bits](https://img.shields.io/badge/audio-96%20kHz%20%2F%2024%20bits-2dd4bf)
 
 **AudioPiTx** transforme un Raspberry Pi (**2, 3, 4 ou 5**, sous Raspberry Pi OS **trixie** 32 ou 64 bits)
-équipé d'une carte ADC I2S **WM8782** (avec quartz 24,576 MHz)
-en **entrée ligne réseau** pour **Music Assistant** : une platine, un préampli ou un lecteur CD branché
+équipé d'une carte ADC I2S **WM8782** (avec quartz) ou **PCM1802** (sans quartz : le Pi lui fournit son horloge),
+reconnue automatiquement, en **entrée ligne réseau** pour **Music Assistant** : une platine, un préampli ou un lecteur CD branché
 au Pi devient une source écoutable sur tous les lecteurs de la maison, avec ou sans Music Assistant.
 
 - **Trois flux, utilisables ensemble** : **VBAN** (UDP, plugin *VBAN Receiver* de Music Assistant),
@@ -28,7 +28,8 @@ au Pi devient une source écoutable sur tous les lecteurs de la maison, avec ou 
   chacune dans un service isolé qui reçoit une copie du son.
 - **Léger** : émetteur en C, environ 15 % d'un cœur du Pi 2, égaliseur compris.
 
-> **In English:** AudioPiTx turns a Raspberry Pi (2, 3, 4 or 5) with a WM8782 I2S ADC board into a **network line input**
+> **In English:** AudioPiTx turns a Raspberry Pi (2, 3, 4 or 5) with an I2S ADC board (WM8782 with crystal, or PCM1802
+> without crystal, clocked by the Pi on Pi 2 to 4; detected automatically) into a **network line input**
 > (turntable, preamp, CD player, tape deck, TV audio) for [Music Assistant](https://music-assistant.io/) and
 > Home Assistant, and for any DLNA/UPnP player. It streams the analog input at up to **96 kHz / 24-bit** over:
 > - **VBAN** (UDP, standard VBAN packets, for Music Assistant's *VBAN Receiver* provider);
@@ -48,7 +49,8 @@ au Pi devient une source écoutable sur tous les lecteurs de la maison, avec ou 
 
 ```
  Source audio ──► ADC WM8782 ──I2S──► Raspberry Pi 2–5 ──────┬─ VBAN/UDP 6980 ───────────┬─► Music Assistant ──► lecteurs
- (ligne)          (maître, 96 kHz)    audiopitx-emitter      ├─ Sendspin :8928 (option) ─┘
+ (ligne)          ou PCM1802          audiopitx-emitter      ├─ Sendspin :8928 (option) ─┘
+                  (maître, 96 kHz)
                                       (égaliseur)            └─ DLNA :8930 (option) ─────────► lecteurs DLNA
                                       + page web :80
 ```
@@ -71,7 +73,10 @@ au Pi devient une source écoutable sur tous les lecteurs de la maison, avec ou 
   Raspberry Pi Zero 2 W et modules CM3 à CM5 : même brochage I2S, même installation.
   AudioPiTx a été développé et mesuré sur un Pi 2 (chiffres de charge de ce README) : les modèles
   suivants, plus rapides, ont davantage de marge.
-- Carte ADC I2S WM8782 **avec quartz 24,576 MHz**
+- Une carte ADC I2S, au choix (reconnue au démarrage, rien à régler) :
+  - **WM8782 avec quartz 24,576 MHz** : elle produit ses horloges ; tous les modèles (Pi 2 à 5) ;
+  - **PCM1802 sans quartz** : le Pi lui fournit son horloge système (fil de plus, broche 7) ; Pi 2, 3, 4,
+    Zero 2 W, CM3 et CM4 (pas le Pi 5). Voir [Carte PCM1802 sans quartz](#carte-pcm1802-sans-quartz).
 - 5 fils Dupont femelle-femelle
 - Câble Ethernet conseillé (le Pi 2 n'a pas de Wi-Fi ; sur Pi 3, 4 et 5 le Wi-Fi fonctionne, l'Ethernet
   évite les trous dans le flux)
@@ -154,6 +159,53 @@ Variantes : VCC sur la broche 1 (3,3 V) si la carte s'alimente en 3,3 V ; masse 
 | **Fréquence**| **96 kHz** (256 fs) | 24,576 MHz ÷ 256 = 96 kHz. (Ou 48 kHz = 512 fs)    |
 | Longueur     | 24 bits           | Si le réglage existe                                 |
 
+### Carte PCM1802 sans quartz
+
+Les petites cartes PCM1802 (souvent bleues ou violettes) n'ont pas de quartz : la PCM1802 a besoin d'une
+horloge système **SCKI** de 256 × la fréquence d'échantillonnage (24,576 MHz à 96 kHz). Le Pi la produit sur
+**GPIO4 (broche 7)** ; la carte, réglée en **maître 256 fs**, en tire elle-même BCK et LRCK : le Pi reste
+esclave I2S, comme avec la WM8782. Mêmes broches que la WM8782, plus SCKI :
+
+| Carte PCM1802         | Raspberry Pi         | Broche physique | Rôle                                    |
+|-----------------------|----------------------|-----------------|-----------------------------------------|
+| **BCK**               | GPIO18 (PCM_CLK)     | **12**          | Horloge bit (ADC → Pi)                  |
+| **LRCK**              | GPIO19 (PCM_FS)      | **35**          | Horloge trame G/D (ADC → Pi)            |
+| **DOUT**              | GPIO20 (PCM_DIN)     | **38**          | Données audio (ADC → Pi)                |
+| **SCK** (SCKI)        | GPIO4 (GPCLK0)       | **7**           | Horloge système (Pi → ADC)              |
+| **+5V**               | 5 V                  | **2**           | Alimentation (régulateur 3,3 V sur la carte) |
+| **GND**               | GND                  | **6** (ou 9, 39)| Masse                                   |
+| **POW**               | 3,3 V de la carte    | –               | À relier au **3.3V** de la carte : à l'état bas, la PCM1802 est en veille |
+| FSY                   | *non connecté*       | –               | Sortie en mode maître                   |
+| 3.3V                  | –                    | –               | Sortie du régulateur de la carte : sert à POW et aux réglages ci-dessous |
+
+![Branchement de la carte PCM1802 sans quartz sur le connecteur GPIO 40 broches : +5V sur la broche 2, GND sur la 6, SCK sur la 7 (GPIO4, horloge fournie par le Pi), BCK sur la 12 (GPIO18), LRCK sur la 35 (GPIO19), DOUT sur la 38 (GPIO20) ; sur la carte, POW, MD0, MD1 et FMT0 reliés au 3.3V, OSR à 0, FSY non connecté](docs/img/branchement-pcm1802.svg)
+
+Réglages (plots à souder ou fils vers le **3.3V** de la carte ; sans rien, chaque broche est à 0 par une
+résistance interne de la PCM1802) :
+
+| Broche        | Niveau     | Pourquoi                                                                 |
+|---------------|------------|--------------------------------------------------------------------------|
+| **MODE0** (MD0) | **1** (3,3 V) | MODE1 = MODE0 = 1 : **maître 256 fs** (00, le réglage d'usine, est esclave) |
+| **MODE1** (MD1) | **1** (3,3 V) |                                                                     |
+| **FMT0**      | **1** (3,3 V) | FMT1 = 0, FMT0 = 1 : **I2S 24 bits** (00 est *left-justified*)            |
+| **FMT1**      | 0          | Laisser libre                                                             |
+| **OSR**       | **0**      | Obligatoire à 88,2 et 96 kHz (×64). Certaines cartes le tirent à 1 par une résistance de 10 kΩ : le relier alors à GND |
+| BYPAS         | 0          | Filtre de la composante continue actif                                    |
+
+Sur certaines cartes, les plots « + » de la face inférieure ne sont reliés à rien : il faut un fil entre
+eux et la broche **3.3V** de la carte (vérifier au voltmètre : MD0, MD1, FMT0 et POW à 3,3 V, carte alimentée).
+
+- **Fréquence** : 44,1, 48, 88,2 ou 96 kHz, au choix dans la page (pas de cavalier : c'est le Pi qui
+  donne la cadence). SCKI vient de PLLD (fixe : 500 MHz sur Pi 2 et 3, 750 MHz sur Pi 4) par un diviseur
+  fractionnaire : fréquence juste à quelques millionièmes près (mieux qu'un quartz courant), avec un peu de
+  gigue (de l'ordre de la nanoseconde) : rapport signal/bruit un peu moins bon qu'avec un quartz dans les aigus.
+- **Reconnaissance automatique** (réglage *Carte ADC* de la page : *Automatique*) : l'émetteur démarre la
+  capture sans horloge ; une carte à quartz envoie aussitôt ses échantillons. Sinon, après 1 s, il produit
+  SCKI sur la broche 7, puis la coupe un instant pour vérifier que les échantillons viennent bien d'elle
+  (2 à 3 s au démarrage). Une carte à quartz ne reçoit donc jamais d'horloge. *Avec quartz* et
+  *Sans quartz* forcent le choix. Le journal indique la carte reconnue, l'onglet Statut aussi.
+- **Pi 5** : non prévu pour la PCM1802 sans quartz (ses horloges et ses GPIO sont sur la puce RP1).
+
 ---
 
 ## 3. Système d'exploitation
@@ -232,7 +284,8 @@ Chaque zone a sa couleur et son bouton **Appliquer**, actif seulement après une
 revient aux valeurs enregistrées). Un clic sur l'en-tête d'une zone (ou sur sa flèche) la **réduit** ou la déplie ;
 l'interrupteur **Marche / Arrêt** des flux reste accessible zone réduite, et le navigateur retient les zones réduites :
 
-1. **Source audio** (ambre, commune à tous les flux) : carte de capture, **fréquence** `96 kHz`,
+1. **Source audio** (ambre, commune à tous les flux) : carte de capture, **carte ADC** (*Automatique* :
+   à quartz ou PCM1802 sans quartz, reconnue au démarrage), **fréquence** `96 kHz`,
    **résolution** `16 bits` pour commencer (puis `24 bits` si MA l'accepte), canaux, tampon ALSA
    (marge contre les débordements, sans retard ajouté) et période ALSA (*Auto* : 256 trames, soit
    2,7 ms de retard de capture à 96 kHz).
@@ -386,7 +439,7 @@ sudo systemctl restart audiopitx-web
 
 Le flux apparaît comme source lisible sur n'importe quel lecteur de Music Assistant.
 Si le plugin n'apparaît pas, mettez Music Assistant à jour. Si rien n'est lu en 96 kHz,
-essayez 48 kHz (cavalier de la carte + page web) pour isoler le problème.
+essayez 48 kHz (cavalier de la carte à quartz + page web ; page web seule avec la PCM1802) pour isoler le problème.
 
 ### Sendspin (option)
 
@@ -657,9 +710,11 @@ gcc -O2 -o /tmp/test_dsp emitter/test_dsp.c -lasound -lm && /tmp/test_dsp
 |--------------------------------------------------|---------------------------------------------------------|
 | Pas de carte `I2S-ADC` dans `arecord -l`         | Overlay non chargé : vérifier `/boot/firmware/config.txt` (`dtparam=i2s=on`, `dtoverlay=i2s-adc-slave`) |
 | `arecord` bloque / « Input/output error »        | Pas d'horloges : carte pas en **Master**, BCK/LRCK inversés, ou carte non alimentée |
-| Son trop rapide/lent ou haché                    | Fréquence de la page ≠ cavalier de la carte             |
+| Son trop rapide/lent ou haché                    | Carte à quartz : fréquence de la page ≠ cavalier de la carte |
 | Bruit fort, son « numérique »                    | Format I2S / left-justified mal réglé                   |
 | « Pas de signal I2S » sur la page                | Aucun échantillon depuis 1 s : carte pas en **Master**, non alimentée, BCK/LRCK mal branchés |
+| PCM1802 : « Pas de signal I2S »                  | POW pas à 3,3 V (veille), MD0/MD1 pas à 3,3 V (carte esclave), SCK pas sur la broche 7, ou Pi 5 ; journal : `journalctl -u audiopitx-emitter` |
+| PCM1802 : silence ou bruit à 88,2/96 kHz seulement | OSR à 1 : le relier à GND                             |
 | Vumètre au plancher, pas d'erreur                | DOUT mal branché (GPIO20 / broche 38) ou pas de signal  |
 | Voyant de saturation en **sortie** seulement     | Égaliseur ou gain trop poussés : baisser le gain général |
 | Craquements, « débordements ALSA » qui augmentent | Tampon ALSA → 4096, période → 512 ; utiliser l'Ethernet |
@@ -693,7 +748,7 @@ gcc -O2 -o /tmp/test_dsp emitter/test_dsp.c -lasound -lm && /tmp/test_dsp
 | Fichier                          | Rôle                                                                   |
 |----------------------------------|------------------------------------------------------------------------|
 | `install.sh`                     | Installation complète, mise à jour et migration depuis vban-pi         |
-| `emitter/audiopitx_emitter.c`    | Émetteur : capture ALSA, égaliseur, paquets VBAN, niveaux, copies locales |
+| `emitter/audiopitx_emitter.c`    | Émetteur : capture ALSA, égaliseur, paquets VBAN, niveaux, copies locales, horloge SCKI des cartes sans quartz |
 | `emitter/test_dsp.c`             | Tests de l'égaliseur (bandes, kill, bypass, transitions)               |
 | `i2s-adc-slave.dts`              | Overlay I2S (carte maître, pilote générique `adau7002`)                |
 | `audiopitx-emitter.conf`         | Configuration par défaut → `/etc/default/audiopitx-emitter`            |
@@ -718,11 +773,16 @@ gcc -O2 -o /tmp/test_dsp emitter/test_dsp.c -lasound -lm && /tmp/test_dsp
 
 ### Détails techniques
 - Le noyau Raspberry Pi n'inclut pas de pilote `wm8782` : l'overlay utilise le codec générique
-  `adau7002` (capture I2S sans registres), suffisant puisque la WM8782 se règle par cavaliers.
+  `adau7002` (capture I2S sans registres), suffisant puisque la WM8782 et la PCM1802 se règlent par cavaliers.
   L'overlay vise le contrôleur I2S esclave d'horloge (`i2s_clk_consumer`) : celui du BCM2835 sur Pi 2 à 4,
   le second contrôleur I2S du RP1 (`rp1_i2s1`, pilote DesignWare) sur Pi 5 ; dans les deux cas sur les
   GPIO 18 à 21 et sous le nom de carte `I2S-ADC`. Vérifié en l'appliquant (`fdtoverlay`) aux arbres
   matériels de trixie : Pi 2, 3, 3 B+, Zero 2 W, 4, 400, CM4, 5, 500 et CM5.
+- **Horloge SCKI de la PCM1802** : produite par l'émetteur lui-même, qui programme GPCLK0 (source PLLD,
+  diviseur fractionnaire MASH 1) et met GPIO4 en fonction GPCLK0 (`/dev/mem`, le service tourne en root), avant
+  d'ouvrir la capture ; à l'arrêt, horloge coupée et GPIO4 rendu en entrée. Pas par l'arbre matériel : le pilote
+  d'horloges du noyau choisit lui-même la source la plus juste, souvent PLLH, l'horloge HDMI, qui change avec
+  l'écran branché (essayé sur Pi 2). Réglage `ADC_MCLK` (`auto`, `0`, `1`) dans `/etc/default/audiopitx-emitter`.
 - **`audiopitx-emitter`** remplace `vban_emitter` ([quiniouben/vban](https://github.com/quiniouben/vban)),
   avec des paquets identiques (en-tête VBAN, 239 trames par paquet en 24 bits stéréo, 256 en 16 bits) :
   - il lit la carte directement en `S32_LE`, sans dsnoop ni conversion, par périodes entières de
