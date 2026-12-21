@@ -2244,12 +2244,12 @@ function recRender(r) {
   let t, tip = s.text;
   if (!known) t = esc(s.text);                                 // état sans détail (programme flac absent…)
   else if (on) {
-    t = `<b>${hms(d.seconds)}</b>${sizeTxt(d.bytes || 0)} · ${esc(d.file || "")}`;   // nom à la fin : seul coupé si la place manque
+    t = `${"seconds" in d ? `<b>${hms(d.seconds)}</b>` : ""}${"bytes" in d ? sizeTxt(d.bytes) + " · " : ""}${esc(d.file || "")}`;   // nom à la fin : seul coupé si la place manque
     tip = (d.forced ? "Démarré à la main" : "Démarré sur le son") + " · " + (d.file || "");
-  } else if (!d.emitter) t = "Émetteur arrêté";
+  } else if (d.emitter === false) t = "Émetteur arrêté";         // clés absentes : plugin 1.1 ou plus ancien
   else if (d.forced) t = "Démarre dès que le son arrive";
   else if (d.hold) t = "Reprise au son après un silence";
-  else if (d.auto) t = `Seuil ${thr} dBFS`;
+  else if (d.auto) t = typeof d.threshold === "number" ? `Seuil ${thr} dBFS` : "Démarre au son";
   else t = "";
   if (known && d.note) { t = (t ? t + " · " : "") + esc(d.note); tip = d.note; }
   else if (known && !on && !d.hold && typeof d.free_gb === "number") t += `${t ? " · " : ""}${nf(d.free_gb, 1)} Go libres`;
@@ -2266,7 +2266,7 @@ function recRender(r) {
   const au = $("#recAuto");
   au.setAttribute("aria-checked", !!d.auto);
   au.disabled = !known;
-  au.title = d.auto ? `Démarrage sur le son en marche (seuil ${thr} dBFS) : cliquer pour le suspendre` : "Démarrage sur le son suspendu : cliquer pour le reprendre";
+  au.title = d.auto ? `Démarrage sur le son en marche${typeof d.threshold === "number" ? ` (seuil ${thr} dBFS)` : ""} : cliquer pour le suspendre` : "Démarrage sur le son suspendu : cliquer pour le reprendre";
   const web = $("#recWeb");
   web.hidden = !r.web_port;
   if (r.web_port) web.href = `${location.protocol}//${location.hostname}:${r.web_port}/`;
