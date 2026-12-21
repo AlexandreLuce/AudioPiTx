@@ -544,7 +544,8 @@ def handle(ev):
     elif typ == 0xE0:
         key, val, desc = ("pb", ch, 0), ev[2] | ev[3] << 7, f"pitch bend = {(ev[2] | ev[3] << 7) - 8192}"
     elif typ == 0xC0:
-        S["monitor"].appendleft((time.time(), f"canal {ch + 1} · changement de programme {ev[2] + 1}", ""))
+        S["monitor"].appendleft((time.time(), f"canal {ch + 1} · changement de programme {ev[2] + 1}",
+                                 "envoyé par les pads (mode PROG CHANGE) : ne change pas le programme du MPK"))
         return
     else:
         return

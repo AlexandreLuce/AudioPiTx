@@ -705,7 +705,9 @@ Avec un **Akai MPK mini mk2**, la page lit les 4 programmes mémorisés dans le 
 dans un programme : pads sur le canal 10 (notes 36 à 51, sans maintien), boutons rotatifs en CC 70 à 77, canal et
 octave du clavier gardés. Les pads ne jouent alors pas de notes du clavier, et le joystick (CC 1) ne tourne aucun
 bouton. L'original est sauvegardé avant la première écriture (**Remettre l'original**), et chaque écriture est
-relue pour vérification. Sur le MPK mini, maintenir **PROG SELECT** et toucher un pad choisit le programme.
+relue pour vérification. Écrire ou remettre un programme le rend actif sur le MPK mini ; pour en changer,
+maintenir **PROG SELECT** et toucher le pad du même numéro (**PROG CHANGE** ne change pas de programme : les pads
+envoient alors des messages de changement de programme).
 Si le contrôleur envoie sur un canal où rien n'est associé (un autre programme), la page le signale.
 
 Réglages : contrôleur (auto : le premier branché, un MPK mini en priorité ; ou une partie de son nom), boutons
