@@ -21,6 +21,9 @@ au Pi devient une source écoutable sur tous les lecteurs de la maison, avec ou 
   gain général, bypass au bit près ; réglages en direct, sans clic.
 - **Page web** (port 80) : vumètres d'entrée et de sortie, **écoute du flux dans le navigateur**,
   marche / arrêt et réglages de chaque flux, statut, redémarrage et extinction propre du Pi.
+- **Appli Android** : [AudioPiTx Companion](https://github.com/AlexandreLuce/AudioPiTx-AndroidCompanion) pilote
+  tous les émetteurs depuis un téléphone (vumètres, écoute, égaliseur au doigt, VBAN, Sendspin, DLNA, plugins),
+  sans rien installer sur les Pi.
 - **Wi-Fi** (Pi 3, 4, 5) : réseaux gérés depuis la page, **point d'accès de secours** quand le Pi n'a plus de
   réseau ; **sauvegarde de la configuration** dans un fichier, restaurable sur un autre Pi.
 - **Plugins** : fonctions ajoutées depuis la page web (alerte quand le son arrive, enregistreur, diffusion dans un
@@ -43,6 +46,8 @@ au Pi devient une source écoutable sur tous les lecteurs de la maison, avec ou 
 > webhook for Home Assistant, WAV recorder, Discord voice channel bot, or your own: a `plugin.json` manifest plus a program that receives a
 > copy of the audio). On Wi-Fi models it manages networks from the page and opens a **fallback access point**
 > when the Pi loses its network; the whole configuration can be **exported and restored** on another Pi.
+> An Android companion app, [AudioPiTx Companion](https://github.com/AlexandreLuce/AudioPiTx-AndroidCompanion),
+> controls all emitters from a phone through the same web API.
 > The emitter is written in C (about 15 % of one Raspberry Pi 2 core, 2.7 ms capture
 > latency); the web server and the Sendspin and DLNA bridges are in Python; `install.sh` sets up everything on
 > Raspberry Pi OS Lite trixie, 32 or 64-bit (Raspberry Pi 2, 3, 4, 5, 400, 500, Zero 2 W, CM3 to CM5).
@@ -290,8 +295,10 @@ reste à changer à la main si on le souhaite (`sudo hostnamectl set-hostname au
 Ouvrir **http://audiopitx.local** (ou `http://IP-du-pi`), onglet **Flux & réglages**. En haut, la chaîne
 audio (entrée → égaliseur → VBAN / Sendspin / DLNA) résume l'état de chaque étage ; un clic mène à ses réglages.
 Chaque zone a sa couleur et son bouton **Appliquer**, actif seulement après une modification (**Annuler**
-revient aux valeurs enregistrées). Un clic sur l'en-tête d'une zone (ou sur sa flèche) la **réduit** ou la déplie ;
-l'interrupteur **Marche / Arrêt** des flux reste accessible zone réduite, et le navigateur retient les zones réduites :
+revient aux valeurs enregistrées). Les zones (et les cartes des onglets Plugins et Système) sont **réduites au
+départ** : un clic sur l'en-tête (ou sur sa flèche) les déplie ou les réduit ; l'interrupteur **Marche / Arrêt**
+des flux reste accessible zone réduite, et le navigateur retient les zones dépliées. Un clic sur un étage de la
+chaîne audio déplie la zone correspondante :
 
 1. **Source audio** (ambre, commune à tous les flux) : carte de capture, **carte ADC** (*Automatique* :
    à quartz ou PCM1802 sans quartz, reconnue au démarrage), **fréquence** `96 kHz`,

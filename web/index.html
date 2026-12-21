@@ -821,18 +821,25 @@ function showTab(n) {
   if (window.sysTabHook) window.sysTabHook(n === "system");  // Wi-Fi relu seulement sur l'onglet Système
 }
 TABS.forEach(b => b.onclick = () => showTab(b.dataset.t));
-/* ---------- Cartes repliables (Flux & réglages, Plugins) : état gardé dans ce navigateur ---------- */
-const FOLD_KEY = "audiopitx-replie";
-let FOLDED = new Set();
-try { FOLDED = new Set(JSON.parse(localStorage.getItem(FOLD_KEY) || "[]")); } catch (_) {}
-function setFold(zone, folded) {
+/* ---------- Cartes repliables (Flux & réglages, Plugins, Système) : repliées par défaut ; les cartes
+   dépliées sont retenues dans ce navigateur ---------- */
+const FOLD_KEY = "audiopitx-deplie";
+let OPENED = new Set();
+try {
+  OPENED = new Set(JSON.parse(localStorage.getItem(FOLD_KEY) || "[]"));
+  localStorage.removeItem("audiopitx-replie");             // ancien réglage : cartes dépliées par défaut
+} catch (_) {}
+function showFold(zone, folded) {
   zone.classList.toggle("folded", folded);
   const b = $(".zfold", zone);
   if (b) { b.setAttribute("aria-expanded", !folded); b.title = folded ? "Déplier" : "Réduire"; }
-  folded ? FOLDED.add(zone.id) : FOLDED.delete(zone.id);
-  try { localStorage.setItem(FOLD_KEY, JSON.stringify([...FOLDED])); } catch (_) {}
 }
-function applyFold(zone) { if (FOLDED.has(zone.id)) setFold(zone, true); }
+function setFold(zone, folded) {
+  showFold(zone, folded);
+  folded ? OPENED.delete(zone.id) : OPENED.add(zone.id);
+  try { localStorage.setItem(FOLD_KEY, JSON.stringify([...OPENED])); } catch (_) {}
+}
+function applyFold(zone) { showFold(zone, !OPENED.has(zone.id)); }
 const FOLD_HTML = $(".zfold").outerHTML;                   // bouton de repli des cartes de plugins
 $$(".zone").forEach(applyFold);
 document.addEventListener("click", e => {                  // clic sur l'en-tête ou la flèche ; pas sur l'interrupteur
