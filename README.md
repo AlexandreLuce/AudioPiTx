@@ -381,6 +381,8 @@ et un interrupteur **ON/BYP**.
 - Les changements s'appliquent **en direct** (moins de 100 ms, avec des transitions lissées : pas de
   clic) et sont **enregistrés automatiquement** 2 s après le dernier réglage
   (`/etc/default/audiopitx-eq`) : ils sont conservés au redémarrage.
+- **Plusieurs commandes à la fois** (deux navigateurs, l'appli, le plugin MIDI) : chacune n'envoie que le réglage
+  touché, sans écraser ceux des autres, et reprend leurs changements dès qu'on ne la touche plus.
 - **Bypass** : le signal est transmis sans égaliseur ni gain général, identique au bit près à ce que fournit
   la carte si le gain d'entrée est à 0 dB (fondu de 20 ms au basculement).
 - **Remise à zéro** : bandes et gain général à 0 dB, kill et bypass des bandes relâchés (fréquences,
@@ -596,7 +598,7 @@ chacun s'ajoute d'un clic quand on en a besoin (avec les paquets système qu'il 
   plugin, comme les autres zones : **Appliquer** redémarre le plugin), **boutons d'action**, **état** en direct,
   **journal**, lien vers **sa page** s'il en a une, **redémarrer**, **désinstaller** (réglages et données effacés).
 
-![Onglet Plugins : Analyse audio et Enregistreur installés avec leurs mesures et commandes, Discord et Alerte de signal disponibles dans le catalogue](docs/img/interface-plugins.png)
+![Onglet Plugins : Analyse audio, Surface de contrôle MIDI (dépliée : Akai MPK mini prêt, réglages, droits « Pilote l'égaliseur et le gain d'entrée et les actions des autres plugins ») et Enregistreur installés ; catalogue des plugins fournis](docs/img/interface-plugins.png)
 
 Plugins fournis :
 
@@ -842,6 +844,7 @@ gcc -O2 -o /tmp/test_dsp emitter/test_dsp.c -lasound -lm && /tmp/test_dsp
 | « Paquets perdus, réseau lent » qui augmentent   | Réseau trop lent pour le flux VBAN (Wi-Fi chargé, Pi loin de la box) : Ethernet, ou 16 bits / 48 kHz. La capture, l'écoute, Sendspin, DLNA et les plugins ne sont pas touchés |
 | Paquets UDP/s à 0                                | Service arrêté : voir le journal sur la page            |
 | Alimentation « sous-tension »                    | Alimentation 5 V trop faible ou câble trop fin (voir § 1 pour chaque modèle) |
+| Réglages des bandes remis par défaut quand on change un autre réglage (gain général, gain d'entrée…), ou après un redémarrage | Corrigé en 1.6.1 (les réglages des bandes n'étaient pas relus). Mettre à jour, puis refaire une fois le réglage des bandes |
 | Pi 3, 4 ou 5 en Wi-Fi : trous dans le son        | L'économie d'énergie du Wi-Fi est coupée par AudioPiTx (1.5.0 ou plus) sur tous les réseaux, à chaque démarrage. Vérifier : `iw wlan0 get power_save` doit répondre `off`. Sinon passer en Ethernet, ou rapprocher le Pi de la box |
 | Pi injoignable après un changement de box        | Attendre le point d'accès de secours `AudioPiTx-XXXX` (2 min par défaut), s'y connecter : la page s'ouvre (`http://10.42.0.1`) |
 | Téléphone : connexion au point d'accès impossible | Mettre AudioPiTx à jour (1.3.1 ou plus : WPA2 seul), puis oublier le réseau sur le téléphone et s'y reconnecter |

@@ -652,7 +652,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
           <button class="btn sm" type="button" id="plUrlBtn">Installer</button>
         </div>
         <div id="plJob" hidden><p id="plJobMsg"></p><pre id="plJobLog" hidden></pre></div>
-        <p class="hint">Chaque plugin tourne dans son propre service, sous un utilisateur sans droits : il ne peut modifier ni le système, ni AudioPiTx, ni les autres plugins. Il reçoit une copie du son (après l'égaliseur) sans retarder les flux. Installez seulement des plugins de confiance, et protégez la page par un mot de passe si le réseau est partagé (README). Une nouvelle version d'un plugin déjà installé le met à jour en gardant ses réglages. Pour écrire un plugin : README, partie « Plugins ».</p>
+        <p class="hint">Chaque plugin tourne dans son propre service, sous un utilisateur sans droits : il ne peut modifier ni le système, ni AudioPiTx, ni les autres plugins, sauf ce que son <code>plugin.json</code> déclare (indiqué « Pilote … » ci-dessus). Il reçoit une copie du son (après l'égaliseur) sans retarder les flux. Installez seulement des plugins de confiance, et protégez la page par un mot de passe si le réseau est partagé (README). Une nouvelle version d'un plugin déjà installé le met à jour en gardant ses réglages. Pour écrire un plugin : README, partie « Plugins ».</p>
       </div>
     </section>
   </section>
@@ -1147,10 +1147,13 @@ function renderEq() {
   drawCurve();
 }
 
-let sendT = 0, sending = false, again = false;
+// Seuls les réglages touchés sont envoyés : un changement fait ailleurs (autre navigateur, appli, plugin MIDI)
+// n'est jamais écrasé par l'état, peut-être en retard, de cette page.
+let sendT = 0, sending = false, again = false, eqDirty = {};
 function eqChange(patch) {
   Object.assign(EQ, patch);
-  for (const b of BANDS) if (isShelf(b)) EQ[b.p + "q"] = Math.min(EQ[b.p + "q"], 2);
+  for (const k in patch) eqDirty[k] = 1;
+  for (const b of BANDS) if (isShelf(b) && EQ[b.p + "q"] > 2) { EQ[b.p + "q"] = 2; eqDirty[b.p + "q"] = 1; }
   eqTouched = performance.now();
   renderEq();
   if (!sendT) sendT = setTimeout(sendEq, 60);
@@ -1158,11 +1161,20 @@ function eqChange(patch) {
 async function sendEq() {
   sendT = 0;
   if (sending) { again = true; return; }
+  const body = {};
+  for (const k in eqDirty) body[k] = EQ[k];
+  eqDirty = {};
+  if (!Object.keys(body).length) return;
   sending = true;
-  try { await api("/api/eq", EQ); }
+  let res = null;
+  try { res = await api("/api/eq", body); }
   catch (e) { toast("Égaliseur non appliqué", e.message, "err"); }
   sending = false;
   if (again) { again = false; sendEq(); }
+  else if (res && !dragging && !Object.keys(eqDirty).length) {     // état complet du Pi (changements des autres compris)
+    for (const k in EQDEF) if (k in res && !(k in body)) EQ[k] = k.endsWith("freq") ? snapHz(res[k]) : res[k];
+    renderEq();
+  }
 }
 // Réglage appliqué par l'émetteur (autre navigateur, redémarrage…) : repris si l'on ne touche à rien
 function syncEq(e) {
