@@ -203,8 +203,17 @@ eux et la broche **3.3V** de la carte (vérifier au voltmètre : MD0, MD1, FMT0 
   capture sans horloge ; une carte à quartz envoie aussitôt ses échantillons. Sinon, après 1 s, il produit
   SCKI sur la broche 7, puis la coupe un instant pour vérifier que les échantillons viennent bien d'elle
   (2 à 3 s au démarrage). Une carte à quartz ne reçoit donc jamais d'horloge. *Avec quartz* et
-  *Sans quartz* forcent le choix. Le journal indique la carte reconnue, l'onglet Statut aussi.
+  *Sans quartz* forcent le choix. Le journal indique la carte reconnue, l'onglet Système aussi.
 - **Pi 5** : non prévu pour la PCM1802 sans quartz (ses horloges et ses GPIO sont sur la puce RP1).
+- **Essayé** sur un Raspberry Pi 2 avec une carte PCM1802 sans quartz, à 96 kHz / 24 bits :
+  - carte reconnue en 2 s, horloge SCKI de 24,576 MHz sur la broche 7 ;
+  - échantillons reçus en continu : aucun débordement, aucun paquet perdu, 16 % d'un cœur du Pi 2 ;
+  - fréquence mesurée sur 60 s : 96 055 Hz pour 96 000, dans la marge de la mesure ;
+  - entrée à vide : bruit de fond d'environ −97 dBFS RMS sur les deux voies.
+
+  Pas encore essayé avec une source audio : ordre gauche / droite et format I2S (FMT0) restent à confirmer.
+
+![Onglet Système d'un Pi 2 avec une carte PCM1802 : carte ADC sans quartz, horloge SCKI 24,576 MHz fournie par le Pi sur GPIO4 ; journal de l'émetteur : « Carte ADC sans quartz détectée (PCM1802) »](docs/img/pcm1802-systeme.png)
 
 ---
 
