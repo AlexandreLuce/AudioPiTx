@@ -143,6 +143,11 @@ def token_lookup(tok):
     return None
 
 
+# Échec de pip dû au réseau plutôt qu'au paquet : on peut réessayer
+PIP_NET_RX = re.compile(r"Retrying \(|Connection|connection|timed out|Temporary failure|No matching distribution|"
+                        r"from versions: none|HTTPSConnectionPool|ReadTimeoutError|IncompleteRead")
+
+
 def write_into_plugin(d, name, txt):
     """Écrit d/name dans un dossier qui appartient au plugin (/run/audiopitx-plugin-ID) : le plugin peut y avoir
     préparé un lien symbolique, que root suivrait. Fichier temporaire au nom imprévisible, créé sans suivre de
@@ -805,12 +810,20 @@ def _pip(src, old):
         os.chown(p, nobody.pw_uid, nobody.pw_gid)
     os.chmod(req, 0o644)
     try:
-        r = subprocess.run([os.path.join(venv, "bin", "python"), "-m", "pip", "install", "--no-cache-dir",
-                            "--disable-pip-version-check", "--no-input", "-r", req],
-                           capture_output=True, text=True, timeout=1800, user=nobody.pw_uid,
-                           group=nobody.pw_gid, extra_groups=[], cwd=home,
-                           env={"HOME": home, "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"})
-        _job_log(r.stdout[-3000:] + r.stderr[-2000:])
+        # PyPI et piwheels coupent parfois une connexion ; pip la retente, mais une liste de versions perdue
+        # donne « No matching distribution found » : l'installation est alors relancée (3 essais en tout)
+        for attempt in range(3):
+            r = subprocess.run([os.path.join(venv, "bin", "python"), "-m", "pip", "install", "--no-cache-dir",
+                                "--disable-pip-version-check", "--no-input", "--retries", "10", "--timeout", "30",
+                                "-r", req],
+                               capture_output=True, text=True, timeout=1800, user=nobody.pw_uid,
+                               group=nobody.pw_gid, extra_groups=[], cwd=home,
+                               env={"HOME": home, "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"})
+            out = r.stdout[-3000:] + r.stderr[-2000:]
+            _job_log(out if not attempt else f"(essai {attempt + 1})\n{out}")
+            if not r.returncode or attempt == 2 or not PIP_NET_RX.search(out):
+                break
+            time.sleep(10)
         if r.returncode:
             raise ValueError("pip a échoué (accès internet ? voir le détail)")
     except subprocess.TimeoutExpired:
