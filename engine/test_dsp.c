@@ -93,7 +93,7 @@ static eq_t band(int i, int shelf, double g, double f, double q)
 /* Trame I2S décalée : source stéréo de synthèse, reçue juste (slip 0), décalée (1), ou décalée 45 s puis juste
  * (2, réalignement sans réouverture vue). Renvoie l'instant (s) de la première mise en service de la correction
  * (-1 : jamais) ; *after : après la correction (ou sans elle), la sortie est-elle exactement la source ? */
-enum { LR_MUSIC, LR_ANTI, LR_HALF, LR_UNCORR, LR_LEFT, LR_SINE };
+enum { LR_MUSIC, LR_ANTI, LR_HALF, LR_UNCORR, LR_LEFT, LR_SINE, LR_XTALK20, LR_XTALK12 };
 static uint32_t lr_seed = 12345;
 static double lr_noise(void)                         /* à peu près gaussien, écart type ~0,29 */
 {
@@ -117,6 +117,13 @@ static double lr_run(int kind, int slip, int secs, int *after, int *switches)
         case LR_UNCORR: l = a; r = b; break;
         case LR_LEFT:   l = c + 0.3 * a; r = 0; break;
         case LR_SINE:   l = r = 3 * sin(2 * M_PI * 1000.0 * n / fs); break;
+        case LR_XTALK20: case LR_XTALK12: {          /* sinus à droite seule (−6 dBFS) ; à gauche, la diaphonie
+                                                      * (−70 dB) un échantillon en retard, et un bruit de −85 dBFS */
+            double f = kind == LR_XTALK20 ? 20000.0 : 12500.0;
+            r = 0.5 / 0.03 * sin(2 * M_PI * f * n / fs);
+            l = 0.5 / 0.03 * pow(10, -70 / 20.0) * sin(2 * M_PI * f * (n - 1.0) / fs) + 5.6e-5 / 0.29 / 0.03 * lr_noise();
+            break;
+        }
         default:        l = c + 0.3 * a; r = c + 0.3 * b;
         }
         L[n] = (int32_t)lrint(l * 0.03 * 2147483647.0); R[n] = (int32_t)lrint(r * 0.03 * 2147483647.0);
@@ -812,6 +819,10 @@ int main(void)
         TRUE("une seule voie : aucune correction", t < 0);
         t = lr_run(LR_SINE, 0, 60, NULL, NULL);
         TRUE("sinus 1 kHz, trame juste : aucune correction", t < 0);
+        t = lr_run(LR_XTALK20, 0, 60, NULL, NULL);
+        TRUE("20 kHz à droite seule, diaphonie à −70 dB en retard d'un échantillon : aucune correction", t < 0);
+        t = lr_run(LR_XTALK12, 0, 60, NULL, NULL);
+        TRUE("12,5 kHz à droite seule, de même : aucune correction", t < 0);
         {   /* correction en service puis trame redevenue juste (réouverture non vue) : correction arrêtée */
             int sw = 0;
             lr_run(LR_MUSIC, 2, 90, NULL, &sw);

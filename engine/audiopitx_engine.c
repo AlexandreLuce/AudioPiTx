@@ -70,7 +70,7 @@
 #include <arm_neon.h>                                /* indicateurs de bandes : 4 filtres par instruction */
 #endif
 
-#define VERSION          "2.4"
+#define VERSION          "2.4.1"
 
 static volatile sig_atomic_t running = 1;
 static void on_signal(int s) { (void)s; running = 0; }
@@ -1320,7 +1320,10 @@ static void to_s32(const void *raw, int32_t *dst, long samples, snd_pcm_format_t
  * Détection sur le signal reçu : corrélation des dérivées des deux voies (elles font ressortir les aigus, où un
  * échantillon d'écart se voit) pour des décalages de -1 à 2, par fenêtres de 0,5 s. Une trame décalée donne un pic
  * net exactement centré sur 1 ; une trame juste, sur 0. Un vrai écart entre voies d'une fraction d'échantillon, ou
- * des voies sans rapport, ne donnent pas d'avis. Il faut LR_NEED fenêtres concordantes sur les LR_HIST dernières, et
+ * des voies sans rapport, ne donnent pas d'avis. Une voie seule non plus : l'autre ne porte que la diaphonie, vers
+ * −70 dB, et sur un sinus aigu sa phase peut tomber à un échantillon près (plage 66 du disque de test, 20 kHz à droite
+ * seule : fausse correction de 30 s avant la 2.4.1). Il faut donc les deux voies à moins de 20 dB l'une de l'autre
+ * (énergies des dérivées). Il faut LR_NEED fenêtres concordantes sur les LR_HIST dernières, et
  * aucune contraire, pour changer d'état. Correction : gauche(n) = droite reçue(n-1), droite(n) = gauche reçue(n),
  * avec un fondu de 20 ms (pas de clic). Une réouverture de la capture repart sans correction (cas le plus
  * fréquent), la détection reprend. */
@@ -1330,6 +1333,7 @@ static void to_s32(const void *raw, int32_t *dst, long samples, snd_pcm_format_t
 #define LR_MIN_R   0.3         /* corrélation minimale des dérivées */
 #define LR_MIN_C   0.01        /* le pic dépasse ses voisins d'au moins autant */
 #define LR_MAX_D   0.25        /* sommet interpolé à moins d'un quart d'échantillon du décalage entier */
+#define LR_MAX_E   100.0       /* rapport des énergies des dérivées des deux voies : 20 dB au plus */
 
 typedef struct {
     double s[4], el, er;       /* sommes de la fenêtre : décalages -1, 0, 1, 2 ; énergies des dérivées */
@@ -1369,7 +1373,7 @@ static int lr_verdict(const double s[4], double el, double er)
 {
     double e = sqrt(el * er), r[4], g;
     int k, kmax = 0, res = 0;
-    if (!(e > 0))
+    if (!(e > 0) || el > LR_MAX_E * er || er > LR_MAX_E * el)
         return 0;
     for (k = 0; k < 4; k++) {
         r[k] = s[k] / e;
