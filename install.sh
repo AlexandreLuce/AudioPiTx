@@ -63,8 +63,14 @@ fi
 
 # 2. Moteur audio audiopitx-engine (capture ALSA + gain + égaliseurs -> flux audio commun /run/audiopitx/audio) et
 #    flux VBAN audiopitx-vban (lit le flux commun, comme Sendspin, DLNA, l'écoute et les plugins)
-gcc -O2 -Wall -o /tmp/audiopitx-engine engine/audiopitx_engine.c -lasound -lm
-gcc -O2 -Wall -o /tmp/audiopitx-vban vban/audiopitx_vban.c -lm
+#    Raspberry Pi OS 32 bits sur un Pi 2, 3 ou Zero 2 : son compilateur vise l'ARMv6 du premier Pi et laisse NEON de
+#    côté ; le moteur s'en sert pour ses indicateurs de bandes (deux fois moins de calcul)
+CPU_FLAGS=
+if [ "$(uname -m)" = armv7l ] && grep -qw neon /proc/cpuinfo && grep -qw vfpv4 /proc/cpuinfo; then
+    CPU_FLAGS="-march=armv7-a -mfpu=neon-vfpv4"
+fi
+gcc -O2 -Wall $CPU_FLAGS -o /tmp/audiopitx-engine engine/audiopitx_engine.c -lasound -lm
+gcc -O2 -Wall $CPU_FLAGS -o /tmp/audiopitx-vban vban/audiopitx_vban.c -lm
 install -m 755 /tmp/audiopitx-engine /usr/local/bin/audiopitx-engine
 install -m 755 /tmp/audiopitx-vban /usr/local/bin/audiopitx-vban
 rm -f /tmp/audiopitx-engine /tmp/audiopitx-vban

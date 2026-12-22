@@ -33,7 +33,10 @@
  *   tonalité, ping-pong), réverbération à 8 lignes bouclées (taille, durée, amortissement, pré-délai). Les niveaux
  *   sont des envois : bypass ou niveau à zéro, la traîne s'éteint d'elle-même, puis plus rien n'est calculé.
  * - Niveau de la sortie dans chaque bande des deux égaliseurs (indicateurs), calculé seulement tant qu'une
- *   page l'affiche (fichier témoin rafraîchi par la page web).
+ *   page l'affiche (fichier témoin rafraîchi par la page web) ; en simple précision, quatre bandes à la fois
+ *   (NEON sur les Pi 2 et suivants).
+ * - Égaliseur paramétrique en bypass depuis plus de 10 s : plus calculé ; à son retour, ses filtres tournent
+ *   0,1 s à blanc avant le fondu, pour repartir sans transitoire.
  * - Égaliseurs, filtre, écho et réverbération en bypass (traîne finie), gain d'entrée nul : les 24 bits de la carte
  *   passent tels quels, au bit près (« bitperfect » à 1 dans le relevé des niveaux). Sinon, le résultat (calculé en
  *   double) est arrondi à 24 bits.
@@ -43,6 +46,7 @@
  *   petit fichier JSON (tmpfs) lu par la page web : plus besoin d'un second lecteur audio.
  *
  * Compilation : gcc -O2 -Wall -o audiopitx-engine audiopitx_engine.c -lasound -lm
+ *   (Raspberry Pi OS 32 bits sur Pi 2 ou 3 : ajouter -march=armv7-a -mfpu=neon-vfpv4 pour NEON, comme install.sh)
  */
 #define _GNU_SOURCE
 #include <alsa/asoundlib.h>
@@ -62,8 +66,11 @@
 #include <unistd.h>
 
 #include "audiobus.h"
+#if defined(__ARM_NEON) || defined(__ARM_NEON__)
+#include <arm_neon.h>                                /* indicateurs de bandes : 4 filtres par instruction */
+#endif
 
-#define VERSION          "2.3"
+#define VERSION          "2.4"
 
 static volatile sig_atomic_t running = 1;
 static void on_signal(int s) { (void)s; running = 0; }
@@ -534,32 +541,76 @@ static void fx_alloc(fx_t *x, double fs)
     x->ok = 1;
 }
 
-/* Indicateurs : énergie de deux bandes à la fois (chaque filtre de mesure appliqué deux fois). */
-static void band_pair(const coef_t *ca, bq_t sa[2], const coef_t *cb, bq_t sb[2], const double *x, int n,
-                      double *ea, double *eb)
+/* Indicateurs : quatre filtres de mesure à la fois (un par voie d'un vecteur), chacun appliqué deux fois ; énergie de
+ * chacun ajoutée à e[0..3]. En simple précision, que NEON (Pi 2 et suivants) calcule quatre par quatre : l'écart avec
+ * le calcul en double reste bien en dessous du dixième de dB affiché. Une voie sans filtre (coefficients nuls) donne 0. */
+typedef struct { float b0[4], b1[4], b2[4], a1[4], a2[4]; } mcoef4_t;
+typedef struct { float p1[4], p2[4], q1[4], q2[4]; } mstate4_t;
+
+static void meter_set(mcoef4_t *c, int lane, coef_t k)
 {
-    const double b0 = ca->b0, b1 = ca->b1, b2 = ca->b2, a1 = ca->a1, a2 = ca->a2;
-    const double c0 = cb->b0, c1 = cb->b1, c2 = cb->b2, d1 = cb->a1, d2 = cb->a2;
-    double p1 = sa[0].z1, p2 = sa[0].z2, q1 = sa[1].z1, q2 = sa[1].z2;
-    double r1 = sb[0].z1, r2 = sb[0].z2, s1 = sb[1].z1, s2 = sb[1].z2, acca = 0, accb = 0;
-    int i;
+    c->b0[lane] = (float)k.b0;
+    c->b1[lane] = (float)k.b1;
+    c->b2[lane] = (float)k.b2;
+    c->a1[lane] = (float)k.a1;
+    c->a2[lane] = (float)k.a2;
+}
+
+static void meter4(const mcoef4_t *c, mstate4_t *s, const float *x, int n, double *e)
+{
+    int i, j;
+#if defined(__ARM_NEON) || defined(__ARM_NEON__)
+    const float32x4_t b0 = vld1q_f32(c->b0), b1 = vld1q_f32(c->b1), b2 = vld1q_f32(c->b2);
+    const float32x4_t a1 = vld1q_f32(c->a1), a2 = vld1q_f32(c->a2);
+    float32x4_t p1 = vld1q_f32(s->p1), p2 = vld1q_f32(s->p2), q1 = vld1q_f32(s->q1), q2 = vld1q_f32(s->q2);
+    float32x4_t acc = vdupq_n_f32(0.0f);
+    float a[4];
     for (i = 0; i < n; i++) {
-        double v = x[i];
-        double ya = b0 * v + p1, yb = c0 * v + r1;
-        p1 = b1 * v - a1 * ya + p2;    r1 = c1 * v - d1 * yb + r2;
-        p2 = b2 * v - a2 * ya;         r2 = c2 * v - d2 * yb;
-        {
-            double za = b0 * ya + q1, zb = c0 * yb + s1;
-            q1 = b1 * ya - a1 * za + q2; s1 = c1 * yb - d1 * zb + s2;
-            q2 = b2 * ya - a2 * za;    s2 = c2 * yb - d2 * zb;
-            acca += za * za;           accb += zb * zb;
+        const float32x4_t v = vdupq_n_f32(x[i]);
+        const float32x4_t y = vmlaq_f32(p1, b0, v);              /* mêmes opérations que biquad(), deux fois */
+        float32x4_t z;
+        p1 = vmlsq_f32(vmlaq_f32(p2, b1, v), a1, y);
+        p2 = vmlsq_f32(vmulq_f32(b2, v), a2, y);
+        z = vmlaq_f32(q1, b0, y);
+        q1 = vmlsq_f32(vmlaq_f32(q2, b1, y), a1, z);
+        q2 = vmlsq_f32(vmulq_f32(b2, y), a2, z);
+        acc = vmlaq_f32(acc, z, z);
+    }
+    vst1q_f32(s->p1, p1);
+    vst1q_f32(s->p2, p2);
+    vst1q_f32(s->q1, q1);
+    vst1q_f32(s->q2, q2);
+    vst1q_f32(a, acc);
+    for (j = 0; j < 4; j++)
+        e[j] += a[j];
+#else
+    float p1[4], p2[4], q1[4], q2[4], acc[4] = { 0, 0, 0, 0 };
+    memcpy(p1, s->p1, sizeof p1);
+    memcpy(p2, s->p2, sizeof p2);
+    memcpy(q1, s->q1, sizeof q1);
+    memcpy(q2, s->q2, sizeof q2);
+    for (i = 0; i < n; i++) {
+        const float v = x[i];
+        for (j = 0; j < 4; j++) {                    /* quatre filtres indépendants : calculés ensemble */
+            const float y = c->b0[j] * v + p1[j], z = c->b0[j] * y + q1[j];
+            p1[j] = c->b1[j] * v - c->a1[j] * y + p2[j];
+            p2[j] = c->b2[j] * v - c->a2[j] * y;
+            q1[j] = c->b1[j] * y - c->a1[j] * z + q2[j];
+            q2[j] = c->b2[j] * y - c->a2[j] * z;
+            acc[j] += z * z;
         }
     }
-    sa[0].z1 = p1; sa[0].z2 = p2; sa[1].z1 = q1; sa[1].z2 = q2;
-    sb[0].z1 = r1; sb[0].z2 = r2; sb[1].z1 = s1; sb[1].z2 = s2;
-    *ea += acca;
-    *eb += accb;
+    memcpy(s->p1, p1, sizeof p1);
+    memcpy(s->p2, p2, sizeof p2);
+    memcpy(s->q1, q1, sizeof q1);
+    memcpy(s->q2, q2, sizeof q2);
+    for (j = 0; j < 4; j++)
+        e[j] += acc[j];
+#endif
 }
+
+#define MV (1 + (NG + 3) / 4)                        /* vecteurs de mesure : paramétrique (0), graphique (1 et suivants) */
+_Static_assert(NB == 4, "un vecteur de mesure par égaliseur paramétrique");
 
 typedef struct {
     double fs;
@@ -572,12 +623,13 @@ typedef struct {
     coef_t gc[NG];          /* égaliseur graphique (cloches) */
     bq_t   gst[2][NG];
     double gmix;            /* 0 = bypass, 1 = égaliseur graphique */
-    coef_t ac[NG];          /* passe-bandes de mesure (niveau de chaque bande de la sortie), appliqués deux fois */
-    bq_t   ast[NG][2];
-    int    an;              /* bandes mesurables (centre < 0,45 fs) */
+    int    an;              /* bandes mesurables du graphique (centre < 0,45 fs) */
     int    bands_on;        /* niveaux par bande calculés (une page les affiche) */
-    coef_t pc[NB];          /* mesure de chaque bande du paramétrique (passe-bande, ou passe-bas / passe-haut en plateau) */
-    bq_t   pst[NB][2];
+    mcoef4_t mc[MV];        /* filtres de mesure, appliqués deux fois : vecteur 0, bandes du paramétrique (passe-bande,
+                             * ou passe-bas / passe-haut en plateau) ; vecteurs suivants, passe-bandes du graphique */
+    mstate4_t ms[MV];
+    long   peq_idle;        /* trames depuis que le paramétrique est en bypass, fondu fini */
+    long   peq_warm;        /* trames calculées par ses filtres depuis leur dernière remise à zéro */
     svs_t  fst[2][2];       /* filtre résonant : état [voie][étage] */
     double fmix;            /* 0 = bypass (ou changement de type en cours), 1 = filtre */
     double fgain_lin;       /* gain linéaire du filtre appliqué en fin de tranche précédente */
@@ -612,8 +664,8 @@ static void dsp_design(dsp_t *d)
         const band_t *b = &d->cur.b[i];
         d->c[i] = design(!b->shelf ? PEAK : i == 0 ? LOWSHELF : HIGHSHELF, d->fs, b->freq, b->gain, b->q);
         /* indicateur de la bande : une octave autour de sa fréquence, ou tout ce que couvre son plateau */
-        d->pc[i] = design(!b->shelf ? BANDPASS : i == 0 ? LOWPASS : HIGHPASS, d->fs, fmin(b->freq, d->fs * 0.45),
-                          0.0, b->shelf ? M_SQRT1_2 : GEQ_Q);
+        meter_set(&d->mc[0], i, design(!b->shelf ? BANDPASS : i == 0 ? LOWPASS : HIGHPASS, d->fs,
+                                       fmin(b->freq, d->fs * 0.45), 0.0, b->shelf ? M_SQRT1_2 : GEQ_Q));
     }
 }
 
@@ -645,7 +697,7 @@ static void dsp_init(dsp_t *d, double fs, const eq_t *e)
     for (i = 0; i < NG; i++) {
         geq_design(d, i);
         if (GEQ_F[i] <= fs * 0.45) {
-            d->ac[i] = design(BANDPASS, fs, GEQ_F[i], 0.0, GEQ_Q);
+            meter_set(&d->mc[1 + i / 4], i % 4, design(BANDPASS, fs, GEQ_F[i], 0.0, GEQ_Q));
             d->an = i + 1;
         }
     }
@@ -678,6 +730,8 @@ static double to_db(double x) { return x > 1e-6 ? 20.0 * log10(x) : -120.0; }
 /* Traite n trames stéréo (entiers 32 bits normalisés) et écrit le flux commun : stéréo, entiers 32 bits à
  * 24 bits utiles (octet de poids faible nul). */
 #define BLOCK 256
+#define PEQ_COOL 10.0           /* s de bypass après lesquelles les filtres du paramétrique ne sont plus calculés */
+#define PEQ_WARM 0.1            /* s de calcul à blanc de filtres froids avant le fondu de retour */
 
 /* Envoi demandé vers un effet (0 à 1) : coupé en bypass et quand le plugin est désactivé. */
 static double fx_send(const eq_t *t, double level) { return t->fx_on && !t->fx_bypass ? level / 100.0 : 0.0; }
@@ -936,7 +990,8 @@ static void process_block(dsp_t *d, meters_t *m, const int32_t *in, int n, int32
     const double k = 1.0 - exp(-n / tau);
     const double inv = 1.0 / 2147483648.0;
     double g0, g1, m0, m1, i0, i1, q0, q1, f0, f1, xb[2][BLOCK], yb[2][BLOCK];
-    int i, j, ch, exact, changed = 0, ga[NG], gn = 0, pon, fxa;
+    const double rn = 1.0 / n;                       /* rampes de gain et fondus : (i + 1) / n */
+    int i, j, ch, exact, changed = 0, ga[NG], gn = 0, pon, fxa, pwant;
 
     for (i = 0; i < NB; i++) {
         band_t *c = &d->cur.b[i];
@@ -970,7 +1025,10 @@ static void process_block(dsp_t *d, meters_t *m, const int32_t *in, int n, int32
     i0 = d->in_lin;
     i1 = d->cur.in_gain == 0.0 ? 1.0 : pow(10.0, d->cur.in_gain / 20.0);
     m0 = d->mix;                                     /* fondu enchaîné bypass ~20 ms */
-    m1 = d->tgt.bypass || !d->tgt.eq_on ? fmax(0.0, m0 - n / (0.020 * d->fs)) : fmin(1.0, m0 + n / (0.020 * d->fs));
+    pwant = d->tgt.eq_on && !d->tgt.bypass;
+    /* filtres froids (bypass prolongé, plugin réactivé) : ils tournent d'abord PEQ_WARM s à blanc, puis le fondu part */
+    m1 = !pwant ? fmax(0.0, m0 - n / (0.020 * d->fs))
+       : m0 > 0.0 || d->peq_warm >= (long)(PEQ_WARM * d->fs) ? fmin(1.0, m0 + n / (0.020 * d->fs)) : 0.0;
     q0 = d->gmix;                                    /* idem pour l'égaliseur graphique */
     q1 = d->tgt.geq_bypass || !d->tgt.geq_on ? fmax(0.0, q0 - n / (0.020 * d->fs)) : fmin(1.0, q0 + n / (0.020 * d->fs));
     if (q0 == 0.0 && q1 == 0.0) {                    /* en bypass, ou plugin désactivé : pas calculé, repart de zéro */
@@ -1009,7 +1067,7 @@ static void process_block(dsp_t *d, meters_t *m, const int32_t *in, int n, int32
     /* 1. gain d'entrée et vumètres d'entrée ; xb : signal sec, yb : copie filtrée par le paramétrique.
      * Les filtres tournent aussi en bypass : leur état reste chaud pour le retour. */
     for (i = 0; i < n; i++) {
-        double gi = i0 + (i1 - i0) * (i + 1.0) / n;
+        double gi = i0 + (i1 - i0) * ((i + 1) * rn);
         for (ch = 0; ch < 2; ch++) {
             double raw = in[2 * i + ch] * inv, x = raw * gi, ax = fabs(x);
             meter_t *mi = &m->in[ch];
@@ -1020,19 +1078,36 @@ static void process_block(dsp_t *d, meters_t *m, const int32_t *in, int n, int32
             yb[ch][i] = x + 1e-18;                   /* évite les nombres dénormalisés */
         }
     }
-    /* 2. égaliseur paramétrique et gain général, fondu avec le signal sec (bypass) */
-    pon = d->tgt.eq_on || m0 != 0.0 || m1 != 0.0;   /* plugin désactivé (fondu fini) : pas calculé, repart de zéro */
-    if (pon)
+    /* 2. égaliseur paramétrique et gain général, fondu avec le signal sec (bypass). Ses filtres tournent aussi en
+     *    bypass pendant PEQ_COOL s : leur état reste chaud pour un retour sans transitoire ; au-delà (et plugin
+     *    désactivé, fondu fini), plus calculés, ils repartent de zéro */
+    if (pwant || m0 != 0.0 || m1 != 0.0)
+        d->peq_idle = 0;
+    else if (d->peq_idle < (long)(PEQ_COOL * d->fs))
+        d->peq_idle += n;
+    pon = pwant || m0 != 0.0 || m1 != 0.0 || (d->tgt.eq_on && d->peq_idle < (long)(PEQ_COOL * d->fs));
+    if (pon) {
         for (j = 0; j < NB; j++)
             biquad_block2(&d->c[j], &d->st[0][j], &d->st[1][j], yb[0], yb[1], n);
-    else
+        if (d->peq_warm < (long)(PEQ_WARM * d->fs))
+            d->peq_warm += n;
+    } else {
         memset(d->st, 0, sizeof d->st);
-    for (ch = 0; ch < 2; ch++) {
-        for (i = 0; i < n; i++) {
-            double t = (i + 1.0) / n, g = g0 + (g1 - g0) * t, mx = m0 + (m1 - m0) * t, x = xb[ch][i];
-            yb[ch][i] = x + (yb[ch][i] * g - x) * mx;
-        }
+        d->peq_warm = 0;
     }
+    if (m0 == 0.0 && m1 == 0.0)                      /* bypass : le son sec */
+        for (ch = 0; ch < 2; ch++)
+            memcpy(yb[ch], xb[ch], n * sizeof(double));
+    else if (m0 == 1.0 && m1 == 1.0 && g0 == g1)     /* en service, réglage stable */
+        for (ch = 0; ch < 2; ch++)
+            for (i = 0; i < n; i++)
+                yb[ch][i] *= g1;
+    else
+        for (ch = 0; ch < 2; ch++)
+            for (i = 0; i < n; i++) {
+                double t = (i + 1) * rn, g = g0 + (g1 - g0) * t, mx = m0 + (m1 - m0) * t, x = xb[ch][i];
+                yb[ch][i] = x + (yb[ch][i] * g - x) * mx;
+            }
     /* 3. égaliseur graphique (bandes à 0 dB sautées), fondu de même avec son bypass */
     if (gn) {
         for (ch = 0; ch < 2; ch++)
@@ -1040,9 +1115,13 @@ static void process_block(dsp_t *d, meters_t *m, const int32_t *in, int n, int32
                 xb[ch][i] = yb[ch][i] + 1e-18;
         for (j = 0; j < gn; j++)
             biquad_block2(&d->gc[ga[j]], &d->gst[0][ga[j]], &d->gst[1][ga[j]], xb[0], xb[1], n);
-        for (ch = 0; ch < 2; ch++)
-            for (i = 0; i < n; i++)
-                yb[ch][i] += (xb[ch][i] - yb[ch][i]) * (q0 + (q1 - q0) * (i + 1.0) / n);
+        if (q0 == 1.0 && q1 == 1.0)                  /* en service, hors fondu */
+            for (ch = 0; ch < 2; ch++)
+                memcpy(yb[ch], xb[ch], n * sizeof(double));
+        else
+            for (ch = 0; ch < 2; ch++)
+                for (i = 0; i < n; i++)
+                    yb[ch][i] += (xb[ch][i] - yb[ch][i]) * (q0 + (q1 - q0) * ((i + 1) * rn));
     }
     /* 3 bis. filtre résonant, par tranches de FLT_SUB trames : fréquence, résonance et gain lissés (~10 ms),
      *        coefficients recalculés à chaque tranche ; fondu avec le son qui lui arrive (bypass) */
@@ -1088,19 +1167,17 @@ static void process_block(dsp_t *d, meters_t *m, const int32_t *in, int n, int32
     }
     /* 4. niveau de chaque bande de la sortie (indicateurs), seulement si une page les affiche */
     if (d->bands_on) {
-        double dummy = 0;
+        float xm[BLOCK];
         for (i = 0; i < n; i++)
-            xb[0][i] = 0.5 * (yb[0][i] + yb[1][i]) + 1e-18;
-        for (j = 0; d->tgt.eq_on && j < NB; j += 2)  /* NB pair : bandes du paramétrique deux par deux */
-            band_pair(&d->pc[j], d->pst[j], &d->pc[j + 1], d->pst[j + 1], xb[0], n, &m->pband[j], &m->pband[j + 1]);
-        for (j = 0; d->tgt.geq_on && j < d->an; j += 2) {
-            if (j + 1 < d->an)
-                band_pair(&d->ac[j], d->ast[j], &d->ac[j + 1], d->ast[j + 1], xb[0], n, &m->band[j], &m->band[j + 1]);
-            else                             /* nombre impair de bandes : la dernière avec elle-même, sur une copie d'état */
-            {
-                bq_t tmp[2] = { d->ast[j][0], d->ast[j][1] };
-                band_pair(&d->ac[j], d->ast[j], &d->ac[j], tmp, xb[0], n, &m->band[j], &dummy);
-            }
+            xm[i] = (float)(0.5 * (yb[0][i] + yb[1][i])) + 1e-18f;
+        if (d->tgt.eq_on)
+            meter4(&d->mc[0], &d->ms[0], xm, n, m->pband);
+        for (j = 0; d->tgt.geq_on && j < d->an; j += 4) {
+            double e4[4] = { 0, 0, 0, 0 };
+            int l;
+            meter4(&d->mc[1 + j / 4], &d->ms[1 + j / 4], xm, n, e4);
+            for (l = 0; l < 4 && j + l < d->an; l++)
+                m->band[j + l] += e4[l];
         }
     }
     /* 5. vumètres de sortie, flux commun (24 bits utiles : chaque protocole en tire 16 ou 24 bits en
@@ -1921,10 +1998,8 @@ int main(int argc, char **argv)
                 dsp.tgt = eq;
             if (scans % 5 == 0) {                    /* indicateurs demandés ? (toutes les 0,5 s) */
                 int on = bands_wanted(BANDS_FLAG);
-                if (on && !dsp.bands_on) {
-                    memset(dsp.ast, 0, sizeof dsp.ast);
-                    memset(dsp.pst, 0, sizeof dsp.pst);
-                }
+                if (on && !dsp.bands_on)
+                    memset(dsp.ms, 0, sizeof dsp.ms);
                 dsp.bands_on = on;
             }
             scans++;
