@@ -82,9 +82,31 @@ th{color:var(--muted);font-weight:600;font-size:11.5px;text-transform:uppercase;
 td:first-child,th:first-child{text-align:left}
 td{font-family:var(--mono)}
 .muted{color:var(--faint)}
+/* sonie */
+.lnum{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) minmax(0,1fr);gap:10px}
+.lnum #lI{grid-row:span 2;display:flex;flex-direction:column;justify-content:center}
+.lnum #lI span{font-size:32px}.lnum #lI em{font-size:12.5px;margin-top:6px;white-space:normal}
+.lnum div{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:8px 12px;min-width:0}
+.lnum small{display:block;color:var(--muted);font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lnum span{font:700 19px var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+.lnum span i{font:500 11px var(--mono);font-style:normal;color:var(--faint);margin-left:3px}
+.lnum em{display:block;font:500 11.5px var(--mono);font-style:normal;color:var(--faint);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lnum .ok span{color:var(--ok)}.lnum .warn span{color:var(--warn)}.lnum .bad span{color:var(--bad)}
+.lnum .main{border-color:rgba(45,212,191,.35)}
+/* image stéréo */
+.gwrap{display:grid;grid-template-columns:minmax(0,240px) minmax(0,1fr);gap:18px;align-items:center}
+.gwrap canvas{display:block;width:100%;aspect-ratio:1;border-radius:12px;background:rgba(0,0,0,.28)}
+.cbar{position:relative;height:18px;border-radius:9px;background:linear-gradient(90deg,rgba(239,68,68,.35),rgba(245,158,11,.25) 45%,rgba(255,255,255,.08) 50%,rgba(34,197,94,.3));margin:6px 0 2px}
+.cbar i{position:absolute;top:-3px;bottom:-3px;width:4px;margin-left:-2px;border-radius:2px;background:#fff;box-shadow:0 0 8px rgba(255,255,255,.6);transition:left .15s}
+.cscale{display:flex;justify-content:space-between;font:500 10.5px var(--mono);color:var(--faint)}
+.sval{font:700 19px var(--mono);font-variant-numeric:tabular-nums}
+.sval small{font-size:12px;color:var(--muted);font-weight:500;margin-left:4px}
+.gk{color:var(--muted);font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;margin-top:14px}
+.gk:first-child{margin-top:0}
 footer{max-width:1180px;margin:0 auto;padding:0 16px 30px;color:var(--faint);font-size:12px}
 @media(max-width:980px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.two{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:620px){.tiles{grid-template-columns:1fr}.mnum{grid-template-columns:repeat(2,minmax(0,1fr));margin-left:0}.mnum span{white-space:normal;font-size:13.5px}
+@media(max-width:620px){.lnum{grid-template-columns:repeat(2,minmax(0,1fr))}.lnum #lI{grid-row:auto;grid-column:span 2}.gwrap{grid-template-columns:1fr}.gwrap canvas{max-width:260px;margin:0 auto}
+  .tiles{grid-template-columns:1fr}.mnum{grid-template-columns:repeat(2,minmax(0,1fr));margin-left:0}.mnum span{white-space:normal;font-size:13.5px}
   .scale span:nth-child(even){display:none}h1{font-size:19px}.card{padding:14px 12px}main{padding:6px 10px 30px}.tools{margin-left:0}
   .tile .v span{font-size:19px}.legend{gap:8px}}
 html,body{overflow-x:hidden}
@@ -98,7 +120,7 @@ html,body{overflow-x:hidden}
     <span class="pill" id="live"><i class="dot"></i><span>…</span></span>
     <button class="btn" type="button" id="bNoise" title="Coupez la source (ou mettez-la en pause) puis lancez : le bruit de fond est mesuré pendant 5 s et sert de référence au rapport signal/bruit">Mesurer le bruit de fond</button>
     <button class="btn" type="button" id="bAuto" hidden title="Revenir à l'estimation automatique du bruit de fond (5 % des moments les plus calmes de la dernière minute)">Bruit : estimation auto</button>
-    <button class="btn" type="button" id="bReset" title="Remet à zéro crêtes maximales, saturations, diaphonie et moyennes">Remise à zéro</button>
+    <button class="btn" type="button" id="bReset" title="Remet à zéro crêtes maximales, crête vraie, saturations, diaphonie, moyennes, sonie intégrée et LRA">Remise à zéro</button>
     <a class="btn" id="home" href="/" style="text-decoration:none">AudioPiTx</a>
   </div>
 </header>
@@ -119,6 +141,39 @@ html,body{overflow-x:hidden}
       <div><small>Facteur de crête</small><span id="nCrest">—</span></div>
     </div>
   </section>
+
+  <div class="two">
+    <section class="card">
+      <div class="chead"><h2>Sonie<small id="ldInfo">EBU R128 · ITU-R BS.1770-4</small></h2>
+        <div class="legend"><span style="--c:var(--acc)"><i></i>momentanée</span><span style="--c:var(--acc2)"><i></i>court terme</span>
+          <div class="seg" id="ldTgt" title="Sonie visée : l'écart s'affiche sous la sonie intégrée"><button type="button" data-v="-23">−23</button><button type="button" data-v="-16">−16</button><button type="button" data-v="-14">−14</button></div></div></div>
+      <div class="lnum">
+        <div id="lI" class="main"><small>Intégrée</small><span>—</span><em></em></div>
+        <div id="lM"><small>Momentanée</small><span>—</span><em>0,4 s</em></div>
+        <div id="lS"><small>Court terme</small><span>—</span><em>3 s</em></div>
+        <div id="lR"><small>Plage (LRA)</small><span>—</span><em></em></div>
+        <div id="lT"><small>Crête vraie</small><span>—</span><em></em></div>
+      </div>
+      <div class="chart" style="margin-top:12px"><canvas id="cLoud" height="170"></canvas><div class="readout" id="ldRead" hidden></div></div>
+      <p class="hint">Sonie pondérée K en LUFS (1 LU = 1 dB), mesurée en continu, même page fermée. Intégrée et LRA depuis la dernière remise à zéro, portes de la norme (−70 LUFS, puis −10 LU pour l'intégrée, −20 LU pour la LRA) : les silences ne comptent pas. Repères : −23 LUFS (radio et télévision, EBU R128), −16 (podcasts), −14 (plateformes de musique). Crête vraie en dBTP : le signal entre les échantillons, tel qu'un convertisseur ou un encodeur MP3 le reconstruit ; alerte au-dessus de <span id="tpAl">−1</span> dBTP.</p>
+    </section>
+    <section class="card">
+      <div class="chead"><h2>Image stéréo<small id="gnInfo"></small></h2></div>
+      <div class="gwrap">
+        <canvas id="cGon" width="240" height="240"></canvas>
+        <div>
+          <div class="gk">Corrélation de phase (300 ms)</div>
+          <div class="cbar"><i id="cbMark" style="left:50%"></i></div>
+          <div class="cscale"><span>−1</span><span>0</span><span>+1</span></div>
+          <div class="sval" id="cbVal">—</div>
+          <div class="gk">Écart de temps G/D</div>
+          <div class="sval" id="dlVal">—</div>
+          <div class="sub" id="dlSub"></div>
+        </div>
+      </div>
+      <p class="hint">Goniomètre : un son mono trace un trait vertical, une seule voie un trait penché vers son côté (G à gauche, D à droite), des voies en opposition de phase un trait horizontal. Échelle automatique (crête indiquée en haut). Corrélation : +1 mono, 0 voies indépendantes, &lt; 0 opposition de phase (le mono perd des fréquences). Écart de temps : retard d'une voie sur l'autre, mesuré sur la phase des fréquences communes (200 Hz à 16 kHz), au centième d'échantillon ; utile pour un câblage, un convertisseur ou un micro décalés.</p>
+    </section>
+  </div>
 
   <div class="tiles">
     <div class="tile" id="tSnr"><div class="k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 20h18M6 16V9M10 16V5M14 16v-4M18 16v-2"/></svg>Rapport signal/bruit<em></em></div><div class="v"></div><div class="d"></div></div>
@@ -210,6 +265,8 @@ function tile(id, st, badge, vals, desc) {
   $(".v", el).innerHTML = vals;
   $(".d", el).innerHTML = desc;
 }
+const aes = s => s.dynA && s.dynA[0] !== null ? ` · plage dynamique (AES17) <b>${NF(s.dyn20[0])}</b> / <b>${NF(s.dyn20[1])}</b> dB, pondérée A <b>${NF(s.dynA[0])}</b> / <b>${NF(s.dynA[1])}</b> dB` :
+  s.dyn[0] !== null ? ` · plage dynamique <b>${NF(s.dyn[0])}</b> / <b>${NF(s.dyn[1])}</b> dB` : "";
 const vLR = (a, unit, n = 1, f = NF) => `<span><b class="L">G</b>${f(a[0], n)}<small>${unit}</small></span><span><b class="R">D</b>${f(a[1], n)}<small>${unit}</small></span>`;
 
 function tiles(d) {
@@ -221,19 +278,24 @@ function tiles(d) {
     let st = "", badge = s.src === "ref" ? "bruit mesuré" : "estimé", vals, desc;
     if (tone) {
       vals = vLR(s.tone.map(t => t && t.snr), "dB");
-      desc = `sinus de test ${NF((s.tone[0] || s.tone[1]).f, 0)} Hz, sur la bande 20 Hz – 20 kHz` + (s.dyn[0] !== null ? ` · plage dynamique <b>${NF(s.dyn[0])}</b> / <b>${NF(s.dyn[1])}</b> dB` : "");
+      desc = `sinus de test ${NF((s.tone[0] || s.tone[1]).f, 0)} Hz, sur la bande 20 Hz – 20 kHz` + aes(s);
       badge = "sinus";
       st = Math.min(...s.tone.map(t => t ? t.snr : 999)) >= 80 ? "ok" : "warn";
     } else if (s.snr[0] !== null) {
       vals = vLR(s.snr, "dB");
-      desc = `signal <b>${NF(s.signal[0])}</b> / <b>${NF(s.signal[1])}</b> · bruit <b>${NF(s.noise[0])}</b> / <b>${NF(s.noise[1])}</b> dBFS RMS`;
+      desc = `signal <b>${NF(s.signal[0])}</b> / <b>${NF(s.signal[1])}</b> dBFS RMS` + (s.noise20[0] !== null
+        ? ` · bruit 20 Hz – 20 kHz <b>${NF(s.noise20[0])}</b> / <b>${NF(s.noise20[1])}</b>, pondéré A <b>${NF(s.noiseA[0])}</b> / <b>${NF(s.noiseA[1])}</b> dBFS`
+        : ` · bruit <b>${NF(s.noise[0])}</b> / <b>${NF(s.noise[1])}</b> dBFS RMS (toute la bande)`);
 
       st = Math.min(...s.snr) >= 60 ? "ok" : Math.min(...s.snr) >= 40 ? "" : "warn";
     } else {
-      vals = vLR(s.dyn, "dB");
+      const band = s.dyn20[0] !== null;
+      vals = vLR(band ? s.dyn20 : s.dyn, "dB");
       badge = "plage dynamique";
-      desc = s.noise[0] === null ? "Pas de silence dans la dernière minute pour estimer le bruit de fond : coupez la source 2 s, ou « Mesurer le bruit de fond »."
-        : s.signal[0] === null ? `Pas de son au-dessus du seuil (${NF(d.settings.threshold, 0)} dBFS) · bruit de fond <b>${NF(s.noise[0])}</b> / <b>${NF(s.noise[1])}</b> dBFS RMS · plage dynamique (sinus pleine échelle / bruit)`
+      desc = s.noise[0] === null && !band ? "Pas de silence dans la dernière minute pour estimer le bruit de fond : coupez la source 2 s, ou « Mesurer le bruit de fond »."
+        : s.signal[0] === null ? `Pas de son au-dessus du seuil (${NF(d.settings.threshold, 0)} dBFS) · sinus pleine échelle / bruit ` +
+          (band ? `de 20 Hz à 20 kHz (AES17) · pondéré A <b>${NF(s.dynA[0])}</b> / <b>${NF(s.dynA[1])}</b> dB · bruit <b>${NF(s.noise20[0])}</b> / <b>${NF(s.noise20[1])}</b> dBFS`
+                : `de toute la bande · bruit <b>${NF(s.noise[0])}</b> / <b>${NF(s.noise[1])}</b> dBFS RMS`)
         : "";
       if (s.noise[0] === null) badge = "bruit inconnu";
     }
@@ -441,6 +503,102 @@ function drawXt() {
   });
 }
 
+/* ---------- sonie ---------- */
+let LTGT = +(localStorage.getItem("anTarget") || -23);
+const LU = v => v === null || v === undefined ? "—" : NF(v);
+function setTgt(v) { LTGT = v; localStorage.setItem("anTarget", v); $$("#ldTgt button").forEach(b => b.classList.toggle("on", +b.dataset.v === v)); }
+$$("#ldTgt button").forEach(b => b.onclick = () => { setTgt(+b.dataset.v); D && render(); });
+setTgt(LTGT);
+function lcell(id, val, unit, st, em) {
+  const el = $("#" + id);
+  el.classList.remove("ok", "warn", "bad"); if (st) el.classList.add(st);
+  $("span", el).innerHTML = val === null || val === undefined ? "—" : `${NF(val)}<i>${unit}</i>`;
+  if (em !== undefined) $("em", el).innerHTML = em;
+}
+function loudCard(d) {
+  const l = d.loud || {}, t = d.tp || {}, ta = d.settings.tp_alert;
+  const near = (v, w) => v === null || v === undefined ? "" : Math.abs(v - LTGT) <= w ? "ok" : "warn";
+  lcell("lM", l.m, "LUFS", "", `0,4 s · max ${LU(l.m_max)}`);
+  lcell("lS", l.s, "LUFS", "", `3 s · max ${LU(l.s_max)}`);
+  const since = ago(l.since).replace("il y a ", "");
+  lcell("lI", l.i, "LUFS", near(l.i, 1), l.i === null || l.i === undefined ? `depuis ${since}, pas encore de son`
+    : `<b>${sgn(Math.round((l.i - LTGT) * 10) / 10)} LU</b> / cible ${NF(LTGT, 0)}<br>depuis ${since}`);
+  lcell("lR", l.lra, "LU", "", l.lra === null || l.lra === undefined ? "après 3 s de son" : l.lra < 5 ? "très compressé" : l.lra <= 15 ? "dynamique moyenne" : "très dynamique");
+  const tmax = t.max !== null && t.max !== undefined && t.max > -150 ? t.max : null;
+  lcell("lT", tmax, "dBTP", tmax === null ? "" : t.recent_over ? "bad" : tmax >= ta ? "warn" : "ok",
+    t.now ? `${NF(t.now[0])} / ${NF(t.now[1])} · ×${t.os}${t.over ? ` · ${t.over} fois ≥ ${NF(ta)}` : ""}` : "");
+  $("#tpAl").textContent = NF(ta);
+}
+let LD = null;
+function drawLoud() {
+  const cv = $("#cLoud"), [g, W, H] = setup(cv), hs = D && D.loud && D.loud.hist;
+  const PL = 40, PR = 8, PT = 8, PB = 20, lo = -60, hi = 0, N = 120;
+  const Y = v => PT + (hi - Math.max(lo, Math.min(hi, v))) / (hi - lo) * (H - PT - PB), X = i => PL + i / (N - 1) * (W - PL - PR);
+  g.strokeStyle = COL.grid; g.fillStyle = COL.txt;
+  for (let v = hi; v >= lo; v -= 10) { const y = Y(v); g.beginPath(); g.moveTo(PL, y); g.lineTo(W - PR, y); g.stroke(); g.textAlign = "right"; g.fillText(v, PL - 6, y + 3); }
+  for (let s = 0; s <= 60; s += 10) { const x = PL + (1 - s / 60) * (W - PL - PR); g.textAlign = "center"; g.fillText(s ? `−${s} s` : "0", x, H - 6); }
+  const ty = Y(LTGT); g.strokeStyle = "rgba(34,197,94,.55)"; g.setLineDash([6, 4]); g.beginPath(); g.moveTo(PL, ty); g.lineTo(W - PR, ty); g.stroke(); g.setLineDash([]);
+  g.fillStyle = "rgba(34,197,94,.08)"; g.fillRect(PL, Y(LTGT + 1), W - PL - PR, Y(LTGT - 1) - Y(LTGT + 1));
+  LD = null;
+  if (!hs || !hs.length) return;
+  const off = N - hs.length;
+  LD = {X, off, PL, PR, W, N};
+  const path = (k, col, w) => {
+    g.beginPath(); let pen = false;
+    hs.forEach((p, i) => { const v = p[k]; if (v === null || v < lo - 20) { pen = false; return; } const x = X(i + off), y = Y(v); pen ? g.lineTo(x, y) : g.moveTo(x, y); pen = true; });
+    g.strokeStyle = col; g.lineWidth = w; g.stroke();
+  };
+  path(0, css("--acc"), 1.2); path(1, css("--acc2"), 2.2);
+}
+$("#cLoud").addEventListener("pointermove", e => {
+  const hs = D && D.loud && D.loud.hist; if (!hs || !LD) return;
+  const r = e.target.getBoundingClientRect(), i = Math.round((e.clientX - r.left - LD.PL) / (LD.W - LD.PL - LD.PR) * (LD.N - 1)) - LD.off;
+  if (i < 0 || i >= hs.length) { $("#ldRead").hidden = true; return; }
+  $("#ldRead").hidden = false;
+  $("#ldRead").innerHTML = `−${NF((hs.length - 1 - i) / 2, 1)} s · M ${LU(hs[i][0])} · S ${LU(hs[i][1])} LUFS`;
+});
+$("#cLoud").addEventListener("pointerleave", () => $("#ldRead").hidden = true);
+
+/* ---------- image stéréo ---------- */
+let GN = null;
+function drawGon(d) {
+  const cv = $("#cGon"), r = devicePixelRatio || 1, w = cv.clientWidth;
+  if (!w) return;
+  if (!GN || GN.w !== w) { cv.width = cv.height = Math.round(w * r); GN = {w, g: cv.getContext("2d")}; GN.g.setTransform(r, 0, 0, r, 0, 0); }
+  const g = GN.g, c = w / 2, R = c - 8, gn = d && d.gonio;
+  g.fillStyle = "rgba(6,10,20,.42)"; g.fillRect(0, 0, w, w);            // rémanence : les tracés précédents s'effacent
+  g.strokeStyle = "rgba(255,255,255,.09)"; g.lineWidth = 1;
+  g.beginPath(); g.arc(c, c, R, 0, 7); g.moveTo(c, c - R); g.lineTo(c, c + R); g.moveTo(c - R, c); g.lineTo(c + R, c);
+  const q = R * Math.SQRT1_2; g.moveTo(c - q, c - q); g.lineTo(c + q, c + q); g.moveTo(c + q, c - q); g.lineTo(c - q, c + q); g.stroke();
+  g.fillStyle = COL.txt; g.font = "10.5px ui-monospace,Consolas,monospace"; g.textAlign = "center";
+  g.fillText("M", c, 12); g.fillText("G", c - q - 4, c - q - 2); g.fillText("D", c + q + 4, c - q - 2); g.fillText("S", w - 8, c - 4);
+  if (!gn || !gn.p.length) { $("#gnInfo").textContent = d && d.fmt && d.fmt.mono ? "flux mono" : "en attente du son"; return; }
+  const n = gn.p.length / 2, k = R / 1414;
+  g.fillStyle = css("--acc");
+  for (let i = 0; i < n; i++) {
+    const L = gn.p[i], Rr = gn.p[n + i];
+    g.fillRect(c + (Rr - L) * Math.SQRT1_2 * k - 1, c - (L + Rr) * Math.SQRT1_2 * k - 1, 2, 2);
+  }
+  $("#gnInfo").textContent = `échelle : crête ${NF(gn.scale)} dBFS`;
+}
+function stereoSide(d) {
+  const b = d.balance || {}, dl = d.delay;
+  const v = b.fast !== null && b.fast !== undefined ? b.fast : null;
+  $("#cbMark").style.left = (v === null ? 50 : (v + 1) * 50) + "%";
+  $("#cbMark").style.opacity = v === null ? .25 : 1;
+  $("#cbVal").innerHTML = v === null ? "—" : `${sgn(v, 2)}<small>${v < -0.2 ? "opposition de phase" : v < 0.2 ? "voies indépendantes" : v > 0.95 ? "presque mono" : "stéréo"}</small>`;
+  if (d.fmt && d.fmt.mono) { $("#dlVal").innerHTML = "—"; $("#dlSub").textContent = "flux mono"; return; }
+  if (!dl || dl.us === null || dl.us === undefined) {
+    $("#dlVal").innerHTML = "—";
+    $("#dlSub").textContent = dl ? `voies trop peu semblables (cohérence ${NF(dl.coh, 2)}) : il faut un même son sur les deux voies` : "en attente du son";
+    return;
+  }
+  const a = Math.abs(dl.us);
+  $("#dlVal").innerHTML = Math.abs(dl.samples) < 0.01 ? `0<small>µs · voies alignées</small>` : `${NF(a, a < 10 ? 2 : 1)}<small>µs · ${dl.us > 0 ? "D" : "G"} en retard</small>`;
+  $("#dlSub").textContent = `${sgn(dl.samples, 2)} échantillon · cohérence ${NF(dl.coh, 2)}` + (dl.inverted ? " · voies en opposition de phase" : "") +
+    (d.emitter && d.emitter.lr_fix ? " · trame I2S corrigée par le moteur" : "");
+}
+
 function toneTable(d) {
   const t = d.snr ? d.snr.tone : [null, null];
   if (!t || (!t[0] && !t[1])) { $("#toneT").innerHTML = `<tr><td colspan="3" class="muted" style="font-family:inherit">Aucun sinus dominant détecté.</td></tr>`; return; }
@@ -473,6 +631,7 @@ function render() {
     const l = d.level;
     $("#nRms").innerHTML = pair(l.rms1); $("#nPk").innerHTML = pair(l.peak1); $("#nMax").innerHTML = pair(l.max); $("#nCrest").innerHTML = pair(l.crest, "dB");
   }
+  loudCard(d); stereoSide(d);
   tiles(d);
   if (d.spec) {
     $("#spInfo").textContent = `${d.spec.n} points · résolution ${NF(d.spec.res, 1)} Hz`;
@@ -481,7 +640,7 @@ function render() {
       else for (let i = 0; i < hold.l.length; i++) { hold.l[i] = Math.max(hold.l[i], d.spec.l[i]); hold.r[i] = Math.max(hold.r[i], d.spec.r[i]); }
     }
   }
-  drawSpec(); drawHum(); drawHist(); drawXt(); toneTable(d);
+  drawSpec(); drawHum(); drawHist(); drawXt(); drawLoud(); drawGon(d); toneTable(d);
   $("#humHint").style.color = d.hum && d.hum.during_signal ? "#fcd34d" : "";
 }
 async function poll() {
@@ -500,7 +659,7 @@ async function cmd(c, label) {
     if (!r.ok) throw new Error("HTTP " + r.status);
   } catch (e) { alert(label + " : " + e.message); }
 }
-$("#bReset").onclick = () => { hold = null; MH.forEach(h => h.v = MMIN); cmd("reset", "Remise à zéro"); };
+$("#bReset").onclick = () => { if (confirm("Remettre à zéro crêtes, saturations, diaphonie, sonie intégrée et LRA ?")) { hold = null; MH.forEach(h => h.v = MMIN); cmd("reset", "Remise à zéro"); } };
 $("#bNoise").onclick = () => { if (confirm("Coupez la source (ou mettez-la en pause), puis OK : le bruit de fond est mesuré pendant 5 s.")) cmd("noise", "Mesure du bruit"); };
 $("#bAuto").onclick = () => cmd("noise_auto", "Estimation automatique");
 $("#spHold").onclick = () => { holdOn = !holdOn; hold = null; $("#spHold").classList.toggle("on", holdOn); drawSpec(); };

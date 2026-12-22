@@ -1,11 +1,14 @@
 """Analyse audio : mesures de l'entrée ligne (flux de l'émetteur, après le gain d'entrée et l'égaliseur), affichées
 sur une page dédiée et résumées dans la carte du plugin.
 
-Mesures : niveaux RMS et crête (dBFS), rapport signal/bruit, saturation, déséquilibre gauche/droite, composante
-continue, spectre FFT, ronflement secteur (50 ou 60 Hz et harmoniques) et diaphonie entre canaux.
+Mesures : niveaux RMS et crête (dBFS), sonie EBU R128 (momentanée, court terme, intégrée, plage LRA) et crête vraie
+(dBTP), rapport signal/bruit et plage dynamique (bruit de 20 Hz à 20 kHz et pondéré A, comme AES17), saturation,
+déséquilibre gauche/droite, image stéréo (goniomètre, corrélation, écart de temps entre voies), composante continue,
+spectre FFT, ronflement secteur (50 ou 60 Hz et harmoniques) et diaphonie entre canaux.
 
 Conventions : valeur efficace (RMS) en dBFS, comme les vumètres d'AudioPiTx (un sinus pleine échelle vaut
-−3,01 dBFS RMS) ; spectre et raies (ronflement, sinus de test) en amplitude : un sinus pleine échelle vaut 0 dBFS.
+−3,01 dBFS RMS) ; spectre et raies (ronflement, sinus de test) en amplitude : un sinus pleine échelle vaut 0 dBFS ;
+sonie en LUFS (ITU-R BS.1770-4 : un sinus de 1 kHz à 0 dBFS sur une voie vaut −3,01 LUFS).
 """
 import json, math, os, queue, threading, time
 from collections import deque
@@ -24,6 +27,7 @@ THRESHOLD = ap.setting("THRESHOLD_DB", -50.0, float)
 DC_ALERT = ap.setting("DC_ALERT_DB", -60.0, float)
 HUM_ALERT = ap.setting("HUM_ALERT_DB", -90.0, float)
 IMB_ALERT = ap.setting("IMBALANCE_DB", 1.0, float)
+TP_ALERT = ap.setting("TP_ALERT_DB", -1.0, float)
 WEB_PORT = ap.setting("WEB_PORT", 8941, int)
 PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "page.html")
 STATE_FILE = os.path.join(ap.STATE_DIR, "analyse.json")
@@ -41,6 +45,7 @@ N_HARM = 20                     # ronflement : fondamental et harmoniques jusqu'
 OCTAVES = (31.5, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000)
 VIEW_S = 20                     # page ouverte : dernière demande il y a moins de 20 s (analyse complète)
 FLOOR_DB = -200.0
+GONIO_PTS = 400                 # goniomètre : paires d'échantillons envoyées à la page (sur les 100 dernières ms)
 
 
 def db10(p):
@@ -49,6 +54,13 @@ def db10(p):
 
 def db20(a):
     return 20 * math.log10(a) if a > 1e-10 else FLOOR_DB
+
+
+def a_weight2(f):
+    """Pondération A (CEI 61672) en puissance : |A(f)|², 1 à 1 kHz."""
+    f2 = np.asarray(f, float) ** 2
+    ra = 12194.0 ** 2 * f2 ** 2 / ((f2 + 20.6 ** 2) * np.sqrt((f2 + 107.7 ** 2) * (f2 + 737.9 ** 2)) * (f2 + 12194.0 ** 2))
+    return (ra * 10 ** (2.0 / 20)) ** 2
 
 
 def r1(x):
@@ -70,6 +82,272 @@ def since(t):
         return "jamais"
     d = time.time() - t
     return f"il y a {d:.0f} s" if d < 120 else f"il y a {d / 60:.0f} min" if d < 7200 else time.strftime("%d/%m %H:%M", time.localtime(t))
+
+
+# ---------------------------------------------------------------- sonie, crête vraie
+
+def k_filter(freqs, rate):
+    """Réponse complexe de la pondération K (ITU-R BS.1770-4) : plateau de +4 dB dans l'aigu puis passe-haut RLB.
+    Coefficients recalculés pour la fréquence d'échantillonnage, comme libebur128 (à 48 kHz : ceux de la norme)."""
+    f0, G, Q = 1681.974450955533, 3.999843853973347, 0.7071752369554196
+    K = math.tan(math.pi * f0 / rate)
+    Vh = 10 ** (G / 20)
+    Vb = Vh ** 0.4996667741545416
+    a0 = 1 + K / Q + K * K
+    pb = ((Vh + Vb * K / Q + K * K) / a0, 2 * (K * K - Vh) / a0, (Vh - Vb * K / Q + K * K) / a0)
+    pa = (1.0, 2 * (K * K - 1) / a0, (1 - K / Q + K * K) / a0)
+    f0, Q = 38.13547087602444, 0.5003270373238773
+    K = math.tan(math.pi * f0 / rate)
+    a0 = 1 + K / Q + K * K
+    rb, ra = (1.0, -2.0, 1.0), (1.0, 2 * (K * K - 1) / a0, (1 - K / Q + K * K) / a0)
+    z = np.exp(-2j * np.pi * np.asarray(freqs, float) / rate)           # z⁻¹ sur le cercle unité
+    ev = lambda c: c[0] + c[1] * z + c[2] * z * z
+    return ev(pb) / ev(pa) * ev(rb) / ev(ra)
+
+
+def lufs(e):
+    return -0.691 + 10 * math.log10(e) if e > 1e-20 else FLOOR_DB
+
+
+class Loudness:
+    """Sonie ITU-R BS.1770-4 / EBU R128 : momentanée (400 ms), court terme (3 s), intégrée (blocs de 400 ms tous
+    les 100 ms ; portes absolue −70 LUFS et relative −10 LU), plage de sonie LRA (EBU Tech 3342 : valeurs court terme,
+    portes −70 LUFS et −20 LU, du 10e au 95e centile). Intégrée et LRA par histogrammes de 0,1 LU : mémoire fixe
+    quelle que soit la durée.
+
+    Pondération K dans le domaine fréquentiel, en deux parts complémentaires (en puissance) qui se raccordent entre
+    150 et 400 Hz. Au-dessus, une FFT du bloc de 100 ms (sans sa droite de tendance) : la pondération y est assez
+    douce pour que le spectre du bloc donne la puissance filtrée ; il est pris sur la différence première du signal,
+    où le grave, atténué de 60 dB, ne déborde plus sur l'aigu. En dessous, là où le passe-haut RLB la fait varier
+    vite, le grave est décimé vers ~3 kHz (filtre polyphase) puis filtré exactement, avec les 100 ms qui
+    précèdent. Un tiers du calcul d'un filtrage exact sur toute la bande (une FFT de 100 ms par bloc)."""
+    LO, BIN, NB = -70.0, 0.1, 800          # de −70 à +10 LUFS
+
+    @staticmethod
+    def _xover(f):
+        """Part du grave (en puissance) : 1 sous 150 Hz, 0 au-dessus de 400 Hz, raccord en cosinus (échelle log)."""
+        u = np.clip(np.log(np.maximum(f, 1e-9) / 150.0) / math.log(400 / 150), 0, 1)
+        return 0.5 + 0.5 * np.cos(np.pi * u)
+
+    def __init__(self, rate, block, mono):
+        self.ch = 1 if mono else 2
+        self.n = block
+        f = np.fft.rfftfreq(block, 1.0 / rate)
+        # l'aigu est lu sur la différence première du signal (x[n] − x[n−1]) : le grave y est atténué de 60 dB et ne
+        # déborde plus sur les cases de l'aigu (fenêtre rectangulaire) ; les poids la compensent exactement
+        dif = np.abs(1 - np.exp(-2j * np.pi * f / rate)) ** 2
+        w = np.abs(k_filter(f, rate)) ** 2 * (1 - self._xover(f)) * 2 / block ** 2 / np.maximum(dif, 1e-30)
+        w[0] = 0.0
+        if block % 2 == 0:
+            w[-1] /= 2
+        self.w_hi = w
+        # grave : décimation par D vers ~3 kHz, filtre polyphase (Kaiser, plat jusqu'à 400 Hz, tout ce qui se
+        # replierait sous 400 Hz atténué de plus de 70 dB)
+        D = self.D = max(d for d in range(1, max(1, int(rate // 3000)) + 1) if block % d == 0)
+        self.m = block // D                                       # échantillons du grave par bloc
+        self.p = self.m                                           # contexte : 100 ms
+        stop = rate / D - 400.0
+        taps = int(math.ceil((70 - 8) / (2.285 * 2 * math.pi * (stop - 400.0) / rate) / D)) * D if D > 1 else D
+        t = np.arange(taps) - (taps - 1) / 2
+        fc = (400.0 + stop) / 2 / rate
+        h = 2 * fc * np.sinc(2 * fc * t) * np.kaiser(taps, 6.8) if D > 1 else np.ones(1)
+        h /= h.sum()
+        self.taps = taps
+        self.hp = h.reshape(-1, D)                                # filtre polyphase : (K, D)
+        fl = np.fft.rfftfreq(self.m + self.p, D / rate)
+        Hd = (np.exp(-2j * np.pi * np.outer(fl / rate, np.arange(taps))) @ h) * np.exp(2j * np.pi * fl / rate * (taps - 1) / 2)
+        # le raccord est à phase nulle : retardé de 10 ms, sa réponse devient causale et ne se replie pas dans le bloc ;
+        # l'aigu est retardé d'autant (plus le retard du filtre de décimation) : les deux parts lisent le même instant
+        self.dly = int(round(0.01 * rate + (taps - 1) / 2))
+        tau = self.dly - (taps - 1) / 2                           # retard à ajouter au grave (en échantillons)
+        self.H_lo = k_filter(fl, rate) * np.sqrt(self._xover(fl)) / Hd.real * np.exp(-2j * np.pi * fl * tau / rate)
+        self.w2 = np.repeat(self.w_hi, 2)                         # poids sur la vue réelle du spectre (ré, im)
+        self.reset()
+
+    def reset(self):
+        self.ctx = None                        # derniers échantillons (moyennes glissantes du grave)
+        self.prev = None                       # grave décimé du bloc précédent (contexte du filtrage exact)
+        self.was_quiet = False                 # bloc précédent sous −75 LUFS (calcul sauté)
+        self.z = np.zeros(30)                  # puissance pondérée de chaque bloc de 100 ms (somme des voies)
+        self.nz = 0
+        self.hi = np.zeros((2, self.NB))       # intégrée : nombre de blocs de 400 ms, somme de leurs puissances
+        self.hs = np.zeros((2, self.NB))       # LRA : de même pour les valeurs court terme
+        self.m_max = self.s_max = None
+        self.hist = deque(maxlen=120)          # (momentanée, court terme) toutes les 0,5 s : 60 s
+        self.t0 = time.time()
+
+    def _bin(self, h, e):
+        v = lufs(e)
+        if v < self.LO:
+            return
+        k = min(self.NB - 1, int((v - self.LO) / self.BIN))
+        h[0, k] += 1
+        h[1, k] += e
+
+    def add(self, x, ms):
+        """x : bloc (voies, n) ; ms : sa puissance par voie (déjà calculée pour les niveaux)."""
+        c, D = self.ch, self.D
+        x = x[:c]
+        T = self.taps
+        if self.ctx is None:
+            self.ctx = np.zeros((c, T - D))
+            self.prev = np.zeros((c, self.p))
+            self.hbuf = np.zeros((c, self.dly + 1))
+        e0 = 2.6 * float(sum(ms[:c]))                            # la pondération K ne gagne pas plus de 4,1 dB
+        quiet = lufs(e0) < self.LO - 5
+        skip, self.was_quiet = quiet and self.was_quiet, quiet  # le bloc d'après porte encore le retard du précédent
+        if skip:
+            # silence (bruit de fond) : sonie sous la porte absolue, pas de calcul ; contextes tenus à jour
+            self.hbuf = x[:, -(self.dly + 1):].copy()
+            if T > D:
+                self.ctx = x[:, x.shape[1] - (T - D):].copy()
+            self.prev[:] = 0.0
+            self._push(e0)
+            return
+        # aigu : spectre de la différence première du bloc, retardé comme le grave
+        xa = np.concatenate((self.hbuf, x), axis=1)
+        self.hbuf = xa[:, -(self.dly + 1):]
+        X = np.fft.rfft(np.diff(xa[:, :self.n + 1], axis=1), axis=1)
+        Xv = X.view(np.float64)
+        e = float(((Xv * Xv) @ self.w2).sum())
+        # grave : décimé (u[m] = somme h[j] · x[m·D + j], filtre polyphase), puis filtrage exact avec 100 ms de
+        # contexte
+        K = self.hp.shape[0]
+        v = np.concatenate((self.ctx, x), axis=1) if T > D else x
+        if T > D:
+            self.ctx = x[:, x.shape[1] - (T - D):].copy()
+        V = np.lib.stride_tricks.sliding_window_view(v.reshape(c, self.m + K - 1, D), K, axis=1)   # (c, m, D, K)
+        u = np.einsum("cmdk,kd->cm", V, self.hp)
+        seg = np.concatenate((self.prev, u), axis=1)
+        self.prev = u[:, -self.p:]
+        y = np.fft.irfft(np.fft.rfft(seg, axis=1) * self.H_lo, self.m + self.p, axis=1)[:, self.p:]
+        e += float(np.einsum("ij,ij->", y, y)) / self.m
+        self._push(e)
+
+    def _push(self, e):
+        self.z[self.nz % 30] = e
+        self.nz += 1
+        m = self.momentary_e()
+        if m is not None:
+            self._bin(self.hi, m)
+            self.m_max = max(self.m_max or FLOOR_DB, lufs(m))
+        s = self.short_e()
+        if s is not None:
+            self._bin(self.hs, s)
+            self.s_max = max(self.s_max or FLOOR_DB, lufs(s))
+        if self.nz % 5 == 0:
+            self.hist.append((r1(lufs(m)) if m is not None else None, r1(lufs(s)) if s is not None else None))
+
+    def momentary_e(self):
+        if self.nz < 4:
+            return None
+        i = np.arange(self.nz - 4, self.nz) % 30
+        return float(self.z[i].mean())
+
+    def short_e(self):
+        return float(self.z.mean()) if self.nz >= 30 else None
+
+    def _gated(self, h, rel):
+        """Moyenne des blocs au-dessus de la porte relative (rel LU sous la moyenne des blocs au-dessus de −70 LUFS) :
+        (premier compartiment gardé, énergie moyenne) ou None."""
+        n = h[0].sum()
+        if n <= 0:
+            return None, None
+        thr = lufs(h[1].sum() / n) + rel
+        k0 = max(0, int(math.floor((thr - self.LO) / self.BIN - 0.5)) + 1)   # compartiments dont le centre dépasse
+        nn = h[0, k0:].sum()
+        return (k0, h[1, k0:].sum() / nn) if nn > 0 else (None, None)
+
+    def integrated(self):
+        _, e = self._gated(self.hi, -10.0)
+        return lufs(e) if e else None
+
+    def lra(self):
+        k0, e = self._gated(self.hs, -20.0)
+        if k0 is None:
+            return None
+        c = np.cumsum(self.hs[0, k0:])
+        lo = k0 + int(np.searchsorted(c, 0.10 * c[-1]))
+        hi = k0 + int(np.searchsorted(c, 0.95 * c[-1]))
+        return (hi - lo) * self.BIN
+
+    def summary(self):
+        m, s = self.momentary_e(), self.short_e()
+        return {"m": r1(lufs(m)) if m is not None else None, "s": r1(lufs(s)) if s is not None else None,
+                "i": r1(self.integrated()), "lra": r1(self.lra()), "m_max": r1(self.m_max), "s_max": r1(self.s_max),
+                "since": self.t0}
+
+
+class TruePeak:
+    """Crête vraie (ITU-R BS.1770-4, annexe 2) : le signal entre les échantillons, interpolé (sinus cardinal à fenêtre
+    de Kaiser, 24 points) à 4 fois la fréquence d'échantillonnage à 44,1 et 48 kHz, 2 fois à 88,2 et 96 kHz (au moins
+    176 kHz). Calculée seulement autour des sommets du signal (maxima locaux à moins de 4 dB de la crête du bloc), et
+    seulement quand la crête échantillon du bloc dépasse le seuil d'alerte moins 6 dB (−7 dBFS par défaut) : au-dessous,
+    la crête vraie ne peut pas atteindre le seuil et la crête échantillon est donnée. Un bloc de retard (il faut les
+    échantillons qui suivent)."""
+    T = 24
+
+    def __init__(self, rate, mono):
+        self.gate = 10 ** (min(TP_ALERT - 6.0, -6.0) / 20)      # au-dessous, crête vraie < seuil d'alerte
+        self.ch = 1 if mono else 2
+        self.os = 4 if rate < 80000 else 2 if rate < 160000 else 1
+        T = self.T
+        mu = np.arange(1, self.os) / self.os
+        t = mu[:, None] - np.arange(-T // 2 + 1, T // 2 + 1)[None, :]
+        w = np.i0(7.0 * np.sqrt(np.clip(1 - (t / (T / 2)) ** 2, 0, None))) / np.i0(7.0)
+        C = np.sinc(t) * w
+        self.C = (C / C.sum(axis=1, keepdims=True)).T          # (T, os − 1)
+        self.prev = self.prev_pk = None
+        self.reset()
+
+    def reset(self):
+        self.max, self.max_t = 0.0, None
+        self.recent = deque(maxlen=10)                          # crête vraie des dix derniers blocs (1 s)
+        self.over, self.over_t, self.over_db = 0, None, None
+
+    def add(self, x, pk, now):
+        """x : bloc (voies, n) ; pk : sa crête échantillon par voie. Traite le bloc précédent (il faut les T
+        échantillons qui le suivent)."""
+        c, T = self.ch, self.T
+        prev, ppk = self.prev, self.prev_pk
+        self.prev, self.prev_pk = x[:c], pk[:c].copy()
+        if prev is None:
+            self.tail = np.zeros((c, T))
+            return
+        tp = ppk.astype(float)
+        if self.os > 1 and ppk.max() >= self.gate:
+            Y = np.concatenate((self.tail, prev, x[:c, :T]), axis=1)    # [T d'avant, bloc, T d'après]
+            n = prev.shape[1]
+            for k in range(c):
+                if ppk[k] < self.gate:
+                    continue
+                a = np.abs(Y[k])
+                i = np.flatnonzero(a[T:T + n] >= 0.63 * ppk[k]) + T     # près de la crête (4 dB)
+                i = i[(a[i] >= a[i - 1]) & (a[i] >= a[i + 1])]          # sommets
+                if not len(i):
+                    continue
+                bases = np.concatenate((i - 1, i)) - (T // 2 - 1)
+                W = np.lib.stride_tricks.sliding_window_view(Y[k], T)[bases]
+                tp[k] = max(ppk[k], float(np.abs(W @ self.C).max()))
+        self.tail = prev[:, -T:]
+        v = float(tp.max())
+        if c == 1:
+            tp = np.array([v, v])
+        self.recent.append(tp)
+        if v > self.max:
+            self.max, self.max_t = v, now
+        if db20(v) >= TP_ALERT:
+            self.over += 1
+            if self.over_t is None or now - self.over_t >= CLIP_RECENT_S or db20(v) > self.over_db:
+                self.over_db = db20(v)
+            self.over_t = now
+
+    def summary(self, now):
+        r = np.max(np.array(self.recent), axis=0) if self.recent else None
+        return {"now": [r1(db20(v)) for v in r] if r is not None else None, "max": r1(db20(self.max)),
+                "max_t": self.max_t, "over": self.over, "over_t": self.over_t, "over_db": r1(self.over_db),
+                "os": self.os,
+                "recent_over": self.over_t is not None and now - self.over_t < CLIP_RECENT_S}
 
 
 # ---------------------------------------------------------------- diaphonie
@@ -188,6 +466,12 @@ class Analyzer:
         self.ring, self.ring_frames = deque(), 0
         self.pos, self.gap_pos = 0, -10 ** 12                     # trames analysées ; position du dernier trou
         self.noise_ref = None
+        self.loud = Loudness(rate, self.block, self.mono)
+        self.tp = TruePeak(rate, self.mono)
+        # bruit de 20 Hz à 20 kHz et pondéré A (AES17), sur le spectre : poids de chaque case (puissance)
+        f = self.freqs
+        self.w20 = ((f >= 20) & (f <= 20000)) * self.pow_k
+        self.wA = self.w20 * a_weight2(f)
         self.reset()
 
     def reset(self):
@@ -209,6 +493,13 @@ class Analyzer:
         self.noise_meas = None
         self.last = None
         self.lost = 0
+        self.corr_t = None
+        self.loud.reset()
+        self.tp.reset()
+        self.quiet = None                               # spectre moyen des silences (bruit de fond, AES17)
+        self.quiet_n, self.quiet_t, self.floor_c = 0, None, None
+        self.cross = None                               # interspectre G/D moyen (écart de temps entre voies)
+        self.delay = None
 
     # ------------------------------------------------ réception
     def gap(self, packets):
@@ -276,6 +567,9 @@ class Analyzer:
                 self.single_t = now
             else:
                 self.corr.append((float(x[0] @ x[1]) / n, float(ms[0]), float(ms[1])))
+                self.corr_t = now
+        self.loud.add(x, ms)
+        self.tp.add(x, pk, now)
         self.last = (ms, pk)
         if self.noise_meas is not None:
             nm = self.noise_meas
@@ -285,6 +579,10 @@ class Analyzer:
                 v = nm["sum"] / nm["n"]
                 self.noise_ref = {"ms": [float(v[0]), float(v[1])], "t": now,
                                   "fmt": [self.rate, self.bits, self.ch]}
+                if nm["k"]:
+                    S = nm["psd"] / nm["k"]
+                    self.noise_ref["ms20"] = (S @ self.w20).tolist()
+                    self.noise_ref["msA"] = (S @ self.wA).tolist()
                 self.noise_meas = None
                 save_state(self)
                 ap.log(f"Bruit de fond de référence : G {db10(v[0]):.1f} · D {db10(v[1]):.1f} dBFS RMS")
@@ -369,12 +667,90 @@ class Analyzer:
                 if self._changed(m2[c], self.spec_slow[c]):
                     self.spec_slow[c] = m2[c]
             self.spec_slow += 0.08 * (m2 - self.spec_slow)
+        ms = (seg * seg).mean(axis=1)
+        lv = [db10(ms[0]), db10(ms[1])]
+        self._noise_spec(m2, lv)
         if not self.mono:
-            ms = (seg * seg).mean(axis=1)
-            lv = [db10(ms[0]), db10(ms[1])]
             for d in (0, 1):
                 if lv[d] >= THRESHOLD and lv[1 - d] <= lv[d] - XT_GAP_DB:
                     self.xt[d].add(X[d], X[1 - d], lv[d])
+            if min(lv) >= THRESHOLD and abs(lv[0] - lv[1]) < XT_GAP_DB:
+                self._cross(X)
+
+    # ------------------------------------------------ bruit de fond (AES17), écart de temps entre voies
+    def _floor_est(self):
+        """Bruit de fond estimé (dBFS RMS par voie) : 5 % des blocs de silence les plus calmes de la dernière minute
+        (recalculé une fois par seconde)."""
+        if self.floor_c is not None and self.hist_n - self.floor_c[0] < 10:
+            return self.floor_c[1]
+        h = self.hist[:min(self.hist_n, len(self.hist))]
+        q = h[h[:, 5] == 0]
+        v = [db10(float(np.percentile(q[:, 1 + c], 5))) for c in (0, 1)] if len(q) >= 2 / BLOCK_S else None
+        self.floor_c = (self.hist_n, v)
+        return v
+
+    def _noise_spec(self, m2, lv):
+        """Spectre du bruit de fond : pendant la mesure de référence, ou sur les trames de silence pas plus fortes de
+        2 dB que le bruit estimé (un passage calme de la musique ne compte pas). Donne le bruit de 20 Hz à 20 kHz et
+        pondéré A, sans le bruit au-delà de 20 kHz qui compte dans le RMS du bloc à 96 kHz."""
+        nm = self.noise_meas
+        if nm is not None:
+            nm["psd"] = nm["psd"] + m2
+            nm["k"] += 1
+            return
+        if max(lv) >= THRESHOLD:
+            return
+        fl = self._floor_est()
+        if fl is None or max(lv[c] - fl[c] for c in (0, 1)) > 2.0:
+            return
+        self.quiet = m2.copy() if self.quiet is None else self.quiet + 0.1 * (m2 - self.quiet)
+        self.quiet_n += 1
+        self.quiet_t = time.time()
+
+    def _cross(self, X):
+        """Interspectre moyen D/G (oubli exponentiel, ~10 trames), quand les deux voies ont du son."""
+        now = time.time()
+        if self.cross is None or now - self.cross_t > 15:
+            k = len(self.freqs)
+            self.cross = [np.zeros(k, complex), np.zeros(k), np.zeros(k)]
+            self.cross_n = 0
+        c, lam = self.cross, 0.9
+        c[0] = lam * c[0] + X[1] * np.conj(X[0])
+        c[1] = lam * c[1] + (X[0].real ** 2 + X[0].imag ** 2)
+        c[2] = lam * c[2] + (X[1].real ** 2 + X[1].imag ** 2)
+        self.cross_n += 1
+        self.cross_t = now
+
+    def delay_now(self):
+        """Écart de temps de la voie droite sur la gauche, sur le son commun aux deux : retard entier par le pic de
+        l'intercorrélation (GCC-PHAT, ± 2 ms), puis fraction d'échantillon par la pente de la phase de l'interspectre,
+        pondérée par la cohérence (cases de 200 Hz à 16 kHz où elle dépasse 0,6). Le décalage d'un échantillon d'une
+        trame I2S se voit ainsi sur la musique : 10,4 µs à 96 kHz."""
+        if self.cross is None or self.cross_n < 8:
+            return None
+        sxy, sxx, syy = self.cross
+        f = self.freqs
+        band = (f >= 200) & (f <= min(16000.0, self.fmax))
+        den = sxx * syy
+        coh = np.where(den > 0, (sxy.real ** 2 + sxy.imag ** 2) / np.maximum(den, 1e-300), 0.0)
+        good = band & (coh >= 0.6)
+        out = {"coh": round(float(coh[band].mean()), 3), "us": None, "samples": None, "inverted": False,
+               "age": round(time.time() - self.cross_t, 1)}
+        if good.sum() < 30:
+            return out
+        G = np.zeros(len(f), complex)
+        G[good] = sxy[good] / np.abs(sxy[good])
+        r = np.fft.irfft(G, self.n)
+        L = int(0.002 * self.rate)
+        rr = np.concatenate((r[-L:], r[:L + 1]))
+        i = int(np.argmax(np.abs(rr)))
+        lag, inv = i - L, rr[i] < 0
+        ph = np.angle(sxy[good] * np.exp(2j * np.pi * f[good] * lag / self.rate) * (-1 if inv else 1))
+        w = coh[good] / np.maximum(1 - coh[good], 1e-3)
+        frac = -float((w * f[good] * ph).sum() / (2 * np.pi * (w * f[good] ** 2).sum())) * self.rate
+        tau = lag + frac
+        out.update(us=round(tau / self.rate * 1e6, 2), samples=round(tau, 3), inverted=bool(inv))
+        return out
 
     def _changed(self, now, slow, band=None, ratio=2.0, peak=True):
         """Le spectre de cette trame diffère-t-il nettement de la moyenne lente : puissance dans la bande changée de
@@ -562,10 +938,20 @@ class Analyzer:
         # rapport signal/bruit : bruit de fond (référence mesurée, sinon 5 % des moments de silence les plus calmes
         # de la dernière minute : il en faut au moins 2 s) et signal (moyenne des blocs au-dessus du seuil)
         snr = {"signal": [None, None], "noise": [None, None], "snr": [None, None], "dyn": [None, None],
-               "src": None, "ref_t": None, "measuring": None, "silence": False, "tone": [None, None]}
+               "src": None, "ref_t": None, "measuring": None, "silence": False, "tone": [None, None],
+               "noise20": [None, None], "noiseA": [None, None], "dyn20": [None, None], "dynA": [None, None],
+               "band_t": None}
         if self.noise_meas is not None:
             snr["measuring"] = round(self.noise_meas["n"] * BLOCK_S / NOISE_REF_S, 2)
         ref = self.noise_ref if self.noise_ref and self.noise_ref.get("fmt") == [self.rate, self.bits, self.ch] else None
+        # bruit de 20 Hz à 20 kHz et pondéré A : référence mesurée, sinon spectre des derniers silences
+        n20 = nA = None
+        if ref and ref.get("ms20"):
+            n20, nA = ref["ms20"], ref["msA"]
+            snr["band_t"] = ref["t"]
+        elif self.quiet is not None and self.quiet_n >= 5:
+            n20, nA = (self.quiet @ self.w20).tolist(), (self.quiet @ self.wA).tolist()
+            snr["band_t"] = self.quiet_t
         act = h[:, 5] > 0
         nquiet = len(h) - int(act.sum())
         for c in (0, 1):
@@ -578,8 +964,12 @@ class Analyzer:
             sig = float(h[act, 1 + c].mean()) if act.any() else None
             snr["noise"][c] = r1(db10(noise)) if noise is not None else None
             snr["signal"][c] = r1(db10(sig)) if sig else None
-            if noise and sig:
-                snr["snr"][c] = r1(db10(sig) - db10(noise))
+            if n20 and n20[c] > 0:
+                snr["noise20"][c], snr["noiseA"][c] = r1(db10(n20[c])), r1(db10(nA[c]))
+                snr["dyn20"][c], snr["dynA"][c] = r1(-3.01 - db10(n20[c])), r1(-3.01 - db10(nA[c]))
+            nb = n20[c] if n20 and n20[c] > 0 else noise              # signal/bruit : bruit dans la bande audio
+            if nb and sig:
+                snr["snr"][c] = r1(db10(sig) - db10(nb))
             if noise:
                 snr["dyn"][c] = r1(-3.01 - db10(noise))          # sinus pleine échelle / bruit de fond
             if not light:
@@ -593,7 +983,11 @@ class Analyzer:
                        "recent": [t is not None and now - t < CLIP_RECENT_S for t in self.clip_last]}
 
         bal = {"db": None, "corr": None, "active_s": round(len(self.corr) * BLOCK_S, 1),
-               "single": self.single_t is not None and now - self.single_t < 2 and not self.corr}
+               "single": self.single_t is not None and now - self.single_t < 2 and not self.corr, "fast": None}
+        if self.corr and self.corr_t and now - self.corr_t < 0.5:
+            fx, fxx, fyy = np.sum(list(self.corr)[-3:], axis=0).tolist()      # 300 ms : corrélateur de phase
+            if fxx > 0 and fyy > 0:
+                bal["fast"] = round(fx / math.sqrt(fxx * fyy), 3)
         if self.corr and not self.mono:
             sxy, sxx, syy = np.sum(self.corr, axis=0).tolist()
             if sxx > 0 and syy > 0:
@@ -607,8 +1001,20 @@ class Analyzer:
                      "alert": [db20(abs(v)) >= DC_ALERT for v in dc]}
         out["hum"] = self.hum
         out["xt"] = [None, None] if self.mono else [x.result(self.freqs, self.fmin, self.fmax) for x in self.xt]
+        out["loud"] = self.loud.summary()
+        out["tp"] = self.tp.summary(now)
         if light:
             return out
+        out["loud"]["hist"] = list(self.loud.hist)
+        if not self.mono:
+            if self.delay is None or now - self.delay[0] >= 1:
+                self.delay = (now, self.delay_now())
+            out["delay"] = self.delay[1]
+            seg = self._tail(self.block)
+            p = seg[:, np.linspace(0, seg.shape[1] - 1, GONIO_PTS).astype(int)]
+            sc = float(np.abs(p).max())
+            out["gonio"] = {"scale": r1(db20(sc)),
+                            "p": np.round(p / sc * 1000).astype(int).ravel().tolist() if sc > 1e-7 else []}
 
         # spectre (maximum de chaque intervalle de fréquence, amplitude en dBFS) et historique des niveaux
         sp = self.spec_fast
@@ -701,6 +1107,10 @@ def alerts(s):
         out.append(["warn", f"Déséquilibre : voie {'gauche' if b['db'] > 0 else 'droite'} plus forte de {fr(abs(b['db']))} dB"])
     if b.get("corr") is not None and b["corr"] < -0.3 and not b.get("single"):
         out.append(["warn", f"Canaux en opposition de phase ? (corrélation {fr(b['corr'], 2)})"])
+    tp = s.get("tp")
+    if tp and tp.get("recent_over"):
+        out.append(["warn", f"Crête vraie à {fr(tp['over_db'])} dBTP (au-dessus de {fr(TP_ALERT)} dBTP) : risque de "
+                            "saturation à l'encodage (MP3) et dans les convertisseurs ; baisser le gain d'entrée"])
     hm = s.get("hum")
     if hm and hm.get("alert"):
         lv = max(v for v in hm["total"] if v is not None)
@@ -718,6 +1128,7 @@ def snapshot(an, light=False):
                     "eq_bypass": (lv.get("eq") or {}).get("bypass") if lv else None,
                     "lr_fix": bool(lv.get("lr_fix")) if lv else False}
     s["settings"] = {"threshold": THRESHOLD, "dc_alert": DC_ALERT, "hum_alert": HUM_ALERT, "imb_alert": IMB_ALERT,
+                     "tp_alert": TP_ALERT,
                      "mains": MAINS, "fft": an.n if an else FFT_SIZE, "xt_gap": XT_GAP_DB}
     s["alerts"] = alerts(s)
     s["t"] = time.time()
@@ -743,6 +1154,14 @@ def publish_status(s):
         return ap.status("En attente du son de l'émetteur", None)
     items = {"RMS": f"G {fr(lvl['rms1'][0])} · D {fr(lvl['rms1'][1])} dBFS",
              "Crête": f"G {fr(lvl['peak1'][0])} · D {fr(lvl['peak1'][1])} dBFS (max {fr(max(lvl['max']))})"}
+    ld, tp = s.get("loud") or {}, s.get("tp") or {}
+    if ld.get("i") is not None:
+        items["Sonie"] = f"intégrée {fr(ld['i'])} LUFS" + (f" · LRA {fr(ld['lra'])} LU" if ld.get("lra") is not None else "")
+    elif ld.get("s") is not None and ld["s"] > FLOOR_DB:
+        items["Sonie"] = f"court terme {fr(ld['s'])} LUFS"
+    if tp.get("max") is not None and tp["max"] > FLOOR_DB:
+        items["Crête vraie"] = f"max {fr(tp['max'])} dBTP" + (f" ({tp['over']} bloc(s) au-dessus de {fr(TP_ALERT)})"
+                                                              if tp.get("over") else "")
     sn = s["snr"]
     if sn["snr"][0] is not None:
         items["Signal/bruit"] = f"G {fr(sn['snr'][0])} · D {fr(sn['snr'][1])} dB" + (" (bruit de référence)" if sn["src"] == "ref" else "")
@@ -847,7 +1266,7 @@ def run_cmd(an, cmd):
         EMIT["in_clip"], EMIT["in_last"] = [0, 0], [None, None]
         ap.log("Compteurs remis à zéro")
     elif cmd == "noise":
-        an.noise_meas = {"sum": np.zeros(2), "n": 0}
+        an.noise_meas = {"sum": np.zeros(2), "n": 0, "psd": 0.0, "k": 0}
         ap.log(f"Mesure du bruit de fond de référence ({NOISE_REF_S} s)")
     elif cmd == "noise_auto":
         an.noise_ref = None
