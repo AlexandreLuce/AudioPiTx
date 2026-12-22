@@ -1,12 +1,17 @@
-"""Enregistreur : l'entrée ligne (après l'égaliseur) en fichiers WAV ou FLAC, téléchargeables depuis une petite page web.
+"""Enregistreur : l'entrée ligne (après l'égaliseur) en fichiers WAV ou FLAC, sur la carte SD ou sur une clé USB,
+téléchargeables depuis une petite page web.
 
-Exemple de plugin AudioPiTx : copie du flux audio (ap.Audio), niveaux, actions et page web à lui.
+Exemple de plugin AudioPiTx : copie du flux audio (ap.Audio), niveaux, actions, clé USB (ap.usb) et page web à lui.
 
 Commandes, depuis la carte du plugin ou sa page, sans arrêter le plugin :
 - Démarrer : enregistre tout de suite, dans tous les modes, jusqu'à « Arrêter » ;
 - Arrêter : termine le fichier en cours ; en automatique, le suivant commence au prochain son après un silence ;
 - Nouveau fichier : termine le fichier en cours et continue aussitôt dans un nouveau ;
-- Automatique : suspendre / reprendre le démarrage sur le son (le réglage « Démarrage » donne l'état au lancement).
+- Automatique : suspendre / reprendre le démarrage sur le son (le réglage « Démarrage » donne l'état au lancement) ;
+- Éjecter la clé USB : fichier en cours fermé, puis clé démontée par la page web (elle peut alors être retirée).
+
+Sur clé USB, si elle est éjectée ou retirée pendant un enregistrement, le fichier est fermé et l'enregistreur
+revient à l'arrêt (automatique suspendu) ; rien n'est alors écrit sur la carte SD à sa place.
 """
 import collections, html, os, re, shutil, struct, subprocess, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -14,6 +19,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import audiopitx_plugin as ap
 
 MODE = ap.setting("MODE", "signal")
+STORAGE = "usb" if ap.setting("STORAGE", "sd") == "usb" else "sd"
 FORMAT = "wav" if ap.setting("FORMAT", "flac") == "wav" else "flac"
 FLAC_LEVEL = min(8, max(0, ap.setting("FLAC_LEVEL", 5, int)))
 THRESHOLD = ap.setting("THRESHOLD_DB", -50.0, float)
@@ -23,9 +29,14 @@ MAX_SECONDS = ap.setting("MAX_MINUTES", 60.0, float) * 60
 MAX_BYTES = int(ap.setting("MAX_GB", 2.0, float) * 1e9)
 MIN_FREE = int(ap.setting("MIN_FREE_MB", 500.0, float) * 1e6)
 WEB_PORT = ap.setting("WEB_PORT", 8940, int)
-DIR = os.path.join(ap.STATE_DIR, "enregistrements")
+SD_DIR = os.path.join(ap.STATE_DIR, "enregistrements")
+USB_SUB = "Enregistrements"                 # dans le dossier AudioPiTx de la clé
+SUPPORTS = ("sd", "usb")
+SUP_NAME = {"sd": "carte SD", "usb": "clé USB"}
 NAME_RX = re.compile(r"^rec-\d{8}-\d{6}(-\d{1,3})?\.(wav|flac)$")
-COMMANDS = ("start", "stop", "split", "auto_on", "auto_off")
+COMMANDS = ("start", "stop", "split", "auto_on", "auto_off", "eject", "usb_mount")
+USB_TXT = {"none": "aucune branchée", "ejecting": "éjection en cours…", "ejected": "éjectée : elle peut être retirée",
+           "removed": "retirée sans être éjectée"}
 
 
 def fr(x, d=0):
@@ -37,11 +48,45 @@ def frg(x):
     return f"{x:g}".replace(".", ",").replace("-", "\u2212")
 
 
-def new_name(ext):
+USB = {"info": {"state": "none"}}           # dernier état de la clé, relu 4 fois par seconde (ap.usb)
+
+
+def usb_dir():
+    d = USB["info"].get("dir")
+    return os.path.join(d, USB_SUB) if d else None
+
+
+def sup_dir(sup):
+    """Dossier des enregistrements sur ce support, ou None (clé absente, éjectée…)."""
+    return SD_DIR if sup == "sd" else usb_dir()
+
+
+def usb_label(info=None):
+    u = info or USB["info"]
+    name = u.get("label") or u.get("model") or "sans nom"
+    return f"« {name} »" + (f" ({u['fs_name']})" if u.get("fs_name") else "")
+
+
+def usb_text(info=None):
+    """État de la clé en quelques mots, pour la page et la carte du plugin."""
+    u = info or USB["info"]
+    if usb_dir():
+        return f"{fr(u['free'] / 1e9, 1)} Go libres sur {fr(u['total'] / 1e9, 1)} Go · {usb_label(u)}"
+    return USB_TXT.get(u.get("state"), u.get("msg") or u.get("state") or "inutilisable")
+
+
+def free_bytes(d):
+    try:
+        return shutil.disk_usage(d).free
+    except OSError:
+        return None
+
+
+def new_name(d, ext):
     """Nom horodaté ; suffixe -2, -3… si un fichier de la même seconde existe (nouveau fichier demandé)."""
     base = time.strftime("rec-%Y%m%d-%H%M%S")
     name, n = f"{base}.{ext}", 1
-    while os.path.exists(os.path.join(DIR, name)):
+    while os.path.exists(os.path.join(d, name)):
         n += 1
         name = f"{base}-{n}.{ext}"
     return name
@@ -51,10 +96,11 @@ class Wav:
     """Fichier WAV dont l'en-tête est mis à jour toutes les 10 s : lisible même après une coupure de courant."""
     kind = "WAV"
 
-    def __init__(self, rate, bits, ch):
-        self.rate, self.bits, self.ch = rate, bits, ch
-        self.name = new_name("wav")
-        self.path = os.path.join(DIR, self.name)
+    def __init__(self, rate, bits, ch, sup):
+        self.rate, self.bits, self.ch, self.sup, self.dir = rate, bits, ch, sup, sup_dir(sup)
+        os.makedirs(self.dir, exist_ok=True)
+        self.name = new_name(self.dir, "wav")
+        self.path = os.path.join(self.dir, self.name)
         self.f = open(self.path, "wb", buffering=1 << 16)
         self.size = 0
         self.t0 = self.synced = time.monotonic()
@@ -86,8 +132,13 @@ class Wav:
         return 44 + self.size
 
     def close(self):
-        self.sync()
-        self.f.close()
+        try:
+            self.sync()
+        finally:
+            try:                            # support disparu : le fichier est fermé quand même (clé libérée)
+                self.f.close()
+            except OSError:
+                pass
         ap.log(f"Fichier {self.name} terminé : {fr(self.seconds() / 60, 1)} min, {fr(self.disk() / 1e6)} Mo")
 
 
@@ -97,10 +148,11 @@ class Flac:
     durée totale n'est simplement pas inscrite dans l'en-tête)."""
     kind = "FLAC"
 
-    def __init__(self, rate, bits, ch):
-        self.rate, self.bits, self.ch = rate, bits, ch
-        self.name = new_name("flac")
-        self.path = os.path.join(DIR, self.name)
+    def __init__(self, rate, bits, ch, sup):
+        self.rate, self.bits, self.ch, self.sup, self.dir = rate, bits, ch, sup, sup_dir(sup)
+        os.makedirs(self.dir, exist_ok=True)
+        self.name = new_name(self.dir, "flac")
+        self.path = os.path.join(self.dir, self.name)
         self.size = 0
         self.p = subprocess.Popen(
             ["flac", "--silent", "--force", f"-{FLAC_LEVEL}", "--force-raw-format", "--endian=little",
@@ -124,11 +176,15 @@ class Flac:
 
     def close(self):
         try:
-            err = self.p.communicate(timeout=60)[1]          # ferme l'entrée : flac termine le fichier
+            err = self.p.communicate(timeout=20)[1]          # ferme l'entrée : flac termine le fichier
         except subprocess.TimeoutExpired:
             self.p.kill()
             self.p.wait()
             err = b"flac ne termine pas"
+        except OSError as e:                                 # flac déjà arrêté (support disparu)
+            self.p.kill()
+            self.p.wait()
+            err = str(e).encode()
         if self.p.returncode:
             ap.log(f"flac : erreur {self.p.returncode} pour {self.name} : {err.decode(errors='replace')[-300:]}")
         raw = self.size + 44
@@ -136,41 +192,79 @@ class Flac:
                f" ({100 * self.disk() / raw:.0f} % du WAV)" if raw > 44 else f"Fichier {self.name} vide")
 
 
-def recordings():
+def recordings(d):
+    if not d:
+        return []
     try:
-        names = sorted(n for n in os.listdir(DIR) if NAME_RX.match(n))
+        names = sorted(n for n in os.listdir(d) if NAME_RX.match(n))
     except OSError:
         return []
     out = []
     for n in names:
         try:
-            out.append((n, os.path.getsize(os.path.join(DIR, n))))
+            out.append((n, os.path.getsize(os.path.join(d, n))))
         except OSError:
             pass
     return out
 
 
 def cleanup(current):
-    """Efface les plus anciens enregistrements au-delà de la place permise (jamais le fichier en cours)."""
-    recs = recordings()
+    """Efface les plus anciens enregistrements du support en cours au-delà de la place permise (jamais le fichier
+    en cours)."""
+    recs = recordings(current.dir)
     total = sum(s for _, s in recs)
     for n, s in recs:
         if total <= MAX_BYTES:
             break
-        if current and n == current.name:
+        if n == current.name:
             continue
         try:
-            os.unlink(os.path.join(DIR, n))
+            os.unlink(os.path.join(current.dir, n))
             total -= s
-            ap.log(f"Place maximale atteinte : {n} effacé")
+            ap.log(f"Place maximale atteinte : {n} effacé ({SUP_NAME[current.sup]})")
         except OSError:
             pass
 
 
+def find(sup, name):
+    """(support, dossier) d'un enregistrement : sur le support donné, ou (anciens liens /f/NOM, /del/NOM) sur le
+    support en cours puis sur l'autre."""
+    for s in ([sup] if sup else [STORAGE] + [x for x in SUPPORTS if x != STORAGE]):
+        d = sup_dir(s)
+        if d and NAME_RX.match(name) and os.path.isfile(os.path.join(d, name)):
+            return s, d
+    return None, None
+
+
 # ---------------------------------------------------------------- page des enregistrements
 
-STATE = {"current": None, "state": "", "auto": MODE == "signal", "forced": False, "hold": False}
+STATE = {"current": None, "state": "", "auto": MODE == "signal", "forced": False, "hold": False, "msg": ""}
 PENDING = collections.deque()               # commandes venues de la page
+
+
+def storage_call(action):
+    """Éjecter ou monter de nouveau la clé (droit "storage" de plugin.json) ; la page web attend que les plugins
+    aient fermé leurs fichiers (15 s au plus) : hors de la boucle d'enregistrement."""
+    def go():
+        try:
+            ap.api("POST", "/api/storage", {"action": action}, timeout=30)
+            STATE["msg"] = "clé USB éjectée : elle peut être retirée" if action == "eject" else "clé USB montée"
+        except ap.ApiError as e:
+            STATE["msg"] = f"{'éjection' if action == 'eject' else 'montage'} impossible : {e}"
+        ap.log(STATE["msg"])
+    threading.Thread(target=go, daemon=True).start()
+
+
+def rows(sup):
+    d, cur = sup_dir(sup), STATE["current"]
+    recs = recordings(d)
+    out = "".join(
+        f"<tr><td>{html.escape(n)}{' <b>(en cours)</b>' if cur and cur.sup == sup and n == cur.name else ''}</td>"
+        f"<td>{n.rsplit('.', 1)[1].upper()}</td><td>{fr(s / 1e6)} Mo</td>"
+        f"<td><a href='/f/{sup}/{n}' download>Télécharger</a> "
+        f"<button class='del' onclick=\"del('{sup}/{n}')\">Effacer</button></td></tr>"
+        for n, s in reversed(recs))
+    return out or "<tr><td colspan=4>Aucun enregistrement</td></tr>", recs
 
 
 class Page(BaseHTTPRequestHandler):
@@ -181,41 +275,17 @@ class Page(BaseHTTPRequestHandler):
         if not ap.web_guard(self):          # même mot de passe et mêmes noms d'hôte que la page web
             return
         if self.path in ("/", "/index.html"):
-            cur = STATE["current"]
-            rows = "".join(
-                f"<tr><td>{html.escape(n)}{' <b>(en cours)</b>' if cur and n == cur.name else ''}</td>"
-                f"<td>{n.rsplit('.', 1)[1].upper()}</td><td>{fr(s / 1e6)} Mo</td>"
-                f"<td><a href='/f/{n}' download>Télécharger</a> "
-                f"<button class='del' onclick=\"del('{n}')\">Effacer</button></td></tr>"
-                for n, s in reversed(recordings())) or "<tr><td colspan=4>Aucun enregistrement</td></tr>"
-            auto = "suspendu" if not STATE["auto"] else "en attente d'un silence" if STATE["hold"] else "actif"
-            body = f"""<!DOCTYPE html><html lang="fr"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>Enregistreur AudioPiTx</title>
-<style>body{{font:15px system-ui,sans-serif;background:#0a0f1c;color:#e8ecf4;max-width:860px;margin:auto;padding:20px}}
-table{{width:100%;border-collapse:collapse}}td{{padding:8px 4px;border-bottom:1px solid #223}}a{{color:#2dd4bf}}
-button{{font:inherit;font-size:14px;border-radius:8px;padding:6px 12px;cursor:pointer;background:#162033;color:#e8ecf4;border:1px solid #2a3a55}}
-button:hover{{border-color:#2dd4bf}}button.del{{background:#311;color:#fca5a5;border-color:#633;padding:4px 10px}}
-.st{{padding:12px 14px;border-radius:12px;background:#111a2b;border:1px solid #223;margin:12px 0}}
-.st b{{color:#2dd4bf}}.bar{{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 18px}}.rec{{color:#f87171}}</style>
-<h1>Enregistrements</h1>
-<div class="st"><span class="{'rec' if cur else ''}">● {html.escape(STATE['state'])}</span><br>
-Démarrage automatique sur le son : <b>{auto}</b> · format <b>{FORMAT.upper()}</b>{f" (compression {FLAC_LEVEL})" if FORMAT == "flac" else ""}
- · libre sur la carte SD : <b>{fr(shutil.disk_usage(DIR).free / 1e9, 1)} Go</b></div>
-<div class="bar"><button onclick="cmd('start')">Démarrer</button><button onclick="cmd('stop')">Arrêter</button>
-<button onclick="cmd('split')">Nouveau fichier</button>
-<button onclick="cmd('{'auto_off' if STATE['auto'] else 'auto_on'}')">{'Suspendre' if STATE['auto'] else 'Reprendre'} l'automatique</button></div>
-<table>{rows}</table>
-<p style="color:#8a94a8;font-size:13px">Arrêter : en automatique, l'enregistrement reprend au prochain son après un silence de
-{frg(SILENCE_STOP)} s. Nouveau fichier : coupe sans perte. Page rafraîchie toutes les 5 s.</p>
-<script>const H={{"X-Recorder":"1"}};
-async function del(n){{if(!confirm("Effacer "+n+" ?"))return;await fetch("/del/"+n,{{method:"POST",headers:H}});location.reload()}}
-async function cmd(c){{await fetch("/cmd/"+c,{{method:"POST",headers:H}});setTimeout(()=>location.reload(),700)}}
-setTimeout(()=>location.reload(),5000)</script></html>"""
-            return self._send(200, body.encode(), "text/html; charset=utf-8")
-        name = self.path[3:] if self.path.startswith("/f/") else ""
-        if not NAME_RX.match(name) or not os.path.exists(os.path.join(DIR, name)):
+            return self._send(200, self.index().encode(), "text/html; charset=utf-8")
+        parts = self.path.split("/")[2:] if self.path.startswith("/f/") else []
+        sup, name = (parts[0], parts[1]) if len(parts) == 2 and parts[0] in SUPPORTS else (None, "/".join(parts))
+        sup, d = find(sup, name)
+        if not d:
             return self._send(404, b"introuvable", "text/plain")
-        with open(os.path.join(DIR, name), "rb") as f:
+        try:
+            f = open(os.path.join(d, name), "rb")
+        except OSError:
+            return self._send(404, b"introuvable", "text/plain")
+        with f:
             size = os.fstat(f.fileno()).st_size
             self.send_response(200)
             self.send_header("Content-Type", "audio/flac" if name.endswith(".flac") else "audio/wav")
@@ -229,6 +299,58 @@ setTimeout(()=>location.reload(),5000)</script></html>"""
             except OSError:
                 pass
 
+    def index(self):
+        cur = STATE["current"]
+        auto = "suspendu" if not STATE["auto"] else "en attente d'un silence" if STATE["hold"] else "actif"
+        u = USB["info"]
+        sd_free = free_bytes(SD_DIR)
+        sd_rows, sd_recs = rows("sd")
+        usb_rows, usb_recs = rows("usb") if usb_dir() else ("", [])
+        here = lambda s: " <b>· enregistrement ici</b>" if s == STORAGE else ""
+        if usb_dir():
+            usb_btn = "<button onclick=\"cmd('eject')\">Éjecter la clé USB</button>"
+        elif u.get("state") in ("ejected", "error"):
+            usb_btn = "<button onclick=\"cmd('usb_mount')\">Monter de nouveau la clé USB</button>"
+        else:
+            usb_btn = ""
+        sections = ""
+        if STORAGE == "sd" or sd_recs:
+            sections += (f"<h2>Carte SD{here('sd')}</h2><p class=sub>{fr((sd_free or 0) / 1e9, 1)} Go libres</p>"
+                         f"<table>{sd_rows}</table>")
+        sections += f"<h2>Clé USB{here('usb')}</h2><p class=sub>{html.escape(usb_text())}</p>"
+        if usb_dir():
+            sections += f"<table>{usb_rows}</table>"
+        elif STORAGE == "usb":
+            sections += ("<p class=warn>Rien n'est enregistré tant qu'aucune clé ou disque USB utilisable n'est "
+                         "branché (FAT32, exFAT ou ext4) : branchez-en un, il est monté tout seul.</p>")
+        msg = STATE["msg"]
+        return f"""<!DOCTYPE html><html lang="fr"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Enregistreur AudioPiTx</title>
+<style>body{{font:15px system-ui,sans-serif;background:#0a0f1c;color:#e8ecf4;max-width:860px;margin:auto;padding:20px}}
+table{{width:100%;border-collapse:collapse}}td{{padding:8px 4px;border-bottom:1px solid #223}}a{{color:#2dd4bf}}
+h2{{font-size:17px;margin:24px 0 2px}}h2 b{{color:#2dd4bf;font-weight:600}}.sub{{color:#8a94a8;margin:0 0 6px}}
+.warn{{color:#fbbf24}}
+button{{font:inherit;font-size:14px;border-radius:8px;padding:6px 12px;cursor:pointer;background:#162033;color:#e8ecf4;border:1px solid #2a3a55}}
+button:hover{{border-color:#2dd4bf}}button.del{{background:#311;color:#fca5a5;border-color:#633;padding:4px 10px}}
+.st{{padding:12px 14px;border-radius:12px;background:#111a2b;border:1px solid #223;margin:12px 0}}
+.st b{{color:#2dd4bf}}.bar{{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 18px}}.rec{{color:#f87171}}</style>
+<h1>Enregistrements</h1>
+<div class="st"><span class="{'rec' if cur else ''}">● {html.escape(STATE['state'])}</span><br>
+Démarrage automatique sur le son : <b>{auto}</b> · format <b>{FORMAT.upper()}</b>{f" (compression {FLAC_LEVEL})" if FORMAT == "flac" else ""}
+ · enregistre sur la <b>{SUP_NAME[STORAGE]}</b>{f'<br><span class="warn">{html.escape(msg)}</span>' if msg else ""}</div>
+<div class="bar"><button onclick="cmd('start')">Démarrer</button><button onclick="cmd('stop')">Arrêter</button>
+<button onclick="cmd('split')">Nouveau fichier</button>
+<button onclick="cmd('{'auto_off' if STATE['auto'] else 'auto_on'}')">{'Suspendre' if STATE['auto'] else 'Reprendre'} l'automatique</button>{usb_btn}</div>
+{sections}
+<p style="color:#8a94a8;font-size:13px">Arrêter : en automatique, l'enregistrement reprend au prochain son après un silence de
+{frg(SILENCE_STOP)} s. Nouveau fichier : coupe sans perte. Éjecter : le fichier en cours est fermé, puis la clé est
+démontée ; attendez « elle peut être retirée ». Le support se choisit dans les réglages du plugin. Page rafraîchie
+toutes les 5 s.</p>
+<script>const H={{"X-Recorder":"1"}};
+async function del(n){{if(!confirm("Effacer "+n.split("/")[1]+" ?"))return;await fetch("/del/"+n,{{method:"POST",headers:H}});location.reload()}}
+async function cmd(c){{await fetch("/cmd/"+c,{{method:"POST",headers:H}});setTimeout(()=>location.reload(),c=="eject"?2500:700)}}
+setTimeout(()=>location.reload(),5000)</script></html>"""
+
     def do_POST(self):
         if not ap.web_guard(self):
             return
@@ -237,13 +359,15 @@ setTimeout(()=>location.reload(),5000)</script></html>"""
         if self.path.startswith("/cmd/") and self.path[5:] in COMMANDS:
             PENDING.append(self.path[5:])
             return self._send(200, b"ok", "text/plain")
-        name = self.path[5:] if self.path.startswith("/del/") else ""
+        parts = self.path.split("/")[2:] if self.path.startswith("/del/") else []
+        sup, name = (parts[0], parts[1]) if len(parts) == 2 and parts[0] in SUPPORTS else (None, "/".join(parts))
+        sup, d = find(sup, name)
         cur = STATE["current"]
-        if not NAME_RX.match(name) or (cur and cur.name == name):
+        if not d or (cur and cur.sup == sup and cur.name == name):
             return self._send(403, b"refuse", "text/plain")
         try:
-            os.unlink(os.path.join(DIR, name))
-            ap.log(f"{name} effacé depuis la page")
+            os.unlink(os.path.join(d, name))
+            ap.log(f"{name} effacé depuis la page ({SUP_NAME[sup]})")
         except OSError:
             pass
         self._send(200, b"ok", "text/plain")
@@ -271,21 +395,24 @@ def serve():
 # ---------------------------------------------------------------- enregistrement
 
 def main():
-    os.makedirs(DIR, exist_ok=True)
+    os.makedirs(SD_DIR, exist_ok=True)
+    USB["info"] = ap.usb()
     threading.Thread(target=serve, daemon=True).start()
     if FORMAT == "flac" and not shutil.which("flac"):
         ap.log("Programme flac absent : réinstaller le plugin depuis la page (paquet flac), ou choisir WAV")
         while not ap.stopping.wait(5):
             ap.status("flac absent : réinstaller le plugin, ou choisir le format WAV", False)
         return
-    ap.log(f"Mode {MODE}, {FORMAT.upper()}, seuil {frg(THRESHOLD)} dBFS, pré-enregistrement {frg(PREROLL)} s, fichiers de "
-           f"{frg(MAX_SECONDS / 60)} min, {frg(MAX_BYTES / 1e9)} Go max, page sur le port {WEB_PORT}")
+    ap.log(f"Mode {MODE}, {FORMAT.upper()} sur la {SUP_NAME[STORAGE]}, seuil {frg(THRESHOLD)} dBFS, "
+           f"pré-enregistrement {frg(PREROLL)} s, fichiers de {frg(MAX_SECONDS / 60)} min, {frg(MAX_BYTES / 1e9)} Go "
+           f"max, page sur le port {WEB_PORT}")
     rec = None
     last_loud = -1e9
     want = False
     next_seq = None
     shown = checked = 0.0
-    note = ""
+    note = ""                               # événement (arrêt forcé…), effacé à la commande suivante
+    cond = ""                               # situation en cours (clé absente, support plein), recalculée
     pre = collections.deque()                # pré-enregistrement : derniers paquets reçus hors enregistrement
     pre_bytes = 0
     split = False
@@ -293,9 +420,25 @@ def main():
     def finish():
         nonlocal rec
         if rec:
-            rec.close()
-            rec = None
-            STATE["current"] = None
+            try:
+                rec.close()
+            finally:
+                rec = None
+                STATE["current"] = None
+
+    def lost(why):
+        """Support disparu ou en erreur : fichier fermé (ce qui peut l'être), retour à l'arrêt."""
+        nonlocal note, want
+        try:
+            finish()
+        except OSError as e:
+            ap.log(f"Fermeture du fichier : {e}")
+        want = False
+        STATE["forced"] = STATE["hold"] = False
+        if STORAGE == "usb":
+            STATE["auto"] = False
+        note = why
+        ap.log(why[0].upper() + why[1:])
 
     with ap.Audio(timeout=0.5) as audio:
         try:
@@ -330,24 +473,40 @@ def main():
                         STATE["auto"] = act == "auto_on"
                         STATE["hold"] = False
                         ap.log("Démarrage automatique " + ("repris" if STATE["auto"] else "suspendu"))
-                    if act in COMMANDS:
+                    elif act in ("eject", "usb_mount"):
+                        if act == "eject" and rec and rec.sup == "usb":
+                            lost("clé USB éjectée : enregistrement arrêté")
+                        STATE["msg"] = "éjection de la clé USB…" if act == "eject" else "montage de la clé USB…"
+                        storage_call("eject" if act == "eject" else "mount")
+                    if act in COMMANDS and act not in ("eject", "usb_mount"):
                         note = "" if act != "split" or split else note
+                        STATE["msg"] = ""
                 if acts:
                     checked = 0.0           # décision réévaluée tout de suite, avant le prochain paquet
 
-                if now - checked >= 0.25:   # niveau et place libre, 4 fois par seconde
+                if now - checked >= 0.25:   # niveau, clé USB et place libre, 4 fois par seconde
                     checked = now
+                    USB["info"] = u = ap.usb()
+                    if rec and rec.sup == "usb" and not usb_dir():
+                        lost({"ejecting": "clé USB éjectée", "removed": "clé USB retirée sans être éjectée"}
+                             .get(u.get("state"), "clé USB plus accessible") + " : enregistrement arrêté")
                     if ap.peak_db() >= THRESHOLD:
                         last_loud = now
                     sound = now - last_loud < SILENCE_STOP
                     if STATE["hold"] and not sound:
                         STATE["hold"] = False
                         ap.log("Silence : démarrage automatique de nouveau prêt")
-                    free = shutil.disk_usage(DIR).free
-                    full = free < MIN_FREE
-                    want = (STATE["forced"] or (STATE["auto"] and not STATE["hold"] and sound)) and not full
-                    if full and (want or rec):
-                        note = f"carte SD presque pleine ({fr(free / 1e6)} Mo libres) : enregistrement arrêté"
+                    d = sup_dir(STORAGE)
+                    free = free_bytes(d) if d else None
+                    full = free is not None and free < MIN_FREE
+                    wanted = STATE["forced"] or (STATE["auto"] and not STATE["hold"] and sound)
+                    want = wanted and d is not None and not full
+                    if not d:
+                        cond = f"clé USB : {usb_text(u)}, rien n'est enregistré"
+                    elif full and (wanted or rec):
+                        cond = f"{SUP_NAME[STORAGE]} presque pleine ({fr(free / 1e6)} Mo libres) : enregistrement arrêté"
+                    else:
+                        cond = ""
                     if rec and (not want or rec.seconds() >= MAX_SECONDS):
                         split = want                    # durée maximale atteinte : on continue dans un nouveau fichier
                         finish()
@@ -360,10 +519,11 @@ def main():
                         split = True
                     try:
                         if rec is None:
-                            rec = (Flac if FORMAT == "flac" else Wav)(pkt.rate, pkt.bits, pkt.ch)
+                            rec = (Flac if FORMAT == "flac" else Wav)(pkt.rate, pkt.bits, pkt.ch, STORAGE)
                             STATE["current"] = rec
                             next_seq = None
-                            ap.log(f"Enregistrement de {rec.name} ({pkt.rate} Hz, {pkt.bits} bits, {pkt.ch} canaux)")
+                            ap.log(f"Enregistrement de {rec.name} sur la {SUP_NAME[STORAGE]} "
+                                   f"({pkt.rate} Hz, {pkt.bits} bits, {pkt.ch} canaux)")
                             cleanup(rec)
                             if not split:   # début d'enregistrement : les secondes qui précèdent le déclenchement
                                 for p in pre:
@@ -378,16 +538,11 @@ def main():
                                 rec.write(bytes(gap * len(pkt.pcm)))
                         next_seq = (pkt.seq + 1) & 0xFFFFFFFF
                         rec.write(pkt.pcm)
-                    except OSError as e:                    # carte pleine, flac arrêté…
-                        note = f"écriture impossible : {e}"
-                        ap.log(f"Écriture impossible ({e}) : fichier fermé")
-                        try:
-                            finish()
-                        except OSError:
-                            rec = None
-                            STATE["current"] = None
-                        want = False
-                        STATE["forced"] = False
+                    except OSError as e:                    # support plein ou disparu, flac arrêté…
+                        # clé arrachée : l'écriture échoue en général avant que la page web ne voie le retrait
+                        lost("clé USB retirée sans être éjectée ? Écriture impossible, enregistrement arrêté"
+                             if STORAGE == "usb" else f"écriture impossible sur la carte SD ({e.strerror or e}) : "
+                             "enregistrement arrêté")
                 elif pkt is not None and PREROLL > 0:
                     pre.append(pkt)
                     pre_bytes += len(pkt.pcm)
@@ -397,21 +552,31 @@ def main():
 
                 if now - shown >= 1 or acts:
                     shown = now
-                    recs = recordings()
-                    free = shutil.disk_usage(DIR).free
+                    d = sup_dir(STORAGE)
+                    recs = recordings(d)
+                    free = free_bytes(d) if d else None
+                    sd_free = free_bytes(SD_DIR)
                     auto = ("suspendu" if not STATE["auto"] else
                             "en attente d'un silence" if STATE["hold"] else f"actif (seuil {frg(THRESHOLD)} dBFS)")
-                    items = {"Automatique": auto, "Format": FORMAT.upper(), "Fichiers": len(recs),
+                    items = {"Automatique": auto, "Format": FORMAT.upper(),
+                             "Support": SUP_NAME[STORAGE] + (f" {usb_label()}" if STORAGE == "usb" and d else ""),
+                             "Fichiers": len(recs),
                              "Place utilisée": f"{fr(sum(s for _, s in recs) / 1e6)} Mo / {fr(MAX_BYTES / 1e6)} Mo",
-                             "Libre sur la carte": f"{fr(free / 1e9, 1)} Go"}
-                    if note:
-                        items["Remarque"] = note
+                             "Libre sur la carte SD": "—" if sd_free is None else f"{fr(sd_free / 1e9, 1)} Go",
+                             "Clé USB": usb_text()}
+                    remark = note or cond or STATE["msg"]
+                    if remark:
+                        items["Remarque"] = remark
                     if rec:
                         why = "demandé" if STATE["forced"] else "son présent"
                         text = f"Enregistrement ({why}) : {rec.name} · {fr(rec.seconds() / 60, 1)} min · {fr(rec.disk() / 1e6)} Mo"
                         ok = True
                     elif pkt is None and ap.level() is None:
                         text, ok = "Émetteur arrêté", False
+                    elif not d:
+                        text = {"ejecting": "Clé USB en cours d'éjection", "ejected": "Clé USB éjectée"}.get(
+                            USB["info"].get("state"), "Clé USB absente ou inutilisable") + " : rien n'est enregistré"
+                        ok = False
                     elif STATE["auto"] and not STATE["hold"]:
                         text, ok = "En attente du son", None
                     elif STATE["hold"]:
@@ -425,9 +590,12 @@ def main():
                                               "file": rec.name if rec else None,
                                               "seconds": round(rec.seconds(), 1) if rec else 0,
                                               "bytes": rec.disk() if rec else 0, "threshold": THRESHOLD,
-                                              "files": len(recs), "free_gb": round(free / 1e9, 1),
+                                              "files": len(recs),
+                                              "free_gb": None if free is None else round(free / 1e9, 1),
                                               "emitter": not (pkt is None and ap.level() is None),
-                                              "note": note}, **items)
+                                              "storage": STORAGE, "storage_ok": d is not None,
+                                              "usb": USB["info"].get("state"),
+                                              "note": note or cond}, **items)
         finally:
             finish()
 

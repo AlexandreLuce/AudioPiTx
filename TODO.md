@@ -13,7 +13,7 @@ essayé par d'autres sur diverses configurations. D'ici là, les versions sont n
 - [ ] **5. Plugin filtre résonant**
 - [ ] **6. Plugin émetteur infrarouge**
 - [x] **7. Wiki de documentation**
-- [ ] **8. Stockage externe pour le plugin Enregistreur**
+- [x] **8. Stockage externe pour le plugin Enregistreur**
 
 ---
 
@@ -31,10 +31,11 @@ Fait :
 - sa swap (zram) n'a rien écrit dans son fichier de débordement ;
 - écritures sur la carte affichées dans l'onglet Système : moyenne sur 24 h et total depuis le démarrage ;
 - Enregistreur en FLAC par défaut : deux fois moins d'écritures qu'en WAV ;
-- conseils dans le README : carte d'endurance, système en lecture seule, alimentation.
-
-Reste :
-- enregistrements sur clé ou disque USB plutôt que sur la carte : chantier 8.
+- conseils dans le README : carte d'endurance, système en lecture seule, alimentation ;
+- enregistrements sur clé ou disque USB plutôt que sur la carte : chantier 8 (0.9.2) ;
+- contrôle avec la 0.9.2 (10 min de marche normale, Enregistreur du Pi 3 sur clé USB) : 5,2 Mo par jour sur le Pi 2,
+  4,7 Mo sur le Pi 3. Le compteur de l'onglet Système montrait 2,9 Go par jour sur le Pi 3 : c'était le banc d'essai
+  (743 Mo d'enregistrements sur la carte, 20 installations, copies de fichiers), pas la marche normale.
 
 ## 2. Analyse des performances audio : carte ADC PCM1802
 
@@ -113,9 +114,13 @@ Enregistrer sur une clé ou un disque USB plutôt que sur la carte SD. L'Enregis
 environ 1,4 Go par heure en FLAC 96 kHz / 24 bits, 2 Go en WAV. En mode automatique, il efface les plus anciens fichiers
 pour faire de la place, ce qui use la carte en continu.
 
-Pistes :
-- montage automatique d'une clé ou d'un disque USB (FAT32, exFAT, ext4) dans un dossier réservé, accessible au plugin
-  sans lui donner d'autres droits ;
-- choix du support dans les réglages du plugin (carte SD ou USB), place libre affichée pour chacun ;
-- retrait sans risque : bouton « Éjecter », fichier en cours fermé proprement, et retour à l'arrêt si le support
-  disparaît pendant un enregistrement.
+Fait (0.9.2, Enregistreur 1.3.0, essayé sur Pi 2 et Pi 3 avec une clé FAT32 et des images FAT32, exFAT et ext4) :
+- montage automatique par la page web, au démarrage ou à chaud, dans `/media/audiopitx/usb` : dossier ouvert au seul
+  groupe `audiopitx-usb`, donné aux plugins qui déclarent `"storage": ["usb"]` ; jamais exécutable ; un disque déjà
+  utilisé par le système (Pi démarré sur USB) n'est pas touché ;
+- réglage « Support des enregistrements » (carte SD ou clé USB) ; place libre de chacun dans la carte du plugin, sa
+  page et l'onglet Système ; sans clé, rien n'est écrit sur la carte à la place ;
+- bouton « Éjecter » (carte du plugin, sa page, onglet Système) : fichier fermé, puis démontage, en 1 s environ ;
+- clé arrachée pendant un enregistrement : fichier fermé, retour à l'arrêt dans la seconde, clé remontée seule au
+  retour ; les dernières secondes encore en mémoire sont perdues (fichier tronqué, signalé) ;
+- SDK 1.3.0 : `ap.usb()` et droit `storage` de l'API, pour d'autres plugins.

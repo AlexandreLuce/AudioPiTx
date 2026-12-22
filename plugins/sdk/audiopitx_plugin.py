@@ -16,13 +16,14 @@ Un plugin tourne comme service systemd « audiopitx-plugin-ID », sous un utilis
             ...
     ap.stopping                            # threading.Event, levé à l'arrêt du service (SIGTERM)
     ap.web_guard(handler)                  # page du plugin : mêmes noms et même mot de passe que la page web
+    ap.usb()                               # clé ou disque USB (manifeste : "storage": ["usb"]) : dossier, place
 
 Dossiers : ap.STATE_DIR (données conservées, /var/lib/private/audiopitx-plugin-ID), ap.RUN_DIR (tmpfs).
 """
 import json, os, signal, socket, threading, time, urllib.error, urllib.request
 from collections import namedtuple
 
-__version__ = "1.2.0"
+__version__ = "1.3.0"
 
 PLUGIN_ID = os.environ.get("AUDIOPITX_PLUGIN_ID", "dev")
 PLUGIN_DIR = os.environ.get("AUDIOPITX_PLUGIN_DIR") or os.getcwd()
@@ -36,6 +37,9 @@ STATUS = os.path.join(RUN_DIR, "status.json")
 API = os.environ.get("AUDIOPITX_API", "http://127.0.0.1")
 API_TOKEN = os.environ.get("AUDIOPITX_API_TOKEN", "")      # plugins qui déclarent "api" dans plugin.json
 CMD = os.path.join(RUN_DIR, "cmd")
+# Clé ou disque USB, montée par la page web ; état publié par elle (audiopitx_storage.py)
+USB_MOUNT = os.environ.get("AUDIOPITX_USB_MOUNT", "/media/audiopitx/usb")
+USB_STATE = os.environ.get("AUDIOPITX_USB_STATE", "/run/audiopitx/usb.json")
 
 # Fréquences VBAN (index dans l'en-tête de paquet)
 VBAN_RATES = (6000, 12000, 24000, 48000, 96000, 192000, 384000, 8000, 16000, 32000, 64000, 128000,
@@ -235,6 +239,36 @@ def peak_db(lv=None, which="out"):
         return -120.0 if lv.get("stall") else max(lv[which][0][0], lv[which][1][0])
     except (AttributeError, IndexError, KeyError, TypeError):
         return -120.0
+
+
+def usb():
+    """Clé ou disque USB branché sur le Pi, pour un plugin qui déclare "storage": ["usb"] dans plugin.json.
+    Dictionnaire : state (none : rien de branché ; mounted ; ejecting : éjection demandée, fermer ses fichiers
+    tout de suite ; ejected ; removed : retirée sans éjecter ; unsupported, error, busy : inutilisable, msg dit
+    pourquoi), label, fs_name, model, msg, et quand elle est utilisable : dir (dossier AudioPiTx du support,
+    où créer ses fichiers), total et free (octets). Lecture en mémoire, sans appel réseau : 4 fois par seconde
+    au plus. Éjecter depuis le plugin : api("POST", "/api/storage", {"action": "eject"}) ("api": ["storage"])."""
+    try:
+        with open(USB_STATE, encoding="utf-8") as f:
+            d = json.load(f)
+        if not isinstance(d, dict):
+            raise ValueError
+    except (OSError, ValueError):
+        d = {"state": "none"}
+    d.setdefault("fs_name", {"vfat": "FAT32", "exfat": "exFAT"}.get(d.get("fs"), d.get("fs")))
+    ready = d.get("state") == "mounted" and os.path.ismount(USB_MOUNT) and bool(d.get("dir")) \
+        and os.access(d["dir"], os.W_OK | os.X_OK)
+    if d.get("state") == "mounted" and not ready:      # montée, mais pas pour ce plugin (droit non déclaré)
+        d["state"], d["msg"] = "error", "dossier inaccessible : « storage » absent du plugin.json ?"
+    if ready:
+        try:
+            st = os.statvfs(d["dir"])
+            d["total"], d["free"] = st.f_blocks * st.f_frsize, st.f_bavail * st.f_frsize
+        except OSError:
+            ready = False
+    if not ready:
+        d["dir"] = None
+    return d
 
 
 Packet = namedtuple("Packet", "pcm rate bits ch frames seq")

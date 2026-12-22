@@ -1,16 +1,21 @@
 {
   "id": "recorder",
   "name": "Enregistreur",
-  "version": "1.2.2",
+  "version": "1.3.0",
   "author": "AudioPiTx",
-  "description": "Enregistre l'entrée ligne (après l'égaliseur) en fichiers WAV ou FLAC sur la carte SD, dès que le son arrive ou à la demande ; commandes en direct (démarrer, arrêter, nouveau fichier, suspendre l'automatique). Les enregistrements se téléchargent depuis sa page.",
+  "description": "Enregistre l'entrée ligne (après l'égaliseur) en fichiers WAV ou FLAC, sur la carte SD ou sur une clé USB, dès que le son arrive ou à la demande ; commandes en direct (démarrer, arrêter, nouveau fichier, suspendre l'automatique). Les enregistrements se téléchargent depuis sa page.",
   "exec": ["python3", "main.py"],
   "apt": ["flac"],
+  "storage": ["usb"],
+  "api": ["storage"],
   "web_port": "WEB_PORT",
   "settings": [
     {"key": "MODE", "label": "Démarrage", "type": "select", "default": "signal",
      "options": [["signal", "Automatique : quand le son arrive"], ["manual", "À la demande (boutons ci-dessous)"]],
      "help": "État au lancement du plugin ; les boutons « Suspendre / Reprendre l'automatique » le changent sans redémarrer"},
+    {"key": "STORAGE", "label": "Support des enregistrements", "type": "select", "default": "sd",
+     "options": [["sd", "Carte SD du Pi"], ["usb", "Clé ou disque USB branché sur le Pi"]],
+     "help": "Clé USB (FAT32, exFAT ou ext4) : montée toute seule, la carte SD ne s'use plus ; sans clé, rien n'est enregistré. Éjectez-la avant de la retirer (bouton « Éjecter la clé USB »)"},
     {"key": "FORMAT", "label": "Format des fichiers", "type": "select", "default": "flac",
      "options": [["flac", "FLAC (sans perte, environ deux fois plus petit)"], ["wav", "WAV (non compressé)"]],
      "help": "FLAC écrit deux fois moins sur la carte SD, qui s'use à l'écriture"},
@@ -25,8 +30,8 @@
     {"key": "MAX_MINUTES", "label": "Durée d'un fichier (min)", "type": "number", "min": 1, "max": 720,
      "step": 1, "default": 60, "help": "Au-delà, l'enregistrement continue dans un nouveau fichier"},
     {"key": "MAX_GB", "label": "Place maximale des enregistrements (Go)", "type": "number", "min": 0.1,
-     "max": 100, "step": 0.1, "default": 2, "help": "Les plus anciens sont effacés au-delà. 96 kHz · 24 bits : environ 2 Go par heure en WAV, 1 à 1,4 Go en FLAC, écrits sur la carte SD : en automatique plusieurs heures par jour, préférez une carte d'endurance (« High Endurance »)"},
-    {"key": "MIN_FREE_MB", "label": "Place à laisser libre sur la carte SD (Mo)", "type": "number",
+     "max": 100, "step": 0.1, "default": 2, "help": "Les plus anciens sont effacés au-delà. 96 kHz · 24 bits : environ 2 Go par heure en WAV, 1 à 1,4 Go en FLAC, sur la carte SD : en automatique plusieurs heures par jour, préférez une clé USB, ou une carte d'endurance (« High Endurance »)"},
+    {"key": "MIN_FREE_MB", "label": "Place à laisser libre sur le support (Mo)", "type": "number",
      "min": 200, "max": 100000, "step": 50, "default": 500},
     {"key": "WEB_PORT", "label": "Port de la page des enregistrements", "type": "number", "min": 1024,
      "max": 65535, "step": 1, "default": 8940}
@@ -36,6 +41,7 @@
     {"id": "stop", "label": "Arrêter"},
     {"id": "split", "label": "Nouveau fichier"},
     {"id": "auto_off", "label": "Suspendre l'automatique"},
-    {"id": "auto_on", "label": "Reprendre l'automatique"}
+    {"id": "auto_on", "label": "Reprendre l'automatique"},
+    {"id": "eject", "label": "Éjecter la clé USB"}
   ]
 }

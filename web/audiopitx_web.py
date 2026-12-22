@@ -11,10 +11,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import audiopitx_backup as backup
 import audiopitx_plugins as plugins
+import audiopitx_storage as storage
 import audiopitx_wifi as wifi
 
-RELEASE = "0.9.1"   # version du projet (tags GitHub) ; VERSION est celle de la page web
-VERSION = "2.18.0"
+RELEASE = "0.9.2"   # version du projet (tags GitHub) ; VERSION est celle de la page web
+VERSION = "2.19.0"
 CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 # Fichiers de commande lus par des services root (émetteur, Wi-Fi) : dans un dossier où seul root écrit. Dans
 # /dev/shm, partagé avec les services sans droits (plugins, DLNA, Sendspin), ils pourraient être créés par eux.
@@ -525,7 +526,7 @@ def host_info():
                 mem_avail_mb=int(mem.get("MemAvailable", 0)) // 1024,
                 disk_total_gb=round(du.total / 1e9, 1), disk_free_gb=round(du.free / 1e9, 1),
                 throttled=int(thr.group(1), 16) if thr else None,
-                load=read_file("/proc/loadavg").split()[:3], temp_c=temp, sd=sd_writes())
+                load=read_file("/proc/loadavg").split()[:3], temp_c=temp, sd=sd_writes(), usb=storage.info())
 
 
 _rates = {"t": None, "pk": None, "ticks": None, "pid": None, "pps": None, "cpu": None}
@@ -631,7 +632,8 @@ class H(BaseHTTPRequestHandler):
 
     # Ce qu'un plugin peut faire avec son jeton (champ « api » de son plugin.json) : méthode, chemin -> droit
     PLUGIN_API = {("GET", "/api/eq"): "eq", ("POST", "/api/eq"): "eq",
-                  ("GET", "/api/plugins"): "plugins", ("POST", "/api/plugins"): "plugins"}
+                  ("GET", "/api/plugins"): "plugins", ("POST", "/api/plugins"): "plugins",
+                  ("GET", "/api/storage"): "storage", ("POST", "/api/storage"): "storage"}
 
     def guard(self):
         self.plugin_api = None
@@ -708,6 +710,8 @@ class H(BaseHTTPRequestHandler):
                 self.send(500, {"error": str(e)})
         elif path == "/api/console":              # plugins qui ont une carte dans la console, s'ils sont en marche
             self.send(200, {"recorder": plugins.running("recorder")})
+        elif path == "/api/storage":              # clé ou disque USB des plugins (Enregistreur)
+            self.send(200, storage.info())
         elif path == "/api/plugins/log":
             try:
                 self.send(200, {"log": plugins.log(query.get("id", ""))})
@@ -943,6 +947,23 @@ class H(BaseHTTPRequestHandler):
         if self.path == "/api/wifi":
             return self.wifi_cmd(body)
 
+        if self.path == "/api/storage":
+            # Éjecter : les plugins ferment leurs fichiers, puis démontage (15 s au plus) ; monter de nouveau un
+            # support éjecté resté branché
+            action = body.get("action")
+            try:
+                if action == "eject":
+                    storage.eject()
+                elif action == "mount":
+                    storage.remount()
+                else:
+                    return self.send(400, {"error": "action inconnue"})
+            except ValueError as e:
+                return self.send(400, {"error": str(e)})
+            except RuntimeError as e:
+                return self.send(409, {"error": str(e)})
+            return self.send(200, storage.info())
+
         if self.path == "/api/backup/import":
             try:
                 return self.send(200, {"ok": True, "report": backup.restore(sys.modules[__name__], body)})
@@ -1066,6 +1087,7 @@ if __name__ == "__main__":
             time.sleep(300)
     threading.Thread(target=sd_sampler, daemon=True).start()
     MONITOR_HUB = Monitor()
+    storage.start()                         # clé ou disque USB : montage automatique pour les plugins
     try:
         plugins.refresh_units()
     except Exception as e:                  # la page web doit démarrer même si un plugin est abîmé

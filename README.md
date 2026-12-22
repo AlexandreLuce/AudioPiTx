@@ -34,7 +34,7 @@ le téléphone, dans un salon Discord. En haute résolution, réglée en direct,
 - 🎛️ **Le son en main** : gain d'entrée, égaliseur paramétrique 4 bandes (kill et bypass par bande), égaliseur
   graphique 10 bandes, vumètres et indicateur par bande ; tout se règle en direct, sans clic, depuis le navigateur,
   le téléphone ou un **contrôleur MIDI**.
-- 🧩 **Extensible** : enregistreur FLAC, analyse audio (spectre, rapport signal/bruit, distorsion, ronflement,
+- 🧩 **Extensible** : enregistreur FLAC (sur la carte SD ou une clé USB), analyse audio (spectre, rapport signal/bruit, distorsion, ronflement,
   diaphonie), alerte vers Home Assistant, Discord… ou vos propres plugins, chacun dans un service isolé.
 - 🛟 **Robuste et sans entretien** : point d'accès Wi-Fi de secours si le Pi perd son réseau, sauvegarde de la
   configuration en un fichier, environ 5 Mo écrits par jour sur la carte SD, services exposés sans droits.
@@ -52,7 +52,7 @@ le téléphone, dans un salon Discord. En haute résolution, réglée en direct,
 | **Sendspin**           | PCM, format de la source, liaison chiffrée (Music Assistant 2.11 et plus)                 |
 | **DLNA / UPnP**        | **WAV** et **LPCM** natifs ou 16 bits, **FLAC** sans perte, **MP3** 320 kbit/s ; choix automatique du meilleur format pour chaque lecteur |
 | **Navigateur, Android**| PCM, format de la source                                                                  |
-| **Enregistreur**       | **FLAC** (niveau 0 à 8) ou **WAV**, format de la source                                   |
+| **Enregistreur**       | **FLAC** (niveau 0 à 8) ou **WAV**, format de la source ; carte SD ou clé USB (FAT32, exFAT, ext4) |
 | **Discord**            | Opus 48 kHz, 64 à 384 kbit/s, chiffrement de bout en bout DAVE                            |
 
 ## Comment ça marche

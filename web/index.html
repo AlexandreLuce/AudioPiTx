@@ -864,6 +864,21 @@ function toast(title, detail, cls) {
 }
 
 // Écritures sur la carte SD : débit par jour (dernières 24 h, ou depuis le démarrage) et total depuis le démarrage
+// Clé ou disque USB des plugins (Enregistreur) : monté tout seul, à éjecter avant de le retirer
+function usbTxt(u) {
+  if (!u) return "—";
+  const name = esc(u.label || u.model || "sans nom"), go = (a, t) => ` <button class="btn sm" type="button" data-usb="${a}">${t}</button>`;
+  switch (u.state) {
+    case "none": return "aucun branché";
+    case "mounted": return `« ${name} » · ${esc(u.fs_name || "")} · ${nf((u.free || 0) / 1e9, 1)} / ${nf((u.total || 0) / 1e9, 1)} Go libres`
+      + (u.msg ? ` <span class="b bwarn">${esc(u.msg)}</span>` : "") + go("eject", "Éjecter");
+    case "ejecting": return `« ${name} » · <span class="b bwarn">Éjection : fermeture des fichiers…</span>`;
+    case "ejected": return `« ${name} » · <span class="b bok">Éjecté : vous pouvez le retirer</span>` + go("mount", "Monter de nouveau");
+    case "removed": return `<span class="b bwarn">« ${name} » retiré sans être éjecté</span> <small>le dernier fichier écrit peut être incomplet</small>`;
+    case "error": return `<span class="b bbad">${esc(u.msg || "erreur")}</span>` + (u.disk ? go("mount", "Réessayer") : "");
+    default: return `${esc(u.model || "")} <span class="b bwarn">${esc(u.msg || u.state)}</span>`;
+  }
+}
 function sdTxt(sd) {
   if (!sd) return "—";
   const sz = mb => mb >= 1024 ? `${nf(mb / 1024, 1)} Go` : `${nf(mb, 0)} Mo`;
@@ -1559,6 +1574,7 @@ function render(s) {
     ["Mémoire disponible", `${h.mem_avail_mb} / ${h.mem_total_mb} Mo`],
     ["Carte SD libre", `${nf(h.disk_free_gb, 1)} / ${nf(h.disk_total_gb, 1)} Go`],
     ["Écritures sur la carte", sdTxt(h.sd)],
+    ["Clé ou disque USB", usbTxt(h.usb)],
     ["Alimentation", thTxt],
   ]);
   const ssv = s.sendspin && s.sendspin.status && s.sendspin.status.version;
@@ -1962,6 +1978,20 @@ $$("[data-svc]").forEach(b => b.onclick = async () => {
   setTimeout(poll, 800);
 });
 
+/* ---------- Clé ou disque USB (ligne de la carte Raspberry Pi, recréée à chaque relevé) ---------- */
+$("#sHost").addEventListener("click", async e => {
+  const b = e.target.closest("[data-usb]");
+  if (!b) return;
+  const eject = b.dataset.usb === "eject";
+  b.disabled = true;
+  b.textContent = eject ? "Éjection…" : "Montage…";
+  try {
+    const u = await api("/api/storage", {action: b.dataset.usb});
+    toast(eject ? "Clé USB éjectée" : "Clé USB montée", eject ? "Vous pouvez la retirer." : `« ${u.label || u.model || "sans nom"} »`, "ok");
+  } catch (err) { toast(eject ? "Éjection impossible" : "Montage impossible", err.message, "err"); }
+  poll();
+});
+
 /* ---------- Extinction / redémarrage ---------- */
 const dlg = $("#dlg");
 function askPower(only) {
@@ -2050,7 +2080,7 @@ function plBuild(p) {
         <div class="zact"><span class="dirty">Modifications non enregistrées</span>
           <button class="btn sm" type="reset">Annuler</button><button class="btn primary" type="submit" disabled>Appliquer</button></div></form>` : ""}
       <details class="pllog"><summary>Journal</summary><pre data-log>…</pre></details>
-      <div class="plfoot"><small>${esc([p.author && "par " + p.author, p.id, p.venv && "dépendances Python installées", dspText(p.dsp), apiText(p.api)].filter(Boolean).join(" · "))}${p.homepage ? ` · <a href="${esc(p.homepage)}" target="_blank" rel="noopener">site</a>` : ""}</small>
+      <div class="plfoot"><small>${esc([p.author && "par " + p.author, p.id, p.venv && "dépendances Python installées", dspText(p.dsp), storageText(p.storage), apiText(p.api)].filter(Boolean).join(" · "))}${p.homepage ? ` · <a href="${esc(p.homepage)}" target="_blank" rel="noopener">site</a>` : ""}</small>
         <button class="btn sm" type="button" data-restart>Redémarrer</button>
         <button class="btn sm danger" type="button" data-del>Désinstaller</button></div>
     </div>`;
@@ -2139,12 +2169,15 @@ function plUpdate(el, p) {
 function dspText(d) {                                      // traitement de l'émetteur mis en service par le plugin
   return (d || []).includes("geq10") ? "Ajoute l'égaliseur 10 bandes à la console" : "";
 }
+function storageText(st) {                                 // supports où le plugin écrit en plus de son dossier
+  return (st || []).includes("usb") ? "Écrit sur la clé USB (dossier AudioPiTx)" : "";
+}
 function apiText(a) {
-  const n = {eq: "l'égaliseur et le gain d'entrée", plugins: "les actions des autres plugins"};
+  const n = {eq: "l'égaliseur et le gain d'entrée", plugins: "les actions des autres plugins", storage: "l'éjection de la clé USB"};
   return (a || []).length ? "Pilote " + a.map(x => n[x] || x).join(" et ") : "";
 }
 
-function plSig(p) { return JSON.stringify([p.version, p.name, p.description, p.settings, p.actions, p.error, p.venv, p.api, p.dsp]); }
+function plSig(p) { return JSON.stringify([p.version, p.name, p.description, p.settings, p.actions, p.error, p.venv, p.api, p.dsp, p.storage]); }
 
 function renderPl(d) {
   PLUG = d;
@@ -2168,7 +2201,7 @@ function renderPl(d) {
   const cat = d.catalog.map(c => {
     const v = inst[c.id], same = v === c.version;
     const lab = v === undefined ? "Installer" : same ? "Installé" : `Mettre à jour (${v} → ${c.version})`;
-    const apt = [(c.apt || []).length && `Installe aussi : ${c.apt.join(", ")}`, dspText(c.dsp), apiText(c.api)].filter(Boolean).map(t => `<em>${esc(t)}</em>`).join("");
+    const apt = [(c.apt || []).length && `Installe aussi : ${c.apt.join(", ")}`, dspText(c.dsp), storageText(c.storage), apiText(c.api)].filter(Boolean).map(t => `<em>${esc(t)}</em>`).join("");
     return `<div class="cat"><span class="zi">${PL_ICON}</span><div class="cinfo"><b>${esc(c.name)}<small>${esc(c.version)}</small></b><span>${esc(c.description)}</span>${apt}</div>
       <button class="btn sm" type="button" data-cat="${esc(c.id)}"${same || running ? " disabled" : ""}>${esc(lab)}</button></div>`;
   }).join("") || '<p class="hint">Aucun plugin fourni (relancer install.sh).</p>';
@@ -2264,7 +2297,7 @@ function recRender(r) {
   else if (d.auto) t = typeof d.threshold === "number" ? `Seuil ${thr} dBFS` : "Démarre au son";
   else t = "";
   if (known && d.note) { t = (t ? t + " · " : "") + esc(d.note); tip = d.note; }
-  else if (known && !on && !d.hold && typeof d.free_gb === "number") t += `${t ? " · " : ""}${nf(d.free_gb, 1)} Go libres`;
+  else if (known && !on && !d.hold && typeof d.free_gb === "number") t += `${t ? " · " : ""}${nf(d.free_gb, 1)} Go libres${d.storage === "usb" ? " sur la clé USB" : ""}`;
   txt.innerHTML = t;
   txt.title = tip;
   txt.classList.toggle("warn", s.ok === false || (known && !!d.note));

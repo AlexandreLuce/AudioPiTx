@@ -34,7 +34,12 @@ ENV_RESERVED = {"PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LANGUAGE", 
 ENV_PREFIXES = ("AUDIOPITX_", "PYTHON", "LD_", "LC_", "SYSTEMD_")
 GROUPS = ("audio", "gpio", "i2c", "spi", "dialout", "video")
 # Parties de l'API de la page web qu'un plugin peut piloter (champ « api » de plugin.json), avec un jeton à lui
-APIS = ("eq", "plugins")
+APIS = ("eq", "plugins", "storage")
+# Supports où un plugin peut écrire en plus de son dossier (champ « storage » de plugin.json) : clé ou disque USB,
+# monté par la page web dans /media/audiopitx/usb (audiopitx_storage.py), ouvert au groupe audiopitx-usb
+STORAGE = ("usb",)
+USB_GROUP = "audiopitx-usb"
+USB_PARENT = "/media/audiopitx"
 # Traitements de l'émetteur qu'un plugin met en service tant qu'il est activé (champ « dsp » de plugin.json)
 DSP = {"geq10": "égaliseur 10 bandes"}
 ON_CHANGE = None                            # rappelé après installation, activation, désactivation, désinstallation
@@ -355,6 +360,10 @@ def load_manifest(d):
     if not isinstance(dsp, list) or any(x not in DSP for x in dsp):
         raise ValueError(f"plugin.json : « dsp » possibles : {', '.join(DSP)}")
     out["dsp"] = sorted(set(dsp))
+    storage = m.get("storage") or []
+    if not isinstance(storage, list) or any(x not in STORAGE for x in storage):
+        raise ValueError(f"plugin.json : « storage » possibles : {', '.join(STORAGE)}")
+    out["storage"] = sorted(set(storage))
     out["settings"] = _settings(m.get("settings"))
 
     acts = m.get("actions") or []
@@ -441,6 +450,14 @@ def unit_text(m):
     else:
         exe[0] = os.path.join(d, os.path.normpath(exe[0]))
     groups = _groups_present(m["groups"])
+    usb = "usb" in m["storage"]
+    sup = groups + _groups_present([USB_GROUP] if usb else [])
+    # sans groupe de périphériques (audio, gpio…) : aucun accès à /dev
+    grp_lines = ("SupplementaryGroups=" + " ".join(sup) + "\n" if sup else "") + ("" if groups else "PrivateDevices=yes\n")
+    # Clé ou disque USB : son dossier seul en écriture ; fichiers et dossiers créés lisibles et modifiables par le
+    # groupe (l'utilisateur créé par systemd peut changer d'un démarrage à l'autre), rien pour les autres
+    usb_lines = ("# Clé ou disque USB (« storage » de plugin.json) : monté par la page web dans "
+                 f"{USB_PARENT}/usb\nReadWritePaths=-{USB_PARENT}\nUMask=0007\n") if usb else ""
     name = m["name"].replace("%", "%%")
     return f"""# Généré par la page web d'AudioPiTx à l'installation du plugin : ne pas modifier.
 [Unit]
@@ -464,11 +481,10 @@ ExecStart={' '.join(_q(a) for a in exe)}
 DynamicUser=yes
 StateDirectory={PREFIX}{m['id']}
 RuntimeDirectory={PREFIX}{m['id']}
-{"SupplementaryGroups=" + " ".join(groups) if groups else "PrivateDevices=yes"}
-# /dev/shm : niveaux de l'émetteur lisibles, rien d'écrit (fichiers des autres services) ; demande de copie du
+{grp_lines}# /dev/shm : niveaux de l'émetteur lisibles, rien d'écrit (fichiers des autres services) ; demande de copie du
 # flux dans son propre dossier /run/{PREFIX}{m['id']}
 ReadOnlyPaths=/dev/shm
-ProtectProc=invisible
+{usb_lines}ProtectProc=invisible
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectKernelLogs=yes
@@ -612,7 +628,8 @@ def catalog():
             m = manifest_cached(d)
         except ValueError:
             continue
-        out.append({k: m[k] for k in ("id", "name", "version", "description", "author", "apt", "api", "dsp")})
+        out.append({k: m[k] for k in ("id", "name", "version", "description", "author", "apt", "api", "dsp",
+                                         "storage")})
     return out
 
 

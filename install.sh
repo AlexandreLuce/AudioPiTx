@@ -114,7 +114,12 @@ fi
 # 7. Services, page web (port 80) et flux DLNA (Python standard, port 8930 et SSDP 1900)
 install -d /opt/audiopitx-web /opt/audiopitx-dlna
 install -m 644 web/audiopitx_web.py web/audiopitx_plugins.py web/audiopitx_wifi.py web/audiopitx_backup.py \
-    web/index.html /opt/audiopitx-web/
+    web/audiopitx_storage.py web/index.html /opt/audiopitx-web/
+# Clé ou disque USB des plugins (Enregistreur) : montée par la page web dans /media/audiopitx/usb, dossier ouvert
+# au seul groupe audiopitx-usb (plugins qui déclarent « storage » dans leur plugin.json)
+getent group audiopitx-usb >/dev/null || groupadd --system audiopitx-usb
+install -d -m 750 -g audiopitx-usb /media/audiopitx
+[ -d /media/audiopitx/usb ] || install -d -m 755 /media/audiopitx/usb    # jamais touché s'il est monté
 install -m 644 dlna/audiopitx_dlna.py /opt/audiopitx-dlna/
 # Plugins : bibliothèque des plugins, et catalogue des plugins fournis. Aucun n'est installé ni activé ici : on les
 # ajoute depuis la page web (onglet Plugins). Les plugins déjà installés (/opt/audiopitx-plugins/ID) ne sont pas touchés.
