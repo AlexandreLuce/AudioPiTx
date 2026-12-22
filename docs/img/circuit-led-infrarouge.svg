@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="600" viewBox="0 0 1000 600" role="img" aria-label="Circuit de l'émetteur infrarouge : du 5 V (broche 4), une résistance de 47 ohms, la LED infrarouge (anode en haut, patte longue), puis le collecteur d'un transistor NPN BC337 dont l'émetteur va à la masse (broche 34). La base est commandée par GPIO12 (broche 32) à travers une résistance de 1 kilohm. Entre le 5 V et la masse, au plus près du transistor : un condensateur électrolytique de 100 µF (10 V, + vers le 5 V) et un condensateur céramique de 100 nF">
+<defs><marker id="a2dd4bf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2dd4bf"/></marker><marker id="aa78bfa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a78bfa"/></marker></defs>
+<rect width="1000" height="600" rx="18" fill="#0b1120"/>
+<text x="40" y="46" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="22" font-weight="700" fill="#e2e8f0">Émetteur infrarouge : LED et transistor</text>
+<text x="40" y="72" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="14" fill="#94a3b8">Le GPIO commande le transistor ; c'est le 5 V qui alimente la LED (70 à 100 mA, par impulsions)</text>
+<polyline points="230,130 900,130" fill="none" stroke="#f87171" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="230,520 900,520" fill="none" stroke="#cbd5e1" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="230" cy="130" r="6" fill="#f87171"/>
+<circle cx="230" cy="520" r="6" fill="#cbd5e1"/>
+<text x="214" y="135" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="15" font-weight="700" text-anchor="end" fill="#f87171">5 V · broche 4</text>
+<text x="214" y="525" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="15" font-weight="700" text-anchor="end" fill="#cbd5e1">GND · broche 34</text>
+<polyline points="450,130 450,160" fill="none" stroke="#f87171" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="439" y="160" width="22" height="54" rx="3" fill="#111827" stroke="#fca5a5" stroke-width="2"/>
+<text x="472" y="184" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="15" font-weight="700" fill="#e2e8f0">47 Ω</text>
+<text x="472" y="202" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#94a3b8">1/4 W</text>
+<polyline points="450,214 450,244" fill="none" stroke="#cbd5e1" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="432,244 468,244 450,274" fill="#4c1d95" stroke="#a78bfa" stroke-width="2.5" stroke-linejoin="round"/>
+<polyline points="432,274 468,274" fill="none" stroke="#a78bfa" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M474,250 l18,-10" fill="none" stroke="#a78bfa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#aa78bfa)"/>
+<path d="M474,264 l18,-10" fill="none" stroke="#a78bfa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#aa78bfa)"/>
+<text x="508" y="250" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="15" font-weight="700" fill="#a78bfa">LED infrarouge 940 nm</text>
+<text x="508" y="268" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#94a3b8">anode en haut : patte longue</text>
+<text x="508" y="284" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#94a3b8">cathode en bas : côté plat</text>
+<polyline points="450,274 450,334" fill="none" stroke="#cbd5e1" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="436" cy="372" r="34" fill="#111827" stroke="#2dd4bf" stroke-width="2"/>
+<polyline points="422,352 422,392" fill="none" stroke="#2dd4bf" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="422,363 450,334" fill="none" stroke="#2dd4bf" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="422,381 450,410" fill="none" stroke="#2dd4bf" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#a2dd4bf)"/>
+<polyline points="450,410 450,520" fill="none" stroke="#cbd5e1" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="458" y="342" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="700" fill="#2dd4bf">C</text>
+<text x="458" y="414" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="700" fill="#2dd4bf">E</text>
+<text x="410" y="362" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="end" fill="#2dd4bf">B</text>
+<text x="484" y="368" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="15" font-weight="700" fill="#2dd4bf">BC337</text>
+<text x="484" y="386" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#94a3b8">NPN · vu côté plat,</text>
+<text x="484" y="401" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#94a3b8">pattes en bas : C, B, E</text>
+<circle cx="230" cy="372" r="6" fill="#fb923c"/>
+<text x="214" y="377" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="15" font-weight="700" text-anchor="end" fill="#fb923c">GPIO12 · broche 32</text>
+<polyline points="230,372 280,372" fill="none" stroke="#fb923c" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="280" y="362" width="60" height="20" rx="3" fill="#111827" stroke="#fdba74" stroke-width="2"/>
+<text x="310" y="354" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="15" font-weight="700" text-anchor="middle" fill="#e2e8f0">1 kΩ</text>
+<polyline points="340,372 422,372" fill="none" stroke="#fb923c" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="700,130 700,308" fill="none" stroke="#f87171" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="676,308 724,308" fill="none" stroke="#e2e8f0" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M676,326 Q700,314 724,326" fill="none" stroke="#e2e8f0" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="666" y="302" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="16" font-weight="700" text-anchor="middle" fill="#f87171">+</text>
+<polyline points="700,320 700,520" fill="none" stroke="#cbd5e1" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="732" y="312" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="14" font-weight="700" fill="#e2e8f0">100 µF</text>
+<text x="732" y="329" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#94a3b8">10 V, électrolytique</text>
+<polyline points="860,130 860,308" fill="none" stroke="#f87171" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="840,308 880,308" fill="none" stroke="#e2e8f0" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="840,320 880,320" fill="none" stroke="#e2e8f0" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="860,320 860,520" fill="none" stroke="#cbd5e1" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="890" y="312" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="14" font-weight="700" fill="#e2e8f0">100 nF</text>
+<text x="890" y="329" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#94a3b8">céramique</text>
+<circle cx="450" cy="130" r="5" fill="#f87171"/>
+<circle cx="450" cy="520" r="5" fill="#cbd5e1"/>
+<circle cx="700" cy="130" r="5" fill="#f87171"/>
+<circle cx="700" cy="520" r="5" fill="#cbd5e1"/>
+<circle cx="860" cy="130" r="5" fill="#f87171"/>
+<circle cx="860" cy="520" r="5" fill="#cbd5e1"/>
+<text x="732" y="354" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" font-style="italic" fill="#94a3b8">soudés au plus près</text>
+<text x="732" y="369" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" font-style="italic" fill="#94a3b8">du transistor</text>
+<text x="40" y="562" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" fill="#94a3b8">Les condensateurs fournissent les impulsions de 38 kHz à la place du Pi : le 5 V de la carte ADC reste propre.</text>
+<text x="40" y="582" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" fill="#94a3b8">PN2222A : brochage inversé (E, B, C), vérifiez la fiche du vôtre. Deux LED en série : 22 Ω.</text>
+</svg>

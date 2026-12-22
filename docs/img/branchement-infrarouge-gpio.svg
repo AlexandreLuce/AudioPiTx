@@ -1,0 +1,194 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="820" viewBox="0 0 980 820" role="img" aria-label="Connecteur GPIO 40 broches avec la carte ADC et la télécommande infrarouge. LED : alimentation 5 V broche 4, commande GPIO12 broche 32 par une résistance de 1 kilohm vers la base du transistor, masse broche 34. Récepteur : sortie GPIO27 broche 13, alimentation 3,3 V broche 17, masse broche 14. Carte ADC : broches 2, 6, 12, 35 et 38 ; PCM1802 : horloge SCKI broche 7 ; broche 40 réservée à l'I2S">
+<rect width="980" height="820" rx="18" fill="#0b1120"/>
+<text x="40" y="46" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="22" font-weight="700" fill="#e2e8f0">Télécommande infrarouge · connecteur GPIO avec la carte ADC</text>
+<text x="40" y="72" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="14" fill="#94a3b8">Raspberry Pi 2 à 4 · vu de dessus : broche 1 côté carte microSD, ports USB / Ethernet vers le bas</text>
+<rect x="368" y="98" width="86" height="610" rx="8" fill="#111827" stroke="#334155" stroke-width="1"/>
+<rect x="381" y="109" width="18" height="18" rx="3" fill="#78350f" stroke="#f59e0b" stroke-width="1.5"/>
+<text x="389.5" y="122" font-family="Consolas,'DejaVu Sans Mono',monospace" font-size="10" font-weight="700" text-anchor="middle" fill="#e2e8f0">1</text>
+<text x="350" y="123" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" text-anchor="end" fill="#fcd34d">3V3</text>
+<circle cx="432" cy="118" r="9" fill="#64748b" stroke="#64748b" stroke-width="2.5"/>
+<text x="431.5" y="122" font-family="Consolas,'DejaVu Sans Mono',monospace" font-size="10" font-weight="700" text-anchor="middle" fill="#0b1120">2</text>
+<text x="452" y="112" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="700" fill="#94a3b8">5V</text>
+<polyline points="441,118 704,118" fill="none" stroke="#64748b" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 4"/>
+<circle cx="704" cy="118" r="5" fill="#64748b"/>
+<rect x="708" y="104" width="242" height="28" rx="7" fill="#0b1120" stroke="#64748b" stroke-width="1.5"/>
+<text x="829" y="123" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" font-weight="700" text-anchor="middle" fill="#94a3b8">carte ADC · 5 V</text>
+<circle cx="390" cy="148" r="9" fill="#14532d" stroke="#22c55e" stroke-width="1.5"/>
+<text x="389.5" y="152" font-family="Consolas,'DejaVu Sans Mono',monospace" font-size="10" font-weight="700" text-anchor="middle" fill="#e2e8f0">3</text>
+<text x="350" y="153" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" text-anchor="end" fill="#64748b">GPIO2 · SDA</text>
+<circle cx="432" cy="148" r="9" fill="#fb923c" stroke="#fb923c" stroke-width="2.5"/>
+<text x="431.5" y="152" font-family="Consolas,'DejaVu Sans Mono',monospace" font-size="10" font-weight="700" text-anchor="middle" fill="#0b1120">4</text>
+<text x="452" y="142" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="700" fill="#f8fafc">5V</text>
+<polyline points="441,148 704,148" fill="none" stroke="#fb923c" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="704" cy="148" r="5" fill="#fb923c"/>
+<rect x="708" y="134" width="242" height="28" rx="7" fill="#111827" stroke="#fb923c" stroke-width="1.5"/>
+<text x="829" y="153" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" font-weight="700" text-anchor="middle" fill="#fb923c">LED · alimentation 5 V</text>
+<circle cx="390" cy="178" r="9" fill="#14532d" stroke="#22c55e" stroke-width="1.5"/>
+<text x="389.5" y="182" font-family="Consolas,'DejaVu Sans Mono',monospace" font-size="10" font-weight="700" text-anchor="middle" fill="#e2e8f0">5</text>
+<text x="350" y="183" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" text-anchor="end" fill="#64748b">GPIO3 · SCL</text>
+<circle cx="432" cy="178" r="9" fill="#64748b" stroke="#64748b" stroke-width="2.5"/>
+<text x="431.5" y="182" font-family="Consolas,'DejaVu Sans Mono',monospace" font-size="10" font-weight="700" text-anchor="middle" fill="#0b1120">6</text>
+<text x="452" y="172" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="700" fill="#94a3b8">GND</text>
+<polyline points="441,178 704,178" fill="none" stroke="#64748b" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 4"/>
+<circle cx="704" cy="178" r="5" fill="#64748b"/>
+<rect x="708" y="164" width="242" height="28" rx="7" fill="#0b1120" stroke="#64748b" stroke-width="1.5"/>
+<text x="829" y="183" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" font-weight="700" text-anchor="middle" fill="#94a3b8">carte ADC · GND</text>
+<circle cx="390" cy="208" r="9" fill="#64748b" stroke="#64748b" stroke-width="2.5"/>
+<text x="389.5" y="212" font-family="Consolas,'DejaVu Sans Mono',monospace" font-size="10" font-weight="700" text-anchor="middle" fill="#0b1120">7</text>
+<text x="350" y="202" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="end" fill="#94a3b8">GPIO4 · SCKI</text>
+<polyline points="381,208 214,208" fill="none" stroke="#64748b" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 4"/>
+<circle cx="214" cy="208" r="5" fill="#64748b"/>
+<rect x="30" y="194" width="180" height="28" rx="7" fill="#0b1120" stroke="#64748b" stroke-width="1.5"/>
+<text x="120" y="213" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" font-weight="700" text-anchor="middle" fill="#94a3b8">PCM1802 · SCKI</text>
+<circle cx="432" cy="208" r="9" fill="#14532d" stroke="#22c55e" stroke-width="1.5"/>
+<text x="431.5" y="212" font-family="Consolas,'DejaVu Sans Mono',monospace" font-size="10" font-weight="700" text-anchor="middle" fill="#e2e8f0">8</text>
+<text x="452" y="213" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" fill="#64748b">GPIO14 · TXD</text>
+<circle cx="390" cy="238" r="9" fill="#1f2937" stroke="#6b7280" stroke-width="1.5"/>
+<text x="389.5" y="242" font-family="Consolas,'DejaVu Sans Mono',monospace" font-size="10" font-weight="700" text-anchor="middle" fill="#e2e8f0">9</text>
+<text x="350" y="243" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" text-anchor="end" fill="#cbd5e1">GND</text>
+<circle cx="432" cy="238" r="9" fill="#14532d" stroke="#22c55e" stroke-width="1.5"/>
+<text x="431.5" y="242" font-family="Consolas,'DejaVu Sans Mono',monospace" font-size="10" font-weight="700" text-anchor="middle" fill="#e2e8f0">10</text>
+<text x="452" y="243" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" fill="#64748b">GPIO15 · RXD</text>
+<circle cx="390" cy="268" r="9" fill="#14532d" stroke="#22c55e" stroke-width="1.5"/>
+<text x="389.5" y="272" font-family="Consolas,'DejaVu Sans Mono',monospace" font-size="10" font-weight="700" text-anchor="middle" fill="#e2e8f0">11</text>
+<text x="350" y="273" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" text-anchor="end" fill="#64748b">GPIO17</text>
+<circle cx="432" cy="268" r="9" fill="#64748b" stroke="#64748b" stroke-width="2.5"/>
+<text x="431.5" y="272" font-family="Consolas,'DejaVu Sans Mono',monospace" font-size="10" font-weight="700" text-anchor="middle" fill="#0b1120">12</text>
+<text x="452" y="262" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="700" fill="#94a3b8">GPIO18 · BCK</text>
+<polyline points="441,268 704,268" fill="none" stroke="#64748b" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 4"/>
+<circle cx="704" cy="268" r="5" fill="#64748b"/>
+<rect x="708" y="254" width="242" height="28" rx="7" fill="#0b1120" stroke="#64748b" stroke-width="1.5"/>
+<text x="829" y="273" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" font-weight="700" text-anchor="middle" fill="#94a3b8">carte ADC · BCK</text>
+<circle cx="390" cy="298" r="9" fill="#38bdf8" stroke="#38bdf8" stroke-width="2.5"/>
+<text x="389.5" y="302" font-family="Consolas,'DejaVu Sans Mono',monospace" font-size="10" font-weight="700" text-anchor="middle" fill="#0b1120">13</text>
+<text x="350" y="292" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="end" fill="#f8fafc">GPIO27</text>
+<polyline points="381,298 214,298" fill="none" stroke="#38bdf8" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="214" cy="298" r="5" fill="#38bdf8"/>
+<rect x="30" y="284" width="180" height="28" rx="7" fill="#111827" stroke="#38bdf8" stroke-width="1.5"/>
+<text x="120" y="303" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" font-weight="700" text-anchor="middle" fill="#38bdf8">Récepteur · OUT</text>
+<circle cx="432" cy="298" r="9" fill="#38bdf8" stroke="#38bdf8" stroke-width="2.5"/>
+<text x="431.5" y="302" font-family="Consolas,'DejaVu Sans Mono',monospace" font-size="10" font-weight="700" text-anchor="middle" fill="#0b1120">14</text>
+<text x="452" y="292" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="700" fill="#f8fafc">GND</text>
+<polyline points="441,298 704,298" fill="none" stroke="#38bdf8" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="704" cy="298" r="5" fill="#38bdf8"/>
+<rect x="708" y="284" width="242" height="28" rx="7" fill="#111827" stroke="#38bdf8" stroke-width="1.5"/>
+<text x="829" y="303" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" font-weight="700" text-anchor="middle" fill="#38bdf8">Récepteur · GND</text>
+<circle cx="390" cy="328" r="9" fill="#14532d" stroke="#22c55e" stroke-width="1.5"/>
+<text x="389.5" y="332" font-family="Consolas,'DejaVu Sans Mono',monospace" font-size="10" font-weight="700" text-anchor="middle" fill="#e2e8f0">15</text>
+<text x="350" y="333" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" text-anchor="end" fill="#64748b">GPIO22</text>
+<circle cx="432" cy="328" r="9" fill="#14532d" stroke="#22c55e" stroke-width="1.5"/>
+<text x="431.5" y="332" font-family="Consolas,'DejaVu Sans Mono',monospace" font-size="10" font-weight="700" text-anchor="middle" fill="#e2e8f0">16</text>
+<text x="452" y="333" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" fill="#64748b">GPIO23</text>
+<circle cx="390" cy="358" r="9" fill="#38bdf8" stroke="#38bdf8" stroke-width="2.5"/>
+<text x="389.5" y="362" font-family="Consolas,'DejaVu Sans Mono',monospace" font-size="10" font-weight="700" text-anchor="middle" fill="#0b1120">17</text>
+<text x="350" y="352" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="end" fill="#f8fafc">3V3</text>
+<polyline points="381,358 214,358" fill="none" stroke="#38bdf8" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="214" cy="358" r="5" fill="#38bdf8"/>
+<rect x="30" y="344" width="180" height="28" rx="7" fill="#111827" stroke="#38bdf8" stroke-width="1.5"/>
+<text x="120" y="363" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" font-weight="700" text-anchor="middle" fill="#38bdf8">Récepteur · VCC 3,3 V</text>
+<circle cx="432" cy="358" r="9" fill="#14532d" stroke="#22c55e" stroke-width="1.5"/>
+<text x="431.5" y="362" font-family="Consolas,'DejaVu Sans Mono',monospace" font-size="10" font-weight="700" text-anchor="middle" fill="#e2e8f0">18</text>
+<text x="452" y="363" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" fill="#64748b">GPIO24</text>
+<circle cx="390" cy="388" r="9" fill="#14532d" stroke="#22c55e" stroke-width="1.5"/>
+<text x="389.5" y="392" font-family="Consolas,'DejaVu Sans Mono',monospace" font-size="10" font-weight="700" text-anchor="middle" fill="#e2e8f0">19</text>
+<text x="350" y="393" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" text-anchor="end" fill="#64748b">GPIO10 · MOSI</text>
+<circle cx="432" cy="388" r="9" fill="#1f2937" stroke="#6b7280" stroke-width="1.5"/>
+<text x="431.5" y="392" font-family="Consolas,'DejaVu Sans Mono',monospace" font-size="10" font-weight="700" text-anchor="middle" fill="#e2e8f0">20</text>
+<text x="452" y="393" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" fill="#cbd5e1">GND</text>
+<circle cx="390" cy="418" r="9" fill="#14532d" stroke="#22c55e" stroke-width="1.5"/>
+<text x="389.5" y="422" font-family="Consolas,'DejaVu Sans Mono',monospace" font-size="10" font-weight="700" text-anchor="middle" fill="#e2e8f0">21</text>
+<text x="350" y="423" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" text-anchor="end" fill="#64748b">GPIO9 · MISO</text>
+<circle cx="432" cy="418" r="9" fill="#14532d" stroke="#22c55e" stroke-width="1.5"/>
+<text x="431.5" y="422" font-family="Consolas,'DejaVu Sans Mono',monospace" font-size="10" font-weight="700" text-anchor="middle" fill="#e2e8f0">22</text>
+<text x="452" y="423" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" fill="#64748b">GPIO25</text>
+<circle cx="390" cy="448" r="9" fill="#14532d" stroke="#22c55e" stroke-width="1.5"/>
+<text x="389.5" y="452" font-family="Consolas,'DejaVu Sans Mono',monospace" font-size="10" font-weight="700" text-anchor="middle" fill="#e2e8f0">23</text>
+<text x="350" y="453" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" text-anchor="end" fill="#64748b">GPIO11 · SCLK</text>
+<circle cx="432" cy="448" r="9" fill="#14532d" stroke="#22c55e" stroke-width="1.5"/>
+<text x="431.5" y="452" font-family="Consolas,'DejaVu Sans Mono',monospace" font-size="10" font-weight="700" text-anchor="middle" fill="#e2e8f0">24</text>
+<text x="452" y="453" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" fill="#64748b">GPIO8 · CE0</text>
+<circle cx="390" cy="478" r="9" fill="#1f2937" stroke="#6b7280" stroke-width="1.5"/>
+<text x="389.5" y="482" font-family="Consolas,'DejaVu Sans Mono',monospace" font-size="10" font-weight="700" text-anchor="middle" fill="#e2e8f0">25</text>
+<text x="350" y="483" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" text-anchor="end" fill="#cbd5e1">GND</text>
+<circle cx="432" cy="478" r="9" fill="#14532d" stroke="#22c55e" stroke-width="1.5"/>
+<text x="431.5" y="482" font-family="Consolas,'DejaVu Sans Mono',monospace" font-size="10" font-weight="700" text-anchor="middle" fill="#e2e8f0">26</text>
+<text x="452" y="483" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" fill="#64748b">GPIO7 · CE1</text>
+<circle cx="390" cy="508" r="9" fill="#14532d" stroke="#22c55e" stroke-width="1.5"/>
+<text x="389.5" y="512" font-family="Consolas,'DejaVu Sans Mono',monospace" font-size="10" font-weight="700" text-anchor="middle" fill="#e2e8f0">27</text>
+<text x="350" y="513" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" text-anchor="end" fill="#64748b">GPIO0 · ID_SD</text>
+<circle cx="432" cy="508" r="9" fill="#14532d" stroke="#22c55e" stroke-width="1.5"/>
+<text x="431.5" y="512" font-family="Consolas,'DejaVu Sans Mono',monospace" font-size="10" font-weight="700" text-anchor="middle" fill="#e2e8f0">28</text>
+<text x="452" y="513" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" fill="#64748b">GPIO1 · ID_SC</text>
+<circle cx="390" cy="538" r="9" fill="#14532d" stroke="#22c55e" stroke-width="1.5"/>
+<text x="389.5" y="542" font-family="Consolas,'DejaVu Sans Mono',monospace" font-size="10" font-weight="700" text-anchor="middle" fill="#e2e8f0">29</text>
+<text x="350" y="543" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" text-anchor="end" fill="#64748b">GPIO5</text>
+<circle cx="432" cy="538" r="9" fill="#1f2937" stroke="#6b7280" stroke-width="1.5"/>
+<text x="431.5" y="542" font-family="Consolas,'DejaVu Sans Mono',monospace" font-size="10" font-weight="700" text-anchor="middle" fill="#e2e8f0">30</text>
+<text x="452" y="543" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" fill="#cbd5e1">GND</text>
+<circle cx="390" cy="568" r="9" fill="#14532d" stroke="#22c55e" stroke-width="1.5"/>
+<text x="389.5" y="572" font-family="Consolas,'DejaVu Sans Mono',monospace" font-size="10" font-weight="700" text-anchor="middle" fill="#e2e8f0">31</text>
+<text x="350" y="573" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" text-anchor="end" fill="#64748b">GPIO6</text>
+<circle cx="432" cy="568" r="9" fill="#fb923c" stroke="#fb923c" stroke-width="2.5"/>
+<text x="431.5" y="572" font-family="Consolas,'DejaVu Sans Mono',monospace" font-size="10" font-weight="700" text-anchor="middle" fill="#0b1120">32</text>
+<text x="452" y="562" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="700" fill="#f8fafc">GPIO12 · PWM0</text>
+<polyline points="441,568 704,568" fill="none" stroke="#fb923c" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="704" cy="568" r="5" fill="#fb923c"/>
+<rect x="708" y="554" width="242" height="28" rx="7" fill="#111827" stroke="#fb923c" stroke-width="1.5"/>
+<text x="829" y="573" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" font-weight="700" text-anchor="middle" fill="#fb923c">LED · commande (1 kΩ → base)</text>
+<circle cx="390" cy="598" r="9" fill="#14532d" stroke="#22c55e" stroke-width="1.5"/>
+<text x="389.5" y="602" font-family="Consolas,'DejaVu Sans Mono',monospace" font-size="10" font-weight="700" text-anchor="middle" fill="#e2e8f0">33</text>
+<text x="350" y="603" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" text-anchor="end" fill="#64748b">GPIO13</text>
+<circle cx="432" cy="598" r="9" fill="#fb923c" stroke="#fb923c" stroke-width="2.5"/>
+<text x="431.5" y="602" font-family="Consolas,'DejaVu Sans Mono',monospace" font-size="10" font-weight="700" text-anchor="middle" fill="#0b1120">34</text>
+<text x="452" y="592" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="700" fill="#f8fafc">GND</text>
+<polyline points="441,598 704,598" fill="none" stroke="#fb923c" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="704" cy="598" r="5" fill="#fb923c"/>
+<rect x="708" y="584" width="242" height="28" rx="7" fill="#111827" stroke="#fb923c" stroke-width="1.5"/>
+<text x="829" y="603" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" font-weight="700" text-anchor="middle" fill="#fb923c">LED · masse</text>
+<circle cx="390" cy="628" r="9" fill="#64748b" stroke="#64748b" stroke-width="2.5"/>
+<text x="389.5" y="632" font-family="Consolas,'DejaVu Sans Mono',monospace" font-size="10" font-weight="700" text-anchor="middle" fill="#0b1120">35</text>
+<text x="350" y="622" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="end" fill="#94a3b8">GPIO19 · LRCK</text>
+<polyline points="381,628 214,628" fill="none" stroke="#64748b" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 4"/>
+<circle cx="214" cy="628" r="5" fill="#64748b"/>
+<rect x="30" y="614" width="180" height="28" rx="7" fill="#0b1120" stroke="#64748b" stroke-width="1.5"/>
+<text x="120" y="633" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" font-weight="700" text-anchor="middle" fill="#94a3b8">carte ADC · LRCK</text>
+<circle cx="432" cy="628" r="9" fill="#14532d" stroke="#22c55e" stroke-width="1.5"/>
+<text x="431.5" y="632" font-family="Consolas,'DejaVu Sans Mono',monospace" font-size="10" font-weight="700" text-anchor="middle" fill="#e2e8f0">36</text>
+<text x="452" y="633" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" fill="#64748b">GPIO16</text>
+<circle cx="390" cy="658" r="9" fill="#14532d" stroke="#22c55e" stroke-width="1.5"/>
+<text x="389.5" y="662" font-family="Consolas,'DejaVu Sans Mono',monospace" font-size="10" font-weight="700" text-anchor="middle" fill="#e2e8f0">37</text>
+<text x="350" y="663" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" text-anchor="end" fill="#64748b">GPIO26</text>
+<circle cx="432" cy="658" r="9" fill="#64748b" stroke="#64748b" stroke-width="2.5"/>
+<text x="431.5" y="662" font-family="Consolas,'DejaVu Sans Mono',monospace" font-size="10" font-weight="700" text-anchor="middle" fill="#0b1120">38</text>
+<text x="452" y="652" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="700" fill="#94a3b8">GPIO20 · DOUT</text>
+<polyline points="441,658 704,658" fill="none" stroke="#64748b" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 4"/>
+<circle cx="704" cy="658" r="5" fill="#64748b"/>
+<rect x="708" y="644" width="242" height="28" rx="7" fill="#0b1120" stroke="#64748b" stroke-width="1.5"/>
+<text x="829" y="663" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" font-weight="700" text-anchor="middle" fill="#94a3b8">carte ADC · DOUT</text>
+<circle cx="390" cy="688" r="9" fill="#1f2937" stroke="#6b7280" stroke-width="1.5"/>
+<text x="389.5" y="692" font-family="Consolas,'DejaVu Sans Mono',monospace" font-size="10" font-weight="700" text-anchor="middle" fill="#e2e8f0">39</text>
+<text x="350" y="693" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" text-anchor="end" fill="#cbd5e1">GND</text>
+<circle cx="432" cy="688" r="9" fill="#64748b" stroke="#64748b" stroke-width="2.5"/>
+<text x="431.5" y="692" font-family="Consolas,'DejaVu Sans Mono',monospace" font-size="10" font-weight="700" text-anchor="middle" fill="#0b1120">40</text>
+<text x="452" y="682" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="700" fill="#94a3b8">GPIO21</text>
+<polyline points="441,688 704,688" fill="none" stroke="#64748b" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 4"/>
+<circle cx="704" cy="688" r="5" fill="#64748b"/>
+<rect x="708" y="674" width="242" height="28" rx="7" fill="#0b1120" stroke="#64748b" stroke-width="1.5"/>
+<text x="829" y="693" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" font-weight="700" text-anchor="middle" fill="#94a3b8">I2S · réservée</text>
+<circle cx="40" cy="748" r="7" fill="#fb923c" stroke="#fb923c" stroke-width="2"/>
+<text x="54" y="753" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" fill="#cbd5e1">émetteur (LED)</text>
+<circle cx="170.8" cy="748" r="7" fill="#38bdf8" stroke="#38bdf8" stroke-width="2"/>
+<text x="184.8" y="753" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" fill="#cbd5e1">récepteur</text>
+<circle cx="265.6" cy="748" r="7" fill="#64748b" stroke="#64748b" stroke-width="2"/>
+<text x="279.6" y="753" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" fill="#cbd5e1">carte ADC : ne pas utiliser</text>
+<circle cx="490.0" cy="748" r="7" fill="#111827" stroke="#ef4444" stroke-width="2"/>
+<text x="504.0" y="753" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" fill="#cbd5e1">5 V</text>
+<circle cx="541.6" cy="748" r="7" fill="#111827" stroke="#f59e0b" stroke-width="2"/>
+<text x="555.6" y="753" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" fill="#cbd5e1">3,3 V</text>
+<circle cx="607.6" cy="748" r="7" fill="#111827" stroke="#6b7280" stroke-width="2"/>
+<text x="621.6" y="753" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" fill="#cbd5e1">masse</text>
+<circle cx="673.6" cy="748" r="7" fill="#111827" stroke="#22c55e" stroke-width="2"/>
+<text x="687.6" y="753" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" fill="#cbd5e1">GPIO libre</text>
+<text x="40" y="778" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" fill="#94a3b8">LED et récepteur ont chacun leur masse : rien ne revient par la masse de la carte ADC (6 ou 39).</text>
+<text x="40" y="798" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" fill="#94a3b8">Récepteur en 3,3 V, jamais en 5 V. Autre broche possible pour le récepteur : réglage du plugin.</text>
+</svg>

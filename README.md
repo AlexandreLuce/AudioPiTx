@@ -65,14 +65,7 @@ fois avec Snapcast, dans le navigateur, sur le téléphone, dans un salon Discor
 
 ## Comment ça marche
 
-```
- Source audio ──► carte ADC ──I2S──► Raspberry Pi 2–5 ─────────┬─ VBAN/UDP 6980 ──────────┬─► Music Assistant ──► lecteurs
- (niveau ligne)   WM8782 ou          moteur audio : gain,      ├─ Sendspin :8928 ─────────┘
-                  PCM1802            égaliseurs, flux commun   ├─ DLNA :8930 ─────────────────► lecteurs DLNA
-                                                               ├─ Snapcast :1704 ─────────────► lecteurs Snapcast synchronisés
-                                     + page web :80            ├─ écoute ─────────────────────► navigateur, appli Android
-                                                               └─ plugins ────────────────────► enregistreur, analyse, Discord…
-```
+![Chaîne audio d'AudioPiTx : source au niveau ligne, carte ADC WM8782 ou PCM1802 reliée en I2S au Raspberry Pi 2 à 5 (moteur audio : gain, égaliseurs, effets, flux commun), puis VBAN (UDP 6980) et Sendspin (TCP 8928) vers Music Assistant, DLNA (TCP 8930) vers les lecteurs DLNA, Snapcast (TCP 1704) vers des lecteurs synchronisés, écoute dans le navigateur et l'appli Android, plugins (enregistreur, analyse, Discord)](docs/img/schema-chaine.svg)
 
 ## En images
 
