@@ -1,8 +1,9 @@
 """Relève la page du plugin Analyse audio toutes les 0,5 s pendant un bilan sonore, en lignes JSON (une par relevé).
 
 Usage : python3 releve_analyse.py ADRESSE_DU_PI DUREE_S SORTIE.jsonl
-Au départ, remet les compteurs du plugin à zéro. Au premier silence de 4 s (sous −80 dBFS RMS : seul le silence
-numérique du début ou de la fin du disque de test dure autant), lance la mesure du bruit de fond de référence.
+Au départ, remet les compteurs du plugin à zéro. Au premier silence de 16 s (sous −76 dBFS RMS, crêtes sous
+−55 dBFS, sur la dernière seconde : seul le passage d'un tour au suivant dure autant), lance la mesure du bruit de
+fond de référence.
 Le plugin doit être en marche ; tant que ce relevé tourne, il fait l'analyse complète (comme page ouverte).
 Après le bilan, le bouton « Bruit : estimation auto » de la page du plugin rend la référence automatique.
 Python 3 seul, sans module à installer.
@@ -36,11 +37,13 @@ def main():
             d["pc_t"] = t
             f.write(json.dumps(d, ensure_ascii=False, separators=(",", ":")) + "\n")
             n += 1
-            rms = (d.get("level") or {}).get("rms") or [None, None]
-            if not noise_done and None not in rms:
-                if max(rms) < -80:
+            lv = d.get("level") or {}
+            rms = lv.get("rms1") or lv.get("rms") or [None, None]         # sur la dernière seconde : une impulsion
+            pk = lv.get("peak1") or lv.get("peak") or [None, None]        # de 2 ms entre deux relevés compte
+            if not noise_done and None not in rms and None not in pk:
+                if max(rms) < -76 and max(pk) < -55:
                     quiet_since = quiet_since or t
-                    if t - quiet_since >= 4:
+                    if t - quiet_since >= 16:
                         cmd("noise")
                         noise_done = True
                         f.write(json.dumps({"event": "noise_cmd", "pc_t": t}) + "\n")
