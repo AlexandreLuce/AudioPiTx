@@ -45,7 +45,7 @@ from xml.sax.saxutils import escape as _xesc
 
 import audiopitx_bus as apbus
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 CONF = os.environ.get("AUDIOPITX_DLNA_CONF", "/etc/default/audiopitx-dlna")
 EMITTER_CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 STATE_DIR = os.environ.get("STATE_DIRECTORY", "/var/lib/audiopitx-dlna").split(":")[0]
@@ -54,6 +54,18 @@ BUS_PATH = os.environ.get("AUDIOPITX_BUS", apbus.PATH)   # flux audio commun éc
 LEVEL = os.path.join(SHM, "audiopitx-level")             # niveaux et format publiés par le moteur audio
 STATUS = os.path.join(SHM, "audiopitx-dlna.json")        # état, lu par la page web
 FFMPEG = shutil.which("ffmpeg")
+
+
+def _has_soxr():
+    """ffmpeg construit avec libsoxr (Raspberry Pi OS : oui) : rééchantillonneur de meilleure qualité, même coût."""
+    try:
+        return "--enable-libsoxr" in subprocess.run([FFMPEG, "-hide_banner", "-buildconf"], capture_output=True,
+                                                    text=True, timeout=15).stdout
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+SOXR = bool(FFMPEG) and _has_soxr()
 
 SSDP_GROUP, SSDP_PORT = "239.255.255.250", 1900
 MAX_AGE = 1800                  # durée de validité des annonces SSDP, s
@@ -167,16 +179,19 @@ def target(key, native):
 
     wav, lpcm : format de la source, sans conversion ; wav16, l16 : 16 bits, 48 ou 44,1 kHz au plus ;
     flac : format de la source, compressé sans perte ; mp3 : 320 kbit/s, 48 ou 44,1 kHz au plus.
-    None si le profil demande ffmpeg et qu'il n'est pas installé."""
+    Passage de 24 à 16 bits : par ffmpeg, avec un tramage (dither) triangulaire, qui transforme l'erreur d'arrondi en
+    léger souffle à -96 dBFS au lieu d'une distorsion liée au signal (fins de morceaux, passages doux) ; sans ffmpeg,
+    troncature. None si le profil demande ffmpeg (fréquence divisée, FLAC, MP3) et qu'il n'est pas installé."""
     if not native or key not in PROFILES:
         return None
     rate, bits, ch = native
     low = rate if rate <= 48000 else rate // 2
     cont, r, b = {"wav": ("wav", rate, bits), "wav16": ("wav", low, 16), "lpcm": ("lpcm", rate, bits),
                   "l16": ("lpcm", low, 16), "flac": ("flac", rate, bits), "mp3": ("mp3", low, 16)}[key]
-    ff = cont in ("flac", "mp3") or r != rate
-    if ff and not FFMPEG:
+    need = cont in ("flac", "mp3") or r != rate          # impossible sans ffmpeg
+    if need and not FFMPEG:
         return None
+    ff = need or (b < bits and bool(FFMPEG))              # 24 -> 16 bits : tramé par ffmpeg (sinon tronqué ici)
     mimes = (f"audio/L{b};rate={r};channels={ch}",) if cont == "lpcm" else MIMES[cont]
     pn = ("LPCM" if cont == "lpcm" and b == 16 and r in (44100, 48000)
           else "MP3" if cont == "mp3" and r in (32000, 44100, 48000) else None)
@@ -221,7 +236,8 @@ def wav_header(rate, bits, ch, data_size):
 
 
 def convert(pcm, ib, ob, be):
-    """PCM petit-boutiste « ib » bits -> « ob » bits (16 depuis 24 : troncature), gros-boutiste si be (LPCM)."""
+    """PCM petit-boutiste « ib » bits -> « ob » bits (16 depuis 24 : troncature, faute d'ffmpeg pour le tramage),
+    gros-boutiste si be (LPCM)."""
     if ib == ob and not be:
         return pcm
     w = ib // 8
@@ -244,7 +260,12 @@ def ffmpeg_cmd(t, native):
     cmd = [FFMPEG, "-hide_banner", "-loglevel", "error", "-nostdin", "-probesize", "32", "-analyzeduration", "0",
            "-fflags", "nobuffer", "-f", "s24le" if bits == 24 else "s16le", "-ar", str(rate), "-ac", str(ch), "-i", "pipe:0"]
     if t["rate"] != rate or t["bits"] != bits:            # 16 bits, avec dither, rééchantillonné si besoin
-        cmd += ["-af", f"aresample=osr={t['rate']}:osf=s16:dither_method=triangular"]
+        af = f"aresample=osr={t['rate']}:osf=s16:dither_method=triangular"
+        if t["rate"] != rate and SOXR:
+            # libsoxr (précision 20 bits) : bande passante plate jusqu'à ~21,9 kHz, repliement sous -120 dB ; même
+            # coût que le rééchantillonneur par défaut d'ffmpeg sur un Pi 2 (9 % d'un cœur pour 96 -> 48 kHz)
+            af += ":resampler=soxr"
+        cmd += ["-af", af]
     cmd += {"wav": ["-f", "s16le"], "lpcm": ["-f", "s16be"],          # en-tête WAV écrit ici
             "flac": ["-c:a", "flac", "-compression_level", "1", "-f", "flac"],
             "mp3": ["-c:a", "libmp3lame", "-b:a", "320k", "-write_xing", "0", "-id3v2_version", "0", "-f", "mp3"],
@@ -1565,7 +1586,7 @@ def write_status():
     now, wall = time.monotonic(), time.time()
     st = {
         "t": wall, "version": VERSION, "name": CFG["name"], "port": CFG["port"], "server": CFG["server"],
-        "ssdp": SSDP is not None, "ip": local_ip_for(SSDP_GROUP), "ffmpeg": bool(FFMPEG), "uuid": UDN,
+        "ssdp": SSDP is not None, "ip": local_ip_for(SSDP_GROUP), "ffmpeg": bool(FFMPEG), "soxr": SOXR, "uuid": UDN,
         "native": list(native) if native else None, "live": BUS.live(),
         "profile": CFG["profile"], "length": CFG["length"],
         "profiles": [{"key": t["key"], "label": t["label"], "ffmpeg": t["ffmpeg"]} for t in profiles(native)],

@@ -137,7 +137,8 @@ fi
 #    standard ; serveur intégré : ports 1704, 1705 et 1780)
 install -d /opt/audiopitx-web /opt/audiopitx-dlna /opt/audiopitx-snapcast
 install -m 644 web/audiopitx_web.py web/audiopitx_plugins.py web/audiopitx_wifi.py web/audiopitx_backup.py \
-    web/audiopitx_storage.py web/audiopitx_hardware.py web/index.html engine/audiopitx_bus.py /opt/audiopitx-web/
+    web/audiopitx_storage.py web/audiopitx_hardware.py web/audiopitx_systemd.py web/index.html engine/audiopitx_bus.py \
+    /opt/audiopitx-web/
 # Clé ou disque USB des plugins (Enregistreur) : montée par la page web dans /media/audiopitx/usb, dossier ouvert
 # au seul groupe audiopitx-usb (plugins qui déclarent « storage » dans leur plugin.json)
 getent group audiopitx-usb >/dev/null || groupadd --system audiopitx-usb
