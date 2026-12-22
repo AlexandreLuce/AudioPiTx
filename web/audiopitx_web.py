@@ -18,7 +18,7 @@ import audiopitx_systemd as systemd
 import audiopitx_wifi as wifi
 
 RELEASE = "0.9.2"   # version du projet (tags GitHub) ; VERSION est celle de la page web
-VERSION = "2.26.0"
+VERSION = "2.27.0"
 CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 # Fichiers de commande lus par des services root (émetteur, Wi-Fi) : dans un dossier où seul root écrit. Dans
 # /dev/shm, partagé avec les services sans droits (plugins, DLNA, Sendspin), ils pourraient être créés par eux.
@@ -1174,7 +1174,7 @@ class H(BaseHTTPRequestHandler):
             except Exception as e:
                 self.send(500, {"error": str(e)})
         elif path == "/api/console":              # plugins qui ont une carte dans la console, s'ils sont en marche
-            self.send(200, {"recorder": plugins.running("recorder"), "echo": plugins.running("echo")})
+            self.send(200, {k: plugins.running(k) for k in ("recorder", "echo", "peq", "eq10", "filter")})
         elif path == "/api/storage":              # clé ou disque USB des plugins (Enregistreur)
             self.send(200, storage.info())
         elif path == "/api/plugins/log":

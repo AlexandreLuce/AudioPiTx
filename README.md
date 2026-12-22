@@ -35,7 +35,7 @@ fois avec Snapcast, dans le navigateur, sur le téléphone, dans un salon Discor
   aucun paquet perdu ([bilan sonore](https://github.com/AlexandreLuce/AudioPiTx/wiki/Bilan-WM8782)).
 - 🎛️ **Le son en main** : gain d'entrée et vumètres, puis, en plugins, égaliseur paramétrique 4 bandes (kill et
   bypass par bande), égaliseur graphique 10 bandes et **filtre résonant** (passe-bas, passe-haut, passe-bande,
-  12 ou 24 dB, jusqu'à +21,6 dB de résonance), **écho et réverbération** (tap tempo, ping-pong, cinq préréglages,
+  12 ou 24 dB, jusqu'à +21,6 dB de résonance), chacun avec trois préréglages et Rec, **écho et réverbération** (tap tempo, ping-pong, cinq préréglages,
   traîne qui s'éteint d'elle-même au bypass) ; tout se règle en direct, sans clic, depuis le navigateur, le
   téléphone ou un **contrôleur MIDI** (balayage de filtre « DJ » sur un seul bouton).
 - 🩺 **L'état des flux d'un coup d'œil** : en tête de la page, une pastille par flux, la **santé** des flux (incidents

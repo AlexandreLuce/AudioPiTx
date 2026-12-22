@@ -406,18 +406,31 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
 .fxsec.off .fxk>div:not(:first-child){opacity:.45;filter:saturate(.3)}
 .fx.byp .fxk .kw{opacity:.45;filter:saturate(.3)}
 #fxTap[aria-pressed="true"]{background:var(--c);color:var(--ink)}
-/* préréglages : 5 rappels et « Rec » (armé : le prochain numéro enregistre le réglage en cours) */
+/* préréglages (écho : 5, sous les réglages ; égaliseurs et filtre : 3, dans l'en-tête) et « Rec » : armé, le prochain numéro
+   enregistre le réglage en cours */
 .fxpre{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px}
 .fxpre>span{color:var(--muted);font:600 11px/1 var(--mono);letter-spacing:.06em;margin-right:2px}
 .fxpre button[data-preset]{min-width:40px;font-weight:700}
-.fxpre button[data-preset][aria-current="true"]{background:var(--c);color:var(--ink);border-color:var(--c)}
-#fxRec{display:inline-flex;align-items:center;gap:6px}
-#fxRec i{width:9px;height:9px;border-radius:50%;background:#ef4444;opacity:.55}
-#fxRec[aria-pressed="true"]{border-color:#ef4444;color:#fecaca;box-shadow:0 0 0 2px rgba(239,68,68,.25)}
-#fxRec[aria-pressed="true"] i{opacity:1;animation:fxblink .8s steps(2) infinite}
-.fx.arm .fxpre button[data-preset]{border-color:#ef4444}
+[data-pre] button[data-preset][aria-current="true"]{background:var(--c);color:var(--ink);border-color:var(--c)}
+.prerec{display:inline-flex;align-items:center;gap:6px}
+.prerec i{width:9px;height:9px;border-radius:50%;background:#ef4444;opacity:.55}
+.prerec[aria-pressed="true"]{border-color:#ef4444;color:#fecaca;box-shadow:0 0 0 2px rgba(239,68,68,.25)}
+.prerec[aria-pressed="true"] i{opacity:1;animation:fxblink .8s steps(2) infinite}
+[data-pre].arm button[data-preset]{border-color:#ef4444}
 @keyframes fxblink{50%{opacity:.2}}
-#fxPreName{color:var(--muted);font:500 12px/1.4 var(--mono);margin-left:4px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.prename{color:var(--muted);font:500 12px/1.4 var(--mono);margin-left:4px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+/* en-tête des égaliseurs et du filtre : 1 2 3 et Rec collés, comme un sélecteur */
+.hpre{--c:var(--acc);display:flex;align-items:center;padding:2px;gap:2px;border-radius:9px;background:var(--in);border:1px solid var(--line)}
+.hpre button{border:1px solid transparent;background:none;padding:5px 0;min-width:28px;border-radius:7px;cursor:pointer;
+  font:700 12px/1.2 system-ui,sans-serif;color:var(--muted);transition:.15s;justify-content:center}
+.hpre button:hover:not(:disabled){color:var(--text);background:rgba(255,255,255,.06)}
+.hpre button:disabled{opacity:.45;cursor:default}
+.hpre .prerec{padding:5px 9px;margin-left:2px;font-size:11px;letter-spacing:.04em}
+.hpre .prerec i{width:7px;height:7px}
+.hpre .prerec[aria-pressed="true"]{box-shadow:none;background:rgba(239,68,68,.15)}
+.hpre.arm button[data-preset]{animation:prearm 1.6s ease-in-out infinite}
+@keyframes prearm{50%{border-color:transparent}}
+.flt .hpre{--c:#f472b6}.fx [data-pre]{--c:#a78bfa}
 #fxInfo{margin-top:8px;color:var(--muted);font:500 12px/1.4 var(--mono)}
 #fxInfo.warn{color:#fde047}
 @media(max-width:900px){.fxrow{grid-template-columns:1fr}}
@@ -585,6 +598,7 @@ details.help>.hint{margin:10px 0 0;padding:12px 14px;border-radius:12px;backgrou
       <div class="chead">
         <h2>Égaliseur paramétrique<span class="byptag">BYPASS</span></h2>
         <div class="eqtools">
+          <div class="hpre" role="group" data-pre="peq" aria-label="Préréglages de l'égaliseur paramétrique"><button type="button" data-preset="1">1</button><button type="button" data-preset="2">2</button><button type="button" data-preset="3">3</button><button type="button" class="prerec" aria-pressed="false" title="Enregistrer : appuyer sur Rec, puis sur le numéro où ranger les réglages en cours (Rec de nouveau, ou Échap : annuler)"><i></i>Rec</button></div>
           <button class="btn sm" type="button" id="eqFlat" title="Remet les quatre bandes et le gain de sortie à 0 dB, sans kill ni bypass (fréquences, Q et formes conservées)">Remise à zéro</button>
           <button class="sw" type="button" role="switch" aria-checked="false" id="bypass"><i></i>Bypass</button>
         </div>
@@ -606,6 +620,7 @@ details.help>.hint{margin:10px 0 0;padding:12px 14px;border-radius:12px;backgrou
       <div class="chead">
         <h2>Égaliseur 10 bandes<span class="byptag">BYPASS</span></h2>
         <div class="eqtools">
+          <div class="hpre" role="group" data-pre="eq10" aria-label="Préréglages de l'égaliseur 10 bandes"><button type="button" data-preset="1">1</button><button type="button" data-preset="2">2</button><button type="button" data-preset="3">3</button><button type="button" class="prerec" aria-pressed="false" title="Enregistrer : appuyer sur Rec, puis sur le numéro où ranger les réglages en cours (Rec de nouveau, ou Échap : annuler)"><i></i>Rec</button></div>
           <button class="btn sm" type="button" id="geqFlat" title="Remet les dix bandes à 0 dB">À plat</button>
           <button class="sw" type="button" role="switch" aria-checked="false" id="geqBypass"><i></i>Bypass</button>
         </div>
@@ -619,6 +634,7 @@ details.help>.hint{margin:10px 0 0;padding:12px 14px;border-radius:12px;backgrou
         <div class="eqtools">
           <div class="seg" role="group" aria-label="Type de filtre"><button type="button" data-ftype="0">Passe-bas</button><button type="button" data-ftype="1">Passe-haut</button><button type="button" data-ftype="2">Passe-bande</button></div>
           <div class="seg" role="group" aria-label="Pente du filtre" title="Pente au-delà de la coupure, par octave"><button type="button" data-fslope="0">12 dB</button><button type="button" data-fslope="1">24 dB</button></div>
+          <div class="hpre" role="group" data-pre="filter" aria-label="Préréglages du filtre résonant"><button type="button" data-preset="1">1</button><button type="button" data-preset="2">2</button><button type="button" data-preset="3">3</button><button type="button" class="prerec" aria-pressed="false" title="Enregistrer : appuyer sur Rec, puis sur le numéro où ranger les réglages en cours (Rec de nouveau, ou Échap : annuler)"><i></i>Rec</button></div>
           <button class="sw" type="button" role="switch" aria-checked="true" id="fltBypass"><i></i>Bypass</button>
         </div>
       </div>
@@ -654,10 +670,10 @@ details.help>.hint{margin:10px 0 0;padding:12px 14px;border-radius:12px;backgrou
           <div class="fxk"><div data-k="rev_level"></div><div data-k="rev_size"></div><div data-k="rev_time"></div><div data-k="rev_damp"></div><div data-k="rev_pre"></div></div>
         </div>
       </div>
-      <div class="fxpre" role="group" aria-label="Préréglages de l'écho et de la réverbération"><span>PRÉRÉGLAGES</span>
+      <div class="fxpre" role="group" data-pre="echo" aria-label="Préréglages de l'écho et de la réverbération"><span>PRÉRÉGLAGES</span>
         <button class="btn sm" type="button" data-preset="1">1</button><button class="btn sm" type="button" data-preset="2">2</button><button class="btn sm" type="button" data-preset="3">3</button><button class="btn sm" type="button" data-preset="4">4</button><button class="btn sm" type="button" data-preset="5">5</button>
-        <button class="btn sm" type="button" id="fxRec" aria-pressed="false" title="Enregistrer : appuyer sur Rec, puis sur le numéro où ranger les réglages en cours (Rec de nouveau, ou Échap : annuler)"><i></i>Rec</button>
-        <span id="fxPreName"></span></div>
+        <button class="btn sm prerec" type="button" aria-pressed="false" title="Enregistrer : appuyer sur Rec, puis sur le numéro où ranger les réglages en cours (Rec de nouveau, ou Échap : annuler)"><i></i>Rec</button>
+        <span class="prename"></span></div>
       <div id="fxInfo"></div>
     </div>
   </section>
@@ -1818,43 +1834,56 @@ function drawFx() {
   $("#fxInfo").textContent = parts.join(" · ") + (hot ? " · répétitions très longues : la sortie peut saturer" : "");
   $("#fxInfo").classList.toggle("warn", hot);
 }
-// Préréglages : gardés par le plugin (état publié, lu avec l'Enregistreur par /api/console)
-let fxArm = false, fxArmT = 0, FXP = null;
-function fxPresetRender(p) {
-  const d = p && p.status && p.status.data;
-  // statut des plugins : valeurs simples seulement, d'où p1…p5 (noms) et p1d…p5d (descriptions)
-  FXP = d && typeof d.preset === "number"
-    ? {raw: d, preset: d.preset, presets: [1, 2, 3, 4, 5].map(i => d["p" + i] ? {name: d["p" + i], desc: d["p" + i + "d"] || ""} : null)}
-    : null;
-  $$("[data-preset]").forEach(b => {
-    const i = +b.dataset.preset, pr = FXP && FXP.presets[i - 1];
-    b.disabled = !p;
-    b.setAttribute("aria-current", !!FXP && FXP.preset === i);
-    b.title = !p ? "Plugin arrêté" : pr ? `${i}. ${pr.name} : ${pr.desc}` : `Préréglage ${i}`;
+// Préréglages : gardés par chaque plugin (écho et réverbération : 5 ; égaliseurs et filtre : 3), état publié, lu avec
+// l'Enregistreur par /api/console ; un seul groupe armé (« Rec ») à la fois
+const PRE = {};                                          // plugin -> {arm, t, d (préréglages publiés), p (en marche)}
+const preGroup = pid => $(`[data-pre="${pid}"]`);
+function presetRender(pid, p) {
+  const g = preGroup(pid), st = PRE[pid] || (PRE[pid] = {arm: false, t: 0, d: null, p: null});
+  if (!g) return;
+  st.p = p;
+  const d = p && p.status && p.status.data, btns = $$("[data-preset]", g);
+  // statut des plugins : valeurs simples seulement, d'où p1…pN (noms) et p1d…pNd (descriptions)
+  st.d = d && typeof d.preset === "number"
+    ? {preset: d.preset, presets: btns.map(b => { const k = "p" + b.dataset.preset; return d[k] ? {name: d[k], desc: d[k + "d"] || ""} : null; })}
+    : null;                                               // plugin arrêté, ou d'une version sans préréglages
+  const off = !p ? "Plugin arrêté" : !st.d ? "Plugin à mettre à jour pour avoir les préréglages" : "";
+  btns.forEach(b => {
+    const i = +b.dataset.preset, pr = st.d && st.d.presets[i - 1];
+    b.disabled = !!off;
+    b.setAttribute("aria-current", !!st.d && st.d.preset === i);
+    b.title = off || (st.arm ? `Enregistrer les réglages en cours dans le préréglage ${i}` + (pr ? ` (remplace « ${pr.name} »)` : "")
+      : pr ? `${i}. ${pr.name} : ${pr.desc}` : `Préréglage ${i}`);
   });
-  $("#fxRec").disabled = !p;
-  const cur = FXP && FXP.preset ? FXP.presets[FXP.preset - 1] : null;
-  $("#fxPreName").textContent = fxArm ? "choisir le numéro où enregistrer…" : !p ? "plugin arrêté" : cur ? `${FXP.preset}. ${cur.name}` : "réglage modifié";
+  $(".prerec", g).disabled = !!off;
+  const cur = st.d && st.d.preset ? st.d.presets[st.d.preset - 1] : null, name = $(".prename", g);
+  if (name) name.textContent = st.arm ? "choisir le numéro où enregistrer…" : off ? off.toLowerCase() : cur ? `${st.d.preset}. ${cur.name}` : "réglage modifié";
 }
-function fxSetArm(on) {
-  fxArm = on;
-  clearTimeout(fxArmT);
-  if (on) fxArmT = setTimeout(() => fxSetArm(false), 8000);   // sans choix en 8 s : annulé
-  $("#fxRec").setAttribute("aria-pressed", on);
-  $("#fxCard").classList.toggle("arm", on);
-  fxPresetRender(FXP ? {status: {data: FXP.raw}} : null);
+function presetArm(pid, on) {
+  if (on) for (const k in PRE) if (k !== pid && PRE[k].arm) presetArm(k, false);
+  const st = PRE[pid], g = preGroup(pid);
+  st.arm = on;
+  clearTimeout(st.t);
+  if (on) st.t = setTimeout(() => presetArm(pid, false), 8000);   // sans choix en 8 s : annulé
+  $(".prerec", g).setAttribute("aria-pressed", on);
+  g.classList.toggle("arm", on);
+  presetRender(pid, st.p);
 }
-async function fxPresetCmd(c, what) {
-  try { await api("/api/plugins", {action: "command", id: "echo", command: c}); toast(what, "", "ok"); }
+async function presetCmd(pid, c, what) {
+  try { await api("/api/plugins", {action: "command", id: pid, command: c}); toast(what, "", "ok"); }
   catch (err) { toast(what, err.message, "err"); }
   setTimeout(recPoll, 600);
 }
-$("#fxRec").onclick = () => fxSetArm(!fxArm);
-document.addEventListener("keydown", e => { if (e.key === "Escape" && fxArm) fxSetArm(false); });
-$$("[data-preset]").forEach(b => b.onclick = () => {
-  const i = b.dataset.preset;
-  if (fxArm) { fxSetArm(false); fxPresetCmd("save" + i, `Préréglage ${i} enregistré`); }
-  else fxPresetCmd("preset" + i, `Préréglage ${i}` + (FXP && FXP.presets[i - 1] ? ` : ${FXP.presets[i - 1].name}` : ""));
+document.addEventListener("keydown", e => { if (e.key === "Escape") for (const k in PRE) if (PRE[k].arm) presetArm(k, false); });
+$$("[data-pre]").forEach(g => {
+  const pid = g.dataset.pre;
+  presetRender(pid, null);
+  $(".prerec", g).onclick = () => presetArm(pid, !PRE[pid].arm);
+  $$("[data-preset]", g).forEach(b => b.onclick = () => {
+    const i = b.dataset.preset, st = PRE[pid], pr = st.d && st.d.presets[i - 1];
+    if (st.arm) { presetArm(pid, false); presetCmd(pid, "save" + i, `Préréglage ${i} enregistré`); }
+    else presetCmd(pid, "preset" + i, `Préréglage ${i}` + (pr ? ` : ${pr.name}` : ""));
+  });
 });
 function fxLive() {                                      // traîne qui s'éteint après le bypass (relevé du moteur 2.3)
   const el = $("#fxLive");
@@ -3258,7 +3287,7 @@ function recRender(r) {
 async function recPoll() {
   clearTimeout(recT);
   if (!recOn || document.hidden) return;
-  try { const c = await api("/api/console"); recRender(c.recorder); fxPresetRender(c.echo); } catch (_) {}
+  try { const c = await api("/api/console"); recRender(c.recorder); ["echo", "peq", "eq10", "filter"].forEach(k => presetRender(k, c[k])); } catch (_) {}
   if (recOn && !document.hidden) recT = setTimeout(recPoll, $("#recCard").hidden ? 3000 : 1000);
 }
 async function recCmd(c, what) {

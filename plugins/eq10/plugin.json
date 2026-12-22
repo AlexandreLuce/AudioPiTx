@@ -1,14 +1,21 @@
 {
   "id": "eq10",
   "name": "Égaliseur 10 bandes",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "AudioPiTx",
-  "description": "Ajoute à la console un égaliseur graphique 10 bandes (31 Hz à 16 kHz, ±12 dB), après l'égaliseur paramétrique, avec son bypass et un indicateur de niveau par bande. Le traitement est fait par l'émetteur : il est en service tant que ce plugin est activé.",
+  "description": "Ajoute à la console un égaliseur graphique 10 bandes (31 Hz à 16 kHz, ±12 dB), après l'égaliseur paramétrique, avec son bypass, un indicateur de niveau par bande et trois préréglages. Le traitement est fait par l'émetteur : il est en service tant que ce plugin est activé.",
   "exec": ["python3", "main.py"],
   "dsp": ["geq10"],
   "api": ["eq"],
   "actions": [
     {"id": "bypass", "label": "Bypass (marche / arrêt)"},
-    {"id": "flat", "label": "À plat", "confirm": "Remettre les 10 bandes à 0 dB ?"}
+    {"id": "flat", "label": "À plat", "confirm": "Remettre les 10 bandes à 0 dB ?"},
+    {"id": "preset1", "label": "Préréglage 1"},
+    {"id": "preset2", "label": "Préréglage 2"},
+    {"id": "preset3", "label": "Préréglage 3"},
+    {"id": "save1", "label": "Enregistrer dans 1", "confirm": "Remplacer le préréglage 1 par les réglages actuels de l'égaliseur 10 bandes ?"},
+    {"id": "save2", "label": "Enregistrer dans 2", "confirm": "Remplacer le préréglage 2 par les réglages actuels de l'égaliseur 10 bandes ?"},
+    {"id": "save3", "label": "Enregistrer dans 3", "confirm": "Remplacer le préréglage 3 par les réglages actuels de l'égaliseur 10 bandes ?"},
+    {"id": "factory", "label": "Préréglages d'usine", "confirm": "Remettre les trois préréglages d'usine (loudness, voix, rock) ? Les préréglages enregistrés seront perdus."}
   ]
 }
