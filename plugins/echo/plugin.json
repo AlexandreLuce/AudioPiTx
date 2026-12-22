@@ -1,0 +1,26 @@
+{
+  "id": "echo",
+  "name": "Écho et réverbération",
+  "version": "1.0.0",
+  "author": "AudioPiTx",
+  "description": "Ajoute à la console un écho (temps, répétitions, tonalité, ping-pong, tap tempo) et une réverbération (taille, durée, amortissement, pré-délai), après le filtre, avec cinq préréglages. En bypass, répétitions et traîne s'éteignent d'elles-mêmes. Pilotable par la surface de contrôle MIDI. Le traitement est fait par le moteur audio, tant que ce plugin est activé.",
+  "exec": ["python3", "main.py"],
+  "dsp": ["echo"],
+  "api": ["eq"],
+  "actions": [
+    {"id": "bypass", "label": "Bypass (marche / arrêt)"},
+    {"id": "ping", "label": "Ping-pong (marche / arrêt)"},
+    {"id": "preset1", "label": "Préréglage 1"},
+    {"id": "preset2", "label": "Préréglage 2"},
+    {"id": "preset3", "label": "Préréglage 3"},
+    {"id": "preset4", "label": "Préréglage 4"},
+    {"id": "preset5", "label": "Préréglage 5"},
+    {"id": "save1", "label": "Enregistrer dans 1", "confirm": "Remplacer le préréglage 1 par les réglages actuels de l'écho et de la réverbération ?"},
+    {"id": "save2", "label": "Enregistrer dans 2", "confirm": "Remplacer le préréglage 2 par les réglages actuels de l'écho et de la réverbération ?"},
+    {"id": "save3", "label": "Enregistrer dans 3", "confirm": "Remplacer le préréglage 3 par les réglages actuels de l'écho et de la réverbération ?"},
+    {"id": "save4", "label": "Enregistrer dans 4", "confirm": "Remplacer le préréglage 4 par les réglages actuels de l'écho et de la réverbération ?"},
+    {"id": "save5", "label": "Enregistrer dans 5", "confirm": "Remplacer le préréglage 5 par les réglages actuels de l'écho et de la réverbération ?"},
+    {"id": "factory", "label": "Préréglages d'usine", "confirm": "Remettre les cinq préréglages d'usine (petite pièce, grande salle, cathédrale, écho à bande, ping-pong) ? Les préréglages enregistrés seront perdus."},
+    {"id": "reset", "label": "Réglages par défaut", "confirm": "Remettre l'écho et la réverbération à leurs réglages par défaut (écho 20 %, 350 ms ; réverbération 25 %, 2 s ; bypass) ?"}
+  ]
+}

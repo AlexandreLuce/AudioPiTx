@@ -16,6 +16,7 @@ Bibliothèque standard uniquement ; les opérations longues (téléchargement, p
 import hmac, io, json, os, re, secrets, shutil, stat, subprocess, tempfile, threading, time, urllib.request, zipfile
 
 import audiopitx_hardware as hardware
+import audiopitx_systemd as systemd
 
 ROOT = os.environ.get("AUDIOPITX_PLUGINS", "/opt/audiopitx-plugins")          # plugins installés
 LIB = os.path.join(ROOT, "lib")                                                 # audiopitx_plugin.py
@@ -43,7 +44,8 @@ STORAGE = ("usb",)
 USB_GROUP = "audiopitx-usb"
 USB_PARENT = "/media/audiopitx"
 # Traitements de l'émetteur qu'un plugin met en service tant qu'il est activé (champ « dsp » de plugin.json)
-DSP = {"peq": "égaliseur paramétrique", "geq10": "égaliseur 10 bandes", "filter": "filtre résonant"}
+DSP = {"peq": "égaliseur paramétrique", "geq10": "égaliseur 10 bandes", "filter": "filtre résonant",
+       "echo": "écho et réverbération"}
 # Matériel du connecteur GPIO qu'un plugin met en service tant qu'il est activé (champ « hardware » de plugin.json) :
 # overlays du noyau choisis par audiopitx_hardware.py, jamais par le plugin
 HARDWARE = hardware.HARDWARE
@@ -64,6 +66,9 @@ def run(*cmd, timeout=30):
         return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout).stdout
     except Exception as e:
         return str(e)
+    finally:
+        if cmd and cmd[0] == "systemctl":       # service activé, désactivé… : activations relues
+            systemd.invalidate()
 
 
 def apt_missing(pkgs):
@@ -385,8 +390,8 @@ def load_manifest(d):
         out["hardware"][k] = {"pin": pin} if pin else {}
 
     acts = m.get("actions") or []
-    if not isinstance(acts, list) or len(acts) > 8:
-        raise ValueError("plugin.json : « actions » : liste de 8 boutons max")
+    if not isinstance(acts, list) or len(acts) > 16:
+        raise ValueError("plugin.json : « actions » : liste de 16 boutons max")
     out["actions"] = []
     for a in acts:
         if not isinstance(a, dict) or not isinstance(a.get("id"), str) or not ACT_RX.match(a["id"]):
@@ -567,11 +572,11 @@ SVC_PROPS = "Id,ActiveState,SubState,UnitFileState,NRestarts,Result,ActiveEnterT
 
 
 def unit_states(ids):
+    """État des services des plugins, demandé directement à systemd (audiopitx_systemd, sans lancer systemctl)."""
     if not ids:
         return {}
     out = {}
-    for b in run("systemctl", "show", *[unit_name(i) for i in ids], "--property=" + SVC_PROPS).strip().split("\n\n"):
-        kv = dict(l.split("=", 1) for l in b.splitlines() if "=" in l)
+    for kv in systemd.show([unit_name(i) for i in ids], SVC_PROPS.split(",")).values():
         if kv.get("Id", "").startswith(PREFIX):
             out[kv["Id"][len(PREFIX):-len(".service")]] = kv
     return out

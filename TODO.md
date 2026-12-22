@@ -15,6 +15,7 @@ essayé par d'autres sur diverses configurations. D'ici là, les versions sont n
 - [x] **7. Wiki de documentation**
 - [x] **8. Stockage externe pour le plugin Enregistreur**
 - [x] **9. Moteur audio indépendant des protocoles**
+- [ ] **10. Plugin écho et réverbération**
 
 ---
 
@@ -227,3 +228,35 @@ essayé sur le Pi 2 (armhf, PCM1802) et le Pi 3 (arm64, WM8782, musique) :
 
 Reste : l'appli Companion n'a pas besoin de changer (API compatible) ; plugins d'autres langages : lire le flux
 commun (`engine/audiobus.h`), la copie UDP n'existe plus.
+
+## 10. Plugin écho et réverbération
+
+Ajouté à la demande de l'utilisateur : un écho et une réverbération appliqués au flux en direct, après le filtre
+résonant, avec cinq préréglages.
+
+Fait (plugin Écho et réverbération 1.0.0, moteur audio 2.3, page web 2.25.0, plugin MIDI 1.3.0) :
+- **écho** « à bande » dans le moteur : niveau (envoi), temps 10 ms à 2 s (tap tempo dans la console et au MIDI),
+  répétitions 0 à 95 %, tonalité (passe-bas sur chaque répétition), stéréo ou ping-pong ; temps changé : la tête de
+  lecture glisse (vitesse 0,5 à 1,5), puis retard entier exact ;
+- **réverbération** : pré-délai, 4 diffuseurs par voie, 8 lignes bouclées par une matrice de Hadamard ; taille, durée
+  (vraie RT60), amortissement (RT60 à 4 kHz), pré-délai ; niveau de la traîne indépendant de la durée ;
+- niveaux = envois : au **bypass**, répétitions et traîne s'éteignent d'elles-mêmes, puis plus rien n'est calculé et
+  la sortie redevient identique au bit près ; plugin désactivé : retours coupés en 20 ms ;
+- console : carte avec réponse dans le temps (son direct, échos, enveloppe de la traîne), pastille « traîne » ;
+  **préréglages** 1 à 5 (rappel ; « Rec » puis un numéro pour enregistrer), gardés par le plugin, 5 d'usine ;
+- plugin MIDI 1.3.0 : tous les réglages, bypass, ping-pong, tap tempo, préréglages et Rec ;
+- page web : un plugin peut déclarer jusqu'à 16 actions (8 avant) ;
+- tests du moteur (`engine/test_dsp.c`, `FX_ONLY=1` pour ceux-là seuls) : temps de l'écho à la trame près, niveaux
+  des répétitions à 0,01 dB de la théorie, tonalité, ping-pong, RT60 mesurée à 1 % de la durée réglée (0,5 à 6 s,
+  tailles 0 à 100 %, 48 à 192 kHz), traîne puis sortie au bit près, ancien son jamais relu, réglages tournés au
+  hasard toutes les 10 ms : stable ;
+- charge sur Pi 2, 96 kHz / 24 bits (calcul seul) : écho +3,9 % d'un cœur, réverbération +12 % ; rien en bypass une
+  fois la traîne finie. Moteur en service sur le Pi 2 (96 kHz) : 15,5 % d'un cœur effets coupés, 21,2 % avec
+  l'écho, 35,2 % avec écho + réverbération ;
+- signal réel (Pi 3, sons purs du disque de test) : 1re et 2e répétitions de l'écho à 0,1 % du niveau réglé, de 4 à
+  19 kHz, retard exact ; décroissance de la réverbération cohérente (0,53 s pour 0,5 s), mais imprécise sur un sinus
+  seul (battements entre modes) : à refaire sur les salves de bruit rose du disque v2 ;
+- page : graphique dans le temps qui suit sa largeur (texte à 11 px), préréglages publiés à plat dans le statut du
+  plugin (`p1`…`p5`, `p1d`…`p5d` : le statut n'admet que des valeurs simples).
+
+Reste : la carte dans l'appli Companion.

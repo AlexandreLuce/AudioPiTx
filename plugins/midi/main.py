@@ -18,6 +18,7 @@ MAP_FILE = os.path.join(ap.STATE_DIR, "mapping.json")
 BACKUP_FILE = os.path.join(ap.STATE_DIR, "mpk-sauvegarde.json")
 PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "page.html")
 REC_ID = "recorder"
+FX_ID = "echo"
 
 # ------------------------------------------------------------------ fonctions pilotables
 BANDS = ("Graves", "Bas-médium", "Haut-médium", "Aigus")
@@ -62,6 +63,22 @@ _f("flt_dj", FLT_G, "Balayage DJ : passe-bas à gauche, filtre neutre au milieu,
 _f("flt_bypass", FLT_G, "Bypass du filtre (marche / arrêt)", "toggle", key="flt_bypass")
 _f("flt_type", FLT_G, "Type suivant (passe-bas, passe-haut, passe-bande)", "button")
 _f("flt_slope", FLT_G, "Pente 24 dB par octave (marche / arrêt ; arrêt : 12 dB)", "toggle", key="flt_slope")
+FX_G = "Écho et réverbération (plugin)"
+_f("fx_bypass", FX_G, "Bypass de l'écho et de la réverbération (marche / arrêt ; la traîne s'éteint d'elle-même)", "toggle", key="fx_bypass")
+_f("echo_level", FX_G, "Écho : niveau (envoi)", "knob", key="echo_level", lo=0.0, hi=100.0, step=1.0, unit="%")
+_f("echo_time", FX_G, "Écho : temps", "knob", key="echo_time", lo=10.0, hi=2000.0, log=True, unit="ms")
+_f("echo_fb", FX_G, "Écho : répétitions", "knob", key="echo_fb", lo=0.0, hi=95.0, step=1.0, unit="%")
+_f("echo_tone", FX_G, "Écho : tonalité", "knob", key="echo_tone", lo=500.0, hi=20000.0, log=True, unit="Hz")
+_f("echo_ping", FX_G, "Écho : ping-pong (marche / arrêt)", "toggle", key="echo_ping")
+_f("echo_tap", FX_G, "Écho : tap tempo (taper au rythme, deux fois ou plus)", "button")
+_f("rev_level", FX_G, "Réverbération : niveau (envoi)", "knob", key="rev_level", lo=0.0, hi=100.0, step=1.0, unit="%")
+_f("rev_size", FX_G, "Réverbération : taille", "knob", key="rev_size", lo=0.0, hi=100.0, step=1.0, unit="%")
+_f("rev_time", FX_G, "Réverbération : durée", "knob", key="rev_time", lo=0.2, hi=10.0, log=True, unit="s")
+_f("rev_damp", FX_G, "Réverbération : amortissement", "knob", key="rev_damp", lo=0.0, hi=100.0, step=1.0, unit="%")
+_f("rev_pre", FX_G, "Réverbération : pré-délai", "knob", key="rev_pre", lo=0.0, hi=250.0, step=1.0, unit="ms")
+for _n in range(1, 6):
+    _f(f"fx_preset{_n}", FX_G, f"Préréglage {_n} (après « Rec » : y enregistrer le réglage en cours)", "button", fxp=_n)
+_f("fx_rec", FX_G, "Rec : le prochain préréglage appuyé enregistre le réglage en cours (8 s pour choisir)", "button")
 _f("rec_toggle", "Enregistreur", "Enregistrement : démarrer / arrêter", "button", rec=True)
 _f("rec_auto", "Enregistreur", "Démarrage automatique : marche / arrêt", "button", rec=True)
 _f("rec_split", "Enregistreur", "Nouveau fichier (coupure sans perte)", "button", rec=True)
@@ -72,6 +89,11 @@ SHORT = {"in_gain": "Gain d'entrée", "gain": "Gain général", "bypass": "Bypas
          "sel_kill": "Kill (bande choisie)", "rec_toggle": "Enregistrer / arrêter", "rec_auto": "Automatique",
          "rec_split": "Nouveau fichier", "geq_bypass": "Bypass 10 bandes", "geq_flat": "10 bandes à plat"}
 SHORT.update({f"geq_{_n}": f"10 bandes : {_name}" for _n, _name in enumerate(GEQ_NAMES, 1)})
+SHORT.update({"fx_bypass": "Bypass effets", "echo_level": "Écho : niveau", "echo_time": "Écho : temps",
+              "echo_fb": "Écho : répétitions", "echo_tone": "Écho : tonalité", "echo_ping": "Ping-pong", "echo_tap": "Tap tempo",
+              "rev_level": "Réverb : niveau", "rev_size": "Réverb : taille", "rev_time": "Réverb : durée",
+              "rev_damp": "Réverb : amortis.", "rev_pre": "Réverb : pré-délai", "fx_rec": "Rec préréglage"})
+SHORT.update({f"fx_preset{_n}": f"Préréglage {_n}" for _n in range(1, 6)})
 SHORT.update({"flt_freq": "Filtre : fréquence", "flt_res": "Filtre : résonance", "flt_gain": "Filtre : gain",
               "flt_dj": "Filtre DJ", "flt_bypass": "Bypass filtre", "flt_type": "Filtre : type", "flt_slope": "Filtre 24 dB"})
 # Balayage DJ : zone neutre au milieu (filtre en bypass) ; passe-bas de 20 kHz à 60 Hz vers la gauche, passe-haut de
@@ -192,6 +214,10 @@ def fmt_value(fn, v):
         return fr(v / 1000, 2 if v < 10000 else 1) + " kHz" if v >= 1000 else f"{round(v)} Hz"
     if f.get("unit") == "%":
         return f"{round(v)} %"
+    if f.get("unit") == "ms":
+        return fr(v / 1000, 2) + " s" if v >= 1000 else f"{round(v)} ms"
+    if f.get("unit") == "s":
+        return fr(v, 2) + " s"
     return fr(v, 2)
 
 
@@ -330,6 +356,28 @@ def press(fn):
     if f.get("rec"):
         threading.Thread(target=rec_press, args=(fn,), daemon=True).start()
         return
+    if fn == "fx_rec":
+        FXP["arm"] = 0 if FXP["arm"] else time.monotonic() + 8.0
+        note(fn, "choisir le préréglage où enregistrer" if FXP["arm"] else "annulé")
+        return
+    if "fxp" in f:
+        save = FXP["arm"] and time.monotonic() < FXP["arm"]
+        FXP["arm"] = 0
+        threading.Thread(target=fx_preset, args=(fn, f["fxp"], save), daemon=True).start()
+        return
+    if fn == "echo_tap":
+        t = time.monotonic()
+        if FXP["taps"] and t - FXP["taps"][-1] > 2.5:
+            FXP["taps"].clear()
+        FXP["taps"].append(t)
+        if len(FXP["taps"]) >= 2:
+            iv = (FXP["taps"][-1] - FXP["taps"][0]) / (len(FXP["taps"]) - 1) * 1000
+            v = min(2000, max(10, round(iv)))
+            eq_set({"echo_time": v})
+            note(fn, f"{fmt_value('echo_time', v)} ({round(60000 / v)} BPM)")
+        else:
+            note(fn, "encore une fois…")
+        return
     if "sel" in f:
         S["sel"] = f["sel"]
         note(fn, f"bande {f['sel']} ({BANDS[f['sel'] - 1]}) sur les boutons « bande choisie »")
@@ -360,6 +408,19 @@ def note(fn, text, key=None):
     elif FUNCS[fn]["group"].startswith("Bande "):
         lab = f"{FUNCS[fn]['group']} : {lab.lower()}"
     S["last"] = (time.time(), f"{lab} : {text}")
+
+
+# ------------------------------------------------------------------ préréglages de l'écho et de la réverbération
+FXP = {"arm": 0, "taps": deque(maxlen=6)}
+
+
+def fx_preset(fn, n, save):
+    try:
+        ap.plugin_command(FX_ID, f"save{n}" if save else f"preset{n}")
+        note(fn, f"enregistré dans {n}" if save else "rappelé")
+        ap.log(f"Écho et réverbération : préréglage {n} {'enregistré' if save else 'rappelé'}")
+    except ap.ApiError as e:
+        note(fn, f"refusé : {e} (plugin Écho et réverbération installé et en marche ?)")
 
 
 # ------------------------------------------------------------------ enregistreur (autre plugin)

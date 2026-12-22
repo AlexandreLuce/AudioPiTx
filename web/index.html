@@ -381,6 +381,46 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
 #fltInfo{margin-top:8px;color:var(--muted);font:500 12px/1.4 var(--mono)}
 #fltInfo.warn{color:#fde047}
 @media(max-width:900px){.fltrow{grid-template-columns:1fr}.fltk{justify-content:center}}
+/* écho et réverbération (plugin) : réponse dans le temps, une section de boutons par effet */
+.fx{--c:#a78bfa}
+.fxlive{margin-left:10px;padding:2px 8px;border-radius:999px;font:600 10px/1.6 var(--mono);letter-spacing:.06em;color:#c4b5fd;
+  border:1px solid rgba(167,139,250,.45);vertical-align:middle}
+#fxsvg{display:block;width:100%;height:auto;margin-top:14px;background:var(--ink);border:1px solid var(--line);border-radius:14px;
+  box-shadow:inset 0 2px 10px rgba(0,0,0,.6)}
+#fxsvg .gl{stroke:rgba(255,255,255,.055);stroke-width:1}
+#fxsvg .gl.z{stroke:rgba(255,255,255,.2)}
+#fxsvg text{fill:var(--faint);font:11px var(--mono)}
+#fxRev{fill:rgba(167,139,250,.14);stroke:#a78bfa;stroke-width:1.6;transition:opacity .3s}
+#fxRevHf{fill:none;stroke:#a78bfa;stroke-width:1.2;stroke-dasharray:4 4;opacity:.7}
+#fxTaps line{stroke-width:3;stroke-linecap:round;transition:opacity .3s}
+#fxTaps line.l{stroke:#38bdf8}#fxTaps line.r{stroke:#f472b6}#fxTaps line.d{stroke:rgba(255,255,255,.35)}
+.fx.byp #fxRev,.fx.byp #fxTaps,.fx.byp #fxRevHf{opacity:.25}
+.fxrow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:14px}
+.fxsec{border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:linear-gradient(180deg,rgba(255,255,255,.035),rgba(0,0,0,.18));
+  border-top:2px solid var(--c);min-width:0}
+.fxsec.echo{--c:#38bdf8}.fxsec.rev{--c:#a78bfa}
+.fxh{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.fxh h3{margin:0;font-size:14px;flex:1}
+.fxh .seg{width:auto;max-width:none}.fxh .seg button{padding:5px 10px}
+.fxk{display:flex;gap:12px;flex-wrap:wrap;justify-content:space-around;align-items:flex-start;transition:opacity .3s,filter .3s}
+.fxsec.off .fxk>div:not(:first-child){opacity:.45;filter:saturate(.3)}
+.fx.byp .fxk .kw{opacity:.45;filter:saturate(.3)}
+#fxTap[aria-pressed="true"]{background:var(--c);color:var(--ink)}
+/* préréglages : 5 rappels et « Rec » (armé : le prochain numéro enregistre le réglage en cours) */
+.fxpre{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px}
+.fxpre>span{color:var(--muted);font:600 11px/1 var(--mono);letter-spacing:.06em;margin-right:2px}
+.fxpre button[data-preset]{min-width:40px;font-weight:700}
+.fxpre button[data-preset][aria-current="true"]{background:var(--c);color:var(--ink);border-color:var(--c)}
+#fxRec{display:inline-flex;align-items:center;gap:6px}
+#fxRec i{width:9px;height:9px;border-radius:50%;background:#ef4444;opacity:.55}
+#fxRec[aria-pressed="true"]{border-color:#ef4444;color:#fecaca;box-shadow:0 0 0 2px rgba(239,68,68,.25)}
+#fxRec[aria-pressed="true"] i{opacity:1;animation:fxblink .8s steps(2) infinite}
+.fx.arm .fxpre button[data-preset]{border-color:#ef4444}
+@keyframes fxblink{50%{opacity:.2}}
+#fxPreName{color:var(--muted);font:500 12px/1.4 var(--mono);margin-left:4px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+#fxInfo{margin-top:8px;color:var(--muted);font:500 12px/1.4 var(--mono)}
+#fxInfo.warn{color:#fde047}
+@media(max-width:900px){.fxrow{grid-template-columns:1fr}}
 /* enregistreur (plugin) : une ligne au-dessus des niveaux, tant qu'il est en marche */
 .card.rec{padding:12px 20px}.rec .chead{margin:0;gap:10px 16px}
 #recCard[hidden]+.card{margin-top:0}
@@ -423,12 +463,45 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
   .scgrid{grid-template-columns:1fr 1fr}.rlat{margin-left:0}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+/* ---------- Présentation : en-tête, onglets toujours visibles, aides repliables, statut compact ---------- */
+.brand{display:flex;flex-direction:column;gap:2px;min-width:0}
+.brand small{font:500 12px/1.3 var(--mono);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:46ch}
+.brand small:empty{display:none}
+.pill,button.pill{padding:5px 10px;font-size:12.5px}
+.tabs{position:sticky;top:8px;z-index:15;background:rgba(13,19,33,.84);-webkit-backdrop-filter:blur(14px) saturate(1.3);backdrop-filter:blur(14px) saturate(1.3);
+  box-shadow:0 10px 28px -12px rgba(0,0,0,.7)}
+.tabs button{display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.tabs button svg{width:17px;height:17px;flex:none;opacity:.7;transition:.2s}
+.tabs button:hover svg{opacity:1}
+.tabs button.on{background:linear-gradient(180deg,rgba(255,255,255,.11),rgba(255,255,255,.05));box-shadow:inset 0 0 0 1px rgba(255,255,255,.07)}
+.tabs button.on svg{opacity:1;color:var(--acc)}
+.zone,.card{scroll-margin-top:84px}
+.seg button,.seg span{white-space:nowrap}
+details.help{margin:14px 0 0}
+details.help>summary{display:inline-flex;align-items:center;gap:7px;list-style:none;cursor:pointer;padding:6px 12px 6px 9px;border-radius:999px;border:1px solid var(--line);
+  background:var(--in);font:600 12.5px/1.2 system-ui,sans-serif;color:var(--muted);user-select:none;transition:.2s}
+details.help>summary::-webkit-details-marker{display:none}
+details.help>summary svg{width:15px;height:15px;flex:none;color:var(--z,var(--acc))}
+details.help>summary::after{content:"";width:6px;height:6px;margin:0 2px 0 3px;border:solid currentColor;border-width:0 1.6px 1.6px 0;transform:translateY(-2px) rotate(45deg);transition:transform .2s}
+details.help>summary:hover,details.help[open]>summary{color:var(--text);border-color:color-mix(in srgb,var(--z,var(--acc)) 45%,var(--line))}
+details.help[open]>summary::after{transform:translateY(1px) rotate(-135deg)}
+details.help>.hint{margin:10px 0 0;padding:12px 14px;border-radius:12px;background:var(--in);border:1px solid var(--line);
+  border-left:3px solid color-mix(in srgb,var(--z,var(--acc)) 55%,transparent);line-height:1.6}
+.zt.soff{cursor:pointer;margin-bottom:22px;color:var(--muted)}
+.zt.soff i{opacity:.45;box-shadow:none}
+.zt.soff+.grid{display:none}
+.zt.soff small::after{content:" · Régler ›";color:var(--acc);font-weight:600}
+.zt.soff:hover small::after{text-decoration:underline}
+#fltDot{fill:rgba(244,114,182,.2);stroke:var(--c);stroke-width:2.5;filter:drop-shadow(0 0 5px rgba(244,114,182,.6))}
+#fltGuide{stroke:var(--c);stroke-width:1.4;stroke-dasharray:3 4;opacity:.65}
+.flt.byp #fltGuide{opacity:.2}
+@media(max-width:520px){.tabs{top:4px}.tabs button{gap:6px;font-size:13px}.tabs button svg{width:15px;height:15px}.brand small{max-width:60vw}}
 </style>
 </head>
 <body>
 <header>
   <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#06231f" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h2.5l2-5 3.5 11 3-8 2 4h5"/></svg></div>
-  <h1>AudioPi<span>Tx</span></h1>
+  <div class="brand"><h1>AudioPi<span>Tx</span></h1><small id="hostSub"></small></div>
   <div class="pills">
     <button class="pill" type="button" id="pVb" data-go="zVban" style="--z:var(--zvb)" title="Flux VBAN : réglages"><i class="dot"></i><span>…</span></button>
     <button class="pill" type="button" id="pSs" data-go="zSs" style="--z:var(--zss)" title="Flux Sendspin : réglages"><i class="dot"></i><span>…</span></button>
@@ -444,11 +517,11 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
 
 <main>
   <nav class="tabs" role="tablist">
-    <button type="button" role="tab" data-t="console">Console</button>
-    <button type="button" role="tab" data-t="status">Statut</button>
-    <button type="button" role="tab" data-t="config">Flux &amp; réglages</button>
-    <button type="button" role="tab" data-t="plugins">Plugins</button>
-    <button type="button" role="tab" data-t="system">Système</button>
+    <button type="button" role="tab" data-t="console"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg><span>Console</span></button>
+    <button type="button" role="tab" data-t="status"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span>Statut</span></button>
+    <button type="button" role="tab" data-t="config"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19.1 4.9a10 10 0 0 1 0 14.2M4.9 19.1a10 10 0 0 1 0-14.2"/></svg><span>Flux &amp; réglages</span></button>
+    <button type="button" role="tab" data-t="plugins"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M17.5 14v7M14 17.5h7"/></svg><span>Plugins</span></button>
+    <button type="button" role="tab" data-t="system"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg><span>Système</span></button>
   </nav>
   <div id="offline" hidden>Page web injoignable : nouvelle tentative…</div>
 
@@ -483,7 +556,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
 
     <div class="card dsphint" id="dspHint" hidden>
       <p>Aucun traitement du son dans la console : l'égaliseur paramétrique, l'égaliseur 10 bandes et le filtre résonant
-        sont des plugins. Ajoutez-les depuis l'onglet <a href="#" data-go="t-plugins">Plugins</a>.</p>
+        sont des plugins, comme l'écho et la réverbération. Ajoutez-les depuis l'onglet <a href="#" data-go="t-plugins">Plugins</a>.</p>
     </div>
 
     <div class="card eq" id="eqCard" style="display:none">
@@ -529,17 +602,47 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
       </div>
       <div class="fltrow">
         <svg id="fltsvg" viewBox="0 0 640 200" aria-label="Courbe de réponse du filtre : glisser pour régler la fréquence (horizontalement) et la résonance (verticalement)">
-          <g id="fltGrid"></g><path id="fltArea"/><path id="fltCurve"/><circle id="fltDot" r="8"/>
+          <g id="fltGrid"></g><path id="fltArea"/><path id="fltCurve"/><line id="fltGuide"/><circle id="fltDot" r="8"/>
         </svg>
         <div class="fltk"><div data-k="flt_freq"></div><div data-k="flt_res"></div><div data-k="flt_gain"></div></div>
       </div>
       <div id="fltInfo"></div>
     </div>
+
+    <div class="card eq fx" id="fxCard" style="display:none">
+      <div class="chead">
+        <h2>Écho et réverbération<span class="byptag">BYPASS</span><span class="fxlive" id="fxLive" hidden title="Le bypass coupe les envois : les répétitions et la traîne déjà là s'éteignent d'elles-mêmes">TRAÎNE</span></h2>
+        <div class="eqtools">
+          <button class="btn sm" type="button" id="fxReset" title="Remet l'écho et la réverbération à leurs réglages par défaut (bypass conservé)">Par défaut</button>
+          <button class="sw" type="button" role="switch" aria-checked="true" id="fxBypass"><i></i>Bypass</button>
+        </div>
+      </div>
+      <svg id="fxsvg" viewBox="0 0 640 150" aria-label="Réponse dans le temps : son direct, échos et traîne de la réverbération">
+        <g id="fxGrid"></g><path id="fxRev"/><path id="fxRevHf"/><g id="fxTaps"></g>
+      </svg>
+      <div class="fxrow">
+        <div class="fxsec echo" id="fxEcho">
+          <div class="fxh"><h3>Écho</h3>
+            <div class="seg" role="group" aria-label="Routage de l'écho"><button type="button" data-eping="0">Stéréo</button><button type="button" data-eping="1">Ping-pong</button></div>
+            <button class="btn sm" type="button" id="fxTap" aria-pressed="false" title="Taper au rythme de la musique (deux fois ou plus) : le temps de l'écho suit">Tap</button></div>
+          <div class="fxk"><div data-k="echo_level"></div><div data-k="echo_time"></div><div data-k="echo_fb"></div><div data-k="echo_tone"></div></div>
+        </div>
+        <div class="fxsec rev" id="fxRevSec">
+          <div class="fxh"><h3>Réverbération</h3></div>
+          <div class="fxk"><div data-k="rev_level"></div><div data-k="rev_size"></div><div data-k="rev_time"></div><div data-k="rev_damp"></div><div data-k="rev_pre"></div></div>
+        </div>
+      </div>
+      <div class="fxpre" role="group" aria-label="Préréglages de l'écho et de la réverbération"><span>PRÉRÉGLAGES</span>
+        <button class="btn sm" type="button" data-preset="1">1</button><button class="btn sm" type="button" data-preset="2">2</button><button class="btn sm" type="button" data-preset="3">3</button><button class="btn sm" type="button" data-preset="4">4</button><button class="btn sm" type="button" data-preset="5">5</button>
+        <button class="btn sm" type="button" id="fxRec" aria-pressed="false" title="Enregistrer : appuyer sur Rec, puis sur le numéro où ranger les réglages en cours (Rec de nouveau, ou Échap : annuler)"><i></i>Rec</button>
+        <span id="fxPreName"></span></div>
+      <div id="fxInfo"></div>
+    </div>
   </section>
 
   <!-- ============ Statut ============ -->
   <section class="tab" id="t-status">
-    <h2 class="zt" style="--z:var(--zvb)"><i></i>Flux VBAN<small id="stVbDest"></small></h2>
+    <h2 class="zt" style="--z:var(--zvb)" data-zone="zVban"><i></i>Flux VBAN<small id="stVbDest"></small></h2>
     <div class="grid g3">
       <div class="card metric zm" style="--z:var(--zvb)">
         <div class="k"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 12h3l3-7 4 14 3-7h3"/></svg>Paquets VBAN</div>
@@ -555,7 +658,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
       </div>
     </div>
 
-    <h2 class="zt" style="--z:var(--zss)"><i></i>Flux Sendspin<small id="stSsName"></small></h2>
+    <h2 class="zt" style="--z:var(--zss)" data-zone="zSs"><i></i>Flux Sendspin<small id="stSsName"></small></h2>
     <div class="grid g3">
       <div class="card metric zm" style="--z:var(--zss)">
         <div class="k"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 13a8.5 8.5 0 0 1-15.1 4.6M3.5 11a8.5 8.5 0 0 1 15.1-4.6"/><path d="M19 2.5v4.2h-4.2M5 21.5v-4.2h4.2"/></svg>Music Assistant</div>
@@ -571,7 +674,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
       </div>
     </div>
 
-    <h2 class="zt" style="--z:var(--zdl)"><i></i>Flux DLNA<small id="stDlName"></small></h2>
+    <h2 class="zt" style="--z:var(--zdl)" data-zone="zDl"><i></i>Flux DLNA<small id="stDlName"></small></h2>
     <div class="grid g3">
       <div class="card metric zm" style="--z:var(--zdl)">
         <div class="k"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2.5"/><circle cx="12" cy="14" r="3.2"/><path d="M12 7h.01"/></svg>Lecteurs à l'écoute</div>
@@ -587,7 +690,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
       </div>
     </div>
 
-    <h2 class="zt" style="--z:var(--zsc)"><i></i>Flux Snapcast<small id="stScName"></small></h2>
+    <h2 class="zt" style="--z:var(--zsc)" data-zone="zSc"><i></i>Flux Snapcast<small id="stScName"></small></h2>
     <div class="grid g3">
       <div class="card metric zm" style="--z:var(--zsc)">
         <div class="k"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="8" height="16" rx="2"/><circle cx="6.5" cy="14" r="2.2"/><path d="M6.5 8h.01"/><rect x="13.5" y="4" width="8" height="16" rx="2"/><circle cx="17.5" cy="14" r="2.2"/><path d="M17.5 8h.01"/></svg>Lecteurs à l'écoute</div>
@@ -655,8 +758,8 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
           <div><label for="fPer">Période</label>
             <select id="fPer" name="VBAN_PERIOD"><option value="0">Auto (256)</option><option value="128">128 trames</option><option value="256">256 trames</option><option value="512">512 trames</option><option value="1024">1024 trames</option></select></div>
         </div>
-        <p class="hint">Carte ADC reconnue au démarrage (Automatique). Avec quartz (WM8782…) : elle fournit ses horloges, la fréquence doit correspondre à son quartz et à ses cavaliers (24,576 MHz : 48 ou 96 kHz). Sans quartz (PCM1802) : le Pi lui fournit son horloge système (256 × la fréquence, GPIO4, broche 7), toutes les fréquences conviennent ; Pi 2, 3 et 4 (README). Tampon : marge contre les débordements (plus grand = plus robuste, sans retard ajouté). Période : audio lu à chaque réveil du moteur audio, c'est le retard de capture (256 trames = 2,7 ms à 96 kHz) ; au plus la moitié du tampon. Le moteur écrit le son (24 bits, stéréo) une seule fois dans le flux audio commun ; VBAN, Sendspin, DLNA, Snapcast, l'écoute et les plugins le lisent chacun de leur côté et le convertissent au besoin. <b>Appliquer</b> redémarre le moteur : coupure d'une à deux secondes pour tous les flux, qui reprennent seuls.</p>
-        <div class="zact"><span class="dirty">Modifications non enregistrées</span>
+        <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>Carte ADC, fréquence, tampon et période</summary><p class="hint">Carte ADC reconnue au démarrage (Automatique). Avec quartz (WM8782…) : elle fournit ses horloges, la fréquence doit correspondre à son quartz et à ses cavaliers (24,576 MHz : 48 ou 96 kHz). Sans quartz (PCM1802) : le Pi lui fournit son horloge système (256 × la fréquence, GPIO4, broche 7), toutes les fréquences conviennent ; Pi 2, 3 et 4 (README). Tampon : marge contre les débordements (plus grand = plus robuste, sans retard ajouté). Période : audio lu à chaque réveil du moteur audio, c'est le retard de capture (256 trames = 2,7 ms à 96 kHz) ; au plus la moitié du tampon. Le moteur écrit le son (24 bits, stéréo) une seule fois dans le flux audio commun ; VBAN, Sendspin, DLNA, Snapcast, l'écoute et les plugins le lisent chacun de leur côté et le convertissent au besoin. <b>Appliquer</b> redémarre le moteur : coupure d'une à deux secondes pour tous les flux, qui reprennent seuls.</p></details>
+        <div class="zact"><span class="dirty">Non appliqué : le moteur redémarrera (son coupé 1 à 2 s sur tous les flux)</span>
           <button class="btn sm" type="reset">Annuler</button>
           <button class="btn primary" type="submit" disabled>Appliquer</button></div>
       </form>
@@ -692,7 +795,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
             <div class="zstat"><small>Débit</small><b id="zvRate">—</b></div>
             <div class="zstat"><small>Incidents</small><b id="zvErr">—</b></div>
           </div>
-          <p class="hint"><b>Marche / Arrêt</b> et <b>Appliquer</b> ne touchent que le flux VBAN (son propre service) : le moteur audio, l'écoute, Sendspin, DLNA, Snapcast et les plugins continuent sans coupure. Résolution et canaux ne valent que pour VBAN : les autres flux reçoivent le flux commun en 24 bits stéréo. Le nom du flux (16 caractères max) doit être identique dans le plugin VBAN Receiver.</p>
+          <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>Marche, arrêt et réglages du flux VBAN</summary><p class="hint"><b>Marche / Arrêt</b> et <b>Appliquer</b> ne touchent que le flux VBAN (son propre service) : le moteur audio, l'écoute, Sendspin, DLNA, Snapcast et les plugins continuent sans coupure. Résolution et canaux ne valent que pour VBAN : les autres flux reçoivent le flux commun en 24 bits stéréo. Le nom du flux (16 caractères max) doit être identique dans le plugin VBAN Receiver.</p></details>
         </form>
       </section>
 
@@ -724,7 +827,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
             <button class="btn sm" type="button" id="ssPair">Appairer avec Music Assistant</button>
             <button class="btn sm" type="button" id="ssCancel" hidden>Annuler</button>
           </div>
-          <p class="hint">Le Pi s'annonce sur le réseau (mDNS) et Music Assistant s'y connecte seul. Approuvez l'entrée dans Music Assistant, puis choisissez-la comme source d'un lecteur. Le seuil sert au démarrage automatique sur signal proposé par Music Assistant. Le flux VBAN continue en parallèle.</p>
+          <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>Mise en service avec Music Assistant</summary><p class="hint">Le Pi s'annonce sur le réseau (mDNS) et Music Assistant s'y connecte seul. Approuvez l'entrée dans Music Assistant, puis choisissez-la comme source d'un lecteur. Le seuil sert au démarrage automatique sur signal proposé par Music Assistant. Le flux VBAN continue en parallèle.</p></details>
         </form>
       </section>
 
@@ -756,7 +859,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
           <div id="dlList"></div>
           <div class="zsec">En direct</div>
           <table class="kv" id="dlKv"></table>
-          <p class="hint"><b>Lire</b> envoie le flux au lecteur choisi ; <b>Auto</b> prend le meilleur format qu'il annonce. Si un lecteur refuse le flux ou s'arrête au bout de quelques secondes, essayez un autre format (WAV 16 bits, LPCM 16 bits, MP3) ou une autre taille annoncée : le choix est retenu pour ce lecteur. Les lecteurs DLNA mettent le flux en mémoire tampon : retard de 1 à 10 s selon le lecteur, sans synchronisation entre eux. Serveur de médias : l'entrée « Entrée ligne » apparaît aussi dans les applis DLNA (dossier « formats » pour en imposer un). Appliquer redémarre le service DLNA ; les lecteurs en cours reprennent seuls.</p>
+          <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>Lecteurs, formats et serveur de médias</summary><p class="hint"><b>Lire</b> envoie le flux au lecteur choisi ; <b>Auto</b> prend le meilleur format qu'il annonce. Si un lecteur refuse le flux ou s'arrête au bout de quelques secondes, essayez un autre format (WAV 16 bits, LPCM 16 bits, MP3) ou une autre taille annoncée : le choix est retenu pour ce lecteur. Les lecteurs DLNA mettent le flux en mémoire tampon : retard de 1 à 10 s selon le lecteur, sans synchronisation entre eux. Serveur de médias : l'entrée « Entrée ligne » apparaît aussi dans les applis DLNA (dossier « formats » pour en imposer un). Appliquer redémarre le service DLNA ; les lecteurs en cours reprennent seuls.</p></details>
         </div>
       </section>
 
@@ -795,7 +898,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
           <div id="scList"></div>
           <div class="zsec">En direct</div>
           <table class="kv" id="scKv"></table>
-          <p class="hint"><b>Intégré au Pi</b> : le Pi est le serveur ; installez snapclient sur les autres appareils (Raspberry Pi, PC Linux, appli Snapcast sur Android), ils le trouvent seuls sur le réseau. Le flux audio commun n'est lu que tant qu'un lecteur est connecté ; le son part en 24 bits stéréo, quel que soit le format choisi pour VBAN. <b>Serveur existant</b> : le Pi envoie le son à votre serveur Snapcast (Home Assistant, NAS…), qui le joue sur ses lecteurs. Le retard de lecture est le même pour tous les lecteurs : plus grand, il résiste mieux au Wi-Fi. Le retard propre d'un lecteur compense son ampli ou ses enceintes. Appliquer redémarre le service : coupure de quelques secondes chez les lecteurs.</p>
+          <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>Serveur intégré ou existant, retard de lecture</summary><p class="hint"><b>Intégré au Pi</b> : le Pi est le serveur ; installez snapclient sur les autres appareils (Raspberry Pi, PC Linux, appli Snapcast sur Android), ils le trouvent seuls sur le réseau. Le flux audio commun n'est lu que tant qu'un lecteur est connecté ; le son part en 24 bits stéréo, quel que soit le format choisi pour VBAN. <b>Serveur existant</b> : le Pi envoie le son à votre serveur Snapcast (Home Assistant, NAS…), qui le joue sur ses lecteurs. Le retard de lecture est le même pour tous les lecteurs : plus grand, il résiste mieux au Wi-Fi. Le retard propre d'un lecteur compense son ampli ou ses enceintes. Appliquer redémarre le service : coupure de quelques secondes chez les lecteurs.</p></details>
         </div>
       </section>
     </div>
@@ -822,7 +925,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
           <button class="btn sm" type="button" id="plUrlBtn">Installer</button>
         </div>
         <div id="plJob" hidden><p id="plJobMsg"></p><pre id="plJobLog" hidden></pre></div>
-        <p class="hint">Chaque plugin tourne dans son propre service, sous un utilisateur sans droits : il ne peut modifier ni le système, ni AudioPiTx, ni les autres plugins, sauf ce que son <code>plugin.json</code> déclare (indiqué « Pilote … » ci-dessus). Il reçoit une copie du son (après l'égaliseur) sans retarder les flux. Installez seulement des plugins de confiance, et protégez la page par un mot de passe si le réseau est partagé (README). Une nouvelle version d'un plugin déjà installé le met à jour en gardant ses réglages. Pour écrire un plugin : README, partie « Plugins ».</p>
+        <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>Sécurité et fonctionnement des plugins</summary><p class="hint">Chaque plugin tourne dans son propre service, sous un utilisateur sans droits : il ne peut modifier ni le système, ni AudioPiTx, ni les autres plugins, sauf ce que son <code>plugin.json</code> déclare (indiqué « Pilote … » ci-dessus). Il reçoit une copie du son (après l'égaliseur) sans retarder les flux. Installez seulement des plugins de confiance, et protégez la page par un mot de passe si le réseau est partagé (README). Une nouvelle version d'un plugin déjà installé le met à jour en gardant ses réglages. Pour écrire un plugin : README, partie « Plugins ».</p></details>
       </div>
     </section>
   </section>
@@ -838,7 +941,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
           <button class="btn" type="button" data-svc="stop">Arrêter</button>
           <button class="btn" type="button" data-svc="restart">Redémarrer</button>
         </div>
-        <p class="hint">Le moteur écrit le flux audio commun que lisent tous les flux (VBAN, Sendspin, DLNA, Snapcast), l'écoute et les plugins : l'arrêter les coupe tous, ils reprennent seuls à son retour. Pour n'arrêter que l'envoi VBAN : interrupteur de la carte Flux VBAN.</p>
+        <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>Rôle du moteur audio</summary><p class="hint">Le moteur écrit le flux audio commun que lisent tous les flux (VBAN, Sendspin, DLNA, Snapcast), l'écoute et les plugins : l'arrêter les coupe tous, ils reprennent seuls à son retour. Pour n'arrêter que l'envoi VBAN : interrupteur de la carte Flux VBAN.</p></details>
       </div>
       <div class="card pwrcard">
         <h2>Raspberry Pi</h2>
@@ -901,7 +1004,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
           <select id="wfCountry" style="width:auto;min-width:220px" aria-label="Pays"></select>
           <button class="btn sm" type="button" id="wfCountryBtn">Appliquer</button>
         </div>
-        <p class="hint"><b>Point d'accès de secours</b> : si le Pi n'a plus aucun réseau (ni Ethernet, ni Wi-Fi) pendant le délai choisi, il ouvre son propre réseau Wi-Fi. Connectez-vous-y avec un téléphone ou un ordinateur : la page s'ouvre seule (sinon <code>http://10.42.0.1</code>), pour choisir un autre réseau. Tant qu'aucun appareil n'y est connecté, le Pi retente ses réseaux connus toutes les 5 minutes et referme le point d'accès dès que l'un d'eux répond. Notez son nom et son mot de passe. Se connecter à un autre réseau change l'adresse du Pi : la page sera alors à sa nouvelle adresse (ou <code>http://<span class="hn">audiopitx</span>.local</code>).</p>
+        <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>Point d'accès de secours</summary><p class="hint"><b>Point d'accès de secours</b> : si le Pi n'a plus aucun réseau (ni Ethernet, ni Wi-Fi) pendant le délai choisi, il ouvre son propre réseau Wi-Fi. Connectez-vous-y avec un téléphone ou un ordinateur : la page s'ouvre seule (sinon <code>http://10.42.0.1</code>), pour choisir un autre réseau. Tant qu'aucun appareil n'y est connecté, le Pi retente ses réseaux connus toutes les 5 minutes et referme le point d'accès dès que l'un d'eux répond. Notez son nom et son mot de passe. Se connecter à un autre réseau change l'adresse du Pi : la page sera alors à sa nouvelle adresse (ou <code>http://<span class="hn">audiopitx</span>.local</code>).</p></details>
       </div>
     </section>
 
@@ -922,7 +1025,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
         </div>
         <div class="wbox" id="bkSum" hidden></div>
         <ul id="bkRep" hidden></ul>
-        <p class="hint">Le fichier contient les réglages de la source audio, des flux VBAN, Sendspin, DLNA et Snapcast, de l'égaliseur, du Wi-Fi (point d'accès de secours, pays, réseaux connus) et des plugins installés. Sans l'option, les mots de passe n'y sont pas : à la restauration, ceux déjà présents sur le Pi sont gardés. Le nom du Pi, son identité Sendspin (appairages Music Assistant), son identifiant DLNA et les réglages des lecteurs Snapcast ne sont pas exportés. Les plugins absents sont installés depuis ceux fournis avec AudioPiTx. Gardez un fichier avec mots de passe en lieu sûr.</p>
+        <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>Contenu de la sauvegarde</summary><p class="hint">Le fichier contient les réglages de la source audio, des flux VBAN, Sendspin, DLNA et Snapcast, de l'égaliseur, du Wi-Fi (point d'accès de secours, pays, réseaux connus) et des plugins installés. Sans l'option, les mots de passe n'y sont pas : à la restauration, ceux déjà présents sur le Pi sont gardés. Le nom du Pi, son identité Sendspin (appairages Music Assistant), son identifiant DLNA et les réglages des lecteurs Snapcast ne sont pas exportés. Les plugins absents sont installés depuis ceux fournis avec AudioPiTx. Gardez un fichier avec mots de passe en lieu sûr.</p></details>
       </div>
     </section>
     <div class="grid g12">
@@ -1057,6 +1160,9 @@ function go(id) {                                  // pastilles et chaîne audio
   el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash");
 }
 $$("[data-go]").forEach(b => b.onclick = e => { e.preventDefault(); go(b.dataset.go); });
+// onglet Statut : un flux arrêté se réduit à sa ligne de titre (ses mesures seraient vides) ; un clic mène à ses réglages
+function stFlow(sel, off) { $(sel).closest("h2").classList.toggle("soff", off); }
+$("#t-status").addEventListener("click", e => { const h = e.target.closest("h2.soff[data-zone]"); if (h) go(h.dataset.zone); });
 showTab(TABS.some(b => b.dataset.t === location.hash.slice(1)) ? location.hash.slice(1) : "console");
 
 /* ---------- Vumètres ---------- */
@@ -1090,6 +1196,7 @@ function onLevel(d) {
   if (LV) {
     $("#lvlInfo").textContent = `crête · RMS en dBFS · ${(LV.rate / 1000).toLocaleString("fr-FR")} kHz`;
     if (LV.rate !== FS) { FS = LV.rate; drawCurve(); if (EQ.flt_on) drawFlt(); }
+    fxLive();
     syncEq(LV.eq);
   }
   bpRender();
@@ -1107,11 +1214,13 @@ function bpRender() {
   if (EQ.eq_on && !EQ.bypass) why.push("égaliseur paramétrique en service");
   if (geqOn()) why.push("égaliseur 10 bandes en service");
   if (fltOn()) why.push("filtre résonant en service");
+  if (fxOn()) why.push("écho ou réverbération en service");
+  else if (fxTrail()) why.push("traîne de l'écho ou de la réverbération en cours");
   el.title = on
     ? "BitPerfect : sortie du moteur identique au bit près aux 24 bits de la carte ADC, rien ne touche au son. Les flux en 24 bits "
       + "sans perte (VBAN 24 bits, Snapcast FLAC ou PCM, DLNA WAV ou FLAC, Sendspin, écoute) le transmettent tel quel."
     : "BitPerfect éteint : le son est recalculé (puis arrondi à 24 bits)" + (why.length ? " : " + why.join(", ") : " (transition en cours)")
-      + ". Pour l'allumer : gain d'entrée à 0 dB, égaliseurs et filtre en bypass.";
+      + ". Pour l'allumer : gain d'entrée à 0 dB, égaliseurs, filtre et effets en bypass.";
 }
 function connectLevel() {
   const es = new EventSource("/api/level?bands=1");     // bands=1 : le moteur calcule les indicateurs des bandes
@@ -1154,8 +1263,13 @@ EQDEF.geq_on = 0;                           // plugin « Égaliseur 10 bandes »
 EQDEF.geq_bypass = 0;
 GEQ.forEach((f, i) => EQDEF[`geq_${i + 1}`] = 0);
 Object.assign(EQDEF, {flt_on: 0, flt_bypass: 1, flt_type: 0, flt_slope: 0, flt_freq: 1000, flt_res: 25, flt_gain: 0});   // filtre résonant (plugin)
-const isFlag = k => ["eq_on", "bypass", "geq_bypass", "geq_on", "flt_on", "flt_bypass", "flt_slope"].includes(k) || /_(kill|byp|shelf)$/.test(k);
+Object.assign(EQDEF, {fx_on: 0, fx_bypass: 1, echo_level: 20, echo_time: 350, echo_fb: 30, echo_tone: 6000, echo_ping: 0,
+  rev_level: 25, rev_size: 60, rev_time: 2, rev_damp: 40, rev_pre: 20});       // écho et réverbération (plugin)
+const isFlag = k => ["eq_on", "bypass", "geq_bypass", "geq_on", "flt_on", "flt_bypass", "flt_slope", "fx_on", "fx_bypass", "echo_ping"].includes(k)
+  || /_(kill|byp|shelf)$/.test(k);
 const fltOn = () => !!EQ.flt_on && !EQ.flt_bypass;            // le filtre agit sur le son
+const fxOn = () => !!EQ.fx_on && !EQ.fx_bypass && (EQ.echo_level > 0 || EQ.rev_level > 0);   // un effet reçoit du son
+const fxTrail = () => !!EQ.fx_on && !!LV && Array.isArray(LV.fx) && !!(LV.fx[0] || LV.fx[1]);   // moteur 2.3 : effet en calcul
 const geqOn = () => !!EQ.geq_on && !EQ.geq_bypass && GEQ.some((f, i) => EQ[`geq_${i + 1}`]);   // agit réellement sur le son
 let EQ = {...EQDEF}, FS = 96000, eqTouched = -1e9, dragging = false;
 
@@ -1428,6 +1542,9 @@ function drawFlt() {
   const dot = $("#fltDot"), f = Math.min(EQ.flt_freq, FS * 0.45);
   dot.setAttribute("cx", ffx(f).toFixed(1));
   dot.setAttribute("cy", (FH - PB - EQ.flt_res / 100 * (FH - PT - PB)).toFixed(1));
+  // poignée (fréquence, résonance) reliée à la courbe à sa fréquence
+  const gx = dot.getAttribute("cx"), guide = $("#fltGuide");
+  for (const [k, v] of [["x1", gx], ["x2", gx], ["y1", ffy(fltDb(f)).toFixed(1)], ["y2", dot.getAttribute("cy")]]) guide.setAttribute(k, v);
   const info = $("#fltInfo"), max = peak;
   const q = fltQ(EQ.flt_type, EQ.flt_slope, EQ.flt_res);
   info.textContent = `${FLT_T[EQ.flt_type]} ${fmtHz(EQ.flt_freq).join(" ")}, ${EQ.flt_slope ? 24 : 12} dB par octave, Q ${q[q.length - 1].toLocaleString("fr-FR", {maximumFractionDigits: 2})}`
@@ -1442,6 +1559,154 @@ function renderFlt() {
   for (const b of $$("[data-ftype]", c)) b.setAttribute("aria-pressed", +b.dataset.ftype === EQ.flt_type);
   for (const b of $$("[data-fslope]", c)) b.setAttribute("aria-pressed", +b.dataset.fslope === (EQ.flt_slope ? 1 : 0));
   if (EQ.flt_on) drawFlt();
+}
+
+/* ---------- Écho et réverbération : réponse dans le temps (son direct, échos, enveloppe de la traîne) ---------- */
+const fmtMs = v => v >= 1000 ? [(v / 1000).toLocaleString("fr-FR", {maximumFractionDigits: 2}), "s"] : [String(Math.round(v)), "ms"];
+const fmtS = v => [v.toLocaleString("fr-FR", {minimumFractionDigits: v < 1 ? 2 : 1, maximumFractionDigits: v < 1 ? 2 : 1}), "s"];
+const fmtPct = v => [String(Math.round(v)), "%"];
+let XW = 640, XH = 150;                                 // suivent la largeur affichée (texte à 11 px comme les égaliseurs)
+const XL = 34, XR = 10, XT = 10, XB = 20, XDB = -60;
+new ResizeObserver(() => {
+  const w = Math.round($("#fxsvg").clientWidth);
+  if (!w || w === XW) return;
+  XW = w;
+  XH = clamp(Math.round(w * 0.22), 140, 200);
+  $("#fxsvg").setAttribute("viewBox", `0 0 ${XW} ${XH}`);
+  fxSpan = null;
+  drawFx();
+}).observe($("#fxsvg"));
+let fxSpan = 0;
+(function buildFx() {
+  const box = $("#fxCard");
+  const mk = (key, o) => KN[key] = Knob($(`[data-k="${key}"]`, box), {...o, def: EQDEF[key], change: v => eqChange({[key]: v})});
+  mk("echo_level", {label: "Niveau", aria: "Niveau de l'écho (envoi)", min: 0, max: 100, step: 1, fmt: fmtPct});
+  mk("echo_time", {label: "Temps", aria: "Temps de l'écho", min: 10, max: 2000, log: true, small: true, fmt: fmtMs,
+    snap: v => { const s = v < 100 ? 1 : v < 1000 ? 5 : 10; return Math.round(v / s) * s; }});
+  mk("echo_fb", {label: "Répétitions", aria: "Répétitions de l'écho (contre-réaction)", min: 0, max: 95, step: 1, small: true, fmt: fmtPct});
+  mk("echo_tone", {label: "Tonalité", aria: "Tonalité des répétitions (passe-bas)", min: 500, max: 20000, log: true, snap: snapHz, small: true, fmt: fmtHz});
+  mk("rev_level", {label: "Niveau", aria: "Niveau de la réverbération (envoi)", min: 0, max: 100, step: 1, fmt: fmtPct});
+  mk("rev_size", {label: "Taille", aria: "Taille de la salle", min: 0, max: 100, step: 1, small: true, fmt: fmtPct});
+  mk("rev_time", {label: "Durée", aria: "Durée de la réverbération (RT60)", min: 0.2, max: 10, log: true, small: true, fmt: fmtS,
+    snap: v => v < 1 ? Math.round(v * 20) / 20 : Math.round(v * 10) / 10});
+  mk("rev_damp", {label: "Amortis.", aria: "Amortissement des aigus", min: 0, max: 100, step: 1, small: true, fmt: fmtPct});
+  mk("rev_pre", {label: "Pré-délai", aria: "Pré-délai de la réverbération", min: 0, max: 250, step: 1, small: true, fmt: v => [String(Math.round(v)), "ms"]});
+  $("#fxBypass").onclick = () => eqChange({fx_bypass: EQ.fx_bypass ? 0 : 1});
+  $("#fxReset").onclick = () => { const z = {}; for (const k in EQDEF) if (/^(echo|rev)_/.test(k)) z[k] = EQDEF[k]; eqChange(z); };
+  for (const el of $$("[data-eping]", box)) el.onclick = () => eqChange({echo_ping: +el.dataset.eping});
+  let taps = [];                                         // tap tempo : moyenne des derniers intervalles
+  $("#fxTap").onclick = () => {
+    const t = performance.now(), b = $("#fxTap");
+    if (taps.length && t - taps[taps.length - 1] > 2500) taps = [];
+    taps.push(t);
+    if (taps.length > 6) taps.shift();
+    b.setAttribute("aria-pressed", "true");
+    setTimeout(() => b.setAttribute("aria-pressed", "false"), 90);
+    if (taps.length >= 2) eqChange({echo_time: clamp(Math.round((taps[taps.length - 1] - taps[0]) / (taps.length - 1)), 10, 2000)});
+  };
+})();
+function fxRepeats() {                                   // échos au-dessus de -60 dB (sans la tonalité)
+  const l = EQ.echo_level / 100, fb = EQ.echo_fb / 100;
+  if (l <= 0) return 0;
+  const lead = 20 * Math.log10(l);
+  if (lead < XDB) return 0;
+  return fb <= 0 ? 1 : Math.min(200, 1 + Math.floor((lead - XDB) / (-20 * Math.log10(fb))));
+}
+function drawFx() {
+  const n = fxRepeats(), hf = EQ.rev_time * (1 - 0.92 * EQ.rev_damp / 100);
+  const need = Math.max(n * EQ.echo_time / 1000, EQ.rev_level > 0 ? EQ.rev_pre / 1000 + EQ.rev_time : 0, 0.3);
+  const span = [0.5, 1, 2, 3, 5, 8, 12, 20].find(v => v >= need * 1.05) || 20;
+  const tx = t => XL + t / span * (XW - XL - XR), dyx = db => XT + Math.max(XDB, Math.min(0, db)) / XDB * (XH - XT - XB);
+  if (span !== fxSpan) {
+    fxSpan = span;
+    let g = "";
+    const step = span <= 1 ? 0.1 : span <= 3 ? 0.5 : span <= 8 ? 1 : 2;
+    for (let t = 0; t <= span + 1e-9; t += step) {
+      const x = tx(t).toFixed(1), lab = t.toLocaleString("fr-FR", {maximumFractionDigits: 1}) + (t ? "" : " s");
+      g += `<line class="gl" x1="${x}" x2="${x}" y1="${XT}" y2="${XH - XB}"/><text x="${x}" y="${XH - 6}" text-anchor="${t ? t >= span - 1e-9 ? "end" : "middle" : "start"}">${lab}</text>`;
+    }
+    for (const d of [0, -20, -40, -60]) {
+      const y = dyx(d).toFixed(1);
+      g += `<line class="gl${d ? "" : " z"}" x1="${XL}" x2="${XW - XR}" y1="${y}" y2="${y}"/><text x="${XL - 6}" y="${y}" text-anchor="end" dominant-baseline="central">${d}</text>`;
+    }
+    $("#fxGrid").innerHTML = g;
+  }
+  const y0 = dyx(XDB).toFixed(1);
+  let taps = `<line class="d" x1="${tx(0).toFixed(1)}" x2="${tx(0).toFixed(1)}" y1="${y0}" y2="${dyx(0).toFixed(1)}"><title>Son direct</title></line>`;
+  for (let k = 1; k <= n && k * EQ.echo_time / 1000 <= span; k++) {
+    const db = 20 * Math.log10(EQ.echo_level / 100) + (k - 1) * 20 * Math.log10(Math.max(EQ.echo_fb / 100, 1e-9));
+    const x = tx(k * EQ.echo_time / 1000).toFixed(1), side = EQ.echo_ping ? (k % 2 ? "l" : "r") : "l";
+    taps += `<line class="${side}" x1="${x}" x2="${x}" y1="${y0}" y2="${dyx(db).toFixed(1)}"/>`;
+  }
+  $("#fxTaps").innerHTML = taps;
+  if (EQ.rev_level > 0) {                                 // enveloppe : niveau de l'envoi, -60 dB après la durée
+    const a = EQ.rev_pre / 1000, top = 20 * Math.log10(EQ.rev_level / 100) - 6;
+    const xe = t => tx(Math.min(span, t)).toFixed(1), at = (T, t) => dyx(top + (XDB - top) * Math.min(1, (t - a) / T)).toFixed(1);
+    $("#fxRev").setAttribute("d", `M${xe(a)} ${y0}L${xe(a)} ${dyx(top).toFixed(1)}L${xe(a + EQ.rev_time)} ${at(EQ.rev_time, Math.min(span, a + EQ.rev_time))}L${xe(a + EQ.rev_time)} ${y0}Z`);
+    $("#fxRevHf").setAttribute("d", EQ.rev_damp > 0 ? `M${xe(a)} ${dyx(top).toFixed(1)}L${xe(a + hf)} ${at(hf, Math.min(span, a + hf))}` : "");
+  } else {
+    $("#fxRev").setAttribute("d", "");
+    $("#fxRevHf").setAttribute("d", "");
+  }
+  const bpm = Math.round(60000 / EQ.echo_time), parts = [];
+  parts.push(EQ.echo_level > 0 ? `Écho ${fmtMs(EQ.echo_time).join(" ")} (${bpm} BPM à la noire), ${n} répétition${n > 1 ? "s" : ""} au-dessus de −60 dB${EQ.echo_ping ? ", ping-pong" : ""}` : "Écho éteint (niveau 0 %)");
+  parts.push(EQ.rev_level > 0 ? `réverbération ${fmtS(EQ.rev_time).join(" ")}${EQ.rev_damp > 0 ? ` (aigus ${fmtS(Math.max(hf, 0.05)).join(" ")}, pointillés)` : ""}, pré-délai ${Math.round(EQ.rev_pre)} ms` : "réverbération éteinte (niveau 0 %)");
+  const hot = EQ.echo_fb >= 85 && EQ.echo_level > 0;
+  $("#fxInfo").textContent = parts.join(" · ") + (hot ? " · répétitions très longues : la sortie peut saturer" : "");
+  $("#fxInfo").classList.toggle("warn", hot);
+}
+// Préréglages : gardés par le plugin (état publié, lu avec l'Enregistreur par /api/console)
+let fxArm = false, fxArmT = 0, FXP = null;
+function fxPresetRender(p) {
+  const d = p && p.status && p.status.data;
+  // statut des plugins : valeurs simples seulement, d'où p1…p5 (noms) et p1d…p5d (descriptions)
+  FXP = d && typeof d.preset === "number"
+    ? {raw: d, preset: d.preset, presets: [1, 2, 3, 4, 5].map(i => d["p" + i] ? {name: d["p" + i], desc: d["p" + i + "d"] || ""} : null)}
+    : null;
+  $$("[data-preset]").forEach(b => {
+    const i = +b.dataset.preset, pr = FXP && FXP.presets[i - 1];
+    b.disabled = !p;
+    b.setAttribute("aria-current", !!FXP && FXP.preset === i);
+    b.title = !p ? "Plugin arrêté" : pr ? `${i}. ${pr.name} : ${pr.desc}` : `Préréglage ${i}`;
+  });
+  $("#fxRec").disabled = !p;
+  const cur = FXP && FXP.preset ? FXP.presets[FXP.preset - 1] : null;
+  $("#fxPreName").textContent = fxArm ? "choisir le numéro où enregistrer…" : !p ? "plugin arrêté" : cur ? `${FXP.preset}. ${cur.name}` : "réglage modifié";
+}
+function fxSetArm(on) {
+  fxArm = on;
+  clearTimeout(fxArmT);
+  if (on) fxArmT = setTimeout(() => fxSetArm(false), 8000);   // sans choix en 8 s : annulé
+  $("#fxRec").setAttribute("aria-pressed", on);
+  $("#fxCard").classList.toggle("arm", on);
+  fxPresetRender(FXP ? {status: {data: FXP.raw}} : null);
+}
+async function fxPresetCmd(c, what) {
+  try { await api("/api/plugins", {action: "command", id: "echo", command: c}); toast(what, "", "ok"); }
+  catch (err) { toast(what, err.message, "err"); }
+  setTimeout(recPoll, 600);
+}
+$("#fxRec").onclick = () => fxSetArm(!fxArm);
+document.addEventListener("keydown", e => { if (e.key === "Escape" && fxArm) fxSetArm(false); });
+$$("[data-preset]").forEach(b => b.onclick = () => {
+  const i = b.dataset.preset;
+  if (fxArm) { fxSetArm(false); fxPresetCmd("save" + i, `Préréglage ${i} enregistré`); }
+  else fxPresetCmd("preset" + i, `Préréglage ${i}` + (FXP && FXP.presets[i - 1] ? ` : ${FXP.presets[i - 1].name}` : ""));
+});
+function fxLive() {                                      // traîne qui s'éteint après le bypass (relevé du moteur 2.3)
+  const el = $("#fxLive");
+  if (el) el.hidden = !(EQ.fx_on && EQ.fx_bypass && fxTrail());
+}
+function renderFx() {
+  const c = $("#fxCard");
+  c.style.display = EQ.fx_on ? "" : "none";
+  c.classList.toggle("byp", !!EQ.fx_bypass);
+  $("#fxBypass").setAttribute("aria-checked", !!EQ.fx_bypass);
+  for (const b of $$("[data-eping]", c)) b.setAttribute("aria-pressed", +b.dataset.eping === (EQ.echo_ping ? 1 : 0));
+  $("#fxEcho").classList.toggle("off", !(EQ.echo_level > 0));
+  $("#fxRevSec").classList.toggle("off", !(EQ.rev_level > 0));
+  fxLive();
+  if (EQ.fx_on) drawFx();
 }
 
 // indicateurs : niveau RMS de chaque bande en sortie (relevé de l'émetteur 1.11 ou plus), retombée douce
@@ -1475,9 +1740,9 @@ function renderEq() {
     for (const s of $$("[data-shape]", card)) s.setAttribute("aria-pressed", +s.dataset.v === (isShelf(b) ? 1 : 0));
     if (kill && !byp) kills++;
   }
-  const pOn = !!EQ.eq_on, byp = !!EQ.bypass, gOn = geqOn() || fltOn();
+  const pOn = !!EQ.eq_on, byp = !!EQ.bypass, gOn = geqOn() || fltOn() || fxOn();
   $("#eqCard").style.display = pOn ? "" : "none";
-  $("#dspHint").hidden = pOn || !!EQ.geq_on || !!EQ.flt_on;
+  $("#dspHint").hidden = pOn || !!EQ.geq_on || !!EQ.flt_on || !!EQ.fx_on;
   $("#eqCard").classList.toggle("byp", byp);
   $("#bypass").setAttribute("aria-checked", byp);
   $("#geqCard").style.display = EQ.geq_on ? "" : "none";
@@ -1487,12 +1752,15 @@ function renderEq() {
   const active = BANDS.filter(b => !EQ[b.p + "byp"]).length;
   const ig = EQ.in_gain ? ` · entrée ${EQ.in_gain > 0 ? "+" : ""}${nf(EQ.in_gain, 1)} dB` : "";
   const geqT = (!EQ.geq_on ? "" : EQ.geq_bypass ? " · 10 bandes en bypass" : geqOn() ? " · 10 bandes actif" : "")
-    + (!EQ.flt_on ? "" : EQ.flt_bypass ? " · filtre en bypass" : ` · ${FLT_T[EQ.flt_type].toLowerCase()} ${fmtHz(EQ.flt_freq).join(" ")}`);
+    + (!EQ.flt_on ? "" : EQ.flt_bypass ? " · filtre en bypass" : ` · ${FLT_T[EQ.flt_type].toLowerCase()} ${fmtHz(EQ.flt_freq).join(" ")}`)
+    + (!EQ.fx_on ? "" : EQ.fx_bypass ? " · effets en bypass" : [EQ.echo_level > 0 && ` · écho ${fmtMs(EQ.echo_time).join(" ")}`,
+        EQ.rev_level > 0 && ` · réverbération ${fmtS(EQ.rev_time).join(" ")}`].filter(Boolean).join("") || " · effets à 0 %");
   const peqT = !pOn ? "" : byp ? " · paramétrique en bypass" : ` · ${active} bande${active > 1 ? "s" : ""} active${active > 1 ? "s" : ""}${kills ? ` · ${kills} kill` : ""} · sortie ${EQ.gain > 0 ? "+" : ""}${nf(EQ.gain, 1)} dB`;
   $("#fEq").textContent = (peqT + geqT + ig).slice(3) || "aucun traitement";
   $("#fEqN").style.setProperty("--z", off ? "var(--warn)" : "var(--acc2)");
   drawCurve();
   renderFlt();
+  renderFx();
 }
 
 // Seuls les réglages touchés sont envoyés : un changement fait ailleurs (autre navigateur, appli, plugin MIDI)
@@ -1718,7 +1986,8 @@ function renderHealth(s) {
   }
   pn.hidden = !n;
   if (n) {
-    const pg = n.ping || {}, rtt = RTT.length ? RTT.reduce((a, b) => a + b, 0) / RTT.length : null;
+    // temps de réponse de la page : moyenne de 3 relevés au moins (le premier, au chargement, est toujours lent)
+    const pg = n.ping || {}, rtt = RTT.length >= 3 ? RTT.reduce((a, b) => a + b, 0) / RTT.length : null;
     const link = {ethernet: "Ethernet", wifi: "Wi-Fi", ap: "Point d'accès", none: "Hors réseau"}[n.link] || n.link;
     const sig = n.link === "wifi" && n.signal != null ? ` ${n.signal} %` : "";
     let cls = n.state;
@@ -1750,6 +2019,8 @@ function render(s) {
   if (!vbBusy) setVbSwitch(vbOn);
   $("#zVban").classList.toggle("zoff", !vbOn);
   document.title = "AudioPiTx" + (h.hostname && h.hostname !== "audiopitx" ? " · " + h.hostname : "");
+  $("#hostSub").textContent = [h.hostname, (h.model || "").replace(/^Raspberry Pi/, "Pi").replace(" Model ", " ").replace(/ Rev [\d.]+$/, ""), h.ip]
+    .filter(Boolean).join(" · ");
   pill("#pVb", vbCls, vbTxt);
   $("#pVb span").innerHTML = `<b>VBAN</b> · ${esc(vbTxt.toLowerCase())}`;
   renderHealth(s);
@@ -1763,7 +2034,8 @@ function render(s) {
   $("#fVb").textContent = vbOn ? dest : "arrêté";
   $("#fVbN").classList.toggle("off", !vbOn);
   $(".dot", $("#fVbN")).className = "dot " + vbCls;
-  $("#stVbDest").textContent = "→ " + dest;
+  $("#stVbDest").textContent = vbOn ? "→ " + dest : "arrêté";
+  stFlow("#stVbDest", !vbOn);
   $("#zVbB").className = "b " + (vbCls === "ok" ? "bok" : vbCls === "warn" ? "bwarn" : vbCls ? "bbad" : "bmut");
   $("#zVbB").textContent = vbTxt;
 
@@ -1796,7 +2068,7 @@ function render(s) {
     ? s.capture.map(x => `[${x.card}]\n${x.hw_params}`).join("\n\n")
     : "Aucune capture en cours.\n\n" + (s.cards || "");
   const lg = $("#sLog"), atEnd = lg.scrollHeight - lg.scrollTop - lg.clientHeight < 30;
-  if (lg.textContent !== (s.log || "—")) {
+  if ("log" in s && lg.textContent !== (s.log || "—")) {                // relevé sans journal : hors onglet Système
     lg.textContent = s.log || "—";
     if (atEnd) lg.scrollTop = lg.scrollHeight;                         // lignes récentes en bas
   }
@@ -1901,6 +2173,7 @@ function renderSs(ss) {
 
   // onglet Statut
   $("#stSsName").textContent = on ? `« ${c.SENDSPIN_NAME || "AudioPiTx"} »` : "désactivé";
+  stFlow("#stSsName", !on);
   $("#mSsCon").textContent = !on ? "—" : live && st.connected ? "Connecté" : state[1];
   $("#mSsConD").textContent = !on ? "flux Sendspin désactivé (Flux & réglages)" : live && st.connected
     ? `${st.server || "Music Assistant"}${st.synced ? " · horloge synchronisée" : " · synchronisation…"}` : live ? `en attente sur le port ${st.port}` : "—";
@@ -2017,7 +2290,8 @@ function renderDl(dl) {
     rows.push(["Serveur de médias", !st.server ? "masqué (envoi depuis cette page seulement)"
       : st.ssdp ? `visible : « ${esc(st.name)} » <small>(${esc(st.ip)}:${st.port})</small>` : badge("bbad", "annonces impossibles (port 1900 occupé ?)")]);
     rows.push(["Source", dlFmt(st.native) + (clients.length && !st.live ? " · " + badge("bwarn", "moteur audio muet : silence envoyé") : "")]);
-    rows.push(["ffmpeg", st.ffmpeg ? "présent : FLAC, MP3, 16 bits jusqu'à 48 kHz" : badge("bwarn", "absent") + " WAV et LPCM au format de la source seulement"]);
+    rows.push(["ffmpeg", st.ffmpeg ? "présent : FLAC, MP3, 16 bits jusqu'à 48 kHz" + (st.soxr ? " · rééchantillonnage soxr" : "") + " · dither TPDF en 16 bits"
+      : badge("bwarn", "absent") + " WAV et LPCM au format de la source seulement"]);
     if (!clients.length) rows.push(["À l'écoute", "aucun lecteur"]);
     for (const k of clients) rows.push([`${k.who}${k.dms ? " (serveur de médias)" : ""}`,
       `${esc(k.label)} · ${dur(Math.round(Date.now() / 1000 - k.since))}${rate[k.id] !== undefined ? ` · ${nf(rate[k.id], 2)} Mbit/s` : ""}${k.drops ? ` · ${badge("bwarn", k.drops + " paquet(s) perdu(s)")}` : ""} <small>${esc(k.ip)}</small>`]);
@@ -2026,6 +2300,7 @@ function renderDl(dl) {
 
   // onglet Statut
   $("#stDlName").textContent = on ? `« ${c.DLNA_NAME || "AudioPiTx"} »` : "désactivé";
+  stFlow("#stDlName", !on);
   $("#mDlN").textContent = live ? String(clients.length) : "—";
   $("#mDlND").textContent = !on ? "flux DLNA désactivé (Flux & réglages)" : !live ? state[1]
     : clients.length ? clients.map(k => k.who).join(" · ") : `aucun · ${nr} lecteur${nr > 1 ? "s" : ""} sur le réseau`;
@@ -2268,6 +2543,7 @@ function renderSc(sc, em) {
   // onglet Statut
   const ses = live && st.session;
   $("#stScName").textContent = on ? `« ${c.SNAPCAST_NAME || "AudioPiTx"} »${remote ? " → " + (c.SNAPCAST_HOST || "?") : ""}` : "désactivé";
+  stFlow("#stScName", !on);
   $("#mScN").textContent = live ? String(conn.length) : "—";
   $("#mScND").textContent = !on ? "flux Snapcast désactivé (Flux & réglages)" : !live ? state[1]
     : conn.length ? conn.map(k => k.name).join(" · ") : remote && !st.control.ok ? "inconnus (API du serveur injoignable)" : "aucun";
@@ -2422,11 +2698,13 @@ let pollT = 0;
 async function poll() {
   clearTimeout(pollT);
   try {
-    const t0 = performance.now(), st = await api("/api/status");
+    // journal du moteur : demandé seulement pour l'onglet Système (le relire coûte au Pi à chaque relevé)
+    const t0 = performance.now(), st = await api("/api/status" + ($("#t-system").classList.contains("on") ? "" : "?log=0"));
     RTT = [...RTT.slice(-4), performance.now() - t0];                      // 5 dernières réponses
     render(st); $("#offline").hidden = true;
   }
   catch (e) { $("#offline").hidden = false; pill("#pVb", "bad", "Hors ligne"); }
+  clearTimeout(pollT);                                                  // un seul relevé programmé, même après deux appels croisés
   pollT = setTimeout(poll, document.hidden ? 6000 : 2000);
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden && $("#halt").hidden) poll(); });
@@ -2656,7 +2934,8 @@ function dspText(d) {                                      // traitement de l'é
   d = d || [];
   return [d.includes("peq") ? "Ajoute l'égaliseur paramétrique à la console" : "",
           d.includes("geq10") ? "Ajoute l'égaliseur 10 bandes à la console" : "",
-          d.includes("filter") ? "Ajoute le filtre résonant à la console" : ""].filter(Boolean).join(" ; ");
+          d.includes("filter") ? "Ajoute le filtre résonant à la console" : "",
+          d.includes("echo") ? "Ajoute l'écho et la réverbération à la console" : ""].filter(Boolean).join(" ; ");
 }
 function storageText(st) {                                 // supports où le plugin écrit en plus de son dossier
   return (st || []).includes("usb") ? "Écrit sur la clé USB (dossier AudioPiTx)" : "";
@@ -2813,7 +3092,7 @@ function recRender(r) {
 async function recPoll() {
   clearTimeout(recT);
   if (!recOn || document.hidden) return;
-  try { recRender((await api("/api/console")).recorder); } catch (_) {}
+  try { const c = await api("/api/console"); recRender(c.recorder); fxPresetRender(c.echo); } catch (_) {}
   if (recOn && !document.hidden) recT = setTimeout(recPoll, $("#recCard").hidden ? 3000 : 1000);
 }
 async function recCmd(c, what) {
@@ -2891,7 +3170,7 @@ async function wfPoll() {
   try { wfRender(await api("/api/wifi")); } catch (_) {}
   if (wfOn) wfT = setTimeout(wfPoll, document.hidden ? 15000 : 5000);
 }
-window.sysTabHook = on => { wfOn = on; if (on) wfPoll(); else clearTimeout(wfT); };
+window.sysTabHook = on => { wfOn = on; if (on) { wfPoll(); poll(); } else clearTimeout(wfT); };   // poll : journal tout de suite
 async function wfCmd(body, okTitle, okDetail) {
   try { await api("/api/wifi", body); if (okTitle) toast(okTitle, okDetail || "", "ok"); }
   catch (e) { toast("Wi-Fi : refusé", e.message, "err"); }

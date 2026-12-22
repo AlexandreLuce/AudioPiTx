@@ -5,7 +5,7 @@ extinction.
 
 Bibliothèque standard uniquement. Le service tourne en root (systemctl, écriture de /etc).
 """
-import base64, hmac, json, math, os, queue, re, shutil, signal, socket, stat, subprocess, sys, threading, time
+import base64, gzip, hmac, json, math, os, queue, re, shutil, signal, socket, stat, subprocess, sys, threading, time
 import urllib.error, urllib.request
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -14,10 +14,11 @@ import audiopitx_backup as backup
 import audiopitx_bus as bus
 import audiopitx_plugins as plugins
 import audiopitx_storage as storage
+import audiopitx_systemd as systemd
 import audiopitx_wifi as wifi
 
 RELEASE = "0.9.2"   # version du projet (tags GitHub) ; VERSION est celle de la page web
-VERSION = "2.24.0"
+VERSION = "2.25.0"
 CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 # Fichiers de commande lus par des services root (émetteur, Wi-Fi) : dans un dossier où seul root écrit. Dans
 # /dev/shm, partagé avec les services sans droits (plugins, DLNA, Sendspin), ils pourraient être créés par eux.
@@ -136,13 +137,30 @@ EQ_FLAGS |= {"flt_on", "flt_bypass", "flt_slope"}
 # Égaliseur paramétrique (bypass, gain, b1_ à b4_) : en service tant que le plugin « Égaliseur paramétrique » est activé
 EQ["eq_on"] = ("EQ_ON", 0, 1, 0)            # plugin activé : écrit par la page seule
 EQ_FLAGS |= {"eq_on"}
+# Écho et réverbération (plugin « Écho et réverbération »), après le filtre : niveaux = envois (0 à 100 %) ; écho :
+# temps (ms), répétitions (%), tonalité (Hz), ping-pong ; réverbération : taille et amortissement (%), durée RT60 (s),
+# pré-délai (ms) ; bypass commun, par défaut : activer le plugin ne change rien
+EQ["fx_on"] = ("FX_ON", 0, 1, 0)            # plugin activé : écrit par la page seule
+EQ["fx_bypass"] = ("FX_BYPASS", 0, 1, 1)
+EQ["echo_level"] = ("ECHO_LEVEL", 0, 100, 20.0)
+EQ["echo_time"] = ("ECHO_TIME", 10, 2000, 350.0)
+EQ["echo_fb"] = ("ECHO_FB", 0, 95, 30.0)
+EQ["echo_tone"] = ("ECHO_TONE", 500, 20000, 6000.0)
+EQ["echo_ping"] = ("ECHO_PING", 0, 1, 0)
+EQ["rev_level"] = ("REV_LEVEL", 0, 100, 25.0)
+EQ["rev_size"] = ("REV_SIZE", 0, 100, 60.0)
+EQ["rev_time"] = ("REV_TIME", 0.2, 10, 2.0)
+EQ["rev_damp"] = ("REV_DAMP", 0, 100, 40.0)
+EQ["rev_pre"] = ("REV_PRE", 0, 250, 20.0)
+EQ_FLAGS |= {"fx_on", "fx_bypass", "echo_ping"}
 EQ_INTS = {"flt_type"}                      # valeurs entières (choix)
-EQ_SERVER = {"eq_on", "geq_on", "flt_on"}   # jamais pris d'une requête ni d'une sauvegarde
+EQ_SERVER = {"eq_on", "geq_on", "flt_on", "fx_on"}   # jamais pris d'une requête ni d'une sauvegarde
 # Traitements du moteur mis en service par un plugin (« dsp » de plugin.json) : clé d'activation, et réglages remis
 # à leur valeur par défaut quand plus aucun plugin installé ne le déclare
 DSP_KEYS = {"peq": ("eq_on", ["bypass", "gain"] + [k for k in EQ if re.match(r"b\d_", k)]),
             "geq10": ("geq_on", [k for k in EQ if k.startswith("geq_") and k != "geq_on"]),
-            "filter": ("flt_on", [k for k in EQ if k.startswith("flt_") and k != "flt_on"])}
+            "filter": ("flt_on", [k for k in EQ if k.startswith("flt_") and k != "flt_on"]),
+            "echo": ("fx_on", ["fx_bypass"] + [k for k in EQ if k.startswith(("echo_", "rev_"))])}
 
 
 def host_allowed(host):
@@ -168,6 +186,9 @@ def run(*cmd, timeout=10):
         return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout).stdout
     except Exception as e:
         return str(e)
+    finally:
+        if cmd and cmd[0] == "systemctl":       # service activé, désactivé… : activations relues
+            systemd.invalidate()
 
 
 _CACHE = {}
@@ -189,13 +210,9 @@ SVC_PROPS = "ActiveState,SubState,UnitFileState,MainPID,NRestarts,ActiveEnterTim
 
 
 def services():
-    """État des services en un seul appel à systemctl (un bloc par service, dans l'ordre demandé)."""
-    units = (SERVICE, VB_SERVICE, SS_SERVICE, DL_SERVICE, SC_SERVICE, SC_DEBIAN)
-    blocks = run("systemctl", "show", *units, "--property=" + SVC_PROPS).strip().split("\n\n")
-    out = {}
-    for u, b in zip(units, blocks + [""] * len(units)):
-        out[u] = dict(l.split("=", 1) for l in b.splitlines() if "=" in l)
-    return out
+    """État des services, demandé directement à systemd (audiopitx_systemd : sans lancer systemctl, qui coûtait
+    ~0,3 s de processeur par relevé sur un Pi 2) ; mêmes propriétés et mêmes textes que `systemctl show`."""
+    return systemd.show((SERVICE, VB_SERVICE, SS_SERVICE, DL_SERVICE, SC_SERVICE, SC_DEBIAN), SVC_PROPS.split(","))
 
 
 def read_file(path, default=""):
@@ -223,13 +240,24 @@ def read_shared(path, limit=256 * 1024):
         os.close(fd)
 
 
+KV_RX = re.compile(r"^\s*([A-Z][A-Z0-9_]*)=(.*)$", re.M)     # chiffres compris : EQ_B1_GAIN…
+_KV = {}
+
+
 def read_kv(path):
-    kv = {}
-    for line in read_file(path).splitlines():
-        m = re.match(r"^\s*([A-Z][A-Z0-9_]*)=(.*)$", line)     # chiffres compris : EQ_B1_GAIN…
-        if m:
-            kv[m.group(1)] = m.group(2).strip().strip('"')
-    return kv
+    """Fichier KEY=VALUE ; relu seulement s'il a changé (le statut en lit cinq toutes les 2 s)."""
+    try:
+        st = os.stat(path)
+        key = (st.st_mtime_ns, st.st_size, st.st_ino)
+    except OSError:
+        key = None
+    hit = _KV.get(path)
+    if key and hit and hit[0] == key:
+        return dict(hit[1])
+    kv = {m.group(1): m.group(2).strip().strip('"') for m in KV_RX.finditer(read_file(path))}
+    if key:
+        _KV[path] = (key, kv)
+    return dict(kv)
 
 
 def write_atomic(path, txt):
@@ -445,9 +473,9 @@ EQ_LOCK = threading.Lock()                  # lecture + modification + écriture
 
 
 def dsp_sync():
-    """L'égaliseur paramétrique (« dsp » : peq), l'égaliseur 10 bandes (geq10) et le filtre résonant (filter) sont en
-    service tant qu'un plugin qui les déclare est activé ; plugin désinstallé : leurs réglages repartent par défaut
-    (bandes à 0 dB, filtre en bypass), comme ceux de tout plugin."""
+    """L'égaliseur paramétrique (« dsp » : peq), l'égaliseur 10 bandes (geq10), le filtre résonant (filter) et l'écho
+    avec la réverbération (echo) sont en service tant qu'un plugin qui les déclare est activé ; plugin désinstallé :
+    leurs réglages repartent par défaut (bandes à 0 dB, filtre et effets en bypass), comme ceux de tout plugin."""
     with EQ_LOCK:
         eq = read_eq()
         new = dict(eq)
@@ -589,6 +617,36 @@ def read_level(vban=True):
         vb = vban_status() or {}
         d.update(vban=1 if vb else 0, pk=vb.get("pk", 0), err=vb.get("err", 0), drop=vb.get("drop", 0))
     return d
+
+
+NO_LEVEL = '{"ok":false,"error":"Aucune mesure : moteur audio arrêté ou en démarrage"}'
+LEVEL_T_RX = re.compile(r'^\{"t":([0-9.]+),')
+_LVL = {"t": -1.0, "msg": NO_LEVEL, "vb_t": -1.0, "vb": ""}
+_LVL_LOCK = threading.Lock()
+
+
+def level_message():
+    """Message des niveaux envoyé aux pages (SSE), 20 fois par seconde : le relevé du moteur tel quel, compteurs du
+    flux VBAN ajoutés à la fin (mêmes clés que read_level), sans relire ni réécrire tout le JSON : dix fois moins de
+    processeur. Partagé par les pages ouvertes : relu au plus toutes les 25 ms."""
+    now = time.monotonic()
+    with _LVL_LOCK:
+        if now - _LVL["t"] < 0.025:
+            return _LVL["msg"]
+        if now - _LVL["vb_t"] >= 0.5:                # le service VBAN publie son état toutes les 0,5 s
+            vb = vban_status() or {}
+            _LVL["vb"] = ',"vban":%d,"pk":%s,"err":%s,"drop":%s}' % (
+                1 if vb else 0, json.dumps(vb.get("pk", 0)), json.dumps(vb.get("err", 0)), json.dumps(vb.get("drop", 0)))
+            _LVL["vb_t"] = now
+        raw = read_shared(LEVEL).rstrip()
+        m = LEVEL_T_RX.match(raw)
+        if m and raw.endswith("}"):
+            msg = raw[:-1] + _LVL["vb"] if time.time() - float(m.group(1)) <= 2.5 else NO_LEVEL
+        else:                                        # relevé d'un autre format : relu en entier
+            lv = read_level()
+            msg = json.dumps(lv, separators=(",", ":")) if lv else NO_LEVEL
+        _LVL.update(t=now, msg=msg)
+        return msg
 
 
 def vban_apply(restart=False):
@@ -870,7 +928,9 @@ _rates = {"t": None, "pk": None, "ticks": {}, "pps": None, "cpu": {}}
 _rates_lock = threading.Lock()
 
 
-def status():
+def status(log=True):
+    """État complet pour la page et l'appli Companion. log=False : sans le journal du moteur (journalctl coûte
+    ~40 ms de processeur sur un Pi 2 ; la page ne l'affiche que dans l'onglet Système)."""
     allsvc = services()
     svc = {k: v for k, v in allsvc[SERVICE].items() if k != "UnitFileState"}
     vsvc = allsvc[VB_SERVICE]
@@ -941,12 +1001,28 @@ def status():
         "cards": read_file("/proc/asound/cards"),
         "devices": cached("devices", 60, lambda: [l for l in run("arecord", "-L").splitlines()
                                                   if re.match(r"^(plug)?hw:", l)]),
-        "log": cached("log", 3, lambda: run("journalctl", "-u", SERVICE, "-u", VB_SERVICE, "-n", "30", "--no-pager",
-                                            "-o", "short-iso")),
     }
+    if log:
+        out["log"] = cached("log", 3, lambda: run("journalctl", "-u", SERVICE, "-u", VB_SERVICE, "-n", "30", "--no-pager",
+                                                  "-o", "short-iso"))
     out["health"] = flow_health(out)
     out["network"] = NET.info()
     return out
+
+
+_PAGE = {}
+
+
+def page():
+    """index.html et sa version compressée, relues seulement si le fichier change (mise à jour)."""
+    st = os.stat(HTML)
+    key = (st.st_mtime_ns, st.st_size)
+    pg = _PAGE.get("pg")
+    if not pg or pg["key"] != key:
+        raw = read_file(HTML).encode()
+        pg = {"key": key, "raw": raw, "gz": gzip.compress(raw, 9, mtime=0), "etag": '"%x-%x"' % key}
+        _PAGE["pg"] = pg
+    return pg
 
 
 def power_later(action):
@@ -988,6 +1064,29 @@ class H(BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype + "; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def send_page(self):
+        """index.html compressée (gzip : 50 Ko au lieu de 210), gardée en mémoire tant que le fichier ne change pas ;
+        le navigateur la garde aussi et vérifie seulement qu'elle n'a pas changé (ETag, réponse 304 sans contenu)."""
+        pg = page()
+        if self.headers.get("If-None-Match") == pg["etag"]:
+            self.send_response(304)
+            self.send_header("ETag", pg["etag"])
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            return
+        gz = "gzip" in (self.headers.get("Accept-Encoding") or "")
+        data = pg["gz"] if gz else pg["raw"]
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("ETag", pg["etag"])
+        self.send_header("Vary", "Accept-Encoding")
+        if gz:
+            self.send_header("Content-Encoding", "gzip")
         self.end_headers()
         self.wfile.write(data)
 
@@ -1048,10 +1147,10 @@ class H(BaseHTTPRequestHandler):
         path = self.path.split("?", 1)[0]
         query = dict(p.split("=", 1) for p in self.path.partition("?")[2].split("&") if "=" in p)
         if path == "/":
-            self.send(200, read_file(HTML).encode(), "text/html")
+            self.send_page()
         elif path == "/api/status":
             try:
-                self.send(200, status())
+                self.send(200, status(log=query.get("log") != "0"))
             except Exception as e:
                 self.send(500, {"error": str(e)})
         elif path == "/api/auth":
@@ -1075,7 +1174,7 @@ class H(BaseHTTPRequestHandler):
             except Exception as e:
                 self.send(500, {"error": str(e)})
         elif path == "/api/console":              # plugins qui ont une carte dans la console, s'ils sont en marche
-            self.send(200, {"recorder": plugins.running("recorder")})
+            self.send(200, {"recorder": plugins.running("recorder"), "echo": plugins.running("echo")})
         elif path == "/api/storage":              # clé ou disque USB des plugins (Enregistreur)
             self.send(200, storage.info())
         elif path == "/api/plugins/log":
@@ -1131,9 +1230,7 @@ class H(BaseHTTPRequestHandler):
                         os.utime(BANDS_FLAG)
                     except OSError:
                         pass
-                lv = read_level()
-                msg = json.dumps(lv, separators=(",", ":")) if lv else \
-                    '{"ok":false,"error":"Aucune mesure : moteur audio arrêté ou en démarrage"}'
+                msg = level_message()
                 now = time.monotonic()
                 if msg != last or now - last_t > 5:
                     self.wfile.write(b"data: " + msg.encode() + b"\n\n")

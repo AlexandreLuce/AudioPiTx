@@ -3,7 +3,7 @@
  *
  *   ADC (ALSA, S32) -> trame I2S recalée -> gain d'entrée -> égaliseur paramétrique 4 bandes + gain général
  *                   (plugin, ou bypass) -> égaliseur graphique 10 bandes (plugin, ou bypass) -> filtre résonant
- *                   (plugin, ou bypass) -> flux audio commun
+ *                   (plugin, ou bypass) -> écho puis réverbération (plugin, ou bypass) -> flux audio commun
  *
  * Le flux commun (audiobus.h) est un anneau en mémoire partagée, /run/audiopitx/audio : stéréo, 24 bits utiles
  * dans des entiers 32 bits, horodaté. Le moteur l'écrit une seule fois ; VBAN (audiopitx-vban), Sendspin, DLNA,
@@ -28,10 +28,15 @@
  *   en service tant que le plugin « Filtre résonant » est activé (FLT_ON, écrit par la page web), avec son propre
  *   bypass. Filtre à variables d'état (intégrateurs trapézoïdaux) : il reste stable et sans « zip » quand on balaie
  *   la fréquence ou la résonance (bouton MIDI tourné vite) ; coefficients recalculés toutes les 32 trames.
+ * - Écho et réverbération, en service tant que le plugin « Écho et réverbération » est activé (FX_ON, écrit par la
+ *   page web), avec leur bypass commun (voir « Écho et réverbération ») : écho à bande (temps, répétitions,
+ *   tonalité, ping-pong), réverbération à 8 lignes bouclées (taille, durée, amortissement, pré-délai). Les niveaux
+ *   sont des envois : bypass ou niveau à zéro, la traîne s'éteint d'elle-même, puis plus rien n'est calculé.
  * - Niveau de la sortie dans chaque bande des deux égaliseurs (indicateurs), calculé seulement tant qu'une
  *   page l'affiche (fichier témoin rafraîchi par la page web).
- * - Égaliseurs et filtre en bypass, gain d'entrée nul : les 24 bits de la carte passent tels quels, au bit près
- *   (« bitperfect » à 1 dans le relevé des niveaux). Sinon, le résultat (calculé en double) est arrondi à 24 bits.
+ * - Égaliseurs, filtre, écho et réverbération en bypass (traîne finie), gain d'entrée nul : les 24 bits de la carte
+ *   passent tels quels, au bit près (« bitperfect » à 1 dans le relevé des niveaux). Sinon, le résultat (calculé en
+ *   double) est arrondi à 24 bits.
  * - Trame I2S décalée d'un échantillon par le contrôleur du Pi (voies inversées, droite en avance) : reconnue sur
  *   le signal et corrigée avant tout traitement (voir « Trame I2S décalée »).
  * - Publie 20 fois par seconde les niveaux d'entrée et de sortie et ses compteurs dans un
@@ -58,7 +63,7 @@
 
 #include "audiobus.h"
 
-#define VERSION          "2.2"
+#define VERSION          "2.3"
 
 static volatile sig_atomic_t running = 1;
 static void on_signal(int s) { (void)s; running = 0; }
@@ -102,11 +107,26 @@ typedef struct {
     double flt_res;             /* résonance, 0 à 100 % */
     double flt_gain;            /* gain du filtre, dB (rattrape la bosse de la résonance) */
     int    eq_on;               /* égaliseur paramétrique en service : plugin « Égaliseur paramétrique » activé */
+    int    fx_on;               /* écho et réverbération en service : plugin « Écho et réverbération » activé (page) */
+    int    fx_bypass;           /* écho et réverbération en bypass (envois coupés, traîne laissée s'éteindre) */
+    double echo_level;          /* envoi vers l'écho, 0 à 100 % (100 % : premier écho au niveau du son) */
+    double echo_time;           /* temps entre deux échos, ms */
+    double echo_fb;             /* répétitions : contre-réaction, 0 à 95 % */
+    double echo_tone;           /* tonalité : coupure du passe-bas des répétitions, Hz */
+    int    echo_ping;           /* 1 = ping-pong (échos alternés à gauche et à droite) */
+    double rev_level;           /* envoi vers la réverbération, 0 à 100 % (100 % : traîne aussi forte que le son) */
+    double rev_size;            /* taille de la salle, 0 à 100 % */
+    double rev_time;            /* durée de la réverbération (RT60 : -60 dB), s */
+    double rev_damp;            /* amortissement des aigus, 0 à 100 % */
+    double rev_pre;             /* pré-délai, ms */
 } eq_t;
 
 enum { FLT_LP, FLT_HP, FLT_BP };
 #define FLT_QMAX   12.0         /* Q à 100 % de résonance : bosse de +21,6 dB en passe-bas et passe-haut */
 #define FLT_SUB    32           /* trames entre deux calculs des coefficients du filtre */
+#define ECHO_MIN_MS  10.0       /* temps de l'écho */
+#define ECHO_MAX_MS  2000.0
+#define REV_PRE_MAX  250.0      /* pré-délai de la réverbération, ms */
 
 /* Centres des bandes de l'égaliseur graphique (octaves normalisées). */
 static const double GEQ_F[NG] = { 31.5, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000 };
@@ -122,7 +142,10 @@ static const eq_t EQ_DEFAULT = { 0, 0.0, {
 }, 0.0, 0, { 0 }, 0,
     /* filtre résonant : hors service, en bypass, passe-bas 12 dB 1 kHz, résonance 25 % */
     0, 1, FLT_LP, 0, 1000.0, 25.0, 0.0,
-    1 /* paramétrique : en service si la page ne dit rien (EQ_ON absent) */ };
+    1 /* paramétrique : en service si la page ne dit rien (EQ_ON absent) */,
+    /* écho et réverbération : hors service, en bypass ; écho 20 %, 350 ms, 30 %, 6 kHz ; réverbération 25 %,
+     * taille 60 %, 2 s, amortissement 40 %, pré-délai 20 ms */
+    0, 1, 20.0, 350.0, 30.0, 6000.0, 0, 25.0, 60.0, 2.0, 40.0, 20.0 };
 
 #define IN_GAIN_MIN (-24.0)
 #define IN_GAIN_MAX 12.0
@@ -156,11 +179,24 @@ static void eq_sanitize(eq_t *e, double fs)
     e->flt_freq = clampd(e->flt_freq, 20.0, fmin(20000.0, fs * 0.45));
     e->flt_res = clampd(e->flt_res, 0.0, 100.0);
     e->flt_gain = clampd(e->flt_gain, -24.0, 12.0);
+    e->fx_on = e->fx_on ? 1 : 0;
+    e->fx_bypass = e->fx_bypass ? 1 : 0;
+    e->echo_level = clampd(e->echo_level, 0.0, 100.0);
+    e->echo_time = clampd(e->echo_time, ECHO_MIN_MS, ECHO_MAX_MS);
+    e->echo_fb = clampd(e->echo_fb, 0.0, 95.0);
+    e->echo_tone = clampd(e->echo_tone, 500.0, fmin(20000.0, fs * 0.45));
+    e->echo_ping = e->echo_ping ? 1 : 0;
+    e->rev_level = clampd(e->rev_level, 0.0, 100.0);
+    e->rev_size = clampd(e->rev_size, 0.0, 100.0);
+    e->rev_time = clampd(e->rev_time, 0.2, 10.0);
+    e->rev_damp = clampd(e->rev_damp, 0.0, 100.0);
+    e->rev_pre = clampd(e->rev_pre, 0.0, REV_PRE_MAX);
 }
 
 /* Fichier KEY=VALUE (IN_GAIN, EQ_BYPASS, EQ_GAIN, EQ_B1_GAIN, EQ_B1_FREQ, EQ_B1_Q, EQ_B1_KILL, EQ_B1_BYPASS,
  * EQ_B1_SHELF..., GEQ_ON, GEQ_BYPASS, GEQ_1 à GEQ_10, FLT_ON, FLT_BYPASS, FLT_TYPE, FLT_SLOPE, FLT_FREQ, FLT_RES,
- * FLT_GAIN, EQ_ON).
+ * FLT_GAIN, EQ_ON, FX_ON, FX_BYPASS, ECHO_LEVEL, ECHO_TIME, ECHO_FB, ECHO_TONE, ECHO_PING, REV_LEVEL, REV_SIZE,
+ * REV_TIME, REV_DAMP, REV_PRE).
  * Clés absentes : valeurs par défaut. */
 static int eq_load(const char *path, eq_t *e)
 {
@@ -200,6 +236,18 @@ static int eq_load(const char *path, eq_t *e)
         else if (!strcmp(k, "FLT_FREQ"))   e->flt_freq = d;
         else if (!strcmp(k, "FLT_RES"))    e->flt_res = d;
         else if (!strcmp(k, "FLT_GAIN"))   e->flt_gain = d;
+        else if (!strcmp(k, "FX_ON"))      e->fx_on = d != 0;
+        else if (!strcmp(k, "FX_BYPASS"))  e->fx_bypass = d != 0;
+        else if (!strcmp(k, "ECHO_LEVEL")) e->echo_level = d;
+        else if (!strcmp(k, "ECHO_TIME"))  e->echo_time = d;
+        else if (!strcmp(k, "ECHO_FB"))    e->echo_fb = d;
+        else if (!strcmp(k, "ECHO_TONE"))  e->echo_tone = d;
+        else if (!strcmp(k, "ECHO_PING"))  e->echo_ping = d != 0;
+        else if (!strcmp(k, "REV_LEVEL"))  e->rev_level = d;
+        else if (!strcmp(k, "REV_SIZE"))   e->rev_size = d;
+        else if (!strcmp(k, "REV_TIME"))   e->rev_time = d;
+        else if (!strcmp(k, "REV_DAMP"))   e->rev_damp = d;
+        else if (!strcmp(k, "REV_PRE"))    e->rev_pre = d;
         else if (!strncmp(k, "GEQ_", 4) && k[4] >= '1' && k[4] <= '9') {
             char *ne;
             long n = strtol(k + 4, &ne, 10);
@@ -341,6 +389,151 @@ static void svf_block2(const svf_t *c, int type, svs_t *sl, svs_t *sr, double *x
     sr->s1 = r1; sr->s2 = r2;
 }
 
+/* ------------------------------------------------------------------ Écho et réverbération
+ *
+ * Après le filtre résonant, l'écho puis la réverbération (l'écho est donc réverbéré, comme avec deux pédales en
+ * série). Le son direct passe toujours à 0 dB ; chaque effet y ajoute son « retour ».
+ *
+ * - Niveaux : des envois. Bypass ou niveau ramené à zéro, plus rien n'entre dans l'effet mais ce qui y est déjà
+ *   s'éteint naturellement (répétitions de l'écho, traîne de la réverbération). Une fois la traîne passée sous le
+ *   demi-bit de poids faible (2^-25 de la pleine échelle) pendant un tour complet de l'effet, plus rien n'est
+ *   calculé ; la sortie redevient alors identique au bit près au son qui arrive (au plus 30 s après l'arrêt de
+ *   l'envoi : au-delà, la traîne est coupée par un fondu de 20 ms). Plugin désactivé : retours coupés en 20 ms.
+ * - Lignes à retard en float, une seule réservation au démarrage (≈ 3 Mo à 96 kHz, pages touchées seulement une fois
+ *   l'effet en service). Remise à zéro sans tout effacer : une ligne lit 0 au-delà de ce qu'elle a reçu depuis.
+ * - Écho « à bande » : changer le temps fait glisser la tête de lecture (approche en ~50 ms, vitesse de lecture
+ *   entre 0,5 et 1,5 fois la normale), d'où l'effet de hauteur d'un écho à bande quand on tourne le bouton ; temps
+ *   arrêté : retard entier, lecture sans interpolation. Tonalité : passe-bas à un pôle (trapézoïdal) sur chaque
+ *   répétition, de plus en plus sombre. Ping-pong : son mono envoyé à gauche, répétitions croisées gauche, droite,
+ *   gauche… (passage de l'un à l'autre par un fondu de 20 ms).
+ * - Réverbération : pré-délai, 4 diffuseurs passe-tout par voie, puis réseau de 8 lignes bouclées par une matrice de
+ *   Hadamard (sans perte), longueurs de 37 à 85 ms à taille 100 % (20 % de cela à taille 0), en trames entières
+ *   (interpolées seulement le temps d'un changement de taille : l'interpolation linéaire, répétée à chaque tour,
+ *   assombrirait la traîne, et d'autant plus que la fréquence d'échantillonnage est basse). Calcul par tranches de
+ *   32 trames, ligne par ligne (aucune ligne n'est plus courte qu'une tranche). Gain de chaque ligne calculé d'après sa longueur : la
+ *   durée réglée est la vraie RT60 (temps de décroissance de 60 dB) aux basses fréquences ; un passe-bas à un pôle
+ *   par ligne donne à 4 kHz une RT60 réduite par l'amortissement (100 % : 8 % de la durée). Gauche entre dans les
+ *   lignes paires et en ressort, droite dans les impaires : l'image stéréo est gardée au début de la traîne. Sortie
+ *   normalisée d'après les gains : changer la durée ne change pas le niveau de la traîne (100 % : même énergie que
+ *   le son direct). */
+#define FX_SUB      32                  /* trames entre deux mises à jour des réglages lissés */
+#define FX_QUIET    (1.0 / 33554432.0)  /* 2^-25 : traîne sous le demi-bit de poids faible, considérée éteinte */
+#define FX_TRAIL_S  30.0                /* traîne la plus longue après l'arrêt de l'envoi, s */
+#define REV_N       8                   /* lignes de la réverbération */
+#define REV_FREF    4000.0              /* fréquence où l'amortissement est défini, Hz */
+#define REV_DAMP_MAX 0.92               /* amortissement 100 % : RT60 à 4 kHz = 8 % de la durée */
+
+static const double REV_LEN_MS[REV_N] = { 37.3, 41.9, 47.3, 53.1, 59.5, 67.1, 75.7, 85.1 };
+static const double REV_AP_MS[2][4] = { { 4.77, 3.60, 12.73, 9.31 }, { 5.03, 3.83, 13.37, 9.79 } };
+static const double REV_AP_G[4] = { 0.75, 0.75, 0.625, 0.625 };
+
+typedef struct {
+    float   *buf;
+    uint32_t mask;              /* taille - 1 (puissance de 2) */
+    uint32_t w;                 /* position de la prochaine écriture */
+    uint32_t filled;            /* échantillons écrits depuis la remise à zéro (au-delà : la ligne lit 0) */
+} dline_t;
+
+/* Échantillon écrit il y a i écritures (i >= 1) ; 0 s'il date d'avant la remise à zéro. */
+static inline double dl_tap(const dline_t *l, uint32_t i)
+{
+    return i <= l->filled ? l->buf[(l->w - i) & l->mask] : 0.0;
+}
+
+/* Lecture à un retard fractionnaire d >= 1 (interpolation linéaire ; exacte si d est entier). */
+static inline double dl_read(const dline_t *l, double d)
+{
+    uint32_t i = (uint32_t)d;
+    double f = d - i, a = dl_tap(l, i);
+    return f == 0.0 ? a : a + (dl_tap(l, i + 1) - a) * f;
+}
+
+static inline void dl_write(dline_t *l, double v)
+{
+    l->buf[l->w & l->mask] = (float)v;
+    l->w++;
+    if (l->filled <= l->mask)
+        l->filled++;
+}
+
+static uint32_t pow2_at_least(double n)
+{
+    uint32_t s = 16;
+    while (s < n && s < (1u << 28))
+        s <<= 1;
+    return s;
+}
+
+typedef struct {
+    int     ok;                 /* mémoire réservée (sinon : écho et réverbération indisponibles) */
+    float  *mem;
+    /* écho */
+    int     eact;               /* en calcul ; sinon lignes considérées vides */
+    dline_t el[2];
+    double  emax;               /* retard le plus long possible, trames */
+    double  ed;                 /* retard appliqué, trames (glisse vers celui demandé) */
+    double  es[2], eg;          /* tonalité : état du passe-bas de chaque voie, coefficient */
+    double  esend, eout, eping; /* envoi, retour (fondu), routage ping-pong (fondu) appliqués */
+    long    equiet, etrail;     /* trames de traîne sous le seuil, trames depuis l'arrêt de l'envoi */
+    /* réverbération */
+    int     ract;
+    dline_t rp[2], ra[2][4], rl[REV_N];
+    uint32_t rad[2][4];         /* longueurs des diffuseurs, trames */
+    double  rlen[REV_N];        /* longueurs appliquées des lignes, trames (glissent quand la taille change) */
+    double  rpre;               /* pré-délai appliqué, trames */
+    double  rs[REV_N];          /* état du passe-bas d'amortissement de chaque ligne */
+    double  rka[REV_N], rkb[REV_N];   /* coefficients : s = a * x + b * s (gain de la ligne et amortissement) */
+    double  rn;                 /* normalisation de la sortie */
+    double  rsend, rout;
+    long    rquiet, rtrail;
+    int     rdirty;             /* coefficients à recalculer */
+} fx_t;
+
+/* Retard qui rejoint sa cible comme une bande qui accélère ou ralentit : approche exponentielle (k), vitesse de
+ * lecture limitée entre 0,5 et 1,5 fois la normale (len trames). */
+static double glide(double cur, double tgt, int len, double k)
+{
+    double step, lim = 0.5 * len;
+    if (cur == tgt)
+        return cur;
+    step = (tgt - cur) * k;
+    step = step > lim ? lim : step < -lim ? -lim : step;
+    cur += step;
+    return fabs(tgt - cur) < 0.002 ? tgt : cur;
+}
+
+static double rev_scale(double size) { return 0.2 + 0.8 * size / 100.0; }
+
+/* Lignes réservées d'un bloc pour la fréquence fs ; fx->ok = 0 si la mémoire manque. */
+static void fx_alloc(fx_t *x, double fs)
+{
+    uint32_t se = pow2_at_least(ECHO_MAX_MS * fs / 1000.0 + 4), sp = pow2_at_least(REV_PRE_MAX * fs / 1000.0 + FX_SUB + 4);
+    uint32_t sl = pow2_at_least(REV_LEN_MS[REV_N - 1] * fs / 1000.0 + FX_SUB + 4), sa[2][4];
+    size_t total = 2 * (size_t)se + 2 * (size_t)sp + REV_N * (size_t)sl, off = 0;
+    int c, k, i;
+    for (c = 0; c < 2; c++)
+        for (k = 0; k < 4; k++) {
+            x->rad[c][k] = (uint32_t)fmax(1.0, round(REV_AP_MS[c][k] * fs / 1000.0));
+            sa[c][k] = pow2_at_least(x->rad[c][k] + 2);
+            total += sa[c][k];
+        }
+    x->mem = calloc(total, sizeof(float));           /* pages vierges : rien de résident avant usage */
+    if (!x->mem)
+        return;
+#define FX_LINE(l, s) do { (l).buf = x->mem + off; (l).mask = (s) - 1; off += (s); } while (0)
+    for (c = 0; c < 2; c++) {
+        FX_LINE(x->el[c], se);
+        FX_LINE(x->rp[c], sp);
+        for (k = 0; k < 4; k++)
+            FX_LINE(x->ra[c][k], sa[c][k]);
+    }
+    for (i = 0; i < REV_N; i++)
+        FX_LINE(x->rl[i], sl);
+#undef FX_LINE
+    x->emax = se - 2;
+    x->ok = 1;
+}
+
 /* Indicateurs : énergie de deux bandes à la fois (chaque filtre de mesure appliqué deux fois). */
 static void band_pair(const coef_t *ca, bq_t sa[2], const coef_t *cb, bq_t sb[2], const double *x, int n,
                       double *ea, double *eb)
@@ -390,6 +583,7 @@ typedef struct {
     double fgain_lin;       /* gain linéaire du filtre appliqué en fin de tranche précédente */
     svf_t  fc[2];           /* coefficients des deux étages, recalculés quand un réglage bouge */
     int    fdirty;          /* coefficients à recalculer */
+    fx_t   fx;              /* écho et réverbération */
 } dsp_t;
 
 static int approach(double *c, double t, double k, double eps)
@@ -455,6 +649,14 @@ static void dsp_init(dsp_t *d, double fs, const eq_t *e)
             d->an = i + 1;
         }
     }
+    fx_alloc(&d->fx, fs);
+}
+
+static void dsp_free(dsp_t *d)
+{
+    free(d->fx.mem);
+    d->fx.mem = NULL;
+    d->fx.ok = 0;
 }
 
 /* ------------------------------------------------------------------ Mesures */
@@ -477,6 +679,256 @@ static double to_db(double x) { return x > 1e-6 ? 20.0 * log10(x) : -120.0; }
  * 24 bits utiles (octet de poids faible nul). */
 #define BLOCK 256
 
+/* Envoi demandé vers un effet (0 à 1) : coupé en bypass et quand le plugin est désactivé. */
+static double fx_send(const eq_t *t, double level) { return t->fx_on && !t->fx_bypass ? level / 100.0 : 0.0; }
+
+/* Écho, sur les n trames de y (en place) : son direct, plus le retour de l'écho. */
+static void echo_block(dsp_t *d, double (*y)[BLOCK], int n)
+{
+    fx_t *x = &d->fx;
+    const eq_t *t = &d->tgt;
+    const double fs = d->fs, ks = 1.0 - exp(-FX_SUB / (0.010 * fs)), kd = 1.0 - exp(-FX_SUB / (0.050 * fs));
+    const double fade = FX_SUB / (0.020 * fs), send_t = fx_send(t, t->echo_level);
+    const double dt = clampd(round(t->echo_time * fs / 1000.0), 1.0, x->emax);
+    double peak = 0.0;
+    int out_t, s0, i;
+
+    if (!x->eact) {
+        if (send_t <= 0.0)
+            return;
+        x->eact = 1;                                 /* départ : lignes vides, réglages pris tels quels */
+        x->el[0].filled = x->el[1].filled = 0;
+        x->es[0] = x->es[1] = 0.0;
+        x->ed = dt;
+        x->esend = 0.0;
+        x->eout = 1.0;
+        x->eping = t->echo_ping;
+        x->equiet = x->etrail = 0;
+        d->cur.echo_fb = t->echo_fb;
+        d->cur.echo_tone = t->echo_tone;
+    }
+    x->etrail = x->esend == 0.0 && send_t == 0.0 ? x->etrail + n : 0;
+    out_t = t->fx_on && x->etrail < FX_TRAIL_S * fs;
+    for (s0 = 0; s0 < n; s0 += FX_SUB) {
+        const int len = n - s0 < FX_SUB ? n - s0 : FX_SUB;
+        const double e0 = x->esend, o0 = x->eout, p0 = x->eping, d0 = x->ed, inv = 1.0 / len;
+        double e1, o1, p1, d1, fb, g;
+        approach(&x->esend, send_t, ks, 0.0005);
+        e1 = x->esend;
+        o1 = x->eout = out_t ? fmin(1.0, o0 + fade) : fmax(0.0, o0 - fade);
+        p1 = x->eping = t->echo_ping ? fmin(1.0, p0 + fade) : fmax(0.0, p0 - fade);
+        d1 = x->ed = glide(d0, dt, len, kd);
+        approach(&d->cur.echo_fb, t->echo_fb, ks, 0.01);
+        approach_log(&d->cur.echo_tone, t->echo_tone, ks);
+        fb = d->cur.echo_fb / 100.0;
+        g = tan(M_PI * d->cur.echo_tone / fs);
+        g /= 1.0 + g;
+        for (i = 0; i < len; i++) {
+            const double u = (i + 1) * inv, es = e0 + (e1 - e0) * u, p = p0 + (p1 - p0) * u, o = o0 + (o1 - o0) * u;
+            const double xl = y[0][s0 + i], xr = y[1][s0 + i], dd = d0 == d1 ? d0 : d0 + (d1 - d0) * u;
+            double tl = dl_read(&x->el[0], dd), tr = dl_read(&x->el[1], dd), v, wl, wr;
+            v = (tl - x->es[0]) * g; tl = v + x->es[0]; x->es[0] = tl + v;   /* tonalité : passe-bas trapézoïdal */
+            v = (tr - x->es[1]) * g; tr = v + x->es[1]; x->es[1] = tr + v;
+            wl = es * xl + fb * tl;                  /* stéréo : chaque voie dans sa ligne */
+            wr = es * xr + fb * tr;
+            if (p != 0.0) {                          /* ping-pong : son mono à gauche, répétitions croisées */
+                wl += (es * 0.5 * (xl + xr) + fb * tr - wl) * p;
+                wr += (fb * tl - wr) * p;
+            }
+            dl_write(&x->el[0], wl);
+            dl_write(&x->el[1], wr);
+            y[0][s0 + i] = xl + o * tl;
+            y[1][s0 + i] = xr + o * tr;
+            v = fmax(fabs(tl), fabs(tr));
+            if (v > peak)
+                peak = v;
+        }
+    }
+    /* fin : retour coupé, ou plus rien n'entre et la traîne est éteinte depuis un tour complet de la ligne */
+    if (x->esend == 0.0 && send_t == 0.0 && peak < FX_QUIET)
+        x->equiet += n;
+    else
+        x->equiet = 0;
+    if (x->eout == 0.0 || x->equiet > x->ed + n)
+        x->eact = 0;
+}
+
+/* Sortie : énergie de la traîne (gauche + droite) = celle du son qui y entre. Le calcul d'après le gain moyen des
+ * lignes (0,5 x racine de (1 - g²) / g²) la surestime de 1 à 1,8 dB (lignes de gains inégaux) : 0,425, mesuré. */
+#define REV_OUT 0.425
+
+/* Gain et amortissement de chaque ligne d'après sa longueur, la durée et l'amortissement lissés. */
+static void rev_coefs(dsp_t *d)
+{
+    fx_t *x = &d->fx;
+    const double fs = d->fs, T = d->cur.rev_time, Th = T * (1.0 - REV_DAMP_MAX * d->cur.rev_damp / 100.0);
+    const double c = cos(2.0 * M_PI * fmin(REV_FREF, 0.4 * fs) / fs);
+    double g2 = 0.0;
+    int i;
+    for (i = 0; i < REV_N; i++) {
+        const double L = x->rlen[i] / fs, g = pow(10.0, -3.0 * L / T);   /* -60 dB en T secondes */
+        const double m = pow(10.0, -3.0 * L * (1.0 / Th - 1.0 / T));     /* atténuation de plus à 4 kHz, par tour */
+        double b = 0.0;
+        if (m < 0.999999) {                          /* passe-bas (1 - b) / (1 - b z^-1) : |H(4 kHz)| = m */
+            const double m2 = m * m, p = 1.0 - m2 * c, q = 1.0 - m2;
+            b = fmin(0.9999, (p - sqrt(fmax(0.0, p * p - q * q))) / q);
+        }
+        x->rka[i] = g * (1.0 - b);
+        x->rkb[i] = b;
+        g2 += g * g;
+    }
+    g2 /= REV_N;
+    x->rn = REV_OUT * sqrt((1.0 - g2) / g2);
+    x->rdirty = 0;
+}
+
+static void rev_clear(dline_t *l) { memset(l->buf, 0, (l->mask + 1) * sizeof(float)); }
+
+/* Lecture d'une tranche de ligne : t[j] = échantillon écrit (d0 + (d1 - d0) (j + 1) / len) écritures avant la
+ * position w + j. Retard entier constant : sans interpolation. */
+static void rl_read(const dline_t *l, double d0, double d1, int len, double *t)
+{
+    const float *b = l->buf;
+    const uint32_t m = l->mask, w = l->w;
+    int j;
+    if (d0 == d1 && d0 == floor(d0)) {
+        const uint32_t k = (uint32_t)d0;
+        for (j = 0; j < len; j++)
+            t[j] = b[(w + j - k) & m];
+    } else
+        for (j = 0; j < len; j++) {
+            const double dd = d0 + (d1 - d0) * (j + 1) / len;
+            const uint32_t k = (uint32_t)dd;
+            const double f = dd - k, a = b[(w + j - k) & m];
+            t[j] = a + (b[(w + j - k - 1) & m] - a) * f;
+        }
+}
+
+/* Réverbération, sur les n trames de y (en place) : son direct, plus le retour de la réverbération. */
+static void rev_block(dsp_t *d, double (*y)[BLOCK], int n)
+{
+    fx_t *x = &d->fx;
+    const eq_t *t = &d->tgt;
+    const double fs = d->fs, ks = 1.0 - exp(-FX_SUB / (0.010 * fs)), kd = 1.0 - exp(-FX_SUB / (0.050 * fs));
+    const double fade = FX_SUB / (0.020 * fs), send_t = fx_send(t, t->rev_level), sc = rev_scale(t->rev_size) * fs / 1000.0;
+    const double pre_t = fmax(1.0, round(t->rev_pre * fs / 1000.0)), H = 0.35355339059327373;
+    double peak = 0.0, lt[REV_N];
+    int out_t, s0, i, j, k, c;
+
+    for (i = 0; i < REV_N; i++)
+        lt[i] = round(REV_LEN_MS[i] * sc);
+    if (!x->ract) {
+        if (send_t <= 0.0)
+            return;
+        x->ract = 1;                                 /* départ : lignes effacées (≈ 0,8 Mo à 96 kHz), réglages pris tels quels */
+        for (i = 0; i < REV_N; i++) {
+            rev_clear(&x->rl[i]);
+            x->rs[i] = 0.0;
+            x->rlen[i] = lt[i];
+        }
+        for (c = 0; c < 2; c++) {
+            rev_clear(&x->rp[c]);
+            for (k = 0; k < 4; k++)
+                rev_clear(&x->ra[c][k]);
+        }
+        x->rpre = pre_t;
+        x->rsend = 0.0;
+        x->rout = 1.0;
+        x->rquiet = x->rtrail = 0;
+        d->cur.rev_time = t->rev_time;
+        d->cur.rev_damp = t->rev_damp;
+        x->rdirty = 1;
+    }
+    x->rtrail = x->rsend == 0.0 && send_t == 0.0 ? x->rtrail + n : 0;
+    out_t = t->fx_on && x->rtrail < FX_TRAIL_S * fs;
+    for (s0 = 0; s0 < n; s0 += FX_SUB) {
+        const int len = n - s0 < FX_SUB ? n - s0 : FX_SUB;
+        const double e0 = x->rsend, o0 = x->rout, p0 = x->rpre, inv = 1.0 / len;
+        double e1, o1, p1, u[2][FX_SUB], tp[REV_N][FX_SUB];
+        approach(&x->rsend, send_t, ks, 0.0005);
+        e1 = x->rsend;
+        o1 = x->rout = out_t ? fmin(1.0, o0 + fade) : fmax(0.0, o0 - fade);
+        p1 = x->rpre = glide(p0, pre_t, len, kd);
+        if (approach_log(&d->cur.rev_time, t->rev_time, ks) | approach(&d->cur.rev_damp, t->rev_damp, ks, 0.01))
+            x->rdirty = 1;
+        /* 1. pré-délai : la tranche est écrite, puis lue (retard d'au moins une trame) */
+        for (c = 0; c < 2; c++) {
+            dline_t *l = &x->rp[c];
+            for (j = 0; j < len; j++)
+                l->buf[(l->w + j) & l->mask] = (float)((e0 + (e1 - e0) * (j + 1) * inv) * y[c][s0 + j]);
+            rl_read(l, p0, p1, len, u[c]);           /* relative au début de la tranche, déjà écrite */
+            l->w += len;
+        }
+        /* 2. diffuseurs passe-tout, l'un après l'autre sur la tranche */
+        for (c = 0; c < 2; c++)
+            for (k = 0; k < 4; k++) {
+                dline_t *l = &x->ra[c][k];
+                const double g = REV_AP_G[k];
+                const uint32_t D = x->rad[c][k], m = l->mask, w = l->w;
+                float *b = l->buf;
+                for (j = 0; j < len; j++) {
+                    const double z = b[(w + j - D) & m], v = u[c][j] + g * z;
+                    b[(w + j) & m] = (float)v;
+                    u[c][j] = z - g * v;
+                }
+                l->w += len;
+            }
+        /* 3. sortie des lignes (lues avant d'être écrites : chacune est plus longue qu'une tranche), gain et
+         *    amortissement de chaque ligne */
+        for (i = 0; i < REV_N; i++) {
+            const double l0 = x->rlen[i];
+            if (l0 != lt[i]) {                       /* taille changée : la longueur glisse, gains recalculés */
+                x->rlen[i] = glide(l0, lt[i], len, kd);
+                x->rdirty = 1;
+            }
+            rl_read(&x->rl[i], l0, x->rlen[i], len, tp[i]);
+        }
+        if (x->rdirty)
+            rev_coefs(d);
+        for (i = 0; i < REV_N; i++) {
+            const double a = x->rka[i], bb = x->rkb[i];
+            double st = x->rs[i];
+            for (j = 0; j < len; j++)
+                tp[i][j] = st = a * tp[i][j] + bb * st;
+            x->rs[i] = st;
+        }
+        /* 4. matrice de Hadamard 8 x 8 (rapide), écriture dans les lignes avec l'entrée, sortie */
+        for (j = 0; j < len; j++) {
+            const double o = (o0 + (o1 - o0) * (j + 1) * inv) * x->rn, pl = u[0][j], pr = u[1][j];
+            const double a0 = tp[0][j] + tp[1][j], a1 = tp[0][j] - tp[1][j], a2 = tp[2][j] + tp[3][j], a3 = tp[2][j] - tp[3][j];
+            const double a4 = tp[4][j] + tp[5][j], a5 = tp[4][j] - tp[5][j], a6 = tp[6][j] + tp[7][j], a7 = tp[6][j] - tp[7][j];
+            const double b0 = a0 + a2, b2 = a0 - a2, b1 = a1 + a3, b3 = a1 - a3;
+            const double b4 = a4 + a6, b6 = a4 - a6, b5 = a5 + a7, b7 = a5 - a7;
+            const double h[REV_N] = { b0 + b4, b1 + b5, b2 + b6, b3 + b7, b0 - b4, b1 - b5, b2 - b6, b3 - b7 };
+            for (i = 0; i < REV_N; i++) {
+                dline_t *l = &x->rl[i];
+                l->buf[(l->w + j) & l->mask] = (float)(h[i] * H + (i & 1 ? pr : pl));
+            }
+            y[0][s0 + j] += o * (tp[0][j] + tp[2][j] + tp[4][j] + tp[6][j]);
+            y[1][s0 + j] += o * (tp[1][j] + tp[3][j] + tp[5][j] + tp[7][j]);
+        }
+        for (i = 0; i < REV_N; i++)
+            x->rl[i].w += len;
+        /* 5. plus rien n'entre : énergie restant dans l'effet (sans compensation possible), pour l'arrêter */
+        if (e0 == 0.0 && e1 == 0.0)
+            for (j = 0; j < len; j++) {
+                double e = u[0][j] * u[0][j] + u[1][j] * u[1][j];
+                for (i = 0; i < REV_N; i++)
+                    e += tp[i][j] * tp[i][j];
+                if (e > peak)
+                    peak = e;
+            }
+        else
+            peak = 1.0;
+    }
+    if (x->rsend == 0.0 && send_t == 0.0 && peak < FX_QUIET * FX_QUIET)
+        x->rquiet += n;
+    else
+        x->rquiet = 0;
+    if (x->rout == 0.0 || x->rquiet > x->rpre + 2.0 * x->rlen[REV_N - 1] + 50.0 * fs / 1000.0 + n)
+        x->ract = 0;
+}
+
 /* Traite au plus BLOCK trames, par étapes : chaque filtre passe sur tout le bloc. */
 static void process_block(dsp_t *d, meters_t *m, const int32_t *in, int n, int32_t *out)
 {
@@ -484,7 +936,7 @@ static void process_block(dsp_t *d, meters_t *m, const int32_t *in, int n, int32
     const double k = 1.0 - exp(-n / tau);
     const double inv = 1.0 / 2147483648.0;
     double g0, g1, m0, m1, i0, i1, q0, q1, f0, f1, xb[2][BLOCK], yb[2][BLOCK];
-    int i, j, ch, exact, changed = 0, ga[NG], gn = 0, pon;
+    int i, j, ch, exact, changed = 0, ga[NG], gn = 0, pon, fxa;
 
     for (i = 0; i < NB; i++) {
         band_t *c = &d->cur.b[i];
@@ -548,8 +1000,11 @@ static void process_block(dsp_t *d, meters_t *m, const int32_t *in, int n, int32
             d->fdirty = 1;
         }
     }
-    /* égaliseurs et filtre en bypass (ou le graphique à plat), gain d'entrée nul : copie au bit près */
-    exact = m0 == 0.0 && m1 == 0.0 && gn == 0 && i0 == 1.0 && i1 == 1.0 && f0 == 0.0 && f1 == 0.0;
+    /* écho et réverbération : en calcul (traîne comprise), ou qui démarrent */
+    fxa = d->fx.ok && (d->fx.eact || d->fx.ract || fx_send(&d->tgt, d->tgt.echo_level) > 0.0
+                       || fx_send(&d->tgt, d->tgt.rev_level) > 0.0);
+    /* égaliseurs, filtre et effets en bypass (ou le graphique à plat), gain d'entrée nul : copie au bit près */
+    exact = m0 == 0.0 && m1 == 0.0 && gn == 0 && i0 == 1.0 && i1 == 1.0 && f0 == 0.0 && f1 == 0.0 && !fxa;
 
     /* 1. gain d'entrée et vumètres d'entrée ; xb : signal sec, yb : copie filtrée par le paramétrique.
      * Les filtres tournent aussi en bypass : leur état reste chaud pour le retour. */
@@ -626,6 +1081,11 @@ static void process_block(dsp_t *d, meters_t *m, const int32_t *in, int n, int32
                     }
         }
     }
+    /* 3 ter. écho puis réverbération (plugin), sur le son qui leur arrive */
+    if (fxa) {
+        echo_block(d, yb, n);
+        rev_block(d, yb, n);
+    }
     /* 4. niveau de chaque bande de la sortie (indicateurs), seulement si une page les affiche */
     if (d->bands_on) {
         double dummy = 0;
@@ -677,6 +1137,25 @@ static void process(dsp_t *d, meters_t *m, const int32_t *in, int n, int32_t *ou
         out += 2 * k;
         n -= k;
     }
+}
+
+/* Nombres dénormalisés (traînes qui s'éteignent) remplacés par zéro : sur certains processeurs, ils ralentissent
+ * beaucoup les calculs. Sans effet sur le son (bien en dessous du dernier bit des 24). */
+static void fp_flush_denormals(void)
+{
+#if defined(__aarch64__)
+    uint64_t r;
+    __asm__ __volatile__("mrs %0, fpcr" : "=r"(r));
+    r |= 1u << 24;                                   /* FZ */
+    __asm__ __volatile__("msr fpcr, %0" : : "r"(r));
+#elif defined(__arm__) && defined(__ARM_FP)
+    uint32_t r;
+    __asm__ __volatile__("vmrs %0, fpscr" : "=r"(r));
+    r |= 1u << 24;                                   /* FZ */
+    __asm__ __volatile__("vmsr fpscr, %0" : : "r"(r));
+#elif defined(__SSE2__)
+    __builtin_ia32_ldmxcsr(__builtin_ia32_stmxcsr() | 0x8040);   /* FTZ et DAZ */
+#endif
 }
 
 /* ------------------------------------------------------------------ ALSA */
@@ -940,7 +1419,7 @@ typedef struct {
 static void write_levels(const char *path, meters_t *m, const dsp_t *d, const stats_t *s, unsigned rate,
                          snd_pcm_uframes_t period, snd_pcm_uframes_t buffer, snd_pcm_format_t fmt)
 {
-    char buf[3800], eqs[1600], bands[256], pbands[96];
+    char buf[4400], eqs[2200], bands[256], pbands[96];
     struct timespec ts;
     const eq_t *e = &d->tgt;
     double v[2][2][2];
@@ -963,6 +1442,12 @@ static void write_levels(const char *path, meters_t *m, const dsp_t *d, const st
         el += snprintf(eqs + el, sizeof eqs - el, ",\"flt_on\":%d,\"flt_bypass\":%d,\"flt_type\":%d,\"flt_slope\":%d,"
                        "\"flt_freq\":%.1f,\"flt_res\":%.1f,\"flt_gain\":%.2f", e->flt_on, e->flt_bypass, e->flt_type,
                        e->flt_slope, e->flt_freq, e->flt_res, e->flt_gain);
+    if (el > 0 && el < (int)sizeof eqs)
+        el += snprintf(eqs + el, sizeof eqs - el, ",\"fx_on\":%d,\"fx_bypass\":%d,\"echo_level\":%.3f,\"echo_time\":%.3f,"
+                       "\"echo_fb\":%.3f,\"echo_tone\":%.3f,\"echo_ping\":%d,\"rev_level\":%.3f,\"rev_size\":%.3f,"
+                       "\"rev_time\":%.3f,\"rev_damp\":%.3f,\"rev_pre\":%.3f", e->fx_on, e->fx_bypass, e->echo_level,
+                       e->echo_time, e->echo_fb, e->echo_tone, e->echo_ping, e->rev_level, e->rev_size, e->rev_time,
+                       e->rev_damp, e->rev_pre);
     if (el <= 0 || el + 2 > (int)sizeof eqs)
         return;
     strcpy(eqs + el, "}");
@@ -999,11 +1484,11 @@ static void write_levels(const char *path, meters_t *m, const dsp_t *d, const st
         "{\"t\":%.3f,\"pid\":%d,\"version\":\"" VERSION "\",\"engine\":1,\"rate\":%u,\"bits\":%d,\"ch\":2,"
         "\"bus\":\"%s\",\"frames\":%lu,"
         "\"period\":%lu,\"buffer\":%lu,\"fmt\":\"%s\",\"xrun\":%lu,\"stall\":%d,\"mix\":%.3f,"
-        "\"mclk\":%d,\"adc\":%d,\"lr_fix\":%d,\"lr_switches\":%lu,\"eq_src\":\"%s\",\"eq\":%s,\"gmix\":%.3f,\"fmix\":%.3f,\"bitperfect\":%d,\"bands\":%s,\"pbands\":%s,"
+        "\"mclk\":%d,\"adc\":%d,\"lr_fix\":%d,\"lr_switches\":%lu,\"eq_src\":\"%s\",\"eq\":%s,\"gmix\":%.3f,\"fmix\":%.3f,\"fx\":[%d,%d],\"bitperfect\":%d,\"bands\":%s,\"pbands\":%s,"
         "\"in\":[[%.1f,%.1f,%d],[%.1f,%.1f,%d]],\"out\":[[%.1f,%.1f,%d],[%.1f,%.1f,%d]]}\n",
         ts.tv_sec + ts.tv_nsec / 1e9, (int)getpid(), rate, BUS_VALID_BITS, s->bus, (unsigned long)s->frames,
         (unsigned long)period, (unsigned long)buffer, snd_pcm_format_name(fmt),
-        s->xruns, s->stall, d->mix, s->mclk, s->adc, s->lr_fix, s->lr_switches, s->eq_src, eqs, d->gmix, d->fmix, !s->stall && m->frames && !m->processed, bands, pbands,
+        s->xruns, s->stall, d->mix, s->mclk, s->adc, s->lr_fix, s->lr_switches, s->eq_src, eqs, d->gmix, d->fmix, d->fx.eact, d->fx.ract, !s->stall && m->frames && !m->processed, bands, pbands,
         v[0][0][0], v[0][0][1], m->in[0].clip, v[0][1][0], v[0][1][1], m->in[1].clip,
         v[1][0][0], v[1][0][1], m->out[0].clip, v[1][1][0], v[1][1][1], m->out[1].clip);
     if (n > 0 && n < (int)sizeof buf)
@@ -1193,7 +1678,7 @@ static snd_pcm_t *reopen_capture(snd_pcm_t *pcm, const char *dev, unsigned rate,
 
 static void usage(void)
 {
-    printf("audiopitx-engine " VERSION " : moteur audio d'AudioPiTx (capture, gain, égaliseurs, filtre -> flux commun)\n\n"
+    printf("audiopitx-engine " VERSION " : moteur audio d'AudioPiTx (capture, gain, égaliseurs, filtre, écho, réverbération -> flux commun)\n\n"
            "  -d DEV      périphérique ALSA de capture (hw:CARD=I2SADC,DEV=0)\n"
            "  -r HZ       fréquence (48000)\n"
            "  -x TRAMES   tampon ALSA en trames (1024) : marge contre les débordements\n"
@@ -1232,6 +1717,7 @@ int main(int argc, char **argv)
     long since_eq = 0, level_every, eq_every, scans = 0;
 
     setvbuf(stderr, NULL, _IOLBF, 0);
+    fp_flush_denormals();
     /* i, p, s, n, f, M, G, V, l, b : options de l'ancien émetteur (VBAN), acceptées et sans effet */
     while ((c = getopt(argc, argv, "d:r:x:P:B:e:E:L:k:i:p:s:n:f:M:G:V:l:b:h")) != -1) {
         switch (c) {
@@ -1311,6 +1797,8 @@ int main(int argc, char **argv)
     eq = EQ_DEFAULT;
     eq_poll(&watch, eq_live, eq_saved, rate, &eq, &stats.eq_src);
     dsp_init(&dsp, rate, &eq);
+    if (!dsp.fx.ok)
+        logmsg("Mémoire insuffisante : écho et réverbération indisponibles");
     memset(&meters, 0, sizeof meters);
     level_every = rate / 20;                         /* niveaux : 20 fois par seconde */
     eq_every = rate / 10;                            /* réglages : relus toutes les 100 ms */
@@ -1449,5 +1937,6 @@ int main(int argc, char **argv)
     mclk_off();                                      /* GPIO4 libéré */
     bus_close(&bus);
     unlink(lvl);
+    dsp_free(&dsp);
     return 0;
 }
