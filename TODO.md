@@ -53,20 +53,22 @@ Livrable : une fiche de résultats avec la méthode, et les réglages conseillé
 Mêmes mesures sur la carte WM8782, qui a son propre quartz, pour comparer les deux cartes dans les mêmes conditions
 (même source, même méthode).
 
-Fait (Pi 3, 96 kHz / 24 bits, lecteur CD Yamaha CD-S300 et disque de signaux de test) : rapport complet dans le
+Fait (Pi 3, 96 kHz / 24 bits, lecteur CD Yamaha CD-S300, préampli Rotel pour régler le niveau, disque de signaux de
+test) : rapport complet dans le
 [wiki](https://github.com/AlexandreLuce/AudioPiTx/wiki/Bilan-WM8782).
-- Mesures sur la chaîne complète, lecteur compris :
+- Mesures sur la chaîne complète, lecteur et préampli compris :
   - réponse plate à 0,7 dB près de 20 Hz à 19 kHz ;
   - THD de −90 dB à fort niveau, diaphonie de −88 dB à 1 kHz ;
-  - pas de saturation avec une source de 2 V ;
-  - limite principale : le bruit de fond (−84,8 dBFS RMS, 82 dB de dynamique).
+  - pas de saturation, niveau réglé par le préampli ;
+  - limite principale : le bruit de fond du préampli (−84,8 dBFS RMS, 82 dB de dynamique).
 - Défaut trouvé : le Pi prend parfois la trame I2S avec un échantillon de décalage (voies inversées). L'émetteur
   1.13 le reconnaît et le corrige.
 - Plugin Analyse audio 1.1.0 : sept défauts de mesure corrigés, dont la THD gonflée par le bruit, la trace du
   palier précédent et une fausse alerte de ronflement.
 
-Reste, pour la comparaison avec la PCM1802 (chantier 2) : bruit de la carte seule, entrée court-circuitée, et une
-seconde source pour attribuer la polarité inversée et la légère compression aux très bas niveaux.
+Reste, pour la comparaison avec la PCM1802 (chantier 2) : bruit de la carte seule, entrée court-circuitée (le préampli
+limite la mesure à 82 dB), et une mesure sans le préampli pour attribuer la polarité inversée et la légère compression
+aux très bas niveaux.
 
 ## 4. Intégration du protocole Snapcast
 
