@@ -423,7 +423,6 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
 @media(max-width:900px){.fxrow{grid-template-columns:1fr}}
 /* enregistreur (plugin) : une ligne au-dessus des niveaux, tant qu'il est en marche */
 .card.rec{padding:12px 20px}.rec .chead{margin:0;gap:10px 16px}
-#recCard[hidden]+.card{margin-top:0}
 .recst{display:flex;align-items:center;gap:8px 16px;flex:1 1 320px;min-width:0}
 .rec h2{flex:none}
 #recSt{display:inline-flex;align-items:center;gap:6px;flex:none}
@@ -438,6 +437,29 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
 #recGo.stop{background:rgba(239,68,68,.15);color:#fca5a5;border-color:rgba(239,68,68,.4)}
 #recGo.stop .recico{border-radius:2px;background:#fca5a5}
 #recWeb{font-size:13px;font-weight:700;white-space:nowrap}
+/* console : cartes déplaçables (poignée dans la marge gauche, visible au survol) ; les cartes des traitements du son
+   se replient sur leur ligne de titre (chevron du titre), à la hauteur de celle de l'enregistreur */
+#t-console.on{display:flex;flex-direction:column;gap:16px}
+#t-console>.card{position:relative;margin:0}
+#t-console .chead h2{position:relative}
+.grip{position:absolute;left:-20px;top:50%;width:20px;height:40px;margin-top:-20px;padding:0;border:0;border-radius:8px;background:none;
+  display:grid;place-items:center;color:var(--faint);cursor:grab;touch-action:none;opacity:.55;transition:opacity .2s,color .2s}
+.grip svg{width:8px;height:14px}
+@media(hover:hover){.grip{opacity:0}#t-console>.card:hover .grip{opacity:.8}}
+#t-console .grip:hover,#t-console .grip:focus-visible,#t-console.sorting .grip{opacity:1;color:var(--text)}
+h2.ctog{cursor:pointer;user-select:none;-webkit-user-select:none;transition:color .2s}
+h2.ctog:hover{color:var(--text)}
+.cfold{display:inline-grid;place-items:center;width:16px;height:16px;margin:0 7px 0 -2px;padding:0;border:0;border-radius:5px;background:none;
+  color:inherit;cursor:pointer;vertical-align:-3px}
+.cfold svg{width:14px;height:14px;transition:transform .2s}
+.folded .cfold svg{transform:rotate(-90deg)}
+#t-console>.card.folded>:not(.chead),#t-console.sorting>.card>:not(.chead),#t-console.sorting>.dsphint{display:none}
+#t-console>.card.folded,#t-console.sorting>.card{padding-top:12px;padding-bottom:12px}
+#t-console>.card.folded>.chead,#t-console.sorting>.card>.chead{margin:0}
+#t-console.sorting{user-select:none;-webkit-user-select:none}
+#t-console>.card.drag{z-index:5;background:#151c2b;border-color:color-mix(in srgb,var(--acc) 45%,var(--line));box-shadow:0 18px 44px -14px rgba(0,0,0,.85)}
+#t-console>.card.drag .grip{color:var(--acc)}
+body.grabbing,body.grabbing *{cursor:grabbing!important}
 @media(max-width:1000px){.bands{grid-template-columns:repeat(4,minmax(0,1fr))}.band.out{grid-column:1/-1}.geqb{grid-template-columns:repeat(5,minmax(0,1fr))}}
 @media(max-width:900px){.g3{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:640px){.bands{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -450,7 +472,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
   .wfgrid{grid-template-columns:1fr}.apgrid{grid-template-columns:1fr 1fr}
   .plgrid{grid-template-columns:1fr}}
 @media(max-width:520px){
-  header{padding:14px 10px 0}main{padding:0 10px 32px}.card{padding:16px}.card.rec{padding:12px 16px}
+  header{padding:14px 10px 0}main{padding:0 10px 32px}.card{padding:16px}.card.rec{padding:12px 16px}.grip{left:-16px;width:16px}
   .pwr{margin-left:auto}
   .pills{order:3;margin-left:0;width:100%;flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
   .pills::-webkit-scrollbar{display:none}.pill{flex:none}
@@ -539,7 +561,7 @@ details.help>.hint{margin:10px 0 0;padding:12px 14px;border-radius:12px;backgrou
       </div>
     </div>
 
-    <div class="card">
+    <div class="card" id="lvCard">
       <div class="chead"><h2>Niveaux</h2>
         <div class="listen">
           <span class="bp" id="bpLed" hidden role="status"></span>
@@ -1121,6 +1143,7 @@ function showTab(n) {
   if (window.plTabHook) window.plTabHook(n === "plugins");   // liste des plugins relue seulement sur son onglet
   if (window.sysTabHook) window.sysTabHook(n === "system");  // Wi-Fi relu seulement sur l'onglet Système
   if (window.recTabHook) window.recTabHook(n === "console"); // carte de l'enregistreur relue seulement sur la console
+  if (window.lvTabHook) window.lvTabHook();                  // indicateurs des bandes calculés seulement s'ils se voient
 }
 TABS.forEach(b => b.onclick = () => showTab(b.dataset.t));
 /* ---------- Cartes repliables (Flux & réglages, Plugins, Système) : repliées par défaut ; les cartes
@@ -1151,11 +1174,139 @@ document.addEventListener("click", e => {                  // clic sur l'en-têt
   setFold(zone, !zone.classList.contains("folded"));
 });
 
+/* ---------- Console : cartes déplaçables (poignée dans la marge gauche, ou flèches haut et bas sur elle), cartes
+   des traitements du son repliables (clic sur le titre) ; ordre et cartes repliées retenus dans ce navigateur ---------- */
+const CON = $("#t-console"), CON_KEY = "audiopitx-console";
+const CON_IDS = ["recCard", "lvCard", "eqCard", "geqCard", "fltCard", "fxCard"];   // ordre par défaut
+const CON_FOLD = ["eqCard", "geqCard", "fltCard", "fxCard"];                      // plus hautes que l'enregistreur
+const CON_ST = {order: [], folded: []};
+try {
+  const j = JSON.parse(localStorage.getItem(CON_KEY) || "{}");
+  for (const k in CON_ST) if (Array.isArray(j[k])) CON_ST[k] = j[k].filter(id => CON_IDS.includes(id));
+} catch (_) {}
+const conSave = () => { try { localStorage.setItem(CON_KEY, JSON.stringify(CON_ST)); } catch (_) {} };
+const conCards = () => [...CON.children].filter(c => CON_IDS.includes(c.id) && c.offsetParent);   // affichées
+const REDUCED = matchMedia("(prefers-reduced-motion: reduce)");
+function showConFold(c, f) {
+  c.classList.toggle("folded", f);
+  const b = $(".cfold", c);
+  b.setAttribute("aria-expanded", !f);
+  b.setAttribute("aria-label", f ? "Déplier la carte" : "Réduire la carte");
+  $("h2", c).title = f ? "Déplier" : "Réduire";
+}
+function conFold(c, f) {
+  showConFold(c, f);
+  CON_ST.folded = CON_ST.folded.filter(id => id !== c.id).concat(f ? [c.id] : []);
+  conSave();
+  if (window.lvTabHook) window.lvTabHook();
+}
+(function conBuild() {
+  const o = [...CON_ST.order];                     // carte absente du réglage (plugin plus récent) : à sa place par défaut
+  CON_IDS.forEach((id, i) => {
+    if (o.includes(id)) return;
+    const prev = CON_IDS.slice(0, i).reverse().find(p => o.includes(p));
+    o.splice(prev ? o.indexOf(prev) + 1 : 0, 0, id);
+  });
+  o.forEach(id => CON.append($("#" + id)));
+  CON.append($("#dspHint"));
+  const dots = `<svg viewBox="0 0 8 14" fill="currentColor" aria-hidden="true">${[2, 7, 12].map(y => `<circle cx="2" cy="${y}" r="1.3"/><circle cx="6" cy="${y}" r="1.3"/>`).join("")}</svg>`;
+  for (const id of CON_IDS)                        // dans le titre (au bord gauche) : en face de lui si l'en-tête passe à la ligne
+    $(`#${id} h2`).insertAdjacentHTML("afterbegin", `<button class="grip" type="button" title="Glisser pour déplacer la carte"
+      aria-label="Déplacer la carte (flèches haut et bas)">${dots}</button>`);
+  for (const id of CON_FOLD) {
+    const h = $(`#${id} h2`);
+    h.classList.add("ctog");
+    $(".grip", h).insertAdjacentHTML("afterend", `<button class="cfold" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>`);
+    showConFold($("#" + id), CON_ST.folded.includes(id));
+  }
+})();
+CON.addEventListener("click", e => {
+  const h = e.target.closest("h2.ctog");
+  if (h && !e.target.closest(".grip")) conFold(h.closest(".card"), !h.closest(".card").classList.contains("folded"));
+});
+// Range les cartes affichées V autour de la carte c, qui reste en place dans le document : sa poignée garde ainsi le
+// pointeur (un élément retiré du document le perdrait) et le focus au clavier. Les autres cartes glissent à leur place.
+function conPlace(c, V) {
+  const y0 = new Map(V.map(x => { x.getAnimations().forEach(a => a.finish()); return [x, x.offsetTop]; })), i = V.indexOf(c);
+  V.slice(0, i).forEach(x => c.before(x));
+  V.slice(i + 1).reverse().forEach(x => c.after(x));
+  CON_ST.order = [...CON.children].map(x => x.id).filter(id => CON_IDS.includes(id));
+  conSave();
+  if (REDUCED.matches) return;
+  for (const x of V) {
+    const dy = y0.get(x) - x.offsetTop;
+    if (dy && !(drag && x === drag.c)) x.animate([{transform: `translateY(${dy}px)`}, {transform: "none"}], {duration: 160, easing: "ease-out"});
+  }
+}
+// Glisser : passé 5 px, toutes les cartes se réduisent à leur titre (la liste tient dans l'écran) et la carte saisie
+// suit le pointeur ; au lâcher, chacune reprend sa hauteur. La page défile près des bords.
+let drag = null;
+function dragTrack() {
+  const d = drag, c = d.c, base = c.getBoundingClientRect().top - d.tr - c.offsetTop;
+  const top = d.y - d.off - base, mid = top + c.offsetHeight / 2;          // carte tenue, repère de offsetTop
+  const V = conCards(), others = V.filter(x => x !== c);
+  let k = others.findIndex(x => mid < x.offsetTop + x.offsetHeight / 2);
+  if (k < 0) k = others.length;
+  if (V.indexOf(c) !== k) { others.splice(k, 0, c); conPlace(c, others); }
+  d.tr = top - c.offsetTop;
+  c.style.transform = `translateY(${d.tr}px)`;
+}
+function dragScroll() {
+  if (!drag || !drag.on) return;
+  const y = drag.y, v = y < 90 ? (y - 90) / 4 : y > innerHeight - 50 ? (y - innerHeight + 50) / 4 : 0;
+  if (v) { window.scrollBy(0, clamp(v, -20, 20)); dragTrack(); }
+  requestAnimationFrame(dragScroll);
+}
+CON.addEventListener("pointerdown", e => {
+  const g = e.target.closest(".grip");
+  if (!g || e.button) return;
+  e.preventDefault();
+  g.setPointerCapture(e.pointerId);
+  drag = {g, c: g.closest(".card"), y0: e.clientY, y: e.clientY, tr: 0, on: false};
+});
+CON.addEventListener("pointermove", e => {
+  const d = drag;
+  if (!d || !d.g.hasPointerCapture(e.pointerId)) return;
+  d.y = e.clientY;
+  if (!d.on) {
+    if (Math.abs(d.y - d.y0) < 5) return;
+    const gt = d.g.getBoundingClientRect().top;
+    d.on = true;
+    CON.classList.add("sorting"); d.c.classList.add("drag"); document.body.classList.add("grabbing");
+    window.scrollBy(0, d.g.getBoundingClientRect().top - gt);           // la poignée reste sous le pointeur
+    d.off = d.y0 - gt + d.g.getBoundingClientRect().top - d.c.getBoundingClientRect().top;
+    requestAnimationFrame(dragScroll);
+  }
+  dragTrack();
+});
+function dragEnd() {
+  const d = drag;
+  drag = null;
+  if (!d || !d.on) return;
+  const gt = d.g.getBoundingClientRect().top;
+  d.c.style.transform = "";
+  CON.classList.remove("sorting"); d.c.classList.remove("drag"); document.body.classList.remove("grabbing");
+  window.scrollBy(0, d.g.getBoundingClientRect().top - gt);             // la carte posée reste où on l'a lâchée
+}
+for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) CON.addEventListener(ev, dragEnd);
+CON.addEventListener("keydown", e => {
+  const g = e.target.closest(".grip"), up = e.key === "ArrowUp";
+  if (!g || (!up && e.key !== "ArrowDown")) return;
+  e.preventDefault();
+  const c = g.closest(".card"), V = conCards(), i = V.indexOf(c), j = i + (up ? -1 : 1);
+  if (j < 0 || j >= V.length) return;
+  V.splice(i, 1); V.splice(j, 0, c);
+  conPlace(c, V);
+  c.scrollIntoView({block: "nearest", behavior: REDUCED.matches ? "auto" : "smooth"});
+});
+
 function go(id) {                                  // pastilles et chaîne audio : aller à la zone concernée
   if (id.startsWith("t-")) { showTab(id.slice(2)); window.scrollTo({top: 0, behavior: "smooth"}); return; }   // onglet entier
-  const el = id === "eq" ? $("#eqCard") : $("#" + id);
   showTab(id === "eq" ? "console" : "config");
-  if (el.classList.contains("folded")) setFold(el, false);
+  // chaîne audio : le premier traitement du son de la console, dans l'ordre choisi (sinon le rappel des plugins)
+  const el = id === "eq" ? conCards().find(c => CON_FOLD.includes(c.id)) || $("#dspHint") : $("#" + id);
+  if (el.classList.contains("folded")) el.classList.contains("zone") ? setFold(el, false) : conFold(el, false);
   el.scrollIntoView({behavior: "smooth", block: "start"});
   el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash");
 }
@@ -1222,11 +1373,23 @@ function bpRender() {
     : "BitPerfect éteint : le son est recalculé (puis arrondi à 24 bits)" + (why.length ? " : " + why.join(", ") : " (transition en cours)")
       + ". Pour l'allumer : gain d'entrée à 0 dB, égaliseurs, filtre et effets en bypass.";
 }
+// bands=1 : le moteur calcule les indicateurs des bandes. Demandé seulement si un égaliseur est déplié dans la console
+// affichée (avant le premier relevé : on le suppose présent) ; sinon le flux est rouvert sans.
+let es = null, esBands = null, eqKnown = false;
+function bandsWanted() {
+  return CON.classList.contains("on") && [["eqCard", "eq_on"], ["geqCard", "geq_on"]]
+    .some(([id, k]) => (!eqKnown || EQ[k]) && !$("#" + id).classList.contains("folded"));
+}
 function connectLevel() {
-  const es = new EventSource("/api/level?bands=1");     // bands=1 : le moteur calcule les indicateurs des bandes
+  const b = bandsWanted();
+  if (es && b === esBands) return;
+  if (es) es.close();
+  esBands = b;
+  es = new EventSource(b ? "/api/level?bands=1" : "/api/level");
   es.onmessage = e => { try { onLevel(JSON.parse(e.data)); } catch (_) {} };
   es.onerror = () => onLevel({error: "Connexion au vumètre perdue, nouvelle tentative…"});
 }
+window.lvTabHook = connectLevel;
 function drawMeters(t) {
   for (const k in MTR) {
     const m = MTR[k], p = m.d ? m.d[0] : MIN_DB;
@@ -1722,6 +1885,7 @@ function drawLv(list, b, t) {
   });
 }
 function drawGeq(t) {
+  if (!esBands) return;                                  // indicateurs ni affichés ni demandés
   if (EQ.eq_on) drawLv(PLV, LV && LV.pbands, t);
   if (EQ.geq_on) drawLv(GLV, LV && LV.bands, t);
 }
@@ -1761,6 +1925,8 @@ function renderEq() {
   drawCurve();
   renderFlt();
   renderFx();
+  eqKnown = true;
+  connectLevel();                                        // plugin d'égaliseur activé ou arrêté : indicateurs ou non
 }
 
 // Seuls les réglages touchés sont envoyés : un changement fait ailleurs (autre navigateur, appli, plugin MIDI)
