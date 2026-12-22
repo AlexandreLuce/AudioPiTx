@@ -892,9 +892,8 @@ class Midi:
                     self.fd = fd
                 self.dev, S["device"], S["error"], S["tpl"] = d, d[2], "", None
                 S["detected"] = PR.detect(d[2])
-                ap.log(f"Contrôleur MIDI : {d[2]} ({d[0]}), profil reconnu : {PR.PROFILES[S['detected']]['name']}")
-                activate(choose_profile(), from_device=True)
-                parser = Parser()
+                ap.log(f"Contrôleur MIDI : {d[2]} ({d[0]}), profil d'après son nom : {PR.PROFILES[S['detected']]['name']}")
+                parser = Parser()                         # profil choisi après l'identification (identify)
                 threading.Thread(target=self.identify, daemon=True).start()
             try:
                 r, _, _ = select.select([self.fd], [], [], 1.0)
@@ -929,20 +928,23 @@ class Midi:
                         ap.log("Message MIDI non traité :", ev, e)
 
     def identify(self):
+        """Demande d'identité (SysEx universel), puis choix du profil : le nom ALSA ne suffit pas toujours (un MPK
+        mini mk2 s'appelle « MPK mini »). Sans réponse au bout de 1,5 s, le profil d'après le nom est gardé."""
         time.sleep(0.3)
         try:
             r = self.sysex([0x7E, 0x7F, 0x06, 0x01], [0x7E])
         except OSError:
-            return
+            r = None
         if r and len(r) >= 8 and r[2:4] == [0x06, 0x02]:
             maker, fam = r[4], r[5:7]
             S["model"] = "Akai MPK mini mk2" if maker == 0x47 and fam == [0x7C, 0x00] else \
                 "Akai " + " ".join(f"{b:02X}" for b in fam) if maker == 0x47 else ""
             if S["model"]:
                 ap.log(f"Modèle reconnu : {S['model']}")
-            if S["model"] == "Akai MPK mini mk2" and S["detected"] != "mpk2":
+            if S["model"] == "Akai MPK mini mk2":
                 S["detected"] = "mpk2"
-                activate(choose_profile())
+        if self.fd is not None:
+            activate(choose_profile(), from_device=True)
 
     # -------- programmes du MPK mini mk2
     def read_prog(self, p):

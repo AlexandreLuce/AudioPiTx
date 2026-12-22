@@ -214,7 +214,7 @@ def ml3_sections():
 # match : expression cherchée dans le nom ALSA du contrôleur, en minuscules sans espaces ni tirets.
 # checked : disposition essayée avec le vrai contrôleur (sinon : d'après la documentation du fabricant).
 PROFILES = {
-    "mpk2": dict(name="Akai MPK mini mk2", match=r"mpkmini2|mpkminimk2", sections=None, echo=False, checked=True,
+    "mpk2": dict(name="Akai MPK mini mk2", match=r"mpkmini2|mpkminimk2|^mpkmini$", sections=None, echo=False, checked=True,
                  note="Disposition lue dans le programme du MPK mini (bloc « Akai MPK mini mk2 » plus bas)."),
     "mpk3": dict(name="Akai MPK mini mk3", match=r"mpkmini3|mpkminimk3", sections=mpk3_sections, echo=False,
                  note="Programme d'usine : boutons rotatifs en CC 70 à 77 (canal 1), pads sur le canal 10 (notes 36 à 51)."),
