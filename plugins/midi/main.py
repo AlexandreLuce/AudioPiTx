@@ -18,7 +18,6 @@ MAP_FILE = os.path.join(ap.STATE_DIR, "mapping.json")
 BACKUP_FILE = os.path.join(ap.STATE_DIR, "mpk-sauvegarde.json")
 PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "page.html")
 REC_ID = "recorder"
-FX_ID = "echo"
 
 # ------------------------------------------------------------------ fonctions pilotables
 BANDS = ("Graves", "Bas-médium", "Haut-médium", "Aigus")
@@ -30,10 +29,25 @@ def _f(fid, group, label, kind, **kw):
     FUNCS[fid] = dict(id=fid, group=group, label=label, kind=kind, **kw)
 
 
+# Préréglages gardés par un plugin de traitement (actions presetN / saveN) : un pad par numéro et un « Rec » par plugin.
+# Préfixe des identifiants -> (plugin, nom pour les messages, nombre de préréglages)
+PRESETS = {"peq": ("peq", "Égaliseur paramétrique", 3), "geq": ("eq10", "Égaliseur 10 bandes", 3),
+           "flt": ("filter", "Filtre résonant", 3), "fx": ("echo", "Écho et réverbération", 5)}
+
+
+def _presets(pfx, group, what=""):
+    for n in range(1, PRESETS[pfx][2] + 1):
+        _f(f"{pfx}_preset{n}", group, f"{what}Préréglage {n} (après « Rec » : y enregistrer le réglage en cours)",
+           "button", fxp=n, pre=pfx)
+    _f(f"{pfx}_rec", group, f"{what}Rec : le prochain préréglage appuyé enregistre le réglage en cours (8 s pour choisir)",
+       "button", arm=pfx)
+
+
 _f("in_gain", "Niveaux", "Gain d'entrée", "knob", key="in_gain", lo=-24.0, hi=12.0, step=0.5, unit="dB")
 _f("gain", "Niveaux", "Gain général (sortie de l'égaliseur)", "knob", key="gain", lo=-24.0, hi=12.0, step=0.5, unit="dB")
 _f("bypass", "Niveaux", "Égaliseur en bypass (marche / arrêt)", "toggle", key="bypass")
 _f("flat", "Niveaux", "Égaliseur à plat : 4 bandes à 0 dB, sans kill ni bande hors service", "button")
+_presets("peq", "Niveaux", "Égaliseur paramétrique : ")
 for _n, _b in enumerate(BANDS, 1):
     _g = f"Bande {_n} · {_b}"
     _f(f"b{_n}_gain", _g, "Gain", "knob", key=f"b{_n}_gain", lo=-12.0, hi=12.0, step=0.5, unit="dB")
@@ -54,6 +68,7 @@ for _n, _name in enumerate(GEQ_NAMES, 1):
     _f(f"geq_{_n}", "Égaliseur 10 bandes (plugin)", f"Bande {_name}", "knob", key=f"geq_{_n}", lo=-12.0, hi=12.0, step=0.5, unit="dB")
 _f("geq_bypass", "Égaliseur 10 bandes (plugin)", "Bypass du 10 bandes (marche / arrêt)", "toggle", key="geq_bypass")
 _f("geq_flat", "Égaliseur 10 bandes (plugin)", "10 bandes à plat (toutes à 0 dB)", "button")
+_presets("geq", "Égaliseur 10 bandes (plugin)")
 FLT_G = "Filtre résonant (plugin)"
 FLT_TYPES = ("passe-bas", "passe-haut", "passe-bande")
 _f("flt_freq", FLT_G, "Fréquence du filtre", "knob", key="flt_freq", lo=20.0, hi=20000.0, log=True, unit="Hz")
@@ -63,6 +78,7 @@ _f("flt_dj", FLT_G, "Balayage DJ : passe-bas à gauche, filtre neutre au milieu,
 _f("flt_bypass", FLT_G, "Bypass du filtre (marche / arrêt)", "toggle", key="flt_bypass")
 _f("flt_type", FLT_G, "Type suivant (passe-bas, passe-haut, passe-bande)", "button")
 _f("flt_slope", FLT_G, "Pente 24 dB par octave (marche / arrêt ; arrêt : 12 dB)", "toggle", key="flt_slope")
+_presets("flt", FLT_G)
 FX_G = "Écho et réverbération (plugin)"
 _f("fx_bypass", FX_G, "Bypass de l'écho et de la réverbération (marche / arrêt ; la traîne s'éteint d'elle-même)", "toggle", key="fx_bypass")
 _f("echo_level", FX_G, "Écho : niveau (envoi)", "knob", key="echo_level", lo=0.0, hi=100.0, step=1.0, unit="%")
@@ -76,9 +92,7 @@ _f("rev_size", FX_G, "Réverbération : taille", "knob", key="rev_size", lo=0.0,
 _f("rev_time", FX_G, "Réverbération : durée", "knob", key="rev_time", lo=0.2, hi=10.0, log=True, unit="s")
 _f("rev_damp", FX_G, "Réverbération : amortissement", "knob", key="rev_damp", lo=0.0, hi=100.0, step=1.0, unit="%")
 _f("rev_pre", FX_G, "Réverbération : pré-délai", "knob", key="rev_pre", lo=0.0, hi=250.0, step=1.0, unit="ms")
-for _n in range(1, 6):
-    _f(f"fx_preset{_n}", FX_G, f"Préréglage {_n} (après « Rec » : y enregistrer le réglage en cours)", "button", fxp=_n)
-_f("fx_rec", FX_G, "Rec : le prochain préréglage appuyé enregistre le réglage en cours (8 s pour choisir)", "button")
+_presets("fx", FX_G)
 _f("rec_toggle", "Enregistreur", "Enregistrement : démarrer / arrêter", "button", rec=True)
 _f("rec_auto", "Enregistreur", "Démarrage automatique : marche / arrêt", "button", rec=True)
 _f("rec_split", "Enregistreur", "Nouveau fichier (coupure sans perte)", "button", rec=True)
@@ -94,6 +108,9 @@ SHORT.update({"fx_bypass": "Bypass effets", "echo_level": "Écho : niveau", "ech
               "rev_level": "Réverb : niveau", "rev_size": "Réverb : taille", "rev_time": "Réverb : durée",
               "rev_damp": "Réverb : amortis.", "rev_pre": "Réverb : pré-délai", "fx_rec": "Rec préréglage"})
 SHORT.update({f"fx_preset{_n}": f"Préréglage {_n}" for _n in range(1, 6)})
+for _p, _s in (("peq", "Égaliseur"), ("geq", "10 bandes"), ("flt", "Filtre")):
+    SHORT.update({f"{_p}_preset{_n}": f"{_s} : préréglage {_n}" for _n in range(1, 4)})
+    SHORT[f"{_p}_rec"] = f"{_s} : Rec préréglage"
 SHORT.update({"flt_freq": "Filtre : fréquence", "flt_res": "Filtre : résonance", "flt_gain": "Filtre : gain",
               "flt_dj": "Filtre DJ", "flt_bypass": "Bypass filtre", "flt_type": "Filtre : type", "flt_slope": "Filtre 24 dB"})
 # Balayage DJ : zone neutre au milieu (filtre en bypass) ; passe-bas de 20 kHz à 60 Hz vers la gauche, passe-haut de
@@ -356,14 +373,17 @@ def press(fn):
     if f.get("rec"):
         threading.Thread(target=rec_press, args=(fn,), daemon=True).start()
         return
-    if fn == "fx_rec":
-        FXP["arm"] = 0 if FXP["arm"] else time.monotonic() + 8.0
-        note(fn, "choisir le préréglage où enregistrer" if FXP["arm"] else "annulé")
+    if "arm" in f:                                       # Rec : un seul plugin armé à la fois
+        on = not ARM.get(f["arm"])
+        ARM.clear()
+        if on:
+            ARM[f["arm"]] = time.monotonic() + 8.0
+        S["last"] = (time.time(), f"{PRESETS[f['arm']][1]} : Rec, " + ("choisir le préréglage où enregistrer (8 s)" if on else "annulé"))
         return
     if "fxp" in f:
-        save = FXP["arm"] and time.monotonic() < FXP["arm"]
-        FXP["arm"] = 0
-        threading.Thread(target=fx_preset, args=(fn, f["fxp"], save), daemon=True).start()
+        save = time.monotonic() < ARM.get(f["pre"], 0)
+        ARM.clear()
+        threading.Thread(target=fx_preset, args=(fn, f["pre"], f["fxp"], save), daemon=True).start()
         return
     if fn == "echo_tap":
         t = time.monotonic()
@@ -410,17 +430,20 @@ def note(fn, text, key=None):
     S["last"] = (time.time(), f"{lab} : {text}")
 
 
-# ------------------------------------------------------------------ préréglages de l'écho et de la réverbération
-FXP = {"arm": 0, "taps": deque(maxlen=6)}
+# ------------------------------------------------------------------ préréglages (égaliseurs, filtre, écho)
+FXP = {"taps": deque(maxlen=6)}                         # tap tempo de l'écho
+ARM = {}                                                 # préfixe armé par « Rec » -> fin du délai de choix
 
 
-def fx_preset(fn, n, save):
+def fx_preset(fn, pfx, n, save):
+    pid, name = PRESETS[pfx][:2]
     try:
-        ap.plugin_command(FX_ID, f"save{n}" if save else f"preset{n}")
-        note(fn, f"enregistré dans {n}" if save else "rappelé")
-        ap.log(f"Écho et réverbération : préréglage {n} {'enregistré' if save else 'rappelé'}")
+        ap.plugin_command(pid, f"save{n}" if save else f"preset{n}")
+        S["last"] = (time.time(), f"{name} : préréglage {n} " + ("enregistré" if save else "rappelé"))
+        ap.log(f"{name} : préréglage {n} {'enregistré' if save else 'rappelé'}")
     except ap.ApiError as e:
-        note(fn, f"refusé : {e} (plugin Écho et réverbération installé et en marche ?)")
+        S["last"] = (time.time(), f"{name} : préréglage {n} refusé : {e} (plugin installé, en marche"
+                     + (", version 1.1.0 ou plus récente ?)" if pfx != "fx" else " ?)"))
 
 
 # ------------------------------------------------------------------ enregistreur (autre plugin)
