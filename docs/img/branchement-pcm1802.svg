@@ -148,20 +148,21 @@
 <text x="470" y="93" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" font-weight="400" text-anchor="middle" fill="#93c5fd">horloge système SCKI, du Pi vers la carte (24,576 MHz à 96 kHz)</text>
 <text x="658" y="448" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="700" fill="#e2e8f0">Réglages sur la carte</text>
 <text x="658" y="474" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="700" fill="#fcd34d">3.3V</text>
-<line x1="676" y1="482" x2="676" y2="560" stroke="#f59e0b" stroke-width="2.5"/>
-<line x1="676" y1="482" x2="706" y2="482" stroke="#f59e0b" stroke-width="2.5"/>
+<text x="692" y="474" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" font-weight="400" fill="#94a3b8">broche de la carte (sortie du régulateur)</text>
+<line x1="676" y1="482" x2="676" y2="560" stroke="#f59e0b" stroke-width="2.5" stroke-dasharray="6 4"/>
+<line x1="676" y1="482" x2="706" y2="482" stroke="#f59e0b" stroke-width="2.5" stroke-dasharray="6 4"/>
 <rect x="706" y="476" width="12" height="12" rx="2" fill="#78350f" stroke="#f59e0b" stroke-width="1.5"/>
-<text x="726" y="487" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="700" fill="#f8fafc">POW</text>
+<text x="726" y="487" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="700" fill="#f8fafc">PDW</text>
 <text x="776" y="487" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" font-weight="400" fill="#94a3b8">sinon en veille</text>
-<line x1="676" y1="508" x2="706" y2="508" stroke="#f59e0b" stroke-width="2.5"/>
+<line x1="676" y1="508" x2="706" y2="508" stroke="#f59e0b" stroke-width="2.5" stroke-dasharray="6 4"/>
 <rect x="706" y="502" width="12" height="12" rx="2" fill="#78350f" stroke="#f59e0b" stroke-width="1.5"/>
 <text x="726" y="513" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="700" fill="#f8fafc">MD0</text>
 <text x="776" y="513" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" font-weight="400" fill="#94a3b8">maître</text>
-<line x1="676" y1="534" x2="706" y2="534" stroke="#f59e0b" stroke-width="2.5"/>
+<line x1="676" y1="534" x2="706" y2="534" stroke="#f59e0b" stroke-width="2.5" stroke-dasharray="6 4"/>
 <rect x="706" y="528" width="12" height="12" rx="2" fill="#78350f" stroke="#f59e0b" stroke-width="1.5"/>
 <text x="726" y="539" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="700" fill="#f8fafc">MD1</text>
 <text x="776" y="539" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" font-weight="400" fill="#94a3b8">256 fs</text>
-<line x1="676" y1="560" x2="706" y2="560" stroke="#f59e0b" stroke-width="2.5"/>
+<line x1="676" y1="560" x2="706" y2="560" stroke="#f59e0b" stroke-width="2.5" stroke-dasharray="6 4"/>
 <rect x="706" y="554" width="12" height="12" rx="2" fill="#78350f" stroke="#f59e0b" stroke-width="1.5"/>
 <text x="726" y="565" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="700" fill="#f8fafc">FMT0</text>
 <text x="776" y="565" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" font-weight="400" fill="#94a3b8">format I2S</text>
@@ -179,6 +180,6 @@
 <text x="190" y="840" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="400" fill="#cbd5e1">masse</text>
 <circle cx="253" cy="835" r="7" fill="#111827" stroke="#22c55e" stroke-width="2"/>
 <text x="267" y="840" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="400" fill="#cbd5e1">GPIO libre</text>
-<text x="385" y="840" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="400" fill="#94a3b8">OSR à 0 obligatoire à 88,2 et 96 kHz · plots « + » parfois reliés à rien : fil vers le 3.3V</text>
+<text x="385" y="840" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="400" fill="#94a3b8">OSR à 0 obligatoire à 88,2 et 96 kHz · pointillés : fils à ajouter sur la carte</text>
 <text x="40" y="862" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="400" fill="#94a3b8">Fils courts (moins de 15 cm) : SCKI tourne à 24,576 MHz. Signaux de la carte en 3,3 V : jamais de 5 V sur un GPIO.</text>
 </svg>
