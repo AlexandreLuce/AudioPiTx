@@ -1,16 +1,18 @@
-"""Fichier de bilan des performances sonores (lecteur CD/USB -> entrée ligne AudioPiTx -> plugin Analyse audio).
+"""Disque de test du bilan des performances sonores (lecteur CD/USB -> entrée ligne AudioPiTx -> plugin Analyse audio).
 
 44,1 kHz, 16 bits, stéréo : WAV (CD audio, avec un fichier .cue : une plage par séquence) ou MP3 CBR 320 kbit/s
-(clé USB). Usage : python generer_bilan.py [--v2] SORTIE.wav|SORTIE.mp3 PLAN.tsv
+(clé USB). Usage : python generer_bilan.py SORTIE.wav|SORTIE.mp3 PLAN.tsv
 Il faut numpy, plus lameenc pour le MP3. PLAN.tsv : temps, durée, titre et relevés de chaque séquence.
 
-Deux versions, chacune reproductible octet pour octet (tirages aléatoires à graine fixe) : une capture peut donc
-toujours être comparée au fichier d'origine.
-- v1 (par défaut) : 32 séquences, 7 min 37 s, MD5 du WAV e083f4dc093932ca957016cb2e91db44 (bilan WM8782).
-- v2 (--v2) : la v1 (paliers de fréquence de 6 s, opposition de phase de 15 s), plus un repère de synchro après
-  le silence du début et un autre avant celui de la fin, trois balayages sinusoïdaux exponentiels, le J-test, un sinus long de 3 150 Hz, des salves de bruit rose,
-  un multiton et 30 s de musique synthétisée. MD5 : voir la page du wiki. recaler.py retrouve le repère.
-Mode d'emploi : page « Essais de qualité » du wiki.
+Version 1 : 71 plages, 13 min 50 s. Reproductible octet pour octet (tirages aléatoires à graine fixe) : une capture
+peut toujours être comparée au fichier d'origine (MD5 du WAV : voir la page du wiki).
+- silence, repère de synchro, sinus de 1 kHz de −70 à −1 dBFS, une seule voie, bruit rose, 14 fréquences de 20 Hz à
+  19 kHz, intermodulation SMPTE, opposition de phase ;
+- balayages sinusoïdaux exponentiels, J-test, sinus long de 3 150 Hz, salves de bruit rose, multiton, musique ;
+- THD et diaphonie selon la fréquence (une voie à la fois, 13 fréquences de 21 Hz à 20 kHz à −6 dBFS),
+  intermodulation CCIF (19 + 20 kHz), impulsions (écho, réverbération, polarité), musique sans réverbération ;
+- repère de synchro de fin, silence.
+recaler.py retrouve les repères dans une capture. Mode d'emploi : page « Essais de qualité » du wiki.
 """
 import os, struct, sys, unicodedata, wave
 import numpy as np
@@ -19,14 +21,26 @@ SR = 44100
 GAP = 2.0          # silence entre deux séquences (s)
 FADE = 0.02        # fondu d'entrée et de sortie (s)
 SEED = 20261221
+VERSION = 1        # version du disque : graine des repères de synchro (recaler.py la reconnaît)
+NAME = "Bilan sonore - signaux de test"
 rng = np.random.default_rng(SEED)
 
-# v2
 MARK_S = 1.0                         # repère de synchro : bruit blanc de 40 Hz à 16 kHz, voies indépendantes
 SWEEP = (20.0, 20000.0, 10.0, -10)   # balayage : de, à (Hz), durée (s), niveau (dBFS)
 SWEEP_TAIL = 5.0                     # silence après chaque balayage (s) : la réponse impulsionnelle y finit
 MT_N = 65536                         # période du multiton (trames) : chaque raie tombe sur une raie de FFT
 MT_PERIODS = 7
+
+# THD et diaphonie selon la fréquence : une voie à la fois, à fort niveau. Aucune harmonique sous 2 kHz (jusqu'à la
+# 10e) ne tombe à moins de 3 Hz d'une raie du secteur (multiples de 50 et de 60 Hz) : le ronflement d'une chaîne
+# (−92 dBFS à 50 et 100 Hz pour le bilan WM8782) ne se lit ni comme distorsion ni comme diaphonie.
+XT_FREQS = (21, 41, 82, 159, 314, 628, 997, 1997, 4000, 8000, 12500, 16000, 20000)
+XT_LEVEL = -6
+XT_DUR = 6.0                         # la page du plugin reconnaît un sinus en 5 s environ
+CCIF = (19000.0, 20000.0, -12)       # deux sinus de même niveau : crête de la somme à −6 dBFS
+IMP_EVERY = 6.0                      # impulsions : une toutes les 6 s (gauche, droite, gauche, droite)
+IMP_AT = 0.5                         # première impulsion, après le début de la plage (s)
+IMP_HALF = 48                        # demi-longueur de l'impulsion (trames)
 
 
 def db(x):
@@ -68,9 +82,9 @@ def st(l, r=None):
     return np.stack([l, r], axis=1)
 
 
-# ---------------------------------------------------------------------------------------------------- signaux v2
+# ---------------------------------------------------------------------------------------------------- signaux
 
-def marker(version=2, end=False):
+def marker(end=False, version=VERSION):
     """Repère de synchro : 1 s de bruit blanc (40 Hz à 16 kHz, -20 dBFS RMS), voies indépendantes, tiré d'une graine
     propre à la version et à sa place (début ou fin du disque). L'intercorrélation avec la capture donne sa position
     à l'échantillon près, voie par voie (ordre et décalage des voies, polarité), et dit quelle version tourne ;
@@ -144,9 +158,29 @@ def multitone(rms_dbfs):
     return st(x), [b * SR / MT_N for b in bins]
 
 
-def music(dur):
+def impulse(peak_dbfs=-3.0):
+    """Impulsion à bande limitée : sinus cardinal coupé à 20 kHz, fenêtre de Kaiser, 2,2 ms, positive. Sa réponse
+    donne celle de la chaîne et du moteur dans le temps : son direct, échos, traîne ; et la polarité absolue."""
+    n = np.arange(-IMP_HALF, IMP_HALF + 1)
+    fc = 20000.0 / SR
+    h = 2 * fc * np.sinc(2 * fc * n) * np.kaiser(len(n), 8.0)
+    return h * db(peak_dbfs) / h.max()
+
+
+def impulses():
+    """Quatre impulsions, une toutes les IMP_EVERY s, sur une voie à la fois : gauche, droite, gauche, droite."""
+    p, n = impulse(), int(IMP_EVERY * SR)
+    out = np.zeros((4 * n, 2))
+    for k, ch in enumerate((0, 1, 0, 1)):
+        i = k * n + int(IMP_AT * SR)
+        out[i - IMP_HALF:i + IMP_HALF + 1, ch] = p
+    return out
+
+
+def music(dur, reverb=True):
     """Musique synthétisée, déterministe : 16 mesures à 128 BPM (La mineur : Am, F, C, G), batterie, basse, nappe,
-    mélodie pincée, réverbération ; crête à -1 dBFS. Pour écouter les effets, les codecs et le rééchantillonnage."""
+    mélodie pincée, réverbération ; crête à -1 dBFS. Pour écouter les effets, les codecs et le rééchantillonnage.
+    reverb=False : les mêmes notes, sans réverbération (on n'entend alors que celle du moteur)."""
     r = np.random.default_rng([SEED, 7])
     beat = 60 / 128
     bar = 4 * beat
@@ -231,7 +265,9 @@ def music(dur):
                 if (i + b) % 3 != 2:
                     place(pluck(hz(scale[k]), beat * 0.9), t0 + i * beat / 2, -0.35, 0.2)
     dry = np.stack([L, R], axis=1)
-    t = np.arange(int(2.0 * SR)) / SR                                # réverbération : bruit qui décroît, 1,4 s
+    if not reverb:
+        return dry * db(-1) / np.max(np.abs(dry))
+    t = np.arange(int(2.0 * SR)) / SR                               # réverbération : bruit qui décroît, 1,4 s
     ir = r.standard_normal((len(t), 2)) * np.exp(-6.9 * t / 1.4)[:, None]
     ir[:int(0.015 * SR)] = 0
     m = 1 << int(np.ceil(np.log2(n + len(t))))
@@ -251,18 +287,16 @@ def add(title, read, x, check=None, quiet=False, exact=False):
     SEQ.append((title, read, x if quiet or exact else fade(x.copy()), check, exact))
 
 
-def build(version):
-    """Séquences de la version demandée. L'ordre des tirages aléatoires de la v1 est gardé : son WAV reste le même,
-    octet pour octet."""
+def build():
+    """Séquences du disque, dans l'ordre des plages."""
     global rng
     rng = np.random.default_rng(SEED)
     SEQ.clear()
-    v2 = version >= 2
     add("Silence numérique", "Bruit de fond (dBFS RMS) G/D, ronflement 50 Hz et harmoniques, composante continue. "
         "Référence de bruit : rien ne sort du lecteur.", np.zeros((int(20 * SR), 2)), ("silence",), quiet=True)
-    if v2:                                  # après le silence : un lecteur coupe souvent le début de la plage 1
-        add("Repère de synchro : début (disque v2)", "Bruit blanc de 1 s, voies indépendantes : sert à recaler une "
-            "capture (recaler.py), rien à lire sur la page.", mark_track(marker(2)), ("marker", 2, "début"), quiet=True)
+    # après le silence : un lecteur coupe souvent le début de la plage 1
+    add("Repère de synchro : début", "Bruit blanc de 1 s, voies indépendantes : sert à recaler une capture "
+        "(recaler.py), rien à lire sur la page.", mark_track(marker()), ("marker", VERSION, "début"), quiet=True)
     add("1 kHz −20 dBFS, deux canaux en phase", "Niveau de référence ; déséquilibre G/D ; THD, THD+N, rapport "
         "signal/bruit du sinus ; corrélation proche de +1.", st(sine(1000, -20, 20)), ("tone", 1000, -20, -20))
     for lv in (-70, -60, -40, -30, -20, -12, -6, -3, -1):
@@ -279,43 +313,61 @@ def build(version):
         st(0, pink(15, -20)), ("noise", None, -20))
     for f in (20, 31.5, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 12500, 16000, 18000, 19000):
         add(f"Réponse en fréquence : {f:g} Hz −10 dBFS", "Niveau du sinus (écart avec 1 kHz = réponse en fréquence "
-            "de la chaîne) ; THD au-dessus de 165 Hz.", st(sine(f, -10, 6 if v2 else 10)), ("tone", f, -10, -10))
+            "de la chaîne) ; THD au-dessus de 165 Hz.", st(sine(f, -10, 6)), ("tone", f, -10, -10))
     smpte = (0.4 * np.sin(2 * np.pi * 60 * np.arange(15 * SR) / SR)
              + 0.1 * np.sin(2 * np.pi * 7000 * np.arange(15 * SR) / SR))
     add("Intermodulation SMPTE : 60 Hz + 7 kHz (4:1), crête −6 dBFS", "Spectre autour de 7 kHz : raies à 7 kHz ± 60, "
         "± 120 Hz… (intermodulation) ; elles doivent rester très basses.", st(smpte), ("peak", -6))
-    d = 15 if v2 else 35
     add("1 kHz −20 dBFS en opposition de phase", "Corrélation proche de −1 (un canal inversé ici est normal) ; "
         "si la corrélation reste à +1, une voie inverse la phase.",
-        st(sine(1000, -20, d), -sine(1000, -20, d)), ("tone", 1000, -20, -20))
-    if v2:
-        f1, f2, dur, lv = SWEEP
-        sw = ess(f1, f2, dur, lv)
-        for name, x, where in (("deux canaux", st(sw), "G et D"), ("gauche seul", st(sw, 0), "G"),
-                               ("droite seul", st(0, sw), "D")):
-            add(f"Balayage 20 Hz → 20 kHz {lv} dBFS, {name}", "Balayage sinusoïdal exponentiel de 10 s puis 5 s de "
-                "silence : réponse impulsionnelle hors ligne (réponse en fréquence et phase, harmoniques, "
-                "diaphonie, retard, réverbération) ; sur la page : niveau qui reste à peu près constant.",
-                with_tail(x, SWEEP_TAIL), ("sweep", f1, f2, dur, lv, where), quiet=True)
-        add("J-test 16 bits : 11 025 Hz −3 dBFS + 1 LSB à 229,7 Hz", "Gigue de l'horloge de l'ADC : raies de part et "
-            "d'autre de 11 025 Hz, espacées de 229,7 Hz (hors ligne). Valeurs exactes, sans dither ; crête lue −6 dBFS "
-            "(les échantillons tombent à 45° du sommet du sinus).",
-            jtest(15), ("jtest", 11025, -3), exact=True)
-        add("Sinus long : 3 150 Hz −10 dBFS", "Stabilité de l'horloge : fréquence mesurée (écart en ppm), pleurage "
-            "et scintillement (variations lentes de la fréquence), hors ligne.",
-            st(sine(3150, -10, 30)), ("tone", 3150, -10, -10))
-        add("Salves de bruit rose : 1 s −20 dBFS RMS, 4 s de silence, cinq fois", "Temps de réponse des indicateurs ; "
-            "retard de bout en bout ; traîne d'une réverbération (RT60 par octave, hors ligne).",
-            bursts(5, 1.0, 4.0, -20), ("bursts", 5, 1.0, 4.0, -20), quiet=True)
-        x, freqs = multitone(-20)
-        add(f"Multiton : {len(freqs)} raies au tiers d'octave, −20 dBFS RMS", "Spectre : raies de même niveau de 20 Hz "
-            "à 20 kHz ; entre les raies : bruit et distorsion du signal complet (TD+N), hors ligne.",
-            x, ("multitone", MT_N, len(freqs), -20))
-        add("Musique synthétisée (30 s)", "À écouter : effets, codecs, rééchantillonnage ; crête −1 dBFS.",
-            music(30.0), ("music",))
-        add("Repère de synchro : fin (disque v2)", "Bruit blanc de 1 s (autre tirage que celui du début) : avec le "
-            "premier, donne l'écart d'horloge entre le lecteur et l'ADC (recaler.py).", mark_track(marker(2, True)),
-            ("marker", 2, "fin"), quiet=True)
+        st(sine(1000, -20, 15), -sine(1000, -20, 15)), ("tone", 1000, -20, -20))
+    f1, f2, dur, lv = SWEEP
+    sw = ess(f1, f2, dur, lv)
+    for name, x, where in (("deux canaux", st(sw), "G et D"), ("gauche seul", st(sw, 0), "G"),
+                           ("droite seul", st(0, sw), "D")):
+        add(f"Balayage 20 Hz → 20 kHz {lv} dBFS, {name}", "Balayage sinusoïdal exponentiel de 10 s puis 5 s de "
+            "silence : réponse impulsionnelle hors ligne (réponse en fréquence et phase, harmoniques, "
+            "diaphonie, retard, réverbération) ; sur la page : niveau qui reste à peu près constant.",
+            with_tail(x, SWEEP_TAIL), ("sweep", f1, f2, dur, lv, where), quiet=True)
+    add("J-test 16 bits : 11 025 Hz −3 dBFS + 1 LSB à 229,7 Hz", "Gigue de l'horloge de l'ADC : raies de part et "
+        "d'autre de 11 025 Hz, espacées de 229,7 Hz (hors ligne). Valeurs exactes, sans dither ; crête lue −6 dBFS "
+        "(les échantillons tombent à 45° du sommet du sinus).",
+        jtest(15), ("jtest", 11025, -3), exact=True)
+    add("Sinus long : 3 150 Hz −10 dBFS", "Stabilité de l'horloge : fréquence mesurée (écart en ppm), pleurage "
+        "et scintillement (variations lentes de la fréquence), hors ligne.",
+        st(sine(3150, -10, 30)), ("tone", 3150, -10, -10))
+    add("Salves de bruit rose : 1 s −20 dBFS RMS, 4 s de silence, cinq fois", "Temps de réponse des indicateurs ; "
+        "retard de bout en bout ; traîne d'une réverbération (RT60 par octave, hors ligne).",
+        bursts(5, 1.0, 4.0, -20), ("bursts", 5, 1.0, 4.0, -20), quiet=True)
+    x, freqs = multitone(-20)
+    add(f"Multiton : {len(freqs)} raies au tiers d'octave, −20 dBFS RMS", "Spectre : raies de même niveau de 20 Hz "
+        "à 20 kHz ; entre les raies : bruit et distorsion du signal complet (TD+N), hors ligne.",
+        x, ("multitone", MT_N, len(freqs), -20))
+    add("Musique synthétisée (30 s)", "À écouter : effets, codecs, rééchantillonnage ; crête −1 dBFS.",
+        music(30.0), ("music",))
+    for ch, side in ((0, "gauche"), (1, "droite")):
+        arrow = "G → D" if ch == 0 else "D → G"
+        for f in XT_FREQS:
+            s = sine(f, XT_LEVEL, XT_DUR)
+            add(f"THD et diaphonie : {side} seul, {f:g} Hz {XT_LEVEL} dBFS", f"Le son doit être à {side.upper()}. "
+                f"THD de cette voie (page : de 165 Hz à 10 kHz ; hors ligne en 96 kHz : jusqu'à 20 kHz) ; "
+                f"diaphonie {arrow} à {f:g} Hz (page : au-dessus de 70 Hz).",
+                st(s, 0) if ch == 0 else st(0, s),
+                ("tone", f, XT_LEVEL, None) if ch == 0 else ("tone", f, None, XT_LEVEL))
+    f1, f2, lv = CCIF
+    add(f"Intermodulation CCIF : {f1 / 1000:g} kHz + {f2 / 1000:g} kHz (1:1), crête {lv + 6} dBFS",
+        "Distorsion dans l'aigu, là où les harmoniques sortent de la bande : raies à 1 kHz (f2 − f1) et à 18 et "
+        "21 kHz (2f1 − f2, 2f2 − f1) sur le spectre ; elles doivent rester très basses.",
+        st(sine(f1, lv, 10) + sine(f2, lv, 10)), ("ccif", f1, f2, lv))
+    add("Impulsions : gauche, droite, gauche, droite (une toutes les 6 s)", "Réponse dans le temps (hors ligne) : "
+        "temps et niveau de chaque écho, ping-pong, traîne de la réverbération ; polarité absolue (impulsions "
+        "positives) ; sur la page : crête à −3 dBFS.", impulses(), ("impulses", IMP_AT, IMP_EVERY, -3), quiet=True)
+    add("Musique synthétisée sans réverbération (20 s)", "À écouter avec l'écho et la réverbération du moteur : "
+        "le fichier n'a pas de réverbération, la traîne entendue est celle du moteur ; crête −1 dBFS.",
+        music(20.0, reverb=False), ("music", "sèche"))
+    add("Repère de synchro : fin", "Bruit blanc de 1 s (autre tirage que celui du début) : avec le premier, donne "
+        "l'écart d'horloge entre le lecteur et l'ADC (recaler.py).", mark_track(marker(True)),
+        ("marker", VERSION, "fin"), quiet=True)
     add("Silence numérique (fin)", "Retour au bruit de fond : comparer avec le début (dérive, bruit du lecteur en "
         "marche).", np.zeros((int(15 * SR), 2)), ("silence",), quiet=True)
 
@@ -332,9 +384,9 @@ def id3(title, artist, album):
     return b"ID3\x03\x00\x00" + size + body
 
 
-def main(out, plan, version=1):
-    build(version)
-    name = "Bilan sonore - signaux de test" + (f" v{version}" if version > 1 else "")
+def main(out, plan):
+    build()
+    name = NAME
     parts, rows, t, keep = [], [], 0.0, []
     gap = np.zeros((int(GAP * SR), 2))
     for i, (title, read, x, check, exact) in enumerate(SEQ):
@@ -389,7 +441,7 @@ def ascii_txt(s):
     return unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode().replace('"', "'")[:80]
 
 
-def write_cue(wav, rows, name="Bilan sonore - signaux de test"):
+def write_cue(wav, rows, name=NAME):
     """Une plage par séquence (le silence qui suit reste dans la plage) ; titres en ASCII pour le CD-Text."""
     lines = ['PERFORMER "AudioPiTx"', f'TITLE "{name}"', f'FILE "{os.path.basename(wav)}" WAVE']
     for i, (t0, dur, title, read, check) in enumerate(rows, 1):
@@ -401,7 +453,6 @@ def write_cue(wav, rows, name="Bilan sonore - signaux de test"):
 
 
 if __name__ == "__main__":
-    args = [a for a in sys.argv[1:] if a != "--v2"]
-    if len(args) != 2:
+    if len(sys.argv) != 3:
         sys.exit(__doc__)
-    main(args[0], args[1], 2 if "--v2" in sys.argv else 1)
+    main(sys.argv[1], sys.argv[2])

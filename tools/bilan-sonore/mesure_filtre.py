@@ -4,10 +4,10 @@ comparé à la réponse théorique du filtre.
 
 Usage, sur le Pi, pendant que le disque tourne (plugin « Filtre résonant » activé, égaliseurs en bypass, gain
 d'entrée à 0) :
-    python3 mesure_filtre.py [DUREE_S]        disque v1 (défaut 470 : un tour de 7 min 40 s)
-    python3 mesure_filtre.py --v2 [DUREE_S]   disque v2 (paliers de 6 s ; défaut 1130 : deux tours de 9 min 25 s)
+    python3 mesure_filtre.py [DUREE_S]        (défaut 1680 : deux tours du disque de 13 min 50 s)
 
-Le script fait tourner quatre réglages du filtre, 3 s chacun (1,5 s avec le disque v2), pendant toute la durée, et relève toutes les 0,25 s
+Le script fait tourner quatre réglages du filtre, 1,5 s chacun (les quatre passent sur chaque palier de 6 s), pendant
+toute la durée, et relève toutes les 0,25 s
 les niveaux RMS d'entrée et de sortie publiés par le moteur, ainsi que la fréquence du signal (lue dans le flux
 commun). À la fin : tableau mesure / théorie par réglage et par fréquence, et réglage du filtre d'avant remis.
 Python 3 et numpy (paquet python3-numpy), lecteur du flux commun (/opt/audiopitx-plugins/lib/audiopitx_bus.py).
@@ -32,8 +32,7 @@ CONFIGS = [
     ("passe-bande 12 dB 2 kHz, résonance 50 %", dict(flt_type=2, flt_slope=0, flt_freq=2000, flt_res=50, flt_gain=0)),
     ("passe-bas 24 dB 4 kHz, résonance 100 %, -24 dB", dict(flt_type=0, flt_slope=1, flt_freq=4000, flt_res=100, flt_gain=-24)),
 ]
-SLOT, SETTLE = 3.0, 1.2           # durée de chaque réglage ; relevés ignorés après un changement (filtre établi)
-SLOT2, SETTLE2 = 1.5, 0.5         # disque v2 (paliers de 6 s) : les quatre réglages passent sur chaque palier
+SLOT, SETTLE = 1.5, 0.5           # durée de chaque réglage ; relevés ignorés après un changement (filtre établi)
 KEYS = ("flt_bypass", "flt_type", "flt_slope", "flt_freq", "flt_res", "flt_gain")
 
 
@@ -68,12 +67,7 @@ def theory(c, f, fs):
 
 
 def main():
-    global SLOT, SETTLE
-    v2 = "--v2" in sys.argv
-    args = [a for a in sys.argv[1:] if a != "--v2"]
-    if v2:
-        SLOT, SETTLE = SLOT2, SETTLE2
-    dur = float(args[0]) if args else (1130 if v2 else 470)
+    dur = float(sys.argv[1]) if len(sys.argv) > 1 else 1680
     before = {k: v for k, v in api("/api/eq").items() if k in KEYS}
     if not api("/api/eq").get("flt_on"):
         sys.exit("Plugin « Filtre résonant » non activé")
@@ -109,7 +103,9 @@ def main():
         print(f"\n{name}")
         print("   fréquence   mesure    théorie   écart   (relevés)")
         for f in TONES:
-            sel = [r for r in rows if r[0] == k and abs(r[1] - f) < 0.03 * f + 1 and r[2] > -30]
+            # paliers des deux voies seulement : ceux d'une seule voie (THD et diaphonie) ont l'autre voie muette
+            sel = [r for r in rows if r[0] == k and abs(r[1] - f) < 0.03 * f + 1 and min(r[2], r[3]) > -30
+                   and abs(r[2] - r[3]) < 3]
             if len(sel) < 3:
                 continue
             d = [((r[4] - r[2]) + (r[5] - r[3])) / 2 for r in sel]

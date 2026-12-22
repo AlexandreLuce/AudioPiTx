@@ -1,4 +1,4 @@
-"""Recale une capture du disque de test v2 (generer_bilan.py --v2) sur le fichier d'origine, par ses repères de synchro.
+"""Recale une capture du disque de test (generer_bilan.py) sur le fichier d'origine, par ses repères de synchro.
 
 Usage : python recaler.py CAPTURE.wav [PLAN.tsv]
 Pour chaque repère trouvé (début ou fin du disque, à chaque tour) : sa position dans la capture à une fraction
@@ -15,11 +15,10 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import generer_bilan as gb  # noqa: E402
 
-VERSION = 2
-# Place des repères dans le fichier v2, en trames à 44,1 kHz (generer_bilan.py --v2 : repère du début à 22 s, après
-# le silence ; celui de la fin à 542,4025 s, avant le dernier silence).
+# Place des repères dans le fichier, en trames à 44,1 kHz (generer_bilan.py : repère du début à 22 s, après le
+# silence ; celui de la fin à 810,4025 s, avant le dernier silence).
 MARK0 = 970200
-MARK_GAP = 23919952 - 970200
+MARK_GAP = 35738752 - 970200
 CHUNK_S = 20.0
 DEC = 8                              # recherche grossière à fs / 8, puis affinage à pleine fréquence
 THRESH = 0.35                        # corrélation normalisée minimale
@@ -83,7 +82,7 @@ def peak(c, i):
 
 
 def find(path):
-    tm = {k: gb.marker(VERSION, k == "fin") for k in ("début", "fin")}
+    tm = {k: gb.marker(k == "fin") for k in ("début", "fin")}
     hits, fs, T = [], None, None
     for fs, total, start, blk in read_chunks(path, CHUNK_S):
         if T is None:
@@ -126,7 +125,8 @@ def main():
         sys.exit(__doc__)
     fs, hits = find(sys.argv[1])
     if not hits:
-        sys.exit("Aucun repère : ce n'est pas une capture du disque v2 (ou le signal est trop faible ou trop abîmé).")
+        sys.exit("Aucun repère : ce n'est pas une capture de ce disque de test (ou le signal est trop faible ou trop "
+                 "abîmé).")
     print(f"capture à {fs} Hz : {len(hits)} repère(s)")
     names = ("gauche", "droite")
     for k, a, res in hits:

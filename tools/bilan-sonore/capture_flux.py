@@ -6,9 +6,9 @@ Usage : python3 capture_flux.py DUREE_S SORTIE.wav [ADRESSE]
   SORTIE « - » : PCM brut sur la sortie standard (ex. vers « flac » quand /tmp est trop petit pour un WAV).
 Journal sur la sortie d'erreur : format, une ligne toutes les 10 s, chaque trou (paquets perdus), bilan final.
 
-Un tour du disque de test (7 min 40 s) à 96 kHz / 24 bits fait 265 Mo en WAV. Sur le Pi, /tmp est souvent en
-mémoire (450 Mo sur un Pi 3) : pour plus long, passer par flac, ex.
-  python3 capture_flux.py 990 - | flac --force-raw-format --endian=little --sign=signed --channels=2 \\
+Un tour du disque de test (13 min 50 s) à 96 kHz / 24 bits fait 480 Mo en WAV. Sur le Pi, /tmp est souvent en
+mémoire (450 Mo sur un Pi 3) : passer par flac (environ 250 Mo), ex. pour un tour lancé pendant la dernière plage
+  python3 capture_flux.py 860 - | flac --force-raw-format --endian=little --sign=signed --channels=2 \\
       --bps=24 --sample-rate=96000 -o /tmp/cap.flac -
 Python 3 seul, sans module à installer.
 """

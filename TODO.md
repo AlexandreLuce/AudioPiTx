@@ -49,9 +49,13 @@ Le PCM1802 n'a pas de quartz : son horloge SCKI vient du Pi (GPIO4).
 
 Effet propre à cette carte : la gigue de l'horloge fournie par le Pi.
 
-Prêt : le disque de test v2 (`generer_bilan.py --v2`, 42 plages, 9 min 22 s), avec le J-test (raies de gigue autour
+Prêt : le disque de test (`generer_bilan.py`, 71 plages, 13 min 50 s), avec le J-test (raies de gigue autour
 de 11 025 Hz), un sinus long de 3 150 Hz (stabilité de l'horloge), des repères de synchro pour l'écart d'horloge
-sur un tour et des balayages pour la réponse impulsionnelle ; `recaler.py` recale une capture sur le fichier.
+sur un tour et des balayages pour la réponse impulsionnelle ; THD et diaphonie selon la fréquence (une voie à la
+fois, 13 fréquences de 21 Hz à 20 kHz à −6 dBFS, choisies hors des raies du secteur), intermodulation CCIF
+(19 + 20 kHz) ; impulsions et musique sans réverbération pour l'écho et la réverbération. `recaler.py` recale une
+capture sur le fichier. Essayé sur de fausses captures à 96 kHz : la page du plugin Analyse audio lit la diaphonie à
+0,4 dB près de 82 Hz à 20 kHz, et la THD de 314 Hz à 8 kHz.
 Reste à le graver et à refaire le bilan WM8782 avec lui, pour comparer les deux cartes sur le même disque.
 
 Livrable : une fiche de résultats avec la méthode, et les réglages conseillés.
@@ -260,7 +264,7 @@ Fait (plugin Écho et réverbération 1.0.0, moteur audio 2.3, page web 2.25.0, 
   l'écho, 35,2 % avec écho + réverbération ;
 - signal réel (Pi 3, sons purs du disque de test) : 1re et 2e répétitions de l'écho à 0,1 % du niveau réglé, de 4 à
   19 kHz, retard exact ; décroissance de la réverbération cohérente (0,53 s pour 0,5 s), mais imprécise sur un sinus
-  seul (battements entre modes) : à refaire sur les salves de bruit rose du disque v2 ;
+  seul (battements entre modes) : à refaire sur les salves de bruit rose et les impulsions du disque de test ;
 - page : graphique dans le temps qui suit sa largeur (texte à 11 px), préréglages publiés à plat dans le statut du
   plugin (`p1`…`p5`, `p1d`…`p5d` : le statut n'admet que des valeurs simples).
 
