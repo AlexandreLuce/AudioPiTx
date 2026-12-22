@@ -1,0 +1,64 @@
+name: Retour d'essai
+description: Vous avez essayé AudioPiTx sur votre matériel ? Racontez-nous, même si tout a marché.
+title: "[Essai] Pi … · carte …"
+labels: ["retour d'essai"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Merci ! Ces retours servent à déclarer AudioPiTx prêt pour la production (version 1.0) et à compléter la liste
+        du matériel et des lecteurs essayés.
+  - type: input
+    id: version
+    attributes:
+      label: Version d'AudioPiTx
+      description: Pied de page de la page web, par exemple « AudioPiTx 0.9.0 · page 2.17.0 »
+    validations:
+      required: true
+  - type: input
+    id: pi
+    attributes:
+      label: Raspberry Pi et système
+      placeholder: "Raspberry Pi 4 Model B 4 Go, Raspberry Pi OS Lite 64 bits"
+    validations:
+      required: true
+  - type: input
+    id: adc
+    attributes:
+      label: Carte ADC
+      description: Modèle, avec ou sans quartz, vendeur ou lien si possible
+      placeholder: "PCM1802 sans quartz (carte violette), 96 kHz / 24 bits"
+    validations:
+      required: true
+  - type: checkboxes
+    id: flux
+    attributes:
+      label: Flux utilisés
+      options:
+        - label: VBAN (Music Assistant)
+        - label: Sendspin (Music Assistant)
+        - label: DLNA
+        - label: Écoute dans le navigateur
+        - label: Appli Android Companion
+  - type: textarea
+    id: lecteurs
+    attributes:
+      label: Lecteurs et logiciels
+      description: Version de Music Assistant, modèles d'amplis, de TV, logiciels DLNA… et le format choisi
+  - type: textarea
+    id: resultat
+    attributes:
+      label: Ce qui a marché, ce qui n'a pas marché
+    validations:
+      required: true
+  - type: textarea
+    id: mesures
+    attributes:
+      label: Mesures (facultatif)
+      description: Plugin Analyse audio, égaliseur en bypass et gain à 0 dB — bruit de fond à vide, rapport signal/bruit, THD d'un sinus
+  - type: textarea
+    id: journal
+    attributes:
+      label: Journal (en cas d'erreur)
+      description: Onglet Système, ou `journalctl -u audiopitx-emitter -n 50`
+      render: text

@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Documentation (wiki)
+    url: https://github.com/AlexandreLuce/AudioPiTx/wiki
+    about: Installation, réglages, plugins, dépannage
+  - name: Appli Android Companion
+    url: https://github.com/AlexandreLuce/AudioPiTx-AndroidCompanion/issues
+    about: Problèmes et idées pour l'appli Android

@@ -1,0 +1,36 @@
+name: Problème
+description: Quelque chose ne marche pas comme prévu
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Avant d'ouvrir un ticket, consultez la page [Dépannage](https://github.com/AlexandreLuce/AudioPiTx/wiki/Dépannage).
+        **Faille de sécurité** : ne donnez pas de détail exploitable ici ; demandez un contact privé.
+  - type: input
+    id: version
+    attributes:
+      label: Version d'AudioPiTx
+      description: Pied de page de la page web, par exemple « AudioPiTx 0.9.0 · page 2.17.0 »
+    validations:
+      required: true
+  - type: input
+    id: materiel
+    attributes:
+      label: Raspberry Pi, système et carte ADC
+      placeholder: "Raspberry Pi 3 B, 64 bits, WM8782 avec quartz"
+    validations:
+      required: true
+  - type: textarea
+    id: probleme
+    attributes:
+      label: Ce qui se passe
+      description: Ce que vous avez fait, ce que vous attendiez, ce qui s'est passé
+    validations:
+      required: true
+  - type: textarea
+    id: journal
+    attributes:
+      label: Journal
+      description: Onglet Système (journal de l'émetteur), onglet Plugins (journal du plugin), ou `journalctl -u <service> -n 50`
+      render: text

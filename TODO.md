@@ -12,7 +12,7 @@ essayé par d'autres sur diverses configurations. D'ici là, les versions sont n
 - [ ] **4. Intégration du protocole Snapcast**
 - [ ] **5. Plugin filtre résonant**
 - [ ] **6. Plugin émetteur infrarouge**
-- [ ] **7. Wiki de documentation**
+- [x] **7. Wiki de documentation**
 - [ ] **8. Stockage externe pour le plugin Enregistreur**
 
 ---
@@ -77,15 +77,18 @@ Prévoir l'apprentissage ou la saisie des codes de la télécommande.
 
 ## 7. Wiki de documentation
 
-Le README dépasse 1 000 lignes. Il faut répartir la documentation dans un wiki GitHub :
-- installation et matériel (branchements, cartes ADC) ;
-- page web et réglages ;
-- chaque flux (VBAN, Sendspin, DLNA, Snapcast) ;
-- chaque plugin ;
-- écrire un plugin (SDK) ;
-- dépannage, sécurité, résultats des mesures.
+Fait : la documentation est dans le [wiki](https://github.com/AlexandreLuce/AudioPiTx/wiki), en cinq parties :
+- **Démarrer** : démarrage rapide pas à pas, matériel et comparatif des cartes ADC, branchements, installation ;
+- **Utiliser** : page web, égaliseur, Wi-Fi, sauvegarde et entretien, sécurité, appli Android ;
+- **Flux** : VBAN, Sendspin, DLNA ;
+- **Plugins** : une page par plugin, écrire un plugin (SDK) ;
+- **Aide et projet** : dépannage par thème, questions fréquentes, glossaire, mesures, fonctionnement interne et
+  API, participer.
 
-Le README restera une présentation courte qui renvoie au wiki.
+Le README est devenu une présentation (points forts, formats, images) avec le sommaire du wiki. Formulaires de
+tickets « Retour d'essai » et « Problème » ajoutés au dépôt.
+
+Reste : la page Snapcast, avec le chantier 4.
 
 ## 8. Stockage externe pour le plugin Enregistreur
 
