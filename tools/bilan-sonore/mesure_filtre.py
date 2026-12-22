@@ -2,11 +2,12 @@
 fréquence », sinus de 20 Hz à 19 kHz) : écart entre le niveau d'entrée et le niveau de sortie du moteur audio,
 comparé à la réponse théorique du filtre.
 
-Usage, sur le Pi, pendant que le disque tourne (un tour : 7 min 40 s ; plugin « Filtre résonant » activé,
-égaliseurs en bypass, gain d'entrée à 0) :
-    python3 mesure_filtre.py [DUREE_S]        (défaut 470 : un tour complet)
+Usage, sur le Pi, pendant que le disque tourne (plugin « Filtre résonant » activé, égaliseurs en bypass, gain
+d'entrée à 0) :
+    python3 mesure_filtre.py [DUREE_S]        disque v1 (défaut 470 : un tour de 7 min 40 s)
+    python3 mesure_filtre.py --v2 [DUREE_S]   disque v2 (paliers de 6 s ; défaut 1130 : deux tours de 9 min 25 s)
 
-Le script fait tourner quatre réglages du filtre, 3 s chacun, pendant toute la durée, et relève toutes les 0,25 s
+Le script fait tourner quatre réglages du filtre, 3 s chacun (1,5 s avec le disque v2), pendant toute la durée, et relève toutes les 0,25 s
 les niveaux RMS d'entrée et de sortie publiés par le moteur, ainsi que la fréquence du signal (lue dans le flux
 commun). À la fin : tableau mesure / théorie par réglage et par fréquence, et réglage du filtre d'avant remis.
 Python 3 et numpy (paquet python3-numpy), lecteur du flux commun (/opt/audiopitx-plugins/lib/audiopitx_bus.py).
@@ -32,6 +33,7 @@ CONFIGS = [
     ("passe-bas 24 dB 4 kHz, résonance 100 %, -24 dB", dict(flt_type=0, flt_slope=1, flt_freq=4000, flt_res=100, flt_gain=-24)),
 ]
 SLOT, SETTLE = 3.0, 1.2           # durée de chaque réglage ; relevés ignorés après un changement (filtre établi)
+SLOT2, SETTLE2 = 1.5, 0.5         # disque v2 (paliers de 6 s) : les quatre réglages passent sur chaque palier
 KEYS = ("flt_bypass", "flt_type", "flt_slope", "flt_freq", "flt_res", "flt_gain")
 
 
@@ -66,7 +68,12 @@ def theory(c, f, fs):
 
 
 def main():
-    dur = float(sys.argv[1]) if len(sys.argv) > 1 else 470
+    global SLOT, SETTLE
+    v2 = "--v2" in sys.argv
+    args = [a for a in sys.argv[1:] if a != "--v2"]
+    if v2:
+        SLOT, SETTLE = SLOT2, SETTLE2
+    dur = float(args[0]) if args else (1130 if v2 else 470)
     before = {k: v for k, v in api("/api/eq").items() if k in KEYS}
     if not api("/api/eq").get("flt_on"):
         sys.exit("Plugin « Filtre résonant » non activé")

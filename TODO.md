@@ -49,6 +49,11 @@ Le PCM1802 n'a pas de quartz : son horloge SCKI vient du Pi (GPIO4).
 
 Effet propre à cette carte : la gigue de l'horloge fournie par le Pi.
 
+Prêt : le disque de test v2 (`generer_bilan.py --v2`, 42 plages, 9 min 22 s), avec le J-test (raies de gigue autour
+de 11 025 Hz), un sinus long de 3 150 Hz (stabilité de l'horloge), des repères de synchro pour l'écart d'horloge
+sur un tour et des balayages pour la réponse impulsionnelle ; `recaler.py` recale une capture sur le fichier.
+Reste à le graver et à refaire le bilan WM8782 avec lui, pour comparer les deux cartes sur le même disque.
+
 Livrable : une fiche de résultats avec la méthode, et les réglages conseillés.
 
 ## 3. Analyse des performances audio : carte ADC WM8782
