@@ -1,0 +1,41 @@
+{
+  "id": "ir",
+  "name": "Télécommande infrarouge",
+  "version": "1.0.0",
+  "author": "AudioPiTx",
+  "description": "Pilote l'ampli, le préampli ou le lecteur CD par une LED infrarouge (broche 32) : codes de 14 marques (Yamaha, Marantz, Sony, Pioneer, Denon…), apprentissage avec un récepteur, allumage quand le son arrive et extinction après un silence, entités Home Assistant (MQTT). Sa page « Télécommande » rassemble les touches.",
+  "exec": ["python3", "main.py"],
+  "groups": ["video"],
+  "hardware": {"ir-tx": {}, "ir-rx": {"pin": "RX_GPIO"}},
+  "web_port": "WEB_PORT",
+  "settings": [
+    {"key": "RX_GPIO", "label": "Récepteur infrarouge (apprentissage)", "type": "select", "default": "off",
+     "options": [["off", "Aucun"], ["27", "GPIO27 · broche 13"], ["22", "GPIO22 · broche 15"],
+                 ["23", "GPIO23 · broche 16"], ["24", "GPIO24 · broche 18"], ["25", "GPIO25 · broche 22"],
+                 ["5", "GPIO5 · broche 29"], ["6", "GPIO6 · broche 31"], ["16", "GPIO16 · broche 36"],
+                 ["17", "GPIO17 · broche 11"], ["26", "GPIO26 · broche 37"]],
+     "help": "Module TSOP38238, VS1838B… alimenté en 3,3 V (jamais 5 V). La LED est toujours sur GPIO12, broche 32"},
+    {"key": "THRESHOLD_DB", "label": "Seuil de présence du son (dBFS)", "type": "number", "min": -90, "max": -10,
+     "step": 1, "default": -50, "help": "Au-dessus du bruit de fond de la source à l'arrêt"},
+    {"key": "ON_DELAY", "label": "Séquence « son présent » après (s)", "type": "number", "min": 0, "max": 60,
+     "step": 0.5, "default": 2, "help": "Évite de réagir à un bruit bref"},
+    {"key": "OFF_DELAY", "label": "Séquence « silence » après (s)", "type": "number", "min": 10, "max": 7200,
+     "step": 1, "default": 600, "help": "Les blancs entre deux morceaux ou deux faces ne comptent pas"},
+    {"key": "MQTT_HOST", "label": "Broker MQTT de Home Assistant", "type": "text", "maxlength": 120,
+     "help": "Adresse du broker (Mosquitto), par exemple homeassistant.local ; vide : pas de Home Assistant par MQTT"},
+    {"key": "MQTT_PORT", "label": "Port MQTT", "type": "number", "min": 1, "max": 65535, "step": 1, "default": 1883},
+    {"key": "MQTT_USER", "label": "Utilisateur MQTT", "type": "text", "maxlength": 100},
+    {"key": "MQTT_PASSWORD", "label": "Mot de passe MQTT", "type": "password", "maxlength": 200},
+    {"key": "HA_NAME", "label": "Nom dans Home Assistant", "type": "text", "default": "AudioPiTx", "maxlength": 60},
+    {"key": "HA_PREFIX", "label": "Préfixe de découverte MQTT", "type": "text", "default": "homeassistant",
+     "maxlength": 60, "help": "Celui de l'intégration MQTT de Home Assistant (homeassistant par défaut)"},
+    {"key": "WEB_PORT", "label": "Port de la page Télécommande", "type": "number", "min": 1024, "max": 65535,
+     "step": 1, "default": 8943}
+  ],
+  "actions": [
+    {"id": "run_on", "label": "Séquence « son présent »"},
+    {"id": "run_off", "label": "Séquence « silence »"},
+    {"id": "auto_off", "label": "Suspendre l'automatique"},
+    {"id": "auto_on", "label": "Reprendre l'automatique"}
+  ]
+}

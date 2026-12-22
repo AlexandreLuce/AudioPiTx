@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Télécommande · AudioPiTx</title>
+<style>
+:root{--bg:#0a0f1c;--card:rgba(19,27,44,.84);--card2:rgba(255,255,255,.035);--line:rgba(255,255,255,.08);--text:#e8ecf4;--muted:#8a94a8;--faint:#5d677c;
+  --acc:#fb7185;--acc2:#f97316;--in:#38bdf8;--vol:#a78bfa;--tr:#2dd4bf;--ok:#22c55e;--warn:#f59e0b;--bad:#ef4444;--mono:ui-monospace,"Cascadia Mono",Consolas,monospace}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--text);
+  background:radial-gradient(1200px 600px at 10% -10%,rgba(251,113,133,.10),transparent 60%),radial-gradient(900px 500px at 100% 0,rgba(249,115,22,.08),transparent 60%),var(--bg);min-height:100vh}
+header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;max-width:1240px;margin:0 auto;padding:20px 16px 4px}
+.logo{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;flex:none;background:linear-gradient(135deg,var(--acc),var(--acc2));box-shadow:0 6px 24px rgba(251,113,133,.25)}
+.logo svg{width:26px;height:26px}
+h1{font-size:21px;margin:0;font-weight:800}h1 span{background:linear-gradient(135deg,var(--acc),var(--acc2));-webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{color:var(--muted);font-size:13px}
+.tools{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.pill{display:inline-flex;align-items:center;gap:7px;padding:6px 11px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-size:13px;white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--muted);flex:none}.dot.ok{background:var(--ok);box-shadow:0 0 8px var(--ok)}.dot.warn{background:var(--warn);box-shadow:0 0 8px var(--warn)}.dot.bad{background:var(--bad);box-shadow:0 0 8px var(--bad)}.dot.tx{background:var(--acc);box-shadow:0 0 10px var(--acc)}
+.btn{font:inherit;font-size:13px;font-weight:600;color:var(--text);background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:10px;padding:6px 11px;cursor:pointer;transition:.2s;white-space:nowrap}
+.btn:hover{border-color:var(--acc);background:rgba(251,113,133,.1)}.btn:disabled{opacity:.45;cursor:default}
+.btn.pri{background:linear-gradient(135deg,var(--acc),var(--acc2));border-color:transparent;color:#1a0b10}
+.btn.sm{font-size:12px;padding:4px 9px}.btn.danger{border-color:rgba(239,68,68,.45);color:#fca5a5}.btn.on{border-color:var(--acc);color:var(--acc)}
+a{color:var(--acc)}
+main{max-width:1240px;margin:0 auto;padding:10px 16px 36px;display:grid;grid-template-columns:minmax(0,1.55fr) minmax(320px,1fr);gap:16px;align-items:start}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+.col{display:grid;gap:16px;min-width:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px 20px;backdrop-filter:blur(8px);min-width:0}
+.chead{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:1.2px;color:var(--muted);margin:0;font-weight:600}
+h2 small{margin-left:8px;text-transform:none;letter-spacing:0;font:500 12px var(--mono);color:var(--faint)}
+.hint{font-size:12.5px;color:var(--muted);margin:10px 0 0}
+.banner{grid-column:1/-1;display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:11px 16px;border-radius:14px;border:1px solid;font-size:14px}
+.banner.err{background:rgba(239,68,68,.12);border-color:rgba(239,68,68,.4);color:#fca5a5}
+.banner.learn{background:rgba(251,113,133,.12);border-color:rgba(251,113,133,.45);color:#fecdd3;animation:pulse 1.6s infinite}
+@keyframes pulse{50%{border-color:rgba(251,113,133,.95)}}
+/* télécommandes */
+.remote{position:relative;overflow:hidden}
+.remote::before{content:"";position:absolute;inset:0 0 auto;height:3px;background:linear-gradient(90deg,var(--acc),var(--acc2));opacity:.75}
+.rname{font-size:17px;font-weight:750;margin:0}
+.rmeta{font-size:12px;color:var(--faint);margin-top:2px}
+.badge{display:inline-block;font:600 11px system-ui;padding:2px 7px;border-radius:999px;border:1px solid rgba(245,158,11,.45);color:#fcd34d;margin-left:6px;vertical-align:2px}
+.grp{margin-top:14px}
+.grp h3{margin:0 0 8px;font:600 11px system-ui;letter-spacing:.12em;text-transform:uppercase;color:var(--faint)}
+.keys{display:flex;flex-wrap:wrap;gap:8px}
+.key{position:relative;font:inherit;font-size:13.5px;font-weight:650;color:var(--text);background:linear-gradient(160deg,#283247,#151c2a);border:1px solid var(--line);border-radius:13px;
+  padding:10px 14px;min-width:64px;cursor:pointer;box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 4px 12px rgba(0,0,0,.35);transition:transform .08s,box-shadow .15s,border-color .15s;user-select:none;touch-action:none}
+.key:hover{border-color:rgba(255,255,255,.2)}
+.key:active,.key.hot{transform:translateY(1px) scale(.98);box-shadow:0 0 20px rgba(251,113,133,.55);border-color:var(--acc)}
+.key.power{border-radius:999px;min-width:0;padding:10px 16px;color:#fecdd3}.key.power svg{width:16px;height:16px;vertical-align:-3px;margin-right:5px}
+.key.volume{color:#ddd6fe}.key.input{color:#bae6fd}.key.transport{color:#99f6e4}
+.key.sel{border-color:var(--in);box-shadow:0 0 0 1px var(--in) inset}
+.key .ed{position:absolute;top:-7px;right:-7px;display:none;gap:3px}
+.editing .key .ed{display:flex}
+.ed b{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:11px;background:#111827;border:1px solid var(--line);cursor:pointer}
+.ed b:hover{border-color:var(--acc)}
+.empty{color:var(--faint);font-size:13.5px;padding:8px 0}
+.addcard{display:grid;place-items:center;text-align:center;border-style:dashed;color:var(--muted);cursor:pointer;min-height:120px}
+.addcard:hover{border-color:var(--acc);color:var(--text)}
+.addcard b{font-size:28px;line-height:1;color:var(--acc)}
+/* tableaux, formulaires */
+table{width:100%;border-collapse:collapse;font-size:13px}
+td{padding:6px 4px;border-bottom:1px solid var(--line);vertical-align:top}
+td.t{font:12px var(--mono);color:var(--faint);white-space:nowrap}
+td.o{color:var(--faint);font-size:12px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:13px}.kv span{color:var(--muted)}
+.ok{color:var(--ok)}.warn{color:#fcd34d}.bad{color:#fca5a5}
+input,select,textarea{font:inherit;font-size:13.5px;color:var(--text);background:#0b111d;border:1px solid var(--line);border-radius:9px;padding:7px 9px;min-width:0}
+textarea{width:100%;font:12.5px var(--mono);min-height:90px}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--acc)}
+label.f{display:grid;gap:4px;font-size:12px;color:var(--muted)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:end}
+.steps{display:grid;gap:6px;margin-top:8px}
+.step{display:flex;gap:6px;align-items:center}.step select{flex:1}.step input{width:72px}
+.seq{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.seq h3{margin:0;font-size:14px}
+.code{font:12.5px var(--mono);color:var(--acc2)}
+pre{font:12px/1.5 var(--mono);background:#0b111d;border:1px solid var(--line);border-radius:10px;padding:10px;overflow:auto;color:#cbd5e1;white-space:pre}
+/* fenêtres */
+dialog{background:#111827;color:var(--text);border:1px solid var(--line);border-radius:18px;padding:0;width:min(620px,94vw);box-shadow:0 30px 80px rgba(0,0,0,.6)}
+dialog::backdrop{background:rgba(3,6,12,.7);backdrop-filter:blur(3px)}
+.dh{display:flex;justify-content:space-between;align-items:center;padding:16px 20px 0}.dh h2{color:var(--text);font-size:15px;letter-spacing:.04em}
+.db{padding:14px 20px;display:grid;gap:12px}
+.df{display:flex;justify-content:flex-end;gap:8px;padding:0 20px 18px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}.tabs .btn.on{background:rgba(251,113,133,.14)}
+.box{border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--card2)}
+.libl{display:grid;gap:6px;max-height:260px;overflow:auto}
+.libi{display:flex;justify-content:space-between;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;cursor:pointer}
+.libi:hover,.libi.on{border-color:var(--acc);background:rgba(251,113,133,.08)}
+.libi small{color:var(--faint)}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#111827;border:1px solid var(--line);border-radius:12px;padding:10px 16px;font-size:14px;box-shadow:0 16px 40px rgba(0,0,0,.5);z-index:50;max-width:92vw}
+.toast.err{border-color:rgba(239,68,68,.6);color:#fca5a5}
+footer{max-width:1240px;margin:0 auto;padding:0 16px 30px;color:var(--faint);font-size:12px}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#1a0b10" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="7" width="10" height="15" rx="3"/><circle cx="12" cy="11.5" r="1.6"/><path d="M10 16h4M10 19h4M8.5 4.5a5 5 0 0 1 7 0M6.5 2.5a8 8 0 0 1 11 0"/></svg></div>
+  <div><h1><span>Télécommande</span> infrarouge</h1><div class="sub" id="sub">AudioPiTx</div></div>
+  <div class="tools">
+    <span class="pill" id="pTx" title="LED infrarouge (GPIO12, broche 32)"><i class="dot"></i><span>Émetteur</span></span>
+    <span class="pill" id="pRx" title="Récepteur infrarouge (apprentissage)"><i class="dot"></i><span>Récepteur</span></span>
+    <span class="pill" id="pSnd" title="Son sur l'entrée ligne"><i class="dot"></i><span>Son</span></span>
+    <span class="pill" id="pHa" title="Home Assistant (MQTT)"><i class="dot"></i><span>Home Assistant</span></span>
+  </div>
+</header>
+<main>
+  <div class="banner err" id="bErr" hidden></div>
+  <div class="banner learn" id="bLearn" hidden></div>
+  <div class="col" id="remotes"></div>
+  <div class="col">
+    <section class="card">
+      <div class="chead"><h2>Automatique</h2><button class="btn sm" id="autoBtn" type="button">…</button></div>
+      <div class="kv" id="autoKv"></div>
+      <div class="seq"><div class="chead" style="margin:0"><h3>Quand le son arrive</h3><button class="btn sm" type="button" data-run="on">Lancer</button></div><div class="steps" id="seqOn"></div>
+        <div class="row" style="margin-top:6px"><button class="btn sm" type="button" data-add="on">+ Touche</button><button class="btn sm" type="button" data-wait="on">+ Attente</button></div></div>
+      <div class="seq"><div class="chead" style="margin:0"><h3>Après un silence</h3><button class="btn sm" type="button" data-run="off">Lancer</button></div><div class="steps" id="seqOff"></div>
+        <div class="row" style="margin-top:6px"><button class="btn sm" type="button" data-add="off">+ Touche</button><button class="btn sm" type="button" data-wait="off">+ Attente</button></div></div>
+      <p class="hint" id="seqWarn" hidden></p>
+      <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn pri" id="seqSave" type="button" disabled>Enregistrer les séquences</button></div>
+      <p class="hint">Seuil et délais : réglages du plugin (page web d'AudioPiTx, onglet Plugins). Une touche « Marche / veille » bascule : si l'appareil est déjà allumé, elle l'éteint. Préférez « Marche » et « Veille » quand l'appareil les a.</p>
+    </section>
+    <section class="card">
+      <div class="chead"><h2>Activité</h2><small class="sub" id="sentKv"></small></div>
+      <table id="hist"></table>
+      <div id="rxLast"></div>
+    </section>
+    <section class="card">
+      <div class="chead"><h2>Home Assistant</h2></div>
+      <div class="kv" id="haKv"></div>
+      <p class="hint">Par MQTT, chaque appareil apparaît tout seul dans Home Assistant : un bouton par touche, la liste des entrées, un interrupteur Marche (s'il a les touches Marche et Veille), et les entités « Son présent » et « Allumage automatique ». Les touches reçues par le récepteur sont publiées sur <span class="code" id="haRecv"></span>.</p>
+      <details><summary class="hint" style="cursor:pointer">Sans MQTT : commande REST</summary><pre id="haRest"></pre></details>
+    </section>
+    <section class="card">
+      <div class="chead"><h2>Sauvegarde</h2></div>
+      <div class="row"><a class="btn sm" href="api/export" download>Exporter (JSON)</a><label class="btn sm">Importer…<input type="file" id="imp" accept=".json,application/json" hidden></label></div>
+      <p class="hint">Les appareils, touches apprises et séquences sont gardés sur le Pi ; la sauvegarde de la page web ne les contient pas.</p>
+    </section>
+  </div>
+</main>
+<footer id="foot"></footer>
+
+<dialog id="dAdd"><form method="dialog">
+  <div class="dh"><h2>Ajouter un appareil</h2><button class="btn sm" value="cancel">✕</button></div>
+  <div class="db">
+    <div class="tabs"><button class="btn sm on" type="button" data-tab="lib">Bibliothèque</button><button class="btn sm" type="button" data-tab="blank">Appareil vide (apprentissage, codes)</button></div>
+    <div data-pane="lib" class="db" style="padding:0">
+      <label class="f">Marque<select id="aBrand"></select></label>
+      <div class="libl" id="aList"></div>
+    </div>
+    <label class="f">Nom de l'appareil<input id="aName" maxlength="40" placeholder="Ampli du salon"></label>
+    <p class="hint" style="margin:0">Testez chaque touche : les codes d'une marque restent les mêmes d'un modèle à l'autre pendant des années, mais pas toujours. Une touche qui ne marche pas s'apprend depuis la vraie télécommande.</p>
+  </div>
+  <div class="df"><button class="btn" value="cancel">Annuler</button><button class="btn pri" type="button" id="aOk">Ajouter</button></div>
+</form></dialog>
+
+<dialog id="dKey"><form method="dialog">
+  <div class="dh"><h2 id="kTitle">Touche</h2><button class="btn sm" value="cancel">✕</button></div>
+  <div class="db">
+    <div class="row"><label class="f" style="flex:1">Rôle<select id="kRole"></select></label><label class="f" style="flex:1">Nom affiché<input id="kLabel" maxlength="40"></label></div>
+    <div class="tabs" id="kTabs"><button class="btn sm on" type="button" data-src="learn">Apprendre</button><button class="btn sm" type="button" data-src="lib">Bibliothèque</button><button class="btn sm" type="button" data-src="code">Protocole</button><button class="btn sm" type="button" data-src="pronto">Pronto</button></div>
+    <div class="box" data-srcp="learn"><div id="kLearn"></div></div>
+    <div class="box" data-srcp="lib" hidden><div class="row"><label class="f" style="flex:1">Appareil<select id="kLibDev"></select></label><label class="f" style="flex:1">Touche<select id="kLibKey"></select></label></div></div>
+    <div class="box" data-srcp="code" hidden><div class="row">
+      <label class="f">Protocole<select id="kP"></select></label><label class="f">Appareil (D)<input id="kD" type="number" min="0" style="width:90px"></label>
+      <label class="f">Sous-appareil (S)<input id="kS" type="number" min="-1" style="width:90px" placeholder="-1"></label><label class="f">Fonction (F)<input id="kF" type="number" min="0" style="width:90px"></label></div>
+      <p class="hint">Notation des bases IRDB et IrScrutinizer. S = −1 : valeur par défaut du protocole.</p></div>
+    <div class="box" data-srcp="pronto" hidden><textarea id="kPronto" placeholder="0000 006D 0022 0002 0157 00AC 0015 0016 …"></textarea><p class="hint">Code Pronto (hexadécimal) des notices et de Remote Central : formats 0000, 5000, 5001, 6000, 900A.</p></div>
+    <div class="kv"><span>Code</span><b class="code" id="kCode">—</b></div>
+  </div>
+  <div class="df"><button class="btn" type="button" id="kTest">Tester</button><button class="btn" value="cancel">Annuler</button><button class="btn pri" type="button" id="kOk">Enregistrer</button></div>
+</form></dialog>
+
+<script>
+"use strict";
+const $ = (s, el = document) => el.querySelector(s), $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const nf = (x, n = 0) => x.toFixed(n).replace(".", ",").replace("-", "−");
+let ST = null, LIB = null, confSig = "", seqSig = "", editing = new Set(), seqDirty = false, seq = {on: [], off: []};
+const KIND = {power: "Alimentation", volume: "Volume", input: "Entrées", transport: "Lecture", other: "Autres"};
+const PROTO = {nec1: "NEC", nec2: "NEC (trame répétée)", necx1: "NECx (Samsung)", necx2: "NECx (trame répétée)", pioneer: "Pioneer",
+  sony12: "Sony 12 bits", sony15: "Sony 15 bits", sony20: "Sony 20 bits", rc5: "Philips RC5", rc5x: "Philips RC5 étendu", rc6: "Philips RC6",
+  denon: "Denon / Sharp", "denon-k": "Denon (Kaseikyo)", panasonic: "Panasonic / Technics", jvc: "JVC"};
+const POWER_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 3v9"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/></svg>';
+
+function toast(msg, err) {
+  const t = document.createElement("div");
+  t.className = "toast" + (err ? " err" : "");
+  t.textContent = msg;
+  document.body.append(t);
+  setTimeout(() => t.remove(), err ? 5000 : 2200);
+}
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} : {method: "POST", headers: {"Content-Type": "application/json", "X-IR": "1"}, body: JSON.stringify(body)});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || "HTTP " + r.status);
+  return j;
+}
+function codeText(c) {
+  if (!c) return "—";
+  if (c.p === "raw") return `relevé brut, ${c.t.length} durées, ${nf(c.hz / 1000, 1)} kHz`;
+  return `${PROTO[c.p] || c.p} ${c.d}${c.s >= 0 ? "." + c.s : ""}.${c.f}`;
+}
+function pill(id, cls, text, title) {
+  const p = $(id);
+  $(".dot", p).className = "dot " + cls;
+  $("span", p).textContent = text;
+  if (title) p.title = title;
+}
+
+/* ---------- envoi ---------- */
+async function send(dev, key) {
+  try { await api("api/send", {device: dev, key, origin: "page"}); } catch (e) { toast("Envoi refusé : " + e.message, true); }
+}
+function holdable(btn, dev, key) {                         // volume : répétition tant que la touche est pressée
+  let t1 = null, t2 = null, stopAt = 0;
+  const stop = () => { clearTimeout(t1); clearInterval(t2); t1 = t2 = null; btn.classList.remove("hot"); };
+  btn.addEventListener("pointerdown", e => {
+    if (e.button || btn.closest(".editing")) return;
+    btn.setPointerCapture(e.pointerId);
+    btn.classList.add("hot");
+    send(dev, key);
+    stopAt = Date.now() + 15000;
+    t1 = setTimeout(() => { t2 = setInterval(() => { if (Date.now() > stopAt) return stop(); send(dev, key); }, 220); }, 450);
+  });
+  ["pointerup", "pointercancel", "lostpointercapture"].forEach(ev => btn.addEventListener(ev, stop));
+}
+
+/* ---------- télécommandes ---------- */
+function renderRemotes() {
+  const c = ST.conf, box = $("#remotes");
+  box.innerHTML = "";
+  for (const d of c.devices) {
+    const lib = LIB && LIB.devices.find(x => x.id === d.lib);
+    const el = document.createElement("section");
+    el.className = "card remote" + (editing.has(d.id) ? " editing" : "");
+    const groups = Object.keys(KIND).map(k => [k, d.keys.filter(x => x.kind === k)]).filter(([, l]) => l.length);
+    el.innerHTML = `<div class="chead"><div><p class="rname">${esc(d.name)}${lib && lib.verify ? '<span class="badge" title="Codes d\'une seule source, non recoupés : à tester">codes à vérifier</span>' : ""}</p>
+        <div class="rmeta">${esc(lib ? lib.name + " · " + lib.models : "appareil appris ou saisi")} · ${d.keys.length} touche${d.keys.length > 1 ? "s" : ""}</div></div>
+      <div class="row"><button class="btn sm" data-a="edit">${editing.has(d.id) ? "Terminer" : "Modifier"}</button>
+        ${editing.has(d.id) ? `<button class="btn sm" data-a="addkey">+ Touche</button><button class="btn sm" data-a="rename">Renommer</button><button class="btn sm" data-a="up" title="Monter">↑</button><button class="btn sm" data-a="down" title="Descendre">↓</button><button class="btn sm danger" data-a="del">Supprimer</button>` : ""}</div></div>
+      ${groups.length ? groups.map(([k, l]) => `<div class="grp"><h3>${KIND[k]}</h3><div class="keys">${l.map(x => `<button class="key ${k}${k === "input" && c.input[d.id] === x.id ? " sel" : ""}" type="button" data-key="${esc(x.id)}" title="${esc(codeText(x.code))}">${x.id.startsWith("power") ? POWER_SVG : ""}${esc(x.label)}<span class="ed"><b data-e="edit" title="Modifier">✎</b><b data-e="del" title="Retirer">✕</b></span></button>`).join("")}</div></div>`).join("")
+        : `<p class="empty">Aucune touche : « Modifier » puis « + Touche » (apprentissage, bibliothèque, code).</p>`}`;
+    $$(".key", el).forEach(b => {
+      const k = d.keys.find(x => x.id === b.dataset.key);
+      const hold = k.kind === "volume" && k.id !== "mute";   // envoyée à l'appui, répétée tant qu'on appuie
+      if (hold) holdable(b, d.id, k.id);
+      b.addEventListener("click", e => {
+        const ed = e.target.closest("[data-e]");
+        if (ed) { e.stopPropagation(); return ed.dataset.e === "edit" ? openKey(d, k) : delKey(d, k); }
+        if (el.classList.contains("editing")) return openKey(d, k);
+        if (hold) return;
+        b.classList.add("hot"); setTimeout(() => b.classList.remove("hot"), 180);
+        send(d.id, k.id);
+      });
+    });
+    $$("[data-a]", el).forEach(b => b.onclick = () => devAction(d, b.dataset.a));
+    box.append(el);
+  }
+  const add = document.createElement("section");
+  add.className = "card addcard";
+  add.innerHTML = `<div><b>+</b><div>Ajouter un appareil</div><small class="sub">ampli, préampli, lecteur CD… de la bibliothèque, ou appris</small></div>`;
+  add.onclick = openAdd;
+  box.append(add);
+}
+async function devAction(d, a) {
+  try {
+    if (a === "edit") { editing.has(d.id) ? editing.delete(d.id) : editing.add(d.id); return renderRemotes(); }
+    if (a === "addkey") return openKey(d, null);
+    if (a === "rename") {
+      const n = prompt("Nom de l'appareil", d.name);
+      if (n && n.trim()) await api("api/config", {action: "rename_device", device: d.id, name: n.trim()});
+    }
+    if (a === "up" || a === "down") await api("api/config", {action: "move_device", device: d.id, dir: a});
+    if (a === "del" && confirm(`Supprimer « ${d.name} » et ses ${d.keys.length} touches ?`)) await api("api/config", {action: "delete_device", device: d.id});
+    poll();
+  } catch (e) { toast(e.message, true); }
+}
+async function delKey(d, k) {
+  if (!confirm(`Retirer la touche « ${k.label} » ?`)) return;
+  try { await api("api/config", {action: "delete_key", device: d.id, key: k.id}); poll(); } catch (e) { toast(e.message, true); }
+}
+
+/* ---------- ajout d'un appareil ---------- */
+let addTab = "lib", addSel = null;
+function openAdd() {
+  const brands = [...new Set(LIB.devices.map(d => d.brand))].sort((a, b) => a.localeCompare(b));
+  $("#aBrand").innerHTML = brands.map(b => `<option>${esc(b)}</option>`).join("");
+  addSel = null;
+  $("#aName").value = "";
+  showAddList();
+  $("#dAdd").showModal();
+}
+function showAddList() {
+  const b = $("#aBrand").value;
+  $("#aList").innerHTML = LIB.devices.filter(d => d.brand === b).map(d => `<div class="libi${addSel === d.id ? " on" : ""}" data-id="${esc(d.id)}"><div><b>${esc(d.name)}</b>${d.verify ? '<span class="badge">à vérifier</span>' : ""}<br><small>${esc(d.models)}</small></div><small>${d.keys.length} touches</small></div>`).join("");
+  $$(".libi", $("#aList")).forEach(x => x.onclick = () => { addSel = x.dataset.id; const d = LIB.devices.find(y => y.id === addSel); if (!$("#aName").dataset.typed) $("#aName").value = d.name; showAddList(); });
+}
+$("#aBrand").onchange = () => { addSel = null; showAddList(); };
+$("#aName").oninput = () => { $("#aName").dataset.typed = $("#aName").value ? "1" : ""; };
+$$("#dAdd [data-tab]").forEach(b => b.onclick = () => {
+  addTab = b.dataset.tab;
+  $$("#dAdd [data-tab]").forEach(x => x.classList.toggle("on", x === b));
+  $("#dAdd [data-pane=lib]").hidden = addTab !== "lib";
+});
+$("#aOk").onclick = async () => {
+  try {
+    if (addTab === "lib" && !addSel) throw new Error("choisir un appareil dans la liste");
+    const r = await api("api/config", {action: "add_device", lib: addTab === "lib" ? addSel : "", name: $("#aName").value.trim()});
+    $("#dAdd").close();
+    $("#aName").dataset.typed = "";
+    if (addTab !== "lib") editing.add(r.device);
+    toast("Appareil ajouté");
+    poll();
+  } catch (e) { toast(e.message, true); }
+};
+
+/* ---------- touche : apprentissage, bibliothèque, code, Pronto ---------- */
+let kDev = null, kOld = null, kSrc = "learn", kLearned = null, kMatch = [], learnMine = false;
+function roleOptions(sel) {
+  const ks = LIB.keys, used = new Set(kDev.keys.map(k => k.id));
+  const opt = Object.entries(ks).filter(([id]) => id === sel || !used.has(id)).map(([id, k]) => `<option value="${id}"${id === sel ? " selected" : ""}>${esc(k.label)} · ${KIND[k.kind].toLowerCase()}</option>`);
+  return opt.join("") + `<option value="input"${sel === "input" ? " selected" : ""}>Autre entrée (nom libre)</option><option value="other"${sel === "other" ? " selected" : ""}>Autre touche (nom libre)</option>`;
+}
+function openKey(d, k) {
+  kDev = d; kOld = k; kLearned = null; kMatch = [];
+  learnMine = false;                                        // résultat d'un apprentissage précédent : ignoré
+  const role = k ? (LIB.keys[k.id] ? k.id : k.kind === "input" ? "input" : "other") : Object.keys(LIB.keys).find(id => !d.keys.some(x => x.id === id)) || "other";
+  $("#kTitle").textContent = k ? `Touche « ${k.label} »` : `Nouvelle touche · ${d.name}`;
+  $("#kRole").innerHTML = roleOptions(role);
+  $("#kLabel").value = k ? k.label : (LIB.keys[role] ? LIB.keys[role].label : "");
+  $("#kP").innerHTML = Object.entries(PROTO).map(([p, l]) => `<option value="${p}">${esc(l)}</option>`).join("");
+  const lib = LIB.devices.filter(x => x.brand === (d.brand || (LIB.devices.find(y => y.id === d.lib) || {}).brand)).concat(LIB.devices);
+  $("#kLibDev").innerHTML = [...new Map(lib.map(x => [x.id, x])).values()].map(x => `<option value="${esc(x.id)}">${esc(x.name)} (${esc(x.models)})</option>`).join("");
+  fillLibKeys();
+  if (k && k.code.p !== "raw") { $("#kP").value = k.code.p; $("#kD").value = k.code.d; $("#kS").value = k.code.s; $("#kF").value = k.code.f; }
+  else { $("#kD").value = ""; $("#kS").value = "-1"; $("#kF").value = ""; }
+  $("#kPronto").value = "";
+  setSrc(k ? (k.code.p === "raw" ? "learn" : "code") : (ST.rx.ok ? "learn" : "lib"));
+  if (k && k.code.p === "raw") kLearned = k.code;
+  showCode();
+  $("#dKey").showModal();
+}
+function fillLibKeys() {
+  const d = LIB.devices.find(x => x.id === $("#kLibDev").value);
+  const role = $("#kRole").value;
+  $("#kLibKey").innerHTML = d ? d.keys.map(k => `<option value="${esc(k.id)}"${k.id === role ? " selected" : ""}>${esc(k.label)} · ${esc(codeText(k.code))}</option>`).join("") : "";
+}
+function setSrc(s) {
+  kSrc = s;
+  $$("#kTabs [data-src]").forEach(b => b.classList.toggle("on", b.dataset.src === s));
+  $$("#dKey [data-srcp]").forEach(p => p.hidden = p.dataset.srcp !== s);
+  showCode();
+}
+$$("#kTabs [data-src]").forEach(b => b.onclick = () => setSrc(b.dataset.src));
+$("#kRole").onchange = () => { const r = $("#kRole").value; if (LIB.keys[r]) $("#kLabel").value = LIB.keys[r].label; fillLibKeys(); showCode(); };
+$("#kLibDev").onchange = () => { fillLibKeys(); showCode(); };
+["#kLibKey", "#kP", "#kD", "#kS", "#kF", "#kPronto"].forEach(s => $(s).addEventListener("input", showCode));
+function currentKey() {                                     // corps « key » pour l'API, ou null
+  const role = $("#kRole").value, label = $("#kLabel").value.trim();
+  const base = {role, label};
+  if (kSrc === "learn") return kLearned ? {...base, code: kLearned} : null;
+  if (kSrc === "lib") return $("#kLibKey").value ? {...base, lib: [$("#kLibDev").value, $("#kLibKey").value]} : null;
+  if (kSrc === "code") { const d = $("#kD").value, f = $("#kF").value; return d !== "" && f !== "" ? {...base, code: {p: $("#kP").value, d: +d, s: $("#kS").value === "" ? -1 : +$("#kS").value, f: +f}} : null; }
+  return $("#kPronto").value.trim() ? {...base, pronto: $("#kPronto").value.trim()} : null;
+}
+function showCode() {
+  const k = currentKey();
+  let t = "—";
+  if (k && k.code) t = codeText(k.code);
+  else if (k && k.lib) { const d = LIB.devices.find(x => x.id === k.lib[0]); const x = d && d.keys.find(y => y.id === k.lib[1]); t = x ? codeText(x.code) : "—"; }
+  else if (k && k.pronto) t = "code Pronto (vérifié à l'envoi)";
+  $("#kCode").textContent = t;
+  renderLearn();
+}
+function renderLearn() {
+  const L = ST && ST.learn, el = $("#kLearn");
+  if (!el || kSrc !== "learn") return;
+  if (!ST.rx.ok) { el.innerHTML = `<p class="hint" style="margin:0">Pas de récepteur infrarouge : branchez un module TSOP38238 ou VS1838B et choisissez sa broche dans les réglages du plugin (voir le wiki). Sinon : onglets Bibliothèque, Protocole ou Pronto.</p>`; return; }
+  const res = kLearned ? {text: codeText(kLearned), match: kMatch} : null;
+  el.innerHTML = (L.active ? `<p style="margin:0">Visez le récepteur avec la télécommande et appuyez brièvement sur la touche… <small class="sub">(${L.left} s)</small></p>`
+      : `<div class="row"><button class="btn pri" type="button" id="kGo">${kLearned ? "Recommencer" : "Apprendre"}</button><span class="hint" style="margin:0">Récepteur ${esc(ST.rx.driver)}${ST.rx.pin != null ? ", GPIO" + ST.rx.pin : ""}</span></div>`)
+    + (res ? `<p style="margin:10px 0 0">Reçu : <b class="code">${esc(res.text)}</b>${kLearned.p === "raw" ? " · protocole non reconnu, gardé tel quel" : ""}</p>${res.match.length ? `<p class="hint">Connu : ${res.match.map(m => esc(m.name + " · " + m.label)).join(", ")}</p>` : ""}` : "");
+  const go = $("#kGo");
+  if (go) go.onclick = async () => { try { await api("api/learn", {action: "start"}); learnMine = true; kLearned = null; kMatch = []; poll(); } catch (e) { toast(e.message, true); } };
+}
+$("#kTest").onclick = async () => {
+  const k = currentKey();
+  if (!k) return toast("Pas encore de code", true);
+  try {
+    if (k.lib) { const d = LIB.devices.find(x => x.id === k.lib[0]); const x = d.keys.find(y => y.id === k.lib[1]); await api("api/send", {code: x.code, origin: "page"}); }
+    else await api("api/send", k.pronto ? {pronto: k.pronto, origin: "page"} : {code: k.code, origin: "page"});
+    toast("Envoyé");
+  } catch (e) { toast(e.message, true); }
+};
+$("#kOk").onclick = async () => {
+  const k = currentKey();
+  if (!k) return toast("Pas encore de code", true);
+  try {
+    await api("api/config", {action: "set_key", device: kDev.id, key: k, replace: kOld ? kOld.id : ""});
+    $("#dKey").close();
+    api("api/learn", {action: "clear"}).catch(() => {});
+    poll();
+  } catch (e) { toast(e.message, true); }
+};
+$("#dKey").addEventListener("close", () => { if (ST && ST.learn.active) api("api/learn", {action: "stop"}).catch(() => {}); });
+
+/* ---------- automatique ---------- */
+function keyOptions(sel) {
+  const known = ST.conf.devices.some(d => d.keys.some(k => d.id + "/" + k.id === sel));
+  return (known ? "" : `<option value="${esc(sel)}" selected>(touche retirée : ${esc(sel)})</option>`) + ST.conf.devices.map(d => `<optgroup label="${esc(d.name)}">${d.keys.map(k => { const v = d.id + "/" + k.id; return `<option value="${esc(v)}"${v === sel ? " selected" : ""}>${esc(d.name)} · ${esc(k.label)}</option>`; }).join("")}</optgroup>`).join("");
+}
+function renderSeq() {
+  for (const w of ["on", "off"]) {
+    const box = $(w === "on" ? "#seqOn" : "#seqOff");
+    box.innerHTML = seq[w].length ? "" : `<p class="empty" style="padding:0">Rien.</p>`;
+    seq[w].forEach((s, i) => {
+      const el = document.createElement("div");
+      el.className = "step";
+      el.innerHTML = "wait" in s ? `<span class="sub">Attendre</span><input type="number" min="0.1" max="120" step="0.5" value="${s.wait}"><span class="sub">s</span><span style="flex:1"></span>`
+        : `<select>${keyOptions(s.device + "/" + s.key)}</select>`;
+      el.insertAdjacentHTML("beforeend", `<button class="btn sm" type="button" title="Monter">↑</button><button class="btn sm danger" type="button" title="Retirer">✕</button>`);
+      const [up, del] = $$("button", el);
+      up.onclick = () => { if (i) { seq[w].splice(i - 1, 0, seq[w].splice(i, 1)[0]); dirtySeq(); } };
+      del.onclick = () => { seq[w].splice(i, 1); dirtySeq(); };
+      const inp = $("input,select", el);
+      inp.onchange = () => { if ("wait" in s) s.wait = +inp.value || 1; else { const [dv, k] = inp.value.split("/"); s.device = dv; s.key = k; } dirtySeq(false); };
+      box.append(el);
+    });
+  }
+  const toggles = [...seq.on, ...seq.off].filter(s => s.key === "power");
+  $("#seqWarn").hidden = !toggles.length;
+  $("#seqWarn").textContent = toggles.length ? "Attention : la touche « Marche / veille » bascule. Si l'appareil est déjà allumé quand le son arrive, il s'éteint." : "";
+}
+function dirtySeq(redraw = true) { seqDirty = true; $("#seqSave").disabled = false; if (redraw) renderSeq(); }
+$$("[data-add]").forEach(b => b.onclick = () => {
+  const d = ST.conf.devices.find(x => x.keys.length);
+  if (!d) return toast("Ajoutez d'abord un appareil", true);
+  const pref = b.dataset.add === "on" ? ["power_on", "power"] : ["power_off", "power"];
+  const k = pref.map(p => d.keys.find(x => x.id === p)).find(Boolean) || d.keys[0];
+  seq[b.dataset.add].push({device: d.id, key: k.id, repeat: 0});
+  dirtySeq();
+});
+$$("[data-wait]").forEach(b => b.onclick = () => { seq[b.dataset.wait].push({wait: 3}); dirtySeq(); });
+$("#seqSave").onclick = async () => {
+  try { await api("api/config", {action: "set_auto", on: seq.on, off: seq.off}); seqDirty = false; seqSig = ""; $("#seqSave").disabled = true; toast("Séquences enregistrées"); poll(); }
+  catch (e) { toast(e.message, true); }
+};
+$$("[data-run]").forEach(b => b.onclick = async () => { try { await api("api/sequence", {which: b.dataset.run}); toast("Séquence lancée"); } catch (e) { toast(e.message, true); } });
+$("#autoBtn").onclick = async () => { try { await api("api/auto", {active: !ST.conf.auto.active}); poll(); } catch (e) { toast(e.message, true); } };
+
+/* ---------- import ---------- */
+$("#imp").onchange = async e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  try {
+    const data = JSON.parse(await f.text());
+    if (confirm(`Remplacer la configuration actuelle par celle du fichier (${(data.devices || []).length} appareils) ?`)) {
+      await api("api/config", {action: "import", data});
+      toast("Configuration importée");
+      poll();
+    }
+  } catch (err) { toast("Import refusé : " + err.message, true); }
+  finally { e.target.value = ""; }            // même fichier choisi de nouveau : nouvel essai
+};
+
+/* ---------- état ---------- */
+function render() {
+  const s = ST;
+  $("#sub").textContent = `AudioPiTx · plugin ${s.version}`;
+  pill("#pTx", s.tx.ok ? "ok" : "bad", s.tx.ok ? "Émetteur prêt" : "Émetteur absent", s.tx.ok ? `${s.tx.driver} (${s.tx.path}) · GPIO12, broche 32` : s.tx.err);
+  pill("#pRx", s.rx.ok ? "ok" : s.rx.want === "off" ? "" : "warn", s.rx.ok ? "Récepteur prêt" : s.rx.want === "off" ? "Sans récepteur" : "Récepteur absent", s.rx.ok ? `${s.rx.driver}${s.rx.pin != null ? ", GPIO" + s.rx.pin : ""}` : s.rx.err || "réglage « Récepteur » du plugin");
+  pill("#pSnd", !s.sound.emitter ? "bad" : s.sound.present ? "ok" : "", !s.sound.emitter ? "Émetteur audio arrêté" : `${s.sound.present ? "Son présent" : "Silence"} · ${s.sound.db > -120 ? nf(s.sound.db) + " dBFS" : "—"}`);
+  pill("#pHa", !s.ha.enabled ? "" : s.ha.connected ? "ok" : "warn", s.ha.enabled ? (s.ha.connected ? "Home Assistant" : "MQTT injoignable") : "MQTT désactivé", s.ha.text);
+  const err = !s.tx.ok ? `<b>Émetteur infrarouge absent</b> · ${esc(s.tx.err)}` : "";
+  $("#bErr").hidden = !err; $("#bErr").innerHTML = err;
+  $("#bLearn").hidden = !s.learn.active;
+  if (s.learn.active) $("#bLearn").innerHTML = `<b>Apprentissage</b> · visez le récepteur et appuyez sur la touche de la télécommande (${s.learn.left} s)`;
+  if (s.learn.result && learnMine && !kLearned && $("#dKey").open && kSrc === "learn") {
+    kLearned = s.learn.result.code; kMatch = s.learn.result.match || [];
+  }
+  const sig = JSON.stringify([s.conf.devices, s.conf.input]);
+  if (sig !== confSig) { confSig = sig; renderRemotes(); }
+  const ssig = JSON.stringify([s.conf.auto.on, s.conf.auto.off, s.conf.devices.map(d => [d.id, d.name, d.keys.map(k => [k.id, k.label])])]);
+  if (!seqDirty && ssig !== seqSig) {          // redessinées seulement si elles changent : une liste ouverte reste ouverte
+    seqSig = ssig;
+    seq = JSON.parse(JSON.stringify({on: s.conf.auto.on, off: s.conf.auto.off}));
+    renderSeq();
+  }
+  $("#autoBtn").textContent = s.conf.auto.active ? "En marche · suspendre" : "Suspendu · reprendre";
+  $("#autoBtn").classList.toggle("on", s.conf.auto.active);
+  const S = s.sound;
+  $("#autoKv").innerHTML = `<span>Son</span><b>${!S.emitter ? "émetteur audio arrêté" : (S.present ? "présent" : "silence") + ` (${S.db > -120 ? nf(S.db) : "—"} dBFS, seuil ${nf(S.threshold)})`}</b>
+    <span>Délais</span><b>son présent après ${nf(S.on_delay, 1)} s · silence après ${Math.round(S.off_delay / 60) >= 2 ? Math.round(S.off_delay / 60) + " min" : nf(S.off_delay) + " s"}</b>
+    ${S.off_in != null && s.conf.auto.active ? `<span>Séquence « silence »</span><b>dans ${Math.floor(S.off_in / 60)} min ${String(Math.round(S.off_in % 60)).padStart(2, "0")} s</b>` : ""}
+    ${S.last ? `<span>Dernière</span><b>${esc(S.last)}</b>` : ""}`;
+  $("#sentKv").innerHTML = `${s.sent.count} envoi${s.sent.count > 1 ? "s" : ""}${s.sent.errors ? `, <span class="bad">${s.sent.errors} échec(s)</span>` : ""} · débordements audio pendant les envois : <b class="${s.sent.xrun_during ? "bad" : "ok"}">${s.sent.xrun_during}</b>`;
+  $("#hist").innerHTML = s.history.length ? s.history.map(h => `<tr><td class="t">${new Date(h.t * 1000).toLocaleTimeString("fr-FR")}</td><td>${esc(h.text)}${h.ok ? "" : ` <span class="bad">· ${esc(h.msg)}</span>`}</td><td class="o">${esc(h.origin)}</td></tr>`).join("")
+    : `<tr><td class="empty">Aucun envoi depuis le démarrage du plugin.</td></tr>`;
+  const r = s.rx.last;
+  $("#rxLast").innerHTML = r ? `<p class="hint">Dernière touche reçue (${new Date(r.t * 1000).toLocaleTimeString("fr-FR")}) : <b class="code">${esc(codeText(r.code))}</b>${r.match.length ? " · " + r.match.map(m => esc(m.name + " · " + m.label)).join(", ") : ""}</p>` : "";
+  $("#haKv").innerHTML = `<span>État</span><b class="${s.ha.connected ? "ok" : s.ha.enabled ? "warn" : ""}">${esc(s.ha.text)}</b><span>Topics</span><b class="code">${esc(s.ha.base)}/…</b>`;
+  $("#haRecv").textContent = s.ha.base + "/received";
+  const d0 = s.conf.devices[0], k0 = d0 && (d0.keys.find(k => k.id === "power_on") || d0.keys[0]);
+  $("#haRest").textContent = `# configuration.yaml de Home Assistant
+rest_command:
+  ${d0 ? d0.id.replace(/-/g, "_") + "_" + (k0 ? k0.id : "touche") : "ampli_marche"}:
+    url: "http://${location.hostname}:${s.ha.port}/api/send"
+    method: POST
+    headers:
+      X-IR: "1"
+    content_type: "application/json"
+    payload: '{"device": "${d0 ? d0.id : "ampli"}", "key": "${k0 ? k0.id : "power_on"}"}'`;
+  if ($("#dKey").open) renderLearn();
+}
+let polling = false;
+async function poll() {
+  if (polling) return;
+  polling = true;
+  try {
+    if (!LIB) LIB = await api("api/library");
+    ST = await api("api/state");
+    render();
+  } catch (e) { $("#bErr").hidden = false; $("#bErr").textContent = "Plugin injoignable : " + e.message; }
+  finally { polling = false; }
+}
+poll();
+setInterval(poll, 1000);
+</script>
+</body>
+</html>

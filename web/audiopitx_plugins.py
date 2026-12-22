@@ -15,6 +15,8 @@ Bibliothèque standard uniquement ; les opérations longues (téléchargement, p
 """
 import hmac, io, json, os, re, secrets, shutil, stat, subprocess, tempfile, threading, time, urllib.request, zipfile
 
+import audiopitx_hardware as hardware
+
 ROOT = os.environ.get("AUDIOPITX_PLUGINS", "/opt/audiopitx-plugins")          # plugins installés
 LIB = os.path.join(ROOT, "lib")                                                 # audiopitx_plugin.py
 CATALOG = os.environ.get("AUDIOPITX_PLUGIN_CATALOG", "/opt/audiopitx-web/plugins")  # fournis avec AudioPiTx
@@ -42,6 +44,9 @@ USB_GROUP = "audiopitx-usb"
 USB_PARENT = "/media/audiopitx"
 # Traitements de l'émetteur qu'un plugin met en service tant qu'il est activé (champ « dsp » de plugin.json)
 DSP = {"geq10": "égaliseur 10 bandes"}
+# Matériel du connecteur GPIO qu'un plugin met en service tant qu'il est activé (champ « hardware » de plugin.json) :
+# overlays du noyau choisis par audiopitx_hardware.py, jamais par le plugin
+HARDWARE = hardware.HARDWARE
 ON_CHANGE = None                            # rappelé après installation, activation, désactivation, désinstallation
 TYPES = ("text", "password", "number", "bool", "select", "url")
 INTERP = {"python3": "/usr/bin/python3", "sh": "/bin/sh", "bash": "/bin/bash"}
@@ -365,6 +370,19 @@ def load_manifest(d):
         raise ValueError(f"plugin.json : « storage » possibles : {', '.join(STORAGE)}")
     out["storage"] = sorted(set(storage))
     out["settings"] = _settings(m.get("settings"))
+    # « hardware » : {"ir-tx": {}, "ir-rx": {"pin": "RÉGLAGE"}} ; la broche du récepteur vient d'un réglage du plugin
+    hw = m.get("hardware") or {}
+    if isinstance(hw, list):
+        hw = {k: {} for k in hw if isinstance(k, str)}
+    if not isinstance(hw, dict) or any(k not in HARDWARE or not isinstance(v, dict) for k, v in hw.items()):
+        raise ValueError(f"plugin.json : « hardware » possibles : {', '.join(HARDWARE)}")
+    keys = [s["key"] for s in out["settings"]]
+    out["hardware"] = {}
+    for k, v in sorted(hw.items()):
+        pin = v.get("pin")
+        if pin is not None and pin not in keys:
+            raise ValueError(f"plugin.json : « pin » de {k} : clé d'un réglage du plugin attendue")
+        out["hardware"][k] = {"pin": pin} if pin else {}
 
     acts = m.get("actions") or []
     if not isinstance(acts, list) or len(acts) > 8:
@@ -542,6 +560,7 @@ def refresh_units():
         if changed:
             run("systemctl", "daemon-reload")
             run("systemctl", "try-restart", *changed)     # plugins en marche : nouveau service appliqué
+    hardware_sync()
 
 
 SVC_PROPS = "Id,ActiveState,SubState,UnitFileState,NRestarts,Result,ActiveEnterTimestamp"
@@ -629,7 +648,7 @@ def catalog():
         except ValueError:
             continue
         out.append({k: m[k] for k in ("id", "name", "version", "description", "author", "apt", "api", "dsp",
-                                         "storage")})
+                                         "storage", "hardware")})
     return out
 
 
@@ -937,7 +956,35 @@ def dsp_state(block):
     return bool(ids), any(states.get(i, {}).get("UnitFileState") == "enabled" for i in ids)
 
 
+def hardware_wanted():
+    """Overlays voulus par les plugins installés et activés (démarrés avec le Pi)."""
+    ids, wanted = [], []
+    for pid in installed_ids():
+        try:
+            if manifest_cached(os.path.join(ROOT, pid))["hardware"]:
+                ids.append(pid)
+        except ValueError:
+            pass
+    states = unit_states(ids)
+    for pid in ids:
+        if states.get(pid, {}).get("UnitFileState") != "enabled":
+            continue
+        m = manifest_cached(os.path.join(ROOT, pid))
+        wanted += hardware.overlays_for(m["hardware"], merged_conf(m))
+    return wanted
+
+
+def hardware_sync():
+    """config.txt et overlays chargés à jour (activation, réglage, désinstallation, démarrage de la page)."""
+    try:
+        return hardware.apply(hardware_wanted())
+    except Exception as e:                  # la gestion des plugins ne doit pas échouer pour autant
+        print("Matériel des plugins :", e, flush=True)
+        return None
+
+
 def _changed():
+    hardware_sync()
     if ON_CHANGE:
         try:
             ON_CHANGE()
@@ -997,6 +1044,8 @@ def save_settings(pid, values):
         if errors:
             raise ValueError(" ; ".join(errors))
         write_conf(m, cur)
+        if m["hardware"]:
+            hardware_sync()                 # broche du récepteur changée : overlays à jour avant le redémarrage
         unit = unit_name(pid)
         active = run("systemctl", "is-active", unit).strip() == "active"
         if active:

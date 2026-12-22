@@ -11,7 +11,7 @@ essayé par d'autres sur diverses configurations. D'ici là, les versions sont n
 - [x] **3. Analyse des performances audio : carte ADC WM8782**
 - [ ] **4. Intégration du protocole Snapcast**
 - [ ] **5. Plugin filtre résonant**
-- [ ] **6. Plugin émetteur infrarouge**
+- [x] **6. Plugin émetteur infrarouge**
 - [x] **7. Wiki de documentation**
 - [x] **8. Stockage externe pour le plugin Enregistreur**
 
@@ -92,6 +92,25 @@ chaîne, par exemple :
 - changer d'entrée.
 
 Prévoir l'apprentissage ou la saisie des codes de la télécommande.
+
+Fait (0.9.3, plugin Télécommande infrarouge 1.0.0, page web 2.20.0) :
+- LED sur GPIO12 (broche 32), pilote `pwm-ir-tx` : porteuse du PWM matériel. Mesuré sur Pi 2 et Pi 3 : aucun
+  débordement de la capture audio, même avec des rafales de 300 ms. L'autre pilote, `gpio-ir-tx`, en provoquait
+  au-delà de 100 ms (interruptions coupées) ; il ne sert que sur Pi 5, trame par trame ;
+- matériel déclaré par le plugin (`"hardware"` dans `plugin.json`) et mis en service par la page web : overlay
+  chargé à chaud et bloc à elle dans `config.txt`, broches choisies par la page (jamais celles de l'I2S ni de SCKI) ;
+- bibliothèque de 30 appareils de 14 marques (Yamaha, Marantz, Sony, Pioneer, Denon, Onkyo, NAD, Rotel…), tirée
+  d'IRDB et de Flipper-IRDB (`tools/ir/make_codes.py`) ; apprentissage avec un récepteur 38 kHz (NEC, Sony, RC5,
+  RC6, Denon, Kaseikyo, JVC, ou relevé brut), saisie par protocole ou code Pronto ;
+- page « Télécommande » (port 8943) ; séquences quand le son arrive et après un silence ;
+- Home Assistant : entités créées par la découverte MQTT (boutons, entrée, marche, son présent, automatique), ou
+  API HTTP ;
+- essai d'endurance d'une heure sur Pi 3, flux VBAN en marche : près de 2 000 envois, 430 apprentissages (par le
+  module `rc-loopback`), commandes Home Assistant, broker coupé, plugin redémarré, rafales de 80 demandes. Aucun
+  débordement ni paquet perdu ; plugin à 2 % d'un cœur en moyenne, mémoire stable (30 Mo) ;
+- signal relevé sur la broche 32 pendant un envoi : trame NEC complète, porteuse 38 kHz, rapport cyclique 31 %.
+
+Reste : essai avec une vraie LED devant un appareil (seul le signal sur la broche a été relevé) ; Pi 5.
 
 ## 7. Wiki de documentation
 

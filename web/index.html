@@ -2080,7 +2080,7 @@ function plBuild(p) {
         <div class="zact"><span class="dirty">Modifications non enregistrées</span>
           <button class="btn sm" type="reset">Annuler</button><button class="btn primary" type="submit" disabled>Appliquer</button></div></form>` : ""}
       <details class="pllog"><summary>Journal</summary><pre data-log>…</pre></details>
-      <div class="plfoot"><small>${esc([p.author && "par " + p.author, p.id, p.venv && "dépendances Python installées", dspText(p.dsp), storageText(p.storage), apiText(p.api)].filter(Boolean).join(" · "))}${p.homepage ? ` · <a href="${esc(p.homepage)}" target="_blank" rel="noopener">site</a>` : ""}</small>
+      <div class="plfoot"><small>${esc([p.author && "par " + p.author, p.id, p.venv && "dépendances Python installées", dspText(p.dsp), storageText(p.storage), hwText(p.hardware), apiText(p.api)].filter(Boolean).join(" · "))}${p.homepage ? ` · <a href="${esc(p.homepage)}" target="_blank" rel="noopener">site</a>` : ""}</small>
         <button class="btn sm" type="button" data-restart>Redémarrer</button>
         <button class="btn sm danger" type="button" data-del>Désinstaller</button></div>
     </div>`;
@@ -2172,12 +2172,17 @@ function dspText(d) {                                      // traitement de l'é
 function storageText(st) {                                 // supports où le plugin écrit en plus de son dossier
   return (st || []).includes("usb") ? "Écrit sur la clé USB (dossier AudioPiTx)" : "";
 }
+function hwText(h) {                                      // matériel du connecteur GPIO mis en service par le plugin
+  const n = {"ir-tx": "émetteur infrarouge (broche 32)", "ir-rx": "récepteur infrarouge"};
+  const k = Object.keys(h || {});
+  return k.length ? "Utilise le GPIO : " + k.map(x => n[x] || x).join(", ") : "";
+}
 function apiText(a) {
   const n = {eq: "l'égaliseur et le gain d'entrée", plugins: "les actions des autres plugins", storage: "l'éjection de la clé USB"};
   return (a || []).length ? "Pilote " + a.map(x => n[x] || x).join(" et ") : "";
 }
 
-function plSig(p) { return JSON.stringify([p.version, p.name, p.description, p.settings, p.actions, p.error, p.venv, p.api, p.dsp, p.storage]); }
+function plSig(p) { return JSON.stringify([p.version, p.name, p.description, p.settings, p.actions, p.error, p.venv, p.api, p.dsp, p.storage, p.hardware]); }
 
 function renderPl(d) {
   PLUG = d;
@@ -2201,7 +2206,7 @@ function renderPl(d) {
   const cat = d.catalog.map(c => {
     const v = inst[c.id], same = v === c.version;
     const lab = v === undefined ? "Installer" : same ? "Installé" : `Mettre à jour (${v} → ${c.version})`;
-    const apt = [(c.apt || []).length && `Installe aussi : ${c.apt.join(", ")}`, dspText(c.dsp), storageText(c.storage), apiText(c.api)].filter(Boolean).map(t => `<em>${esc(t)}</em>`).join("");
+    const apt = [(c.apt || []).length && `Installe aussi : ${c.apt.join(", ")}`, dspText(c.dsp), storageText(c.storage), hwText(c.hardware), apiText(c.api)].filter(Boolean).map(t => `<em>${esc(t)}</em>`).join("");
     return `<div class="cat"><span class="zi">${PL_ICON}</span><div class="cinfo"><b>${esc(c.name)}<small>${esc(c.version)}</small></b><span>${esc(c.description)}</span>${apt}</div>
       <button class="btn sm" type="button" data-cat="${esc(c.id)}"${same || running ? " disabled" : ""}>${esc(lab)}</button></div>`;
   }).join("") || '<p class="hint">Aucun plugin fourni (relancer install.sh).</p>';
