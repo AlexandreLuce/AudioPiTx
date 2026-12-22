@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Page web d'AudioPiTx (émetteur audio réseau VBAN + Sendspin + DLNA) : configuration, égaliseur, vumètre, écoute,
-Sendspin, DLNA, plugins, Wi-Fi (point d'accès de secours), sauvegarde de la configuration, statut, extinction.
+"""Page web d'AudioPiTx (émetteur audio réseau VBAN + Sendspin + DLNA + Snapcast) : configuration, égaliseur,
+vumètre, écoute, Sendspin, DLNA, Snapcast, plugins, Wi-Fi (point d'accès de secours), sauvegarde de la
+configuration, statut, extinction.
 
 Bibliothèque standard uniquement. Le service tourne en root (systemctl, écriture de /etc).
 """
@@ -14,8 +15,8 @@ import audiopitx_plugins as plugins
 import audiopitx_storage as storage
 import audiopitx_wifi as wifi
 
-RELEASE = "0.9.3"   # version du projet (tags GitHub) ; VERSION est celle de la page web
-VERSION = "2.20.0"
+RELEASE = "0.9.4"   # version du projet (tags GitHub) ; VERSION est celle de la page web
+VERSION = "2.21.0"
 CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 # Fichiers de commande lus par des services root (émetteur, Wi-Fi) : dans un dossier où seul root écrit. Dans
 # /dev/shm, partagé avec les services sans droits (plugins, DLNA, Sendspin), ils pourraient être créés par eux.
@@ -50,6 +51,22 @@ DL_FIELDS = {
     "DLNA_SERVER":  r"^(0|1)$",
     "DLNA_PROFILE": r"^(" + "|".join(DL_PROFILES) + r")$",
     "DLNA_LENGTH":  r"^(" + "|".join(DL_LENGTHS) + r")$",
+}
+SC_SERVICE = "audiopitx-snapcast"
+SC_CONF = os.environ.get("AUDIOPITX_SNAPCAST_CONF", "/etc/default/audiopitx-snapcast")
+SC_STATUS = "/run/audiopitx-snapcast/status.json"       # état publié par le service Snapcast (dossier du service)
+SC_SCRIPT = "/opt/audiopitx-snapcast/audiopitx_snapcast.py"
+SC_SERVER = "/usr/bin/snapserver"                       # paquet Debian, lancé par le service (serveur intégré)
+SC_DEBIAN = "snapserver"                                # service du paquet, mêmes ports que le serveur intégré
+SC_FIELDS = {
+    "SNAPCAST_ENABLED": r"^(0|1)$",
+    "SNAPCAST_MODE":    r"^(local|remote)$",
+    "SNAPCAST_NAME":    r"^[A-Za-z0-9_.\-]{1,32}$",
+    "SNAPCAST_CODEC":   r"^(flac|pcm|opus)$",
+    "SNAPCAST_BUFFER":  r"^[1-9]\d{2,3}$",
+    "SNAPCAST_CONTROL": r"^(0|1)$",
+    "SNAPCAST_HOST":    r"^([A-Za-z0-9][A-Za-z0-9.\-]{0,252}|[0-9A-Fa-f:]{2,39})?$",
+    "SNAPCAST_PORT":    r"^[1-9]\d{0,4}$",
 }
 HTML = os.path.join(os.path.dirname(os.path.abspath(__file__)), "index.html")
 PORT = int(os.environ.get("AUDIOPITX_WEB_PORT", "80"))
@@ -148,8 +165,8 @@ SVC_PROPS = "ActiveState,SubState,UnitFileState,MainPID,NRestarts,ActiveEnterTim
 
 
 def services():
-    """État des trois services en un seul appel à systemctl (un bloc par service, dans l'ordre demandé)."""
-    units = (SERVICE, SS_SERVICE, DL_SERVICE)
+    """État des services en un seul appel à systemctl (un bloc par service, dans l'ordre demandé)."""
+    units = (SERVICE, SS_SERVICE, DL_SERVICE, SC_SERVICE, SC_DEBIAN)
     blocks = run("systemctl", "show", *units, "--property=" + SVC_PROPS).strip().split("\n\n")
     out = {}
     for u, b in zip(units, blocks + [""] * len(units)):
@@ -271,6 +288,71 @@ def dlna_cmd(cmd, timeout=20):
             return e.code, {"error": f"HTTP {e.code}"}
     except (OSError, ValueError) as e:
         return 503, {"error": f"service DLNA injoignable ({getattr(e, 'reason', e)})"}
+
+
+def sc_fields(body):
+    """Réglages Snapcast vérifiés : (valeurs, champs refusés)."""
+    new, errors = {}, []
+    for k, rx in SC_FIELDS.items():
+        v = body.get(k, "")
+        v = "" if isinstance(v, bool) or not isinstance(v, (str, int)) else str(v).strip()
+        (new.__setitem__(k, v) if re.match(rx, v) and len(v) <= 253 else errors.append(k))
+    if "SNAPCAST_BUFFER" in new and not 100 <= int(new["SNAPCAST_BUFFER"]) <= 5000:
+        errors.append(new.pop("SNAPCAST_BUFFER") and "SNAPCAST_BUFFER")
+    if "SNAPCAST_PORT" in new and int(new["SNAPCAST_PORT"]) > 65535:
+        errors.append(new.pop("SNAPCAST_PORT") and "SNAPCAST_PORT")
+    return new, errors
+
+
+def snapcast_info(svc, debian):
+    """Réglages, service et état du flux Snapcast (serveur intégré ou envoi vers un serveur existant)."""
+    try:
+        st = json.loads(read_shared(SC_STATUS))
+        if not isinstance(st, dict) or time.time() - st.get("t", 0) > 4:
+            st = None
+    except ValueError:
+        st = None
+    return {"installed": os.path.exists(SC_SCRIPT), "server_installed": os.path.exists(SC_SERVER),
+            "conf": read_kv(SC_CONF), "service": svc.get("ActiveState", "inactive"),
+            "debian_server": debian.get("ActiveState") == "active", "status": st}
+
+
+def snapcast_rpc(method, params, timeout=3.0):
+    """Appel à l'API de contrôle de snapserver (JSON-RPC sur TCP, une ligne par message) : serveur intégré sur le
+    Pi, ou serveur existant. Les notifications reçues avant la réponse sont ignorées."""
+    c = read_kv(SC_CONF)
+    remote = c.get("SNAPCAST_MODE") == "remote"
+    host = c.get("SNAPCAST_HOST", "") if remote else "127.0.0.1"
+    try:
+        port = int(c.get("SNAPCAST_RPC_PORT") or 1705)
+    except ValueError:
+        port = 1705
+    if not host or not port:
+        raise RuntimeError("API de contrôle du serveur Snapcast non renseignée")
+    msg = json.dumps({"id": 1, "jsonrpc": "2.0", "method": method, "params": params}) + "\n"
+    end = time.monotonic() + timeout
+    with socket.create_connection((host, port), timeout=timeout) as s:
+        s.sendall(msg.encode())
+        buf = b""
+        while time.monotonic() < end:
+            chunk = s.recv(65536)
+            if not chunk:
+                break
+            buf += chunk
+            while b"\n" in buf:
+                line, buf = buf.split(b"\n", 1)
+                try:
+                    r = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(r, dict) and r.get("id") == 1:
+                    if "error" in r:
+                        e = r["error"]
+                        raise RuntimeError(e.get("message", "erreur") if isinstance(e, dict) else str(e))
+                    return r.get("result")
+            if len(buf) > 1 << 20:
+                break
+    raise RuntimeError("pas de réponse du serveur Snapcast")
 
 
 # ---------------------------------------------------------------- Égaliseur
@@ -579,6 +661,7 @@ def status():
         "listeners": MONITOR_HUB.listeners() if MONITOR_HUB else 0,
         "sendspin": sendspin_info(allsvc[SS_SERVICE]),
         "dlna": dlna_info(allsvc[DL_SERVICE]),
+        "snapcast": snapcast_info(allsvc[SC_SERVICE], allsvc[SC_DEBIAN]),
         "conf": read_conf(),
         "host": host,
         "capture": capture_params(),
@@ -940,6 +1023,50 @@ class H(BaseHTTPRequestHandler):
                     return self.send(400, {"error": "volume invalide"})
             code, res = dlna_cmd(cmd)
             return self.send(code, res)
+
+        if self.path == "/api/snapcast":
+            new, errors = sc_fields(body)
+            if errors:
+                return self.send(400, {"error": "Valeurs invalides : " + ", ".join(errors)})
+            if new["SNAPCAST_ENABLED"] == "1":
+                if not os.path.exists(SC_SCRIPT):
+                    return self.send(400, {"error": "Service Snapcast non installé : relancer install.sh"})
+                if new["SNAPCAST_MODE"] == "remote" and not new["SNAPCAST_HOST"]:
+                    return self.send(400, {"error": "Adresse du serveur Snapcast à renseigner"})
+                if new["SNAPCAST_MODE"] == "local" and not os.path.exists(SC_SERVER):
+                    return self.send(400, {"error": "snapserver non installé : relancer install.sh"})
+                if new["SNAPCAST_MODE"] == "local" and services()[SC_DEBIAN].get("ActiveState") == "active":
+                    return self.send(409, {"error": "Le service snapserver du paquet Debian tourne déjà sur ce Pi "
+                                           "(mêmes ports) : choisir « Serveur existant » avec l'adresse 127.0.0.1, "
+                                           "ou l'arrêter (sudo systemctl disable --now snapserver)"})
+            write_conf(new, SC_CONF)
+            if new["SNAPCAST_ENABLED"] == "1":
+                run("systemctl", "enable", SC_SERVICE)
+                run("systemctl", "restart", SC_SERVICE)
+            else:
+                run("systemctl", "disable", "--now", SC_SERVICE)
+            return self.send(200, {"ok": True})
+
+        if self.path == "/api/snapcast/client":
+            # Lecteur Snapcast : volume et coupure, ou retard propre (compensation de l'ampli, du DAC…)
+            cid = body.get("id")
+            if not isinstance(cid, str) or not re.match(r"^[^\x00-\x1f]{1,128}$", cid):
+                return self.send(400, {"error": "lecteur inconnu"})
+            try:
+                if "latency" in body:
+                    lat = body["latency"]
+                    if isinstance(lat, bool) or not isinstance(lat, int) or not 0 <= lat <= 1000:
+                        return self.send(400, {"error": "retard : 0 à 1000 ms"})
+                    snapcast_rpc("Client.SetLatency", {"id": cid, "latency": lat})
+                else:
+                    vol, muted = body.get("volume"), body.get("muted")
+                    if isinstance(vol, bool) or not isinstance(vol, int) or not 0 <= vol <= 100 \
+                            or not isinstance(muted, bool):
+                        return self.send(400, {"error": "volume : 0 à 100, muted : true ou false"})
+                    snapcast_rpc("Client.SetVolume", {"id": cid, "volume": {"percent": vol, "muted": muted}})
+            except (OSError, RuntimeError, ValueError) as e:
+                return self.send(502, {"error": f"serveur Snapcast : {e}"})
+            return self.send(200, {"ok": True})
 
         if self.path == "/api/plugins":
             return self.plugin_cmd(body)

@@ -7,7 +7,7 @@
 <title>AudioPiTx</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%232dd4bf'/%3E%3Cstop offset='1' stop-color='%2338bdf8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='url(%23g)'/%3E%3Cpath d='M7 16h3l2-6 4 13 3-10 2 3h4' fill='none' stroke='%2306231f' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <style>
-:root{--zwf:#38bdf8;--zbk:#c4b5fd;--zsrc:#fbbf24;--zvb:#2dd4bf;--zss:#a78bfa;--zdl:#f472b6;--zpl:#60a5fa;--bg:#0a0f1c;--card:rgba(255,255,255,.045);--line:rgba(255,255,255,.09);--in:rgba(0,0,0,.25);--ink:#070b15;
+:root{--zwf:#38bdf8;--zbk:#c4b5fd;--zsrc:#fbbf24;--zvb:#2dd4bf;--zss:#a78bfa;--zdl:#f472b6;--zsc:#fb923c;--zpl:#60a5fa;--bg:#0a0f1c;--card:rgba(255,255,255,.045);--line:rgba(255,255,255,.09);--in:rgba(0,0,0,.25);--ink:#070b15;
   --text:#e8ecf4;--muted:#8a94a8;--faint:#5d677c;--acc:#2dd4bf;--acc2:#38bdf8;
   --ok:#22c55e;--lime:#84cc16;--warn:#eab308;--orange:#f97316;--bad:#ef4444;
   --mono:ui-monospace,"SF Mono","Cascadia Mono","Roboto Mono",Menlo,Consolas,monospace;color-scheme:dark}
@@ -241,6 +241,13 @@ h2.zt small{margin-left:auto;font-size:12px;letter-spacing:0;text-transform:none
 .rnd select{flex:0 1 280px;width:auto;min-width:0;padding:7px 10px;font-size:13px;border-radius:9px}
 .rvol{width:100px;padding:0;border:0;background:none;box-shadow:none;accent-color:var(--zdl)}
 .rnd .rplay{min-width:86px;justify-content:center}
+.scgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 14px}
+#zSc .rnd .zi{--z:var(--zsc)}#zSc .rnd.on{border-color:color-mix(in srgb,var(--zsc) 60%,transparent);box-shadow:0 0 16px color-mix(in srgb,var(--zsc) 18%,transparent)}
+#zSc .rvol{accent-color:var(--zsc)}.rvolv{min-width:44px;font:600 12.5px var(--mono);color:var(--muted)}
+.rlat{display:flex;align-items:center;gap:6px;margin:0 0 0 auto;font-size:12.5px;color:var(--muted)}.rlat input{width:84px;padding:6px 8px;font-size:13px;border-radius:9px}
+#scSrcBox{margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--in);border:1px solid var(--line)}
+#scSrcBox p{margin:0 0 8px;font-size:12.5px;color:var(--muted)}#scSrcBox p b{color:var(--text)}
+.scsrc{display:flex;gap:8px;align-items:center}.scsrc input{flex:1 1 auto;min-width:0;font:500 12.5px var(--mono)}
 
 /* ---------- Plugins ---------- */
 .ztit h2 small{margin-left:8px;font:500 12px var(--mono);color:var(--muted)}
@@ -386,6 +393,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
   .lvrow{flex-direction:column;align-items:stretch;gap:12px}.ingain{justify-content:center;padding:0 0 12px;border-right:0;border-bottom:1px solid var(--line)}
   .knob{width:84px;height:84px}.knob.sm{width:50px;height:50px}.row2{grid-template-columns:1fr}
   .zhead{padding:13px 14px}.zbody{padding:4px 14px 16px}.zones{grid-template-columns:1fr}.zstats{grid-template-columns:1fr 1fr}
+  .scgrid{grid-template-columns:1fr 1fr}.rlat{margin-left:0}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -398,8 +406,9 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
     <button class="pill" type="button" id="pVb" data-go="zVban" style="--z:var(--zvb)" title="Flux VBAN : réglages"><i class="dot"></i><span>…</span></button>
     <button class="pill" type="button" id="pSs" data-go="zSs" style="--z:var(--zss)" title="Flux Sendspin : réglages"><i class="dot"></i><span>…</span></button>
     <button class="pill" type="button" id="pDl" data-go="zDl" style="--z:var(--zdl)" title="Flux DLNA : réglages et lecteurs"><i class="dot"></i><span>…</span></button>
+    <button class="pill" type="button" id="pSc" data-go="zSc" style="--z:var(--zsc)" title="Flux Snapcast : réglages et lecteurs"><i class="dot"></i><span>…</span></button>
     <button class="pill" type="button" id="pEq" data-go="eq" title="Égaliseur"><i class="dot"></i><span>Égaliseur</span></button>
-    <span class="pill" id="pFmt" title="Format de la source (VBAN et Sendspin le transmettent tel quel)"><span>—</span></span>
+    <span class="pill" id="pFmt" title="Format de la source (VBAN, Sendspin et Snapcast le transmettent tel quel)"><span>—</span></span>
 
   </div>
     <button class="pwr" id="pwrBtn" type="button" title="Éteindre ou redémarrer le Raspberry Pi" aria-label="Éteindre ou redémarrer le Raspberry Pi">
@@ -527,6 +536,22 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
       </div>
     </div>
 
+    <h2 class="zt" style="--z:var(--zsc)"><i></i>Flux Snapcast<small id="stScName"></small></h2>
+    <div class="grid g3">
+      <div class="card metric zm" style="--z:var(--zsc)">
+        <div class="k"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="8" height="16" rx="2"/><circle cx="6.5" cy="14" r="2.2"/><path d="M6.5 8h.01"/><rect x="13.5" y="4" width="8" height="16" rx="2"/><circle cx="17.5" cy="14" r="2.2"/><path d="M17.5 8h.01"/></svg>Lecteurs à l'écoute</div>
+        <div class="v" id="mScN">—</div><div class="d" id="mScND">—</div>
+      </div>
+      <div class="card metric zm" style="--z:var(--zsc)">
+        <div class="k"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Horloge de la carte</div>
+        <div class="v" id="mScPpm">—<small>ppm</small></div><div class="d" id="mScPpmD">—</div>
+      </div>
+      <div class="card metric zm" style="--z:var(--zsc)">
+        <div class="k"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>Incidents</div>
+        <div class="v" id="mScErr">—</div><div class="d" id="mScErrD">—</div>
+      </div>
+    </div>
+
     <h2 class="zt" style="--z:var(--muted)"><i></i>Raspberry Pi</h2>
     <div class="grid g3">
       <div class="card metric">
@@ -555,6 +580,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
         <button class="fnode" type="button" data-go="zVban" id="fVbN" style="--z:var(--zvb)"><span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19.1 4.9a10 10 0 0 1 0 14.2M4.9 19.1a10 10 0 0 1 0-14.2"/></svg></span><span><b>VBAN</b><small id="fVb">—</small></span><i class="dot"></i></button>
         <button class="fnode" type="button" data-go="zSs" id="fSsN" style="--z:var(--zss)"><span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 13a8.5 8.5 0 0 1-15.1 4.6M3.5 11a8.5 8.5 0 0 1 15.1-4.6"/><path d="M19 2.5v4.2h-4.2M5 21.5v-4.2h4.2"/></svg></span><span><b>Sendspin</b><small id="fSs">—</small></span><i class="dot"></i></button>
         <button class="fnode" type="button" data-go="zDl" id="fDlN" style="--z:var(--zdl)"><span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2.5"/><circle cx="12" cy="14" r="3.2"/><path d="M12 7h.01"/></svg></span><span><b>DLNA</b><small id="fDl">—</small></span><i class="dot"></i></button>
+        <button class="fnode" type="button" data-go="zSc" id="fScN" style="--z:var(--zsc)"><span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="8" height="16" rx="2"/><circle cx="6.5" cy="14" r="2.2"/><path d="M6.5 8h.01"/><rect x="13.5" y="4" width="8" height="16" rx="2"/><circle cx="17.5" cy="14" r="2.2"/><path d="M17.5 8h.01"/></svg></span><span><b>Snapcast</b><small id="fSc">—</small></span><i class="dot"></i></button>
       </div>
     </nav>
 
@@ -582,7 +608,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
           <div><label for="fPer">Période</label>
             <select id="fPer" name="VBAN_PERIOD"><option value="0">Auto (256)</option><option value="128">128 trames</option><option value="256">256 trames</option><option value="512">512 trames</option><option value="1024">1024 trames</option></select></div>
         </div>
-        <p class="hint">Carte ADC reconnue au démarrage (Automatique). Avec quartz (WM8782…) : elle fournit ses horloges, la fréquence doit correspondre à son quartz et à ses cavaliers (24,576 MHz : 48 ou 96 kHz). Sans quartz (PCM1802) : le Pi lui fournit son horloge système (256 × la fréquence, GPIO4, broche 7), toutes les fréquences conviennent ; Pi 2, 3 et 4 (README). Tampon : marge contre les débordements (plus grand = plus robuste, sans retard ajouté). Période : audio lu à chaque réveil de l'émetteur, c'est le retard de capture (256 trames = 2,7 ms à 96 kHz) ; au plus la moitié du tampon. VBAN et Sendspin transmettent ce format sans conversion ; DLNA le propose tel quel ou converti.</p>
+        <p class="hint">Carte ADC reconnue au démarrage (Automatique). Avec quartz (WM8782…) : elle fournit ses horloges, la fréquence doit correspondre à son quartz et à ses cavaliers (24,576 MHz : 48 ou 96 kHz). Sans quartz (PCM1802) : le Pi lui fournit son horloge système (256 × la fréquence, GPIO4, broche 7), toutes les fréquences conviennent ; Pi 2, 3 et 4 (README). Tampon : marge contre les débordements (plus grand = plus robuste, sans retard ajouté). Période : audio lu à chaque réveil de l'émetteur, c'est le retard de capture (256 trames = 2,7 ms à 96 kHz) ; au plus la moitié du tampon. VBAN, Sendspin et Snapcast transmettent ce format sans conversion ; DLNA le propose tel quel ou converti.</p>
         <div class="zact"><span class="dirty">Modifications non enregistrées</span>
           <button class="btn sm" type="reset">Annuler</button>
           <button class="btn primary" type="submit" disabled>Appliquer</button></div>
@@ -615,7 +641,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
             <div class="zstat"><small>Débit</small><b id="zvRate">—</b></div>
             <div class="zstat"><small>Incidents</small><b id="zvErr">—</b></div>
           </div>
-          <p class="hint"><b>Marche / Arrêt</b> : envoi VBAN seul, immédiat ; l'écoute, Sendspin, DLNA et les plugins continuent. <b>Appliquer</b> redémarre l'émetteur : coupure d'une à deux secondes pour tous les flux. Le nom du flux (16 caractères max) doit être identique dans le plugin VBAN Receiver.</p>
+          <p class="hint"><b>Marche / Arrêt</b> : envoi VBAN seul, immédiat ; l'écoute, Sendspin, DLNA, Snapcast et les plugins continuent. <b>Appliquer</b> redémarre l'émetteur : coupure d'une à deux secondes pour tous les flux. Le nom du flux (16 caractères max) doit être identique dans le plugin VBAN Receiver.</p>
         </form>
       </section>
 
@@ -682,6 +708,45 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
           <p class="hint"><b>Lire</b> envoie le flux au lecteur choisi ; <b>Auto</b> prend le meilleur format qu'il annonce. Si un lecteur refuse le flux ou s'arrête au bout de quelques secondes, essayez un autre format (WAV 16 bits, LPCM 16 bits, MP3) ou une autre taille annoncée : le choix est retenu pour ce lecteur. Les lecteurs DLNA mettent le flux en mémoire tampon : retard de 1 à 10 s selon le lecteur, sans synchronisation entre eux. Serveur de médias : l'entrée « Entrée ligne » apparaît aussi dans les applis DLNA (dossier « formats » pour en imposer un). Appliquer redémarre le service DLNA ; les lecteurs en cours reprennent seuls.</p>
         </div>
       </section>
+
+      <!-- Flux Snapcast -->
+      <section class="zone wide" id="zSc" style="--z:var(--zsc)">
+        <div class="zhead">
+          <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="8" height="16" rx="2"/><circle cx="6.5" cy="14" r="2.2"/><path d="M6.5 8h.01"/><rect x="13.5" y="4" width="8" height="16" rx="2"/><circle cx="17.5" cy="14" r="2.2"/><path d="M17.5 8h.01"/></svg></span>
+          <div class="ztit"><h2>Flux <em>Snapcast</em></h2><p>Même son, au même instant, dans plusieurs pièces (snapclient, appli Snapcast, Snapweb, Home Assistant)</p></div>
+          <button class="sw go" type="button" role="switch" aria-checked="false" id="scEn" title="Mettre en marche ou arrêter le flux Snapcast (appliqué immédiatement)"><i></i><span>Arrêt</span></button>
+          <button class="zfold" type="button" aria-expanded="true" title="Réduire ou déplier"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+        </div>
+        <div class="zbody">
+          <form id="scForm" autocomplete="off">
+            <div class="zsec">Serveur Snapcast</div>
+            <div class="scgrid">
+              <div><label for="scMode">Serveur</label>
+                <select id="scMode" name="SNAPCAST_MODE"><option value="local">Intégré au Pi</option><option value="remote">Serveur existant</option></select></div>
+              <div><label for="scName">Nom du flux</label><input id="scName" name="SNAPCAST_NAME" maxlength="32" required pattern="[A-Za-z0-9_.\-]{1,32}" title="Lettres sans accent, chiffres, « _ », « - » et « . » (32 caractères max)"></div>
+              <div class="sclocal"><label for="scCodec">Codec vers les lecteurs</label>
+                <select id="scCodec" name="SNAPCAST_CODEC"><option value="flac">FLAC, sans perte</option><option value="pcm">PCM, sans compression</option><option value="opus">Opus, 48 kHz, faible débit</option></select></div>
+              <div class="sclocal"><label for="scBuf">Retard de lecture (ms)</label><input id="scBuf" name="SNAPCAST_BUFFER" type="number" min="100" max="5000" step="10" required></div>
+              <div class="sclocal"><label for="scCtl">Contrôle</label>
+                <select id="scCtl" name="SNAPCAST_CONTROL"><option value="1">Ouvert au réseau</option><option value="0">Réservé à cette page</option></select></div>
+              <div class="scremote"><label for="scHost">Adresse du serveur</label><input id="scHost" name="SNAPCAST_HOST" maxlength="253" placeholder="192.168.1.10 ou nom" pattern="[A-Za-z0-9][A-Za-z0-9.\-]{0,252}|[0-9A-Fa-f:]{2,39}" title="Adresse IP ou nom du serveur Snapcast"></div>
+              <div class="scremote"><label for="scPort">Port de la source TCP</label><input id="scPort" name="SNAPCAST_PORT" type="number" min="1" max="65535" required></div>
+            </div>
+            <div class="zact"><span class="dirty">Modifications non enregistrées</span>
+              <button class="btn sm" type="reset">Annuler</button>
+              <button class="btn primary" type="submit" disabled>Appliquer</button></div>
+          </form>
+          <div id="scSrcBox" hidden>
+            <p>Sur le serveur Snapcast, ajoutez cette ligne dans la section <b>[stream]</b> de <b>/etc/snapserver.conf</b>, puis redémarrez-le (<span class="mono">sudo systemctl restart snapserver</span>) :</p>
+            <div class="scsrc"><input id="scSrcLine" readonly aria-label="Source à ajouter au serveur Snapcast"><button class="btn sm" type="button" id="scCopy">Copier</button></div>
+          </div>
+          <div class="zsec">Lecteurs Snapcast</div>
+          <div id="scList"></div>
+          <div class="zsec">En direct</div>
+          <table class="kv" id="scKv"></table>
+          <p class="hint"><b>Intégré au Pi</b> : le Pi est le serveur ; installez snapclient sur les autres appareils (Raspberry Pi, PC Linux, appli Snapcast sur Android), ils le trouvent seuls sur le réseau. Le son n'est demandé à l'émetteur que tant qu'un lecteur est connecté. <b>Serveur existant</b> : le Pi envoie le son à votre serveur Snapcast (Home Assistant, NAS…), qui le joue sur ses lecteurs. Le retard de lecture est le même pour tous les lecteurs : plus grand, il résiste mieux au Wi-Fi. Le retard propre d'un lecteur compense son ampli ou ses enceintes. Appliquer redémarre le service : coupure de quelques secondes chez les lecteurs.</p>
+        </div>
+      </section>
     </div>
   </section>
 
@@ -722,7 +787,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
           <button class="btn" type="button" data-svc="stop">Arrêter</button>
           <button class="btn" type="button" data-svc="restart">Redémarrer</button>
         </div>
-        <p class="hint">Tous les flux (VBAN, Sendspin, DLNA), l'écoute et les plugins reçoivent le son de l'émetteur : l'arrêter les coupe tous. Pour n'arrêter que l'envoi VBAN : interrupteur de la carte Flux VBAN.</p>
+        <p class="hint">Tous les flux (VBAN, Sendspin, DLNA, Snapcast), l'écoute et les plugins reçoivent le son de l'émetteur : l'arrêter les coupe tous. Pour n'arrêter que l'envoi VBAN : interrupteur de la carte Flux VBAN.</p>
       </div>
       <div class="card pwrcard">
         <h2>Raspberry Pi</h2>
@@ -806,7 +871,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
         </div>
         <div class="wbox" id="bkSum" hidden></div>
         <ul id="bkRep" hidden></ul>
-        <p class="hint">Le fichier contient les réglages de la source audio, des flux VBAN, Sendspin et DLNA, de l'égaliseur, du Wi-Fi (point d'accès de secours, pays, réseaux connus) et des plugins installés. Sans l'option, les mots de passe n'y sont pas : à la restauration, ceux déjà présents sur le Pi sont gardés. Le nom du Pi, son identité Sendspin (appairages Music Assistant) et son identifiant DLNA ne sont pas exportés. Les plugins absents sont installés depuis ceux fournis avec AudioPiTx. Gardez un fichier avec mots de passe en lieu sûr.</p>
+        <p class="hint">Le fichier contient les réglages de la source audio, des flux VBAN, Sendspin, DLNA et Snapcast, de l'égaliseur, du Wi-Fi (point d'accès de secours, pays, réseaux connus) et des plugins installés. Sans l'option, les mots de passe n'y sont pas : à la restauration, ceux déjà présents sur le Pi sont gardés. Le nom du Pi, son identité Sendspin (appairages Music Assistant), son identifiant DLNA et les réglages des lecteurs Snapcast ne sont pas exportés. Les plugins absents sont installés depuis ceux fournis avec AudioPiTx. Gardez un fichier avec mots de passe en lieu sûr.</p>
       </div>
     </section>
     <div class="grid g12">
@@ -821,7 +886,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
 
 <dialog id="dlg">
   <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg><span id="dlgT">Raspberry Pi</span></h3>
-  <p>Les flux VBAN, Sendspin et DLNA seront interrompus.</p>
+  <p>Les flux VBAN, Sendspin, DLNA et Snapcast seront interrompus.</p>
   <p id="dlgP2">Après l'extinction, attendez que la LED verte du Pi ne clignote plus avant de débrancher l'alimentation. Pour le rallumer : rebrancher l'alimentation.</p>
   <div class="actions">
     <button class="btn" type="button" id="dlgNo">Annuler</button>
@@ -948,7 +1013,7 @@ const GLO = -66, GHI = -6;                          // échelle des indicateurs 
 const MTR = {};
 (function buildMeters() {
   const marks = [-60, -48, -36, -24, -18, -12, -6, -3, 0].map(d => `<span${[-48, -18, -3].includes(d) ? ' class="n"' : ""} style="left:${pct(d)}%">${d}</span>`).join("");
-  $("#meters").innerHTML = [["in", "Entrée", "ADC"], ["out", "Sortie", "VBAN · Sendspin · DLNA"]].map(([io, name, what]) =>
+  $("#meters").innerHTML = [["in", "Entrée", "ADC"], ["out", "Sortie", "VBAN · Sendspin · DLNA · Snapcast"]].map(([io, name, what]) =>
     `<div class="mgroup"><h3>${name}<small>${what}</small></h3>` +
     [0, 1].map(c => `<div class="meter" id="m-${io}${c}"><b>${"GD"[c]}</b><div class="bar"><i class="rms"></i><i class="mask"></i><i class="hold"></i></div>
       <div class="mv"><span class="v">—</span><small class="r"></small><i class="clip" title="Saturation"></i></div></div>`).join("") +
@@ -1579,9 +1644,11 @@ function render(s) {
   ]);
   const ssv = s.sendspin && s.sendspin.status && s.sendspin.status.version;
   const dlv = s.dlna && s.dlna.status && s.dlna.status.version;
-  $("#foot").textContent = `AudioPiTx${s.release ? " " + s.release : ""} · page ${s.version} · ${em ? "audiopitx-emitter " + em.version : "émetteur arrêté"}${ssv ? " · passerelle Sendspin " + ssv : ""}${dlv ? " · DLNA " + dlv : ""} · ${h.model || "Raspberry Pi"}`;
+  const scv = s.snapcast && s.snapcast.status && s.snapcast.status.version;
+  $("#foot").textContent = `AudioPiTx${s.release ? " " + s.release : ""} · page ${s.version} · ${em ? "audiopitx-emitter " + em.version : "émetteur arrêté"}${ssv ? " · passerelle Sendspin " + ssv : ""}${dlv ? " · DLNA " + dlv : ""}${scv ? " · Snapcast " + scv : ""} · ${h.model || "Raspberry Pi"}`;
   renderSs(s.sendspin);
   renderDl(s.dlna);
+  renderSc(s.snapcast, em);
 }
 
 /* ---------- Sendspin ---------- */
@@ -1907,6 +1974,225 @@ $("#dlEn").onclick = async () => {
 $("#dlForm").onsubmit = e => { e.preventDefault(); dlSave($("#dlEn").getAttribute("aria-checked") === "true", $("button[type=submit]", e.target)); };
 $("#dlForm").addEventListener("reset", e => { e.preventDefault(); markClean(e.target); if (DL) renderDl(DL); });
 
+/* ---------- Snapcast ---------- */
+const SC_CODEC = {flac: "FLAC", pcm: "PCM", opus: "Opus"};
+const SCC_HTML = `<div class="rhead"><span class="zi">${$("#zSc .zi").innerHTML}</span>
+  <div class="rinfo"><b class="rname"></b><small class="rsub"></small></div>
+  <span class="b rstate"></span>
+  <button class="btn sm rmute" type="button">Couper</button></div>
+  <div class="rctl"><input type="range" class="rvol" min="0" max="100" step="1" aria-label="Volume du lecteur"><span class="rvolv"></span>
+  <label class="rlat" title="Retard propre de ce lecteur : compense son ampli, son DAC ou ses enceintes sans fil">Retard propre
+  <input type="number" class="rlatv" min="0" max="1000" step="5" aria-label="Retard propre du lecteur (ms)"> ms</label></div>`;
+let SC = null, SCEM = null, scBusy = false;
+const scTouch = {}, scTouched = id => Date.now() - (scTouch[id] || 0) < 4000;
+const scFmt = f => f ? `${(f[0] / 1000).toLocaleString("fr-FR")} kHz · ${f[1]} bits · ${f[2] === 1 ? "mono" : "stéréo"}` : "—";
+
+function scState(sc) {
+  const c = sc.conf || {}, st = sc.status, live = sc.service === "active" && st;
+  if (!sc.installed) return ["bad", "Non installé"];
+  if (c.SNAPCAST_ENABLED !== "1") return ["", "Désactivé"];
+  if (sc.service === "failed") return ["bad", "En défaut"];
+  if (!live) return ["warn", "Démarrage…"];
+  const n = st.clients.filter(k => k.connected).length, ls = `${n} lecteur${n > 1 ? "s" : ""} à l'écoute`;
+  if (st.mode !== "remote") return !st.server || !st.server.running ? ["bad", "Serveur arrêté"] : n ? ["ok", ls] : ["acc", "Prêt"];
+  if (!st.sink.open) return ["warn", "Serveur injoignable"];
+  if (st.mismatch) return ["bad", "Format refusé"];
+  if (st.control.ok && st.control.found === false) return ["warn", "Flux absent du serveur"];
+  return ["ok", n ? `Envoi · ${ls}` : "Envoi en cours"];
+}
+function scModeView() {
+  const remote = $("#scMode").value === "remote";
+  for (const el of $$("#scForm .sclocal")) el.hidden = remote;
+  for (const el of $$("#scForm .scremote")) el.hidden = !remote;
+  $("#scHost").required = remote;
+}
+
+function renderSc(sc, em) {
+  if (!sc) return;
+  SC = sc;
+  if (em !== undefined) SCEM = em;                    // format de la source (ligne du serveur existant)
+  em = SCEM;
+  const c = sc.conf || {}, st = sc.status, on = c.SNAPCAST_ENABLED === "1", live = sc.service === "active" && st;
+  const form = $("#scForm");
+  if (!form.classList.contains("dirty") && !scBusy) {
+    fillForm(form, {SNAPCAST_MODE: c.SNAPCAST_MODE === "remote" ? "remote" : "local", SNAPCAST_NAME: c.SNAPCAST_NAME || "AudioPiTx",
+      SNAPCAST_CODEC: c.SNAPCAST_CODEC || "flac", SNAPCAST_BUFFER: c.SNAPCAST_BUFFER || "1000",
+      SNAPCAST_CONTROL: c.SNAPCAST_CONTROL === "0" ? "0" : "1", SNAPCAST_HOST: c.SNAPCAST_HOST || "", SNAPCAST_PORT: c.SNAPCAST_PORT || "4953"});
+    scModeView();
+  }
+  if (!scBusy) setScSwitch(on);
+  $("#zSc").classList.toggle("zoff", !on);
+  const state = scState(sc), badge = (cls, t) => `<span class="b ${cls}">${esc(t)}</span>`;
+  pill("#pSc", state[0], state[1]);
+  $("#pSc span").innerHTML = `<b>Snapcast</b> · ${esc(state[1].toLowerCase())}`;
+  const remote = c.SNAPCAST_MODE === "remote";
+  const clients = live ? st.clients : [], conn = clients.filter(k => k.connected);
+  $("#fSc").textContent = !on ? "désactivé" : remote ? `→ ${c.SNAPCAST_HOST || "?"} · ${state[1].toLowerCase()}` : state[1].toLowerCase();
+  $("#fScN").classList.toggle("off", !on);
+  $(".dot", $("#fScN")).className = "dot " + state[0];
+
+  // serveur existant : ligne à ajouter à sa configuration
+  const sf = em ? `${em.rate}:${em.bits}:${em.ch}` : null;
+  const src = live && st.remote ? st.remote.source
+    : sf ? `tcp://0.0.0.0:${c.SNAPCAST_PORT || 4953}?name=${c.SNAPCAST_NAME || "AudioPiTx"}&mode=server&sampleformat=${sf}` : "";
+  $("#scSrcBox").hidden = !(remote && src);
+  if (document.activeElement !== $("#scSrcLine")) $("#scSrcLine").value = "source = " + src;
+
+  renderScClients(live ? st : null, on);
+
+  const rows = [["État", badge(state[0] === "ok" || state[0] === "acc" ? "bok" : state[0] === "bad" ? "bbad" : state[0] ? "bwarn" : "bmut", state[1])]];
+  if (live) {
+    const srv = st.server, ctl = st.control, ses = st.session;
+    if (st.mode !== "remote" && srv) {
+      rows.push(["Serveur", srv.running ? `snapserver ${esc(ctl.version || "")} · lecteurs sur le port ${srv.stream_port}`
+        + (srv.realtime ? "" : " · " + badge("bwarn", "sans priorité temps réel")) + (srv.restarts ? ` · ${srv.restarts} relance(s)` : "")
+        : badge("bbad", srv.error || "arrêté")]);
+      rows.push(["Contrôle", srv.control_lan ? `ouvert au réseau · ports ${srv.rpc_port} (JSON-RPC) et ${srv.http_port} (HTTP)`
+        + (srv.snapweb ? ` · <a href="http://${esc(location.hostname)}:${srv.http_port}/" target="_blank" rel="noopener">Snapweb</a>` : "")
+        : "réservé au Pi (cette page)"]);
+      rows.push(["Flux", `${esc(SC_CODEC[srv.codec] || srv.codec)} · ${scFmt(st.format)}${srv.codec === "opus" ? " → 48 kHz · 16 bits" : ""}`
+        + ` · retard ${srv.buffer} ms · ${st.feeding ? badge("bok", "en cours") : "au repos (aucun lecteur)"}`]);
+    } else if (st.remote) {
+      rows.push(["Serveur", `${esc(st.remote.host || "?")} · source TCP, port ${st.remote.port} · `
+        + (st.sink.open ? badge("bok", "connecté") : badge("bwarn", st.sink.error || "injoignable"))]);
+      rows.push(["Contrôle", !st.remote.rpc_port ? "non interrogé" : ctl.ok ? `snapserver ${esc(ctl.version || "?")}`
+        + (ctl.found === false ? " · " + badge("bwarn", `pas de flux « ${st.name} » : ajoutez la ligne ci-dessus`) : "")
+        : badge("bwarn", `API injoignable (port ${st.remote.rpc_port})`) + ` <small>${esc(ctl.error)}</small>`]);
+      rows.push(["Flux", `PCM ${scFmt(st.format)} · ` + (st.mismatch ? badge("bbad", `le serveur attend ${st.mismatch} : envoi suspendu, corrigez la ligne`)
+        : st.feeding ? badge("bok", "envoi en cours") : "en attente du serveur")]);
+    }
+    if (ses) rows.push(["Horloge de la carte", ses.drift_ppm == null ? "mesure… (1 min)"
+      : `${ses.drift_ppm > 0 ? "+" : ""}${nf(ses.drift_ppm, 1)} ppm · ${(st.dropped_frames + st.inserted_frames).toLocaleString("fr-FR")} trame(s) corrigée(s)`]);
+    if (st.lost || st.overflows || st.jumps)
+      rows.push(["Incidents", badge("bwarn", `${st.lost} paquet(s) perdu(s) · ${st.overflows} bloc(s) abandonné(s) · ${st.jumps} saut(s)`)]);
+    if (sc.debian_server && st.mode !== "remote") rows.push(["Attention", badge("bwarn", "le service snapserver du paquet Debian tourne aussi (mêmes ports)")]);
+  } else if (!sc.installed) rows.push(["Installation", "relancer <code>sudo ./install.sh</code>"]);
+  else if (!sc.server_installed && !remote) rows.push(["Installation", "snapserver absent : relancer <code>sudo ./install.sh</code>"]);
+  $("#scKv").innerHTML = kv(rows);
+
+  // onglet Statut
+  const ses = live && st.session;
+  $("#stScName").textContent = on ? `« ${c.SNAPCAST_NAME || "AudioPiTx"} »${remote ? " → " + (c.SNAPCAST_HOST || "?") : ""}` : "désactivé";
+  $("#mScN").textContent = live ? String(conn.length) : "—";
+  $("#mScND").textContent = !on ? "flux Snapcast désactivé (Flux & réglages)" : !live ? state[1]
+    : conn.length ? conn.map(k => k.name).join(" · ") : remote && !st.control.ok ? "inconnus (API du serveur injoignable)" : "aucun";
+  $("#mScPpm").innerHTML = (ses && ses.drift_ppm != null ? (ses.drift_ppm > 0 ? "+" : "") + nf(ses.drift_ppm, 1) : "—") + "<small>ppm</small>";
+  $("#mScPpmD").textContent = !live ? "—" : !ses ? "au repos : aucun son demandé" : ses.drift_ppm == null ? "mesure en cours (1 min)"
+    : `${(st.dropped_frames + st.inserted_frames).toLocaleString("fr-FR")} trame(s) retirée(s) ou doublée(s)`;
+  $("#mScErr").textContent = live ? String(st.lost + st.overflows + st.jumps) : "—";
+  $("#mScErrD").textContent = live ? `${st.lost} paquet(s) perdu(s) · ${st.overflows} bloc(s) abandonné(s) · ${st.jumps} saut(s)` : "—";
+}
+
+function renderScClients(st, on) {
+  const box = $("#scList"), list = st ? st.clients : [];
+  if (!list.length) {
+    box.innerHTML = `<p class="hint">${!on ? "Flux Snapcast arrêté : activez-le (interrupteur de la zone)."
+      : !st ? "Démarrage…" : st.mode === "remote" && !st.control.ok ? "Lecteurs inconnus : API de contrôle du serveur injoignable."
+      : "Aucun lecteur pour l'instant : lancez snapclient (ou l'appli Snapcast) sur un appareil du réseau."}</p>`;
+    return;
+  }
+  const hint = $(".hint", box);
+  if (hint) hint.remove();
+  const keep = new Set(list.map(k => k.id));
+  for (const el of $$(".rnd", box)) if (!keep.has(el.dataset.id)) el.remove();
+  list.forEach((k, i) => {
+    let el = $$(".rnd", box).find(x => x.dataset.id === k.id);
+    if (!el) {
+      el = document.createElement("div");
+      el.className = "rnd";
+      el.dataset.id = k.id;
+      el.innerHTML = SCC_HTML;
+    }
+    if (box.children[i] !== el) box.insertBefore(el, box.children[i] || null);
+    const t = scTouched(k.id), vol = $(".rvol", el), lat = $(".rlatv", el), mute = $(".rmute", el), muted = k.muted || k.group_muted;
+    el.classList.toggle("on", k.connected && !muted);
+    $(".rname", el).textContent = k.name;
+    $(".rsub", el).textContent = [k.host && k.host !== k.name ? k.host : "", k.ip, k.os, k.version ? "snapclient " + k.version : "",
+      !k.connected && k.last_seen ? "vu il y a " + dur(Math.max(0, Math.round(Date.now() / 1000 - k.last_seen))) : ""].filter(Boolean).join(" · ");
+    $(".rstate", el).className = "b rstate " + (!k.connected ? "bmut" : muted ? "bwarn" : "bok");
+    $(".rstate", el).textContent = !k.connected ? "Déconnecté" : muted ? "Coupé" : "À l'écoute";
+    if (!t && document.activeElement !== vol) vol.value = k.volume ?? 100;
+    $(".rvolv", el).textContent = `${vol.value} %`;
+    if (!t && document.activeElement !== lat) lat.value = k.latency ?? 0;
+    if (!t) mute.textContent = k.muted ? "Rétablir" : "Couper";
+  });
+}
+
+async function scClient(body) {
+  try { await api("/api/snapcast/client", body); }
+  catch (e) { toast("Commande Snapcast refusée", e.message, "err"); }
+  setTimeout(poll, 800);
+}
+const scFind = el => SC && SC.status && SC.status.clients.find(x => x.id === el.dataset.id);
+$("#scList").addEventListener("input", e => {
+  const el = e.target.closest(".rnd");
+  if (!el || !e.target.matches(".rvol")) return;
+  scTouch[el.dataset.id] = Date.now();
+  $(".rvolv", el).textContent = `${e.target.value} %`;
+});
+$("#scList").addEventListener("change", e => {
+  const el = e.target.closest(".rnd"), k = el && scFind(el);
+  if (!k) return;
+  scTouch[k.id] = Date.now();
+  if (e.target.matches(".rvol")) scClient({id: k.id, volume: +e.target.value, muted: k.muted});
+  else if (e.target.matches(".rlatv")) {
+    const v = Math.round(+e.target.value);
+    if (!(v >= 0 && v <= 1000)) return toast("Retard propre : 0 à 1000 ms", "", "err");
+    scClient({id: k.id, latency: v});
+  }
+});
+$("#scList").addEventListener("click", e => {
+  const b = e.target.closest(".rmute"), el = b && b.closest(".rnd"), k = el && scFind(el);
+  if (!k) return;
+  scTouch[k.id] = Date.now();
+  k.muted = !k.muted;                                  // affiché tout de suite, confirmé au relevé suivant
+  b.textContent = k.muted ? "Rétablir" : "Couper";
+  scClient({id: k.id, volume: +$(".rvol", el).value, muted: k.muted});
+});
+$("#scCopy").onclick = async () => {
+  const i = $("#scSrcLine");
+  i.select();
+  let ok = false;
+  try { if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(i.value); ok = true; } } catch (e) { ok = false; }
+  if (!ok) try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+  toast(ok ? "Ligne copiée" : "Copie impossible", ok ? "" : "Sélectionnez la ligne et copiez-la à la main.", ok ? "ok" : "err");
+};
+$("#scMode").addEventListener("change", scModeView);
+
+function setScSwitch(on) {
+  $("#scEn").setAttribute("aria-checked", on);
+  $("#scEn span").textContent = on ? "Marche" : "Arrêt";
+}
+async function scSave(enabled, btn) {
+  const form = $("#scForm");
+  if (!form.reportValidity()) return false;
+  scBusy = true;
+  if (btn) btn.disabled = true;
+  let done = false;
+  try {
+    const v = Object.fromEntries(new FormData(form));
+    await api("/api/snapcast", {...v, SNAPCAST_ENABLED: enabled ? "1" : "0"});
+    markClean(form);
+    done = true;
+    toast(enabled ? (btn ? "Flux Snapcast appliqué" : "Flux Snapcast activé") : "Flux Snapcast désactivé",
+          !enabled ? "" : v.SNAPCAST_MODE === "remote" ? `Envoi vers ${v.SNAPCAST_HOST} dans quelques secondes.`
+          : "Les lecteurs Snapcast du réseau trouvent le Pi en quelques secondes.", "ok");
+  } catch (err) { toast("Réglage Snapcast refusé", err.message, "err"); }
+  scBusy = false;
+  if (btn) btn.disabled = !form.classList.contains("dirty");
+  setTimeout(poll, 1500);
+  return done;
+}
+$("#scEn").onclick = async () => {
+  const on = $("#scEn").getAttribute("aria-checked") !== "true";
+  setScSwitch(on);
+  $("#scEn").disabled = true;
+  if (!await scSave(on)) setScSwitch(!on);
+  $("#scEn").disabled = false;
+};
+$("#scForm").onsubmit = e => { e.preventDefault(); scSave($("#scEn").getAttribute("aria-checked") === "true", $("button[type=submit]", e.target)); };
+$("#scForm").addEventListener("reset", e => { e.preventDefault(); markClean(e.target); if (SC) renderSc(SC); });
+
 /* ---------- Flux VBAN : marche / arrêt immédiat, sans redémarrer l'émetteur ---------- */
 let vbBusy = false;
 function setVbSwitch(on) {
@@ -1920,7 +2206,7 @@ $("#vbEn").onclick = async () => {
   $("#vbEn").disabled = true;
   try {
     await api("/api/vban", {enabled: on ? 1 : 0});
-    toast(on ? "Flux VBAN en marche" : "Flux VBAN arrêté", on ? "Envoi vers Music Assistant repris." : "L'écoute, Sendspin, DLNA et les plugins continuent.", "ok");
+    toast(on ? "Flux VBAN en marche" : "Flux VBAN arrêté", on ? "Envoi vers Music Assistant repris." : "L'écoute, Sendspin, DLNA, Snapcast et les plugins continuent.", "ok");
   } catch (err) { setVbSwitch(!on); toast("Commande refusée", err.message, "err"); }
   $("#vbEn").disabled = false;
   setTimeout(() => { vbBusy = false; poll(); }, 600);
@@ -1934,7 +2220,7 @@ function markClean(form) {
   form.classList.remove("dirty");
   $("button[type=submit]", form).disabled = true;
 }
-for (const f of $$("#cfgSrc, #cfgVban, #ssForm, #dlForm"))
+for (const f of $$("#cfgSrc, #cfgVban, #ssForm, #dlForm, #scForm"))
   f.addEventListener("input", () => { f.classList.add("dirty"); $("button[type=submit]", f).disabled = false; });
 
 let pollT = 0;
@@ -2479,6 +2765,7 @@ $("#bkFile").onchange = async () => {
   if (d.eq) parts.push("Égaliseur");
   if (d.sendspin) parts.push(`Sendspin (${d.sendspin.SENDSPIN_ENABLED === "1" ? "en marche" : "arrêté"})`);
   if (d.dlna) parts.push(`DLNA (${d.dlna.DLNA_ENABLED === "1" ? "en marche" : "arrêté"})`);
+  if (d.snapcast) parts.push(`Snapcast (${d.snapcast.SNAPCAST_ENABLED === "1" ? "en marche" : "arrêté"})`);
   if (d.wifi) parts.push(`Wi-Fi : point d'accès de secours, ${(d.wifi.networks || []).length} réseau(x) connu(s)`);
   if ((d.plugins || []).length) parts.push("Plugins : " + d.plugins.map(p => esc(p.name || p.id) + (p.enabled ? " (en marche)" : "")).join(", "));
   box.hidden = false; box.className = "wbox";

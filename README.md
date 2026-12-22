@@ -1,4 +1,4 @@
-# AudioPiTx : émetteur audio réseau VBAN, Sendspin et DLNA (Raspberry Pi + ADC I2S)
+# AudioPiTx : émetteur audio réseau VBAN, Sendspin, DLNA et Snapcast (Raspberry Pi + ADC I2S)
 
 [![Release](https://img.shields.io/github/v/release/AlexandreLuce/AudioPiTx?label=version)](https://github.com/AlexandreLuce/AudioPiTx/releases/latest)
 [![Licence MIT](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
@@ -7,12 +7,13 @@
 ![Raspberry Pi OS trixie](https://img.shields.io/badge/Raspberry%20Pi%20OS-trixie%20%C2%B7%2032%20%2F%2064%20bits-a22846)
 ![Music Assistant](https://img.shields.io/badge/Music%20Assistant-VBAN%20%C2%B7%20Sendspin-18bcf2)
 ![DLNA / UPnP](https://img.shields.io/badge/DLNA%20%2F%20UPnP-WAV%20%C2%B7%20FLAC%20%C2%B7%20MP3-f472b6)
+![Snapcast](https://img.shields.io/badge/Snapcast-multipi%C3%A8ce%20synchronis%C3%A9-fb923c)
 ![96 kHz / 24 bits](https://img.shields.io/badge/audio-96%20kHz%20%2F%2024%20bits-2dd4bf)
 
 **Le couteau suisse de la diffusion analogique sur le réseau.** Un Raspberry Pi, une carte ADC à quelques euros, et
 votre platine vinyle, votre lecteur CD, votre platine cassette ou votre TV deviennent une source écoutable partout
-dans la maison : dans [Music Assistant](https://music-assistant.io/), sur les lecteurs DLNA, dans le navigateur, sur
-le téléphone, dans un salon Discord. En haute résolution, réglée en direct, enregistrable et mesurable.
+dans la maison : dans [Music Assistant](https://music-assistant.io/), sur les lecteurs DLNA, dans plusieurs pièces à la
+fois avec Snapcast, dans le navigateur, sur le téléphone, dans un salon Discord. En haute résolution, réglée en direct, enregistrable et mesurable.
 
 <p align="center">
   <img src="docs/img/interface-console.png" width="780" alt="AudioPiTx, onglet Console : gain d'entrée, vumètres d'entrée et de sortie sur de la musique, égaliseur paramétrique avec l'indicateur de niveau de chaque bande, égaliseur 10 bandes (plugin) avec ses indicateurs">
@@ -26,7 +27,8 @@ le téléphone, dans un salon Discord. En haute résolution, réglée en direct,
 ## Points forts
 
 - 🔀 **Une entrée, tous les lecteurs, en même temps** : VBAN et Sendspin pour Music Assistant, DLNA pour les PC
-  Windows, Volumio, amplis réseau et TV, écoute dans le navigateur et sur Android, diffusion Discord.
+  Windows, Volumio, amplis réseau et TV, Snapcast pour jouer au même instant dans toutes les pièces (serveur intégré
+  au Pi ou serveur existant), écoute dans le navigateur et sur Android, diffusion Discord.
 - 🎚️ **Haute résolution sans compromis** : jusqu'à 96 kHz / 24 bits, transmis sans conversion ; égaliseur en bypass,
   le son est **identique au bit près** à ce que fournit la carte.
 - 📈 **Mesuré** : avec une WM8782, réponse plate à 0,7 dB près de 20 Hz à 19 kHz, THD de −90 dB, diaphonie de −88 dB,
@@ -52,6 +54,7 @@ le téléphone, dans un salon Discord. En haute résolution, réglée en direct,
 | **VBAN**               | PCM 16 ou 24 bits, format de la source, paquets VBAN standard (UDP 6980)                  |
 | **Sendspin**           | PCM, format de la source, liaison chiffrée (Music Assistant 2.11 et plus)                 |
 | **DLNA / UPnP**        | **WAV** et **LPCM** natifs ou 16 bits, **FLAC** sans perte, **MP3** 320 kbit/s ; choix automatique du meilleur format pour chaque lecteur |
+| **Snapcast**           | **FLAC** sans perte, PCM ou Opus, format de la source ; lecteurs synchronisés (snapclient, appli Android, Snapweb, Home Assistant) |
 | **Navigateur, Android**| PCM, format de la source                                                                  |
 | **Enregistreur**       | **FLAC** (niveau 0 à 8) ou **WAV**, format de la source ; carte SD ou clé USB (FAT32, exFAT, ext4) |
 | **Discord**            | Opus 48 kHz, 64 à 384 kbit/s, chiffrement de bout en bout DAVE                            |
@@ -62,6 +65,7 @@ le téléphone, dans un salon Discord. En haute résolution, réglée en direct,
  Source audio ──► carte ADC ──I2S──► Raspberry Pi 2–5 ─────────┬─ VBAN/UDP 6980 ──────────┬─► Music Assistant ──► lecteurs
  (niveau ligne)   WM8782 ou          audiopitx-emitter         ├─ Sendspin :8928 ─────────┘
                   PCM1802            gain, égaliseurs          ├─ DLNA :8930 ─────────────────► lecteurs DLNA
+                                                               ├─ Snapcast :1704 ─────────────► lecteurs Snapcast synchronisés
                                      + page web :80            ├─ écoute ─────────────────────► navigateur, appli Android
                                                                └─ plugins ────────────────────► enregistreur, analyse, Discord…
 ```
@@ -105,8 +109,8 @@ le téléphone, dans un salon Discord. En haute résolution, réglée en direct,
    git clone https://github.com/AlexandreLuce/AudioPiTx.git
    cd AudioPiTx && sudo ./install.sh && sudo reboot
    ```
-5. **C'est prêt** : ouvrez **http://audiopitx.local**, les vumètres bougent avec la source ; activez Sendspin, VBAN ou
-   DLNA selon vos lecteurs.
+5. **C'est prêt** : ouvrez **http://audiopitx.local**, les vumètres bougent avec la source ; activez Sendspin, VBAN,
+   DLNA ou Snapcast selon vos lecteurs.
 
 Le pas à pas complet, avec les schémas : **[Démarrage rapide](https://github.com/AlexandreLuce/AudioPiTx/wiki/Démarrage-rapide)**.
 
@@ -118,7 +122,7 @@ Toute la documentation est dans le **[wiki](https://github.com/AlexandreLuce/Aud
 |---------------|-------------------------------------------------------------------------------------------|
 | **Démarrer**  | [Démarrage rapide](https://github.com/AlexandreLuce/AudioPiTx/wiki/Démarrage-rapide) · [Matériel](https://github.com/AlexandreLuce/AudioPiTx/wiki/Matériel) (Pi, cartes ADC, comparatif) · [Branchement WM8782](https://github.com/AlexandreLuce/AudioPiTx/wiki/Branchement-WM8782) · [Branchement PCM1802](https://github.com/AlexandreLuce/AudioPiTx/wiki/Branchement-PCM1802) · [Branchement infrarouge](https://github.com/AlexandreLuce/AudioPiTx/wiki/Branchement-infrarouge) · [Installation et mise à jour](https://github.com/AlexandreLuce/AudioPiTx/wiki/Installation-et-mise-à-jour) |
 | **Utiliser**  | [Page web](https://github.com/AlexandreLuce/AudioPiTx/wiki/Page-web) (console, écoute, onglets) · [Égaliseur](https://github.com/AlexandreLuce/AudioPiTx/wiki/Égaliseur) · [Wi-Fi](https://github.com/AlexandreLuce/AudioPiTx/wiki/WiFi) (point d'accès de secours) · [Sauvegarde et entretien](https://github.com/AlexandreLuce/AudioPiTx/wiki/Sauvegarde-et-entretien) (carte SD) · [Sécurité](https://github.com/AlexandreLuce/AudioPiTx/wiki/Sécurité) · [Appli Android](https://github.com/AlexandreLuce/AudioPiTx/wiki/Appli-Android) |
-| **Flux**      | [VBAN](https://github.com/AlexandreLuce/AudioPiTx/wiki/Flux-VBAN) et [Sendspin](https://github.com/AlexandreLuce/AudioPiTx/wiki/Flux-Sendspin) (Music Assistant) · [DLNA](https://github.com/AlexandreLuce/AudioPiTx/wiki/Flux-DLNA) (formats, retards, lecteurs testés) |
+| **Flux**      | [VBAN](https://github.com/AlexandreLuce/AudioPiTx/wiki/Flux-VBAN) et [Sendspin](https://github.com/AlexandreLuce/AudioPiTx/wiki/Flux-Sendspin) (Music Assistant) · [DLNA](https://github.com/AlexandreLuce/AudioPiTx/wiki/Flux-DLNA) (formats, retards, lecteurs testés) · [Snapcast](https://github.com/AlexandreLuce/AudioPiTx/wiki/Flux-Snapcast) (multipièce synchronisé) |
 | **Plugins**   | [Présentation](https://github.com/AlexandreLuce/AudioPiTx/wiki/Plugins) · [Alerte de signal](https://github.com/AlexandreLuce/AudioPiTx/wiki/Plugin-Alerte-de-signal) · [Enregistreur](https://github.com/AlexandreLuce/AudioPiTx/wiki/Plugin-Enregistreur) · [Analyse audio](https://github.com/AlexandreLuce/AudioPiTx/wiki/Plugin-Analyse-audio) · [Égaliseur 10 bandes](https://github.com/AlexandreLuce/AudioPiTx/wiki/Plugin-Égaliseur-10-bandes) · [Surface de contrôle MIDI](https://github.com/AlexandreLuce/AudioPiTx/wiki/Plugin-Surface-de-contrôle-MIDI) · [Télécommande infrarouge](https://github.com/AlexandreLuce/AudioPiTx/wiki/Plugin-Télécommande-infrarouge) · [Discord](https://github.com/AlexandreLuce/AudioPiTx/wiki/Plugin-Discord) · [Écrire un plugin](https://github.com/AlexandreLuce/AudioPiTx/wiki/Écrire-un-plugin) |
 | **Aide**      | [Dépannage](https://github.com/AlexandreLuce/AudioPiTx/wiki/Dépannage) · [Questions fréquentes](https://github.com/AlexandreLuce/AudioPiTx/wiki/Questions-fréquentes) · [Glossaire](https://github.com/AlexandreLuce/AudioPiTx/wiki/Glossaire) |
 | **Projet**    | [Mesures](https://github.com/AlexandreLuce/AudioPiTx/wiki/Mesures) · [Fonctionnement interne](https://github.com/AlexandreLuce/AudioPiTx/wiki/Fonctionnement-interne) (services, API) · [Participer](https://github.com/AlexandreLuce/AudioPiTx/wiki/Participer) · [Feuille de route](TODO.md) |
@@ -142,7 +146,10 @@ DLNA/UPnP player. It streams the analog input at up to **96 kHz / 24-bit**, bit-
 - **VBAN** (UDP, standard VBAN packets, for Music Assistant's *VBAN Receiver* provider);
 - **Sendspin** (Music Assistant's native protocol, as an encrypted Live Input);
 - **DLNA/UPnP** (built-in media server, or pushed from the web page to Windows Media Player, Volumio, network
-  amplifiers and smart TVs as WAV, LPCM, FLAC or MP3; latency down to 0.1 s on Volumio).
+  amplifiers and smart TVs as WAV, LPCM, FLAC or MP3; latency down to 0.1 s on Volumio);
+- **Snapcast** (synchronized multi-room playback: built-in snapserver on the Pi, or feeding an existing Snapcast
+  server through a TCP source; lossless FLAC, bit-perfect, ADC clock drift compensated; per-client volume and latency
+  from the web page).
 
 Audio goes through an **input gain**, a 4-band **parametric equalizer** and, as a plugin, a **10-band graphic
 equalizer**. A built-in web interface (in French) shows level meters, lets you **listen in the browser**, turns each
@@ -172,4 +179,5 @@ Essais sur votre matériel, problèmes, idées, plugins : voir
 [MIT](LICENSE). Bibliothèques utilisées, installées sur le Pi par `install.sh` (non incluses dans le dépôt) :
 [alsa-lib](https://github.com/alsa-project/alsa-lib) (LGPL-2.1) ; [aiosendspin](https://github.com/Sendspin/aiosendspin)
 (Apache-2.0) et ses dépendances, dont `cpace` (Apache-2.0), `noiseprotocol` (MIT), `aiohttp` et `zeroconf` ;
-[FFmpeg](https://ffmpeg.org/) (paquet Debian, LGPL/GPL), pour les formats DLNA FLAC, MP3 et 16 bits.
+[FFmpeg](https://ffmpeg.org/) (paquet Debian, LGPL/GPL), pour les formats DLNA FLAC, MP3 et 16 bits ;
+[Snapcast](https://github.com/badaix/snapcast) (`snapserver`, paquet Debian, GPL-3.0), pour le serveur Snapcast intégré.

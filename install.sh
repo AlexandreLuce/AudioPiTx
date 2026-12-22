@@ -1,8 +1,8 @@
 #!/bin/bash
-# Installation et mise à jour d'AudioPiTx (émetteur audio réseau VBAN + Sendspin + DLNA + plugins) sur Raspberry Pi 2, 3, 4
-# ou 5 (et Pi 400, 500, Zero 2 W, modules CM3 à CM5), sous Raspberry Pi OS Lite trixie, 32 ou 64 bits.
+# Installation et mise à jour d'AudioPiTx (émetteur audio réseau VBAN + Sendspin + DLNA + Snapcast + plugins) sur
+# Raspberry Pi 2, 3, 4 ou 5 (et Pi 400, 500, Zero 2 W, modules CM3 à CM5), sous Raspberry Pi OS Lite trixie, 32 ou 64 bits.
 # Relancer ce script après un « git pull » met à jour l'émetteur et la page web ; les réglages
-# (/etc/default/audiopitx-emitter, -eq, -sendspin, -dlna) sont conservés.
+# (/etc/default/audiopitx-emitter, -eq, -sendspin, -dlna, -snapcast) sont conservés.
 set -e
 [ "$(id -u)" = 0 ] || { echo "Lancer avec sudo"; exit 1; }
 cd "$(dirname "$0")"
@@ -50,6 +50,16 @@ if ! dpkg -s ffmpeg >/dev/null 2>&1; then
     { apt-get update -qq && apt-get install -y --no-install-recommends ffmpeg; } \
         || echo "ATTENTION : ffmpeg non installé (accès internet ?) ; DLNA limité au WAV et au LPCM, relancer plus tard."
 fi
+# snapserver : serveur Snapcast intégré (flux Snapcast, mode « Intégré au Pi »), lancé par le service audiopitx-snapcast.
+# Le service du paquet est désactivé quand c'est ce script qui l'installe (mêmes ports) ; un snapserver déjà en place
+# n'est pas touché : AudioPiTx peut alors lui envoyer le son (mode « Serveur existant », adresse 127.0.0.1).
+if [ ! -x /usr/bin/snapserver ]; then                   # (dpkg -s réussit encore après « apt-get remove »)
+    if { apt-get update -qq && apt-get install -y --no-install-recommends snapserver; }; then
+        systemctl disable --now snapserver 2>/dev/null || true
+    else
+        echo "ATTENTION : snapserver non installé (accès internet ?) ; Snapcast limité à l'envoi vers un serveur existant, relancer plus tard."
+    fi
+fi
 
 # 2. Émetteur audiopitx-emitter (capture ALSA + égaliseur + VBAN)
 gcc -O2 -Wall -o /tmp/audiopitx-emitter emitter/audiopitx_emitter.c -lasound -lm
@@ -89,6 +99,7 @@ fi
 [ -f /etc/default/audiopitx-eq ] || cp audiopitx-eq.conf /etc/default/audiopitx-eq
 [ -f /etc/default/audiopitx-sendspin ] || cp audiopitx-sendspin.conf /etc/default/audiopitx-sendspin
 [ -f /etc/default/audiopitx-dlna ] || cp audiopitx-dlna.conf /etc/default/audiopitx-dlna
+[ -f /etc/default/audiopitx-snapcast ] || cp audiopitx-snapcast.conf /etc/default/audiopitx-snapcast
 sed -i 's/^SENDSPIN_NAME=Transmetteur VBAN$/SENDSPIN_NAME=AudioPiTx/' /etc/default/audiopitx-sendspin   # ancien nom par défaut
 
 # 5. Ancienne version (vban_emitter + dsnoop) : la carte est maintenant lue directement
@@ -111,8 +122,9 @@ if ! cmp -s sendspin/requirements.txt /opt/audiopitx-sendspin/requirements.txt; 
     fi
 fi
 
-# 7. Services, page web (port 80) et flux DLNA (Python standard, port 8930 et SSDP 1900)
-install -d /opt/audiopitx-web /opt/audiopitx-dlna
+# 7. Services, page web (port 80), flux DLNA (Python standard, port 8930 et SSDP 1900) et flux Snapcast (Python
+#    standard ; serveur intégré : ports 1704, 1705 et 1780)
+install -d /opt/audiopitx-web /opt/audiopitx-dlna /opt/audiopitx-snapcast
 install -m 644 web/audiopitx_web.py web/audiopitx_plugins.py web/audiopitx_wifi.py web/audiopitx_backup.py \
     web/audiopitx_storage.py web/audiopitx_hardware.py web/index.html /opt/audiopitx-web/
 # Clé ou disque USB des plugins (Enregistreur) : montée par la page web dans /media/audiopitx/usb, dossier ouvert
@@ -121,6 +133,11 @@ getent group audiopitx-usb >/dev/null || groupadd --system audiopitx-usb
 install -d -m 750 -g audiopitx-usb /media/audiopitx
 [ -d /media/audiopitx/usb ] || install -d -m 755 /media/audiopitx/usb    # jamais touché s'il est monté
 install -m 644 dlna/audiopitx_dlna.py /opt/audiopitx-dlna/
+install -m 644 snapcast/audiopitx_snapcast.py /opt/audiopitx-snapcast/
+# Snapcast : utilisateur système sans droits (pas DynamicUser : snapserver annonce le serveur par Avahi, sur le bus
+# D-Bus du système, que les utilisateurs dynamiques ne peuvent pas joindre sur Raspberry Pi OS)
+getent passwd audiopitx-snapcast >/dev/null || useradd --system --no-create-home --home-dir /nonexistent \
+    --shell /usr/sbin/nologin --user-group audiopitx-snapcast
 # Plugins : bibliothèque des plugins, et catalogue des plugins fournis. Aucun n'est installé ni activé ici : on les
 # ajoute depuis la page web (onglet Plugins). Les plugins déjà installés (/opt/audiopitx-plugins/ID) ne sont pas touchés.
 install -d /opt/audiopitx-plugins/lib
@@ -133,7 +150,7 @@ done
 find /opt/audiopitx-web/plugins -name __pycache__ -prune -exec rm -rf {} +
 chmod -R u=rwX,go=rX /opt/audiopitx-web/plugins
 cp audiopitx-emitter.service audiopitx-web.service audiopitx-sendspin.service audiopitx-dlna.service \
-   audiopitx-wifi.service /etc/systemd/system/
+   audiopitx-snapcast.service audiopitx-wifi.service /etc/systemd/system/
 systemctl daemon-reload
 # 0.9.0 : Sendspin tourne sans droits : ses anciens fichiers (écrits en root) sont retirés avant qu'elle reparte
 systemctl stop audiopitx-sendspin 2>/dev/null || true
@@ -153,6 +170,13 @@ if grep -q '^DLNA_ENABLED=1' /etc/default/audiopitx-dlna; then
     systemctl restart audiopitx-dlna
 else
     systemctl disable --now audiopitx-dlna 2>/dev/null || true
+fi
+# Snapcast : actif seulement si activé (page web, onglet Flux & réglages)
+if grep -q '^SNAPCAST_ENABLED=1' /etc/default/audiopitx-snapcast; then
+    systemctl enable audiopitx-snapcast
+    systemctl restart audiopitx-snapcast
+else
+    systemctl disable --now audiopitx-snapcast 2>/dev/null || true
 fi
 
 # Wi-Fi (Pi 3, 4, 5, Zero 2 W ; NetworkManager) : point d'accès de secours quand le Pi n'a plus de réseau.

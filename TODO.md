@@ -9,7 +9,7 @@ essayé par d'autres sur diverses configurations. D'ici là, les versions sont n
 - [x] **1. Limiter l'usure de la carte SD**
 - [ ] **2. Analyse des performances audio : carte ADC PCM1802**
 - [x] **3. Analyse des performances audio : carte ADC WM8782**
-- [ ] **4. Intégration du protocole Snapcast**
+- [x] **4. Intégration du protocole Snapcast**
 - [ ] **5. Plugin filtre résonant**
 - [x] **6. Plugin émetteur infrarouge**
 - [x] **7. Wiki de documentation**
@@ -78,6 +78,30 @@ Ajouter Snapcast (lecture synchronisée sur plusieurs pièces) comme nouveau flu
 - marche / arrêt et réglages depuis la page web et l'appli Companion ;
 - charge processeur mesurée sur Pi 2.
 
+Fait (0.9.4, passerelle Snapcast 1.0.0, émetteur 1.14, page web 2.21.0), essayé avec le Pi 2 comme serveur et le
+Pi 3 comme lecteur :
+- deux modes : **serveur intégré** (`snapserver` du paquet Debian, lancé par le service avec une configuration écrite
+  d'après le format de la source) ou **serveur existant** (envoi vers sa source TCP `mode=server` ; la page donne la
+  ligne à ajouter à sa configuration et signale un format différent) ;
+- son sans perte : capture du Pi 2 et sortie du lecteur identiques au bit près, dans les deux modes ; 24 bits passés
+  sur 4 octets comme l'attend Snapcast ;
+- écart d'horloge entre la carte ADC et le Pi mesuré et compensé (une trame retirée ou doublée là où le signal varie
+  le moins) ; essai sur 10 min de dérive simulée à ±45 ppm : erreur restée sous 1 ms ;
+- serveur intégré en priorité temps réel (`SCHED_RR` 10, sous l'émetteur) : sans elle, sur Pi 2, un recalage du flux
+  toutes les 5 à 20 s et un à-coup chez les lecteurs ; avec elle, aucun en 5 min ;
+- copie du flux demandée à l'émetteur seulement tant qu'un lecteur est connecté ; changement de format de la source
+  suivi (serveur relancé, lecteurs reconnectés seuls) ; Opus rééchantillonné en 48 kHz par snapserver ;
+- page web : zone Flux Snapcast (mode, nom, codec, retard, contrôle ouvert ou fermé au réseau), lecteurs avec volume,
+  coupure et retard propre, pastille, chaîne audio, rangée dans l'onglet Statut ; sauvegarde de la configuration ;
+  lien vers Snapweb s'il est installé ;
+- `install.sh` installe `snapserver` (son propre service désactivé) et l'utilisateur `audiopitx-snapcast`
+  (pas `DynamicUser` : Avahi a besoin du bus D-Bus du système) ;
+- charge sur Pi 2, 96 kHz / 24 bits, un lecteur : snapserver 18,5 % d'un cœur en FLAC (8,8 % en PCM), passerelle
+  10,7 %, émetteur + 6 % ; moins de 2 % sans lecteur.
+
+Reste : l'appli Companion (marche / arrêt, réglages et volume des lecteurs) ; un essai avec la musique du Pi 3 comme
+source et plusieurs lecteurs dans des pièces différentes.
+
 ## 5. Plugin filtre résonant
 
 Filtre passe-bas, passe-haut ou passe-bande avec résonance réglable, appliqué au flux en direct :
@@ -117,7 +141,7 @@ Reste : essai avec une vraie LED devant un appareil (seul le signal sur la broch
 Fait : la documentation est dans le [wiki](https://github.com/AlexandreLuce/AudioPiTx/wiki), en cinq parties :
 - **Démarrer** : démarrage rapide pas à pas, matériel et comparatif des cartes ADC, branchements, installation ;
 - **Utiliser** : page web, égaliseur, Wi-Fi, sauvegarde et entretien, sécurité, appli Android ;
-- **Flux** : VBAN, Sendspin, DLNA ;
+- **Flux** : VBAN, Sendspin, DLNA, Snapcast ;
 - **Plugins** : une page par plugin, écrire un plugin (SDK) ;
 - **Aide et projet** : dépannage par thème, questions fréquentes, glossaire, mesures, fonctionnement interne et
   API, participer.
@@ -125,7 +149,7 @@ Fait : la documentation est dans le [wiki](https://github.com/AlexandreLuce/Audi
 Le README est devenu une présentation (points forts, formats, images) avec le sommaire du wiki. Formulaires de
 tickets « Retour d'essai » et « Problème » ajoutés au dépôt.
 
-Reste : la page Snapcast, avec le chantier 4.
+La page Snapcast a suivi avec le chantier 4 (0.9.4).
 
 ## 8. Stockage externe pour le plugin Enregistreur
 

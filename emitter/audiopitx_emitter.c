@@ -21,7 +21,7 @@
  * - Les deux égaliseurs en bypass, gain d'entrée nul : le signal est transmis tel quel, au bit près (stéréo).
  * - Trame I2S décalée d'un échantillon par le contrôleur du Pi (voies inversées, droite en avance) : reconnue sur
  *   le signal et corrigée avant tout traitement (voir « Trame I2S décalée »).
- * - Écoute depuis la page web, ponts Sendspin et DLNA : tant qu'un fichier « moniteur » (tmpfs) est
+ * - Écoute depuis la page web, ponts Sendspin, DLNA et Snapcast : tant qu'un fichier « moniteur » (tmpfs) est
  *   rafraîchi, une copie de chaque paquet part aussi vers le port local qu'il indique.
  * - Publie 20 fois par seconde les niveaux d'entrée et de sortie et ses compteurs dans un
  *   petit fichier JSON (tmpfs) lu par la page web : plus besoin d'un second lecteur audio.
@@ -49,7 +49,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define VERSION          "1.13"
+#define VERSION          "1.14"
 #define VBAN_HEADER      28
 #define VBAN_MAX_PACKET  1464
 #define VBAN_MAX_DATA    (VBAN_MAX_PACKET - VBAN_HEADER)
@@ -897,7 +897,8 @@ static int eq_poll(eqwatch_t *w, const char *live, const char *saved, double fs,
 }
 
 /* Marche / arrêt du flux VBAN en direct (page web) : le fichier contient 0 ou 1 et n'est relu que s'il change.
- * Arrêté, l'émetteur continue de capturer et d'égaliser : écoute, Sendspin, DLNA et plugins ne sont pas coupés. */
+ * Arrêté, l'émetteur continue de capturer et d'égaliser : écoute, Sendspin, DLNA, Snapcast et plugins ne sont pas
+ * coupés. */
 typedef struct { struct timespec mt; ino_t ino; int seen; } fwatch_t;
 
 static int vban_poll(fwatch_t *w, const char *path, int *on)
@@ -925,13 +926,14 @@ static int vban_poll(fwatch_t *w, const char *path, int *on)
     return 1;
 }
 
-/* Copies locales du flux : écoute depuis la page web, ponts Sendspin et DLNA, plugins. Chaque demandeur écrit
- * dans son fichier (tmpfs) le port UDP local où il attend une copie des paquets, et le rafraîchit
+/* Copies locales du flux : écoute depuis la page web, ponts Sendspin, DLNA et Snapcast, plugins. Chaque
+ * demandeur écrit dans son fichier (tmpfs) le port UDP local où il attend une copie des paquets, et le rafraîchit
  * chaque seconde tant qu'il en a besoin. Fichier absent ou plus vieux que 3 s : plus de copie.
  * Les fichiers des plugins (/run/audiopitx-plugin-ID/monitor) sont découverts toutes les 0,5 s. Ces fichiers
  * viennent de services sans droits : lus seulement s'ils sont ordinaires (ni lien, ni tube nommé, dont
  * l'ouverture bloquerait l'émetteur). */
-#define MAX_MONITORS 4
+#define MAX_MONITORS 6
+#define SNAPCAST_MONITOR "/run/audiopitx-snapcast/monitor"   /* dossier propre au service Snapcast */
 #define VBAN_LIVE RUN_DIR "/vban"
 #define MAX_PLUGIN_MONITORS 8
 #define PLUGIN_MONITORS "/run/audiopitx-plugin-*/monitor"   /* dossier propre à chaque plugin */
@@ -1170,7 +1172,7 @@ static void usage(void)
            "  -L FICHIER  niveaux et compteurs, JSON (/dev/shm/audiopitx-level)\n"
            "  -M FICHIER  demande de copie locale du flux, répétable\n"
            "              (" RUN_DIR "/monitor : page web, /dev/shm/audiopitx-monitor-sendspin : Sendspin,\n"
-           "               /dev/shm/audiopitx-monitor-dlna : DLNA)\n"
+           "               /dev/shm/audiopitx-monitor-dlna : DLNA, " SNAPCAST_MONITOR " : Snapcast)\n"
            "  -V 0|1      flux VBAN arrêté (0) ou en marche (1, défaut) au démarrage ; ensuite, marche / arrêt\n"
            "              en direct par le fichier " VBAN_LIVE " (0 ou 1, écrit par la page web)\n"
            "  -G MOTIF    demandes des plugins, découvertes au fil de l'eau (" PLUGIN_MONITORS ") ;\n"
@@ -1241,6 +1243,7 @@ int main(int argc, char **argv)
         mon[n_mon++].path = RUN_DIR "/monitor";
         mon[n_mon++].path = "/dev/shm/audiopitx-monitor-sendspin";
         mon[n_mon++].path = "/dev/shm/audiopitx-monitor-dlna";
+        mon[n_mon++].path = SNAPCAST_MONITOR;
     }
     n_all = n_mon + (plugin_glob ? MAX_PLUGIN_MONITORS : 0);
     for (m = 0; m < n_all; m++) {
@@ -1398,7 +1401,7 @@ int main(int argc, char **argv)
                 monitor_scan(mon + n_mon, MAX_PLUGIN_MONITORS, plugin_glob);
             monitors_poll(mon, n_all);
             if (vban_poll(&vwatch, VBAN_LIVE, &stats.vban)) {
-                logmsg(stats.vban ? "Flux VBAN remis en marche" : "Flux VBAN arrêté (écoute, Sendspin, DLNA et plugins continuent)");
+                logmsg(stats.vban ? "Flux VBAN remis en marche" : "Flux VBAN arrêté (écoute, Sendspin, DLNA, Snapcast et plugins continuent)");
                 if (stats.vban && sock < 0) {
                     logmsg("Destination VBAN %s introuvable au démarrage : redémarrage de l'émetteur", ip);
                     running = 0;
@@ -1494,7 +1497,7 @@ int main(int argc, char **argv)
             monitors_poll(mon, n_all);
             scans++;
             if (vban_poll(&vwatch, VBAN_LIVE, &stats.vban)) {
-                logmsg(stats.vban ? "Flux VBAN remis en marche" : "Flux VBAN arrêté (écoute, Sendspin, DLNA et plugins continuent)");
+                logmsg(stats.vban ? "Flux VBAN remis en marche" : "Flux VBAN arrêté (écoute, Sendspin, DLNA, Snapcast et plugins continuent)");
                 if (stats.vban && sock < 0) {
                     logmsg("Destination VBAN %s introuvable au démarrage : redémarrage de l'émetteur", ip);
                     running = 0;

@@ -38,13 +38,14 @@ body:
         - label: VBAN (Music Assistant)
         - label: Sendspin (Music Assistant)
         - label: DLNA
+        - label: Snapcast
         - label: Écoute dans le navigateur
         - label: Appli Android Companion
   - type: textarea
     id: lecteurs
     attributes:
       label: Lecteurs et logiciels
-      description: Version de Music Assistant, modèles d'amplis, de TV, logiciels DLNA… et le format choisi
+      description: Version de Music Assistant, modèles d'amplis, de TV, logiciels DLNA, lecteurs Snapcast… et le format choisi
   - type: textarea
     id: resultat
     attributes:
