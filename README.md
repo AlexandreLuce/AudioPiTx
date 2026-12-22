@@ -456,6 +456,35 @@ copiés : le nom du Pi, son identité Sendspin (Music Assistant le voit comme un
 son identifiant DLNA, ni le nom de son point d'accès de secours. Les flux redémarrent pendant la restauration
 (quelques secondes de coupure).
 
+### Carte SD : limiter l'usure
+
+Une carte SD s'use à l'écriture. Mesuré sur un Pi 3 en marche normale (flux VBAN et DLNA, plugins en marche) : environ
+**5 Mo écrits par jour**. C'est négligeable : une carte de 16 Go tiendrait des dizaines d'années à ce rythme.
+
+Pourquoi si peu :
+- Raspberry Pi OS garde son journal en mémoire vive, monte la carte en `noatime`, et sa swap (zram) est en mémoire
+  compressée ;
+- AudioPiTx garde niveaux, états et commandes en mémoire vive (`/dev/shm`, `/run/audiopitx`) ;
+- les réglages ne sont écrits que quand ils changent, l'égaliseur 2 s après le dernier changement.
+
+Ce qui écrit beaucoup, et seulement quand on s'en sert :
+- **le plugin Enregistreur** : environ 1,4 Go par heure en FLAC 96 kHz / 24 bits, 2 Go en WAV ; en automatique, il
+  efface les plus anciens fichiers pour faire de la place, ce qui use la carte en continu. Choisir le FLAC (par défaut)
+  et une carte d'endurance (« High Endurance ») ; l'enregistrement sur clé USB est prévu
+  ([feuille de route](TODO.md), chantier 8) ;
+- les installations et mises à jour (AudioPiTx, plugins, système) : quelques dizaines à quelques centaines de Mo,
+  de temps en temps.
+
+L'onglet **Système** affiche les écritures sur la carte : moyenne par jour sur les dernières 24 h (mesurée par la
+page web, toutes les 5 min) et total depuis le démarrage.
+
+Pour aller plus loin :
+- **Système en lecture seule** (`sudo raspi-config` → *Performance Options* → *Overlay File System*) : plus aucune
+  écriture sur la carte. Mais tout changement est perdu au redémarrage : réglages, plugins installés,
+  enregistrements, appairages. À n'activer qu'une fois tout réglé.
+- **Alimentation** : une sous-tension (signalée dans l'onglet Système) ou une coupure de courant pendant une écriture
+  peut abîmer la carte. Utiliser une alimentation adaptée, et éteindre le Pi depuis la page.
+
 ### Éteindre le Raspberry Pi
 
 Bouton ⏻ en haut à droite de la page (ou onglet **Système**) : **Éteindre** ou **Redémarrer**,

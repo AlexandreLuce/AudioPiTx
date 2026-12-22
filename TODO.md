@@ -3,7 +3,7 @@
 Cette liste est le fil conducteur du projet. Les chantiers sont dans l'ordre prévu. Une case est cochée quand le
 chantier est publié dans une version.
 
-- [ ] **1. Limiter l'usure de la carte SD**
+- [x] **1. Limiter l'usure de la carte SD**
 - [ ] **2. Analyse des performances audio : carte ADC PCM1802**
 - [ ] **3. Analyse des performances audio : carte ADC WM8782**
 - [ ] **4. Intégration du protocole Snapcast**
@@ -22,12 +22,16 @@ Déjà en place :
 - état, niveaux et commandes en mémoire vive (`/dev/shm`, `/run/audiopitx`) ;
 - égaliseur enregistré 2 s après le dernier changement seulement.
 
-Pistes :
-- relever ce qui écrit encore sur la carte, et combien (journal systemd, pip, plugins, Enregistreur) ;
-- journal système en mémoire vive ou limité en taille ;
-- options de montage (`noatime`, `commit`) ;
-- enregistrements sur clé ou disque USB plutôt que sur la carte : chantier 8 ;
-- en option : système de fichiers en lecture seule (overlay).
+Fait :
+- mesure sur les deux Pi de test, 30 min de marche normale : environ 5 Mo écrits par jour (Pi 3) ;
+- Raspberry Pi OS garde déjà le journal en mémoire vive et monte la carte en `noatime` ;
+- sa swap (zram) n'a rien écrit dans son fichier de débordement ;
+- écritures sur la carte affichées dans l'onglet Système : moyenne sur 24 h et total depuis le démarrage ;
+- Enregistreur en FLAC par défaut : deux fois moins d'écritures qu'en WAV ;
+- conseils dans le README : carte d'endurance, système en lecture seule, alimentation.
+
+Reste :
+- enregistrements sur clé ou disque USB plutôt que sur la carte : chantier 8.
 
 ## 2. Analyse des performances audio : carte ADC PCM1802
 

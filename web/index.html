@@ -863,6 +863,15 @@ function toast(title, detail, cls) {
   toastT = setTimeout(() => t.className = "", 4000);
 }
 
+// Écritures sur la carte SD : débit par jour (dernières 24 h, ou depuis le démarrage) et total depuis le démarrage
+function sdTxt(sd) {
+  if (!sd) return "—";
+  const sz = mb => mb >= 1024 ? `${nf(mb / 1024, 1)} Go` : `${nf(mb, 0)} Mo`;
+  if (sd.day_mb == null) return `${sz(sd.boot_mb)} depuis le démarrage`;
+  if (sd.since_boot) return `≈ ${sz(sd.day_mb)} par jour <small>(moyenne depuis le démarrage : ${sz(sd.boot_mb)})</small>`;
+  const span = sd.span_h >= 23.5 ? "24 h" : sd.span_h < 1 ? `${Math.round(sd.span_h * 60)} min` : `${nf(sd.span_h, sd.span_h < 10 ? 1 : 0)} h`;
+  return `≈ ${sz(sd.day_mb)} par jour <small>(dernières ${span})</small> · ${sz(sd.boot_mb)} depuis le démarrage`;
+}
 function dur(s) {
   if (typeof s !== "number") return "—";
   const d = Math.floor(s / 86400), h = Math.floor(s / 3600) % 24, m = Math.floor(s / 60) % 60;
@@ -1547,6 +1556,7 @@ function render(s) {
     ["Allumé depuis", dur(h.uptime_s)],
     ["Mémoire disponible", `${h.mem_avail_mb} / ${h.mem_total_mb} Mo`],
     ["Carte SD libre", `${nf(h.disk_free_gb, 1)} / ${nf(h.disk_total_gb, 1)} Go`],
+    ["Écritures sur la carte", sdTxt(h.sd)],
     ["Alimentation", thTxt],
   ]);
   const ssv = s.sendspin && s.sendspin.status && s.sendspin.status.version;

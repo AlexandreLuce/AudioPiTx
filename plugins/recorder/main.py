@@ -14,7 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import audiopitx_plugin as ap
 
 MODE = ap.setting("MODE", "signal")
-FORMAT = "flac" if ap.setting("FORMAT", "wav") == "flac" else "wav"
+FORMAT = "wav" if ap.setting("FORMAT", "flac") == "wav" else "flac"
 FLAC_LEVEL = min(8, max(0, ap.setting("FLAC_LEVEL", 5, int)))
 THRESHOLD = ap.setting("THRESHOLD_DB", -50.0, float)
 SILENCE_STOP = ap.setting("SILENCE_STOP", 30.0, float)

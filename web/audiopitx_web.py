@@ -6,13 +6,14 @@ Bibliothèque standard uniquement. Le service tourne en root (systemctl, écritu
 """
 import base64, hmac, json, math, os, queue, re, shutil, signal, socket, stat, subprocess, sys, threading, time
 import urllib.error, urllib.request
+from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import audiopitx_backup as backup
 import audiopitx_plugins as plugins
 import audiopitx_wifi as wifi
 
-VERSION = "2.16.0"
+VERSION = "2.17.0"
 CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 # Fichiers de commande lus par des services root (émetteur, Wi-Fi) : dans un dossier où seul root écrit. Dans
 # /dev/shm, partagé avec les services sans droits (plugins, DLNA, Sendspin), ils pourraient être créés par eux.
@@ -468,6 +469,40 @@ def capture_params():
 
 
 _STATIC = {}
+_SD = {"stat": None, "samples": deque(maxlen=289), "lock": threading.Lock()}     # relevés toutes les 5 min (24 h)
+
+
+def sd_stat_path():
+    """Compteurs du disque qui porte / (carte SD, ou disque USB si le Pi démarre dessus) : disque entier."""
+    if _SD["stat"] is None:
+        st = os.stat("/")
+        part = os.path.realpath(f"/sys/dev/block/{os.major(st.st_dev)}:{os.minor(st.st_dev)}")
+        disk = os.path.dirname(part) if os.path.exists(os.path.join(part, "partition")) else part
+        _SD["stat"] = os.path.join(disk, "stat") if os.path.exists(os.path.join(disk, "stat")) else ""
+    return _SD["stat"]
+
+
+def sd_writes():
+    """Écritures sur la carte : depuis le démarrage, et débit sur les dernières 24 h (relevés de la page web ;
+    depuis le démarrage tant que la page tourne depuis moins de 10 min)."""
+    path = sd_stat_path()
+    f = read_file(path).split() if path else []
+    if len(f) < 7:
+        return None
+    mib = int(f[6]) * 512 / 1048576                     # 7e champ : secteurs de 512 octets écrits
+    now = time.monotonic()
+    with _SD["lock"]:
+        sm = _SD["samples"]
+        if not sm or now - sm[-1][0] >= 300:
+            sm.append((now, mib))
+        t0, m0 = sm[0]
+    up = float(read_file("/proc/uptime", "0").split()[0])
+    if now - t0 >= 600:
+        span, per_day = now - t0, (mib - m0) * 86400 / (now - t0)
+    else:
+        span, per_day = up, mib * 86400 / up if up > 0 else None
+    return {"boot_mb": round(mib, 1), "day_mb": None if per_day is None else round(per_day, 1),
+            "span_h": round(span / 3600, 1), "since_boot": now - t0 < 600}
 
 
 def host_info():
@@ -489,7 +524,7 @@ def host_info():
                 mem_avail_mb=int(mem.get("MemAvailable", 0)) // 1024,
                 disk_total_gb=round(du.total / 1e9, 1), disk_free_gb=round(du.free / 1e9, 1),
                 throttled=int(thr.group(1), 16) if thr else None,
-                load=read_file("/proc/loadavg").split()[:3], temp_c=temp)
+                load=read_file("/proc/loadavg").split()[:3], temp_c=temp, sd=sd_writes())
 
 
 _rates = {"t": None, "pk": None, "ticks": None, "pid": None, "pps": None, "cpu": None}
@@ -1018,6 +1053,15 @@ if __name__ == "__main__":
     signal.signal(signal.SIGTERM, lambda *a: sys.exit(0))   # arrêt du service : enregistre l'égaliseur
     os.makedirs(RUN, mode=0o755, exist_ok=True)
     ThreadingHTTPServer.daemon_threads = True
+
+    def sd_sampler():                       # relevé des écritures sur la carte toutes les 5 min, page ouverte ou non
+        while True:
+            try:
+                sd_writes()
+            except Exception:
+                pass
+            time.sleep(300)
+    threading.Thread(target=sd_sampler, daemon=True).start()
     MONITOR_HUB = Monitor()
     try:
         plugins.refresh_units()
