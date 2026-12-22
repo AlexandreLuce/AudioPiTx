@@ -16,7 +16,7 @@ import audiopitx_plugins as plugins
 import audiopitx_storage as storage
 import audiopitx_wifi as wifi
 
-RELEASE = "0.9.6"   # version du projet (tags GitHub) ; VERSION est celle de la page web
+RELEASE = "0.9.2"   # version du projet (tags GitHub) ; VERSION est celle de la page web
 VERSION = "2.24.0"
 CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 # Fichiers de commande lus par des services root (émetteur, Wi-Fi) : dans un dossier où seul root écrit. Dans
@@ -462,7 +462,7 @@ def dsp_sync():
 
 
 def peq_migrate():
-    """Mise à jour d'une version où l'égaliseur paramétrique faisait partie de la console (avant 0.9.6) : réglage
+    """Mise à jour d'une version où l'égaliseur paramétrique faisait partie de la console : réglage
     enregistré sans EQ_ON, donc d'avant le plugin. Le plugin « Égaliseur paramétrique » est installé et activé, pour
     que l'égaliseur et ses réglages restent en place ; ensuite, EQ_ON est écrit et cela ne se refait plus (plugin
     désinstallé ou désactivé : il le reste). Installation neuve : aucun plugin, comme les autres."""

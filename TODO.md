@@ -4,7 +4,7 @@ Cette liste est le fil conducteur du projet. Les chantiers sont dans l'ordre pr�
 chantier est publié dans une version.
 
 Objectif : la **version 1.0**, prête pour la production, quand cette liste sera terminée et que le projet aura été
-essayé par d'autres sur diverses configurations. D'ici là, les versions sont numérotées 0.x (0.9.0 au départ).
+essayé par d'autres sur diverses configurations. D'ici là, les versions sont numérotées 0.9.x (0.9.2 en cours).
 
 - [x] **1. Limiter l'usure de la carte SD**
 - [ ] **2. Analyse des performances audio : carte ADC PCM1802**
@@ -79,7 +79,7 @@ Ajouter Snapcast (lecture synchronisée sur plusieurs pièces) comme nouveau flu
 - marche / arrêt et réglages depuis la page web et l'appli Companion ;
 - charge processeur mesurée sur Pi 2.
 
-Fait (0.9.4, passerelle Snapcast 1.0.0, émetteur 1.14, page web 2.21.0), essayé avec le Pi 2 comme serveur et le
+Fait (0.9.2, passerelle Snapcast 1.0.0, émetteur 1.14, page web 2.21.0), essayé avec le Pi 2 comme serveur et le
 Pi 3 comme lecteur :
 - deux modes : **serveur intégré** (`snapserver` du paquet Debian, lancé par le service avec une configuration écrite
   d'après le format de la source) ou **serveur existant** (envoi vers sa source TCP `mode=server` ; la page donne la
@@ -100,7 +100,7 @@ Pi 3 comme lecteur :
 - charge sur Pi 2, 96 kHz / 24 bits, un lecteur : snapserver 18,5 % d'un cœur en FLAC (8,8 % en PCM), passerelle
   10,7 %, émetteur + 6 % ; moins de 2 % sans lecteur.
 
-Complété en 0.9.6 (Companion 0.9.6) :
+Complété ensuite (0.9.2, appli Companion 0.9.2) :
 - appli Companion : zone Snapcast (marche / arrêt, mode, codec, retard, contrôle), lecteurs avec volume, coupure et
   retard propre ;
 - essai multipièce : Pi 3 serveur (musique du disque de test, FLAC 96 kHz / 24 bits, tampon 1 s), deux lecteurs
@@ -114,7 +114,7 @@ Filtre passe-bas, passe-haut ou passe-bande avec résonance réglable, appliqué
 - fréquence et résonance réglables depuis la page ;
 - pilotage possible par la surface de contrôle MIDI.
 
-Fait (0.9.6, plugin Filtre résonant 1.0.0, moteur audio 2.2, page web 2.24.0, plugin MIDI 1.2.0, Companion 0.9.6),
+Fait (0.9.2, plugin Filtre résonant 1.0.0, moteur audio 2.2, page web 2.24.0, plugin MIDI 1.2.0, Companion 0.9.2),
 essayé sur le Pi 2 (tests, charge) et le Pi 3 (musique, mesure en vrai) :
 - filtre à variables d'état trapézoïdal dans le moteur, après les égaliseurs : passe-bas, passe-haut, passe-bande,
   12 ou 24 dB par octave, fréquence 20 Hz à 20 kHz, résonance 0 à 100 % (Q 0,71 à 12, bosse de +21,6 dB), gain
@@ -130,7 +130,7 @@ essayé sur le Pi 2 (tests, charge) et le Pi 3 (musique, mesure en vrai) :
 - charge sur Pi 2, 96 kHz / 24 bits : moteur 9,5 % d'un cœur en 12 dB, 10,2 % en 24 dB (6,9 % tout en bypass) ;
   coefficients recalculés toutes les 32 trames et seulement quand un réglage bouge.
 
-Avec, en 0.9.6 :
+Avec, en 0.9.2 :
 - **égaliseur paramétrique en plugin** (Égaliseur paramétrique 1.0.0, `EQ_ON`) : la console ne garde que le gain
   d'entrée et les vumètres ; mise à jour depuis une version antérieure : plugin installé et activé seul, réglages
   conservés (essayé sur les deux Pi) ; désactivé, il n'est plus calculé ;
@@ -148,7 +148,7 @@ chaîne, par exemple :
 
 Prévoir l'apprentissage ou la saisie des codes de la télécommande.
 
-Fait (0.9.3, plugin Télécommande infrarouge 1.0.0, page web 2.20.0) :
+Fait (0.9.2, plugin Télécommande infrarouge 1.0.0, page web 2.20.0) :
 - LED sur GPIO12 (broche 32), pilote `pwm-ir-tx` : porteuse du PWM matériel. Mesuré sur Pi 2 et Pi 3 : aucun
   débordement de la capture audio, même avec des rafales de 300 ms. L'autre pilote, `gpio-ir-tx`, en provoquait
   au-delà de 100 ms (interruptions coupées) ; il ne sert que sur Pi 5, trame par trame ;
@@ -180,7 +180,7 @@ Fait : la documentation est dans le [wiki](https://github.com/AlexandreLuce/Audi
 Le README est devenu une présentation (points forts, formats, images) avec le sommaire du wiki. Formulaires de
 tickets « Retour d'essai » et « Problème » ajoutés au dépôt.
 
-La page Snapcast a suivi avec le chantier 4 (0.9.4).
+La page Snapcast a suivi avec le chantier 4.
 
 ## 8. Stockage externe pour le plugin Enregistreur
 
@@ -206,7 +206,7 @@ indépendamment. Jusqu'ici, l'émetteur fabriquait des paquets VBAN et en envoya
 chaque protocole recevait le format VBAN, un destinataire de plus chargeait l'émetteur, et changer un réglage VBAN
 coupait la capture.
 
-Fait (0.9.5, moteur audio 2.0, flux VBAN 1.0, Sendspin 1.2.0, DLNA 1.2.0, Snapcast 1.1.0, SDK 1.4.0, page web 2.22.0),
+Fait (0.9.2, moteur audio 2.0, flux VBAN 1.0, Sendspin 1.2.0, DLNA 1.2.0, Snapcast 1.1.0, SDK 1.4.0, page web 2.22.0),
 essayé sur le Pi 2 (armhf, PCM1802) et le Pi 3 (arm64, WM8782, musique) :
 - `audiopitx-engine` (ex-émetteur) : capture, gain, égaliseurs, niveaux ; écrit le son une seule fois dans
   `/run/audiopitx/audio` (anneau en mémoire partagée de 2¹⁸ trames, entiers 32 bits à 24 bits utiles, verrou de
