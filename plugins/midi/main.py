@@ -53,6 +53,15 @@ for _n, _name in enumerate(GEQ_NAMES, 1):
     _f(f"geq_{_n}", "Égaliseur 10 bandes (plugin)", f"Bande {_name}", "knob", key=f"geq_{_n}", lo=-12.0, hi=12.0, step=0.5, unit="dB")
 _f("geq_bypass", "Égaliseur 10 bandes (plugin)", "Bypass du 10 bandes (marche / arrêt)", "toggle", key="geq_bypass")
 _f("geq_flat", "Égaliseur 10 bandes (plugin)", "10 bandes à plat (toutes à 0 dB)", "button")
+FLT_G = "Filtre résonant (plugin)"
+FLT_TYPES = ("passe-bas", "passe-haut", "passe-bande")
+_f("flt_freq", FLT_G, "Fréquence du filtre", "knob", key="flt_freq", lo=20.0, hi=20000.0, log=True, unit="Hz")
+_f("flt_res", FLT_G, "Résonance", "knob", key="flt_res", lo=0.0, hi=100.0, step=1.0, unit="%")
+_f("flt_gain", FLT_G, "Gain du filtre", "knob", key="flt_gain", lo=-24.0, hi=12.0, step=0.5, unit="dB")
+_f("flt_dj", FLT_G, "Balayage DJ : passe-bas à gauche, filtre neutre au milieu, passe-haut à droite", "knob", dj=True)
+_f("flt_bypass", FLT_G, "Bypass du filtre (marche / arrêt)", "toggle", key="flt_bypass")
+_f("flt_type", FLT_G, "Type suivant (passe-bas, passe-haut, passe-bande)", "button")
+_f("flt_slope", FLT_G, "Pente 24 dB par octave (marche / arrêt ; arrêt : 12 dB)", "toggle", key="flt_slope")
 _f("rec_toggle", "Enregistreur", "Enregistrement : démarrer / arrêter", "button", rec=True)
 _f("rec_auto", "Enregistreur", "Démarrage automatique : marche / arrêt", "button", rec=True)
 _f("rec_split", "Enregistreur", "Nouveau fichier (coupure sans perte)", "button", rec=True)
@@ -63,6 +72,13 @@ SHORT = {"in_gain": "Gain d'entrée", "gain": "Gain général", "bypass": "Bypas
          "sel_kill": "Kill (bande choisie)", "rec_toggle": "Enregistrer / arrêter", "rec_auto": "Automatique",
          "rec_split": "Nouveau fichier", "geq_bypass": "Bypass 10 bandes", "geq_flat": "10 bandes à plat"}
 SHORT.update({f"geq_{_n}": f"10 bandes : {_name}" for _n, _name in enumerate(GEQ_NAMES, 1)})
+SHORT.update({"flt_freq": "Filtre : fréquence", "flt_res": "Filtre : résonance", "flt_gain": "Filtre : gain",
+              "flt_dj": "Filtre DJ", "flt_bypass": "Bypass filtre", "flt_type": "Filtre : type", "flt_slope": "Filtre 24 dB"})
+# Balayage DJ : zone neutre au milieu (filtre en bypass) ; passe-bas de 20 kHz à 60 Hz vers la gauche, passe-haut de
+# 20 Hz à 10 kHz vers la droite (le moteur passe d'un type à l'autre par un fondu, sans clic)
+DJ_DEAD = 0.03
+DJ_LP = (20000.0, 60.0)
+DJ_HP = (20.0, 10000.0)
 for _n, _b in enumerate(BANDS, 1):
     SHORT.update({f"b{_n}_gain": f"{_b} : gain", f"b{_n}_freq": f"{_b} : fréquence", f"b{_n}_q": f"{_b} : Q",
                   f"b{_n}_kill": f"{_b} : kill", f"b{_n}_byp": f"{_b} : hors service", f"sel_b{_n}": f"Bande {_n} ({_b})"})
@@ -174,6 +190,8 @@ def fmt_value(fn, v):
         return ("+" if v > 0 else "") + fr(v) + " dB"
     if f.get("unit") == "Hz":
         return fr(v / 1000, 2 if v < 10000 else 1) + " kHz" if v >= 1000 else f"{round(v)} Hz"
+    if f.get("unit") == "%":
+        return f"{round(v)} %"
     return fr(v, 2)
 
 
@@ -258,8 +276,30 @@ def to_pos(f, v):
     return math.log(v / lo) / math.log(hi / lo) if f.get("log") else (v - lo) / (hi - lo)
 
 
+def dj_patch(x):
+    """Position du bouton (0 à 1) -> réglage du filtre : passe-bas à gauche, bypass au milieu, passe-haut à droite."""
+    if abs(x - 0.5) <= DJ_DEAD:
+        return {"flt_bypass": 1}
+    t = (abs(x - 0.5) - DJ_DEAD) / (0.5 - DJ_DEAD)
+    lo, hi = DJ_LP if x < 0.5 else DJ_HP
+    v = lo * (hi / lo) ** t
+    v = round(v) if v < 1000 else round(v / 10) * 10
+    return {"flt_bypass": 0, "flt_type": 0 if x < 0.5 else 1, "flt_freq": v}
+
+
 def knob(fn, key_id, x):
     f = FUNCS[fn]
+    if f.get("dj"):                                   # balayage DJ : toujours direct (pas de rattrapage)
+        patch = dj_patch(x)
+        cur = eq_now()
+        if all(cur.get(k) == v for k, v in patch.items()):
+            return
+        eq_set(patch)
+        if patch["flt_bypass"]:
+            note(fn, "neutre (bypass)")
+        else:
+            note(fn, f"{FLT_TYPES[patch['flt_type']]} {fmt_value('flt_freq', patch['flt_freq'])}")
+        return
     key = f"b{S['sel']}_{f['part']}" if "part" in f else f["key"]
     if "part" in f and f["part"] == "freq":
         f = dict(f, lo=float(BAND_F[S["sel"] - 1][0]), hi=float(BAND_F[S["sel"] - 1][1]))
@@ -297,6 +337,11 @@ def press(fn):
     if fn == "geq_flat":
         eq_set({f"geq_{n}": 0 for n in range(1, len(GEQ) + 1)})
         note(fn, "10 bandes à 0 dB")
+        return
+    if fn == "flt_type":
+        t = (int(eq_now().get("flt_type") or 0) + 1) % 3
+        eq_set({"flt_type": t})
+        note(fn, FLT_TYPES[t])
         return
     if fn == "flat":
         eq_set({f"b{n}_{k}": 0 for n in range(1, 5) for k in ("gain", "kill", "byp")})

@@ -95,6 +95,14 @@ input:focus,select:focus{border-color:var(--acc);box-shadow:0 0 0 3px rgba(45,21
 @keyframes beat{50%{transform:scale(1.15)}}
 #lsVol{width:110px;padding:0;border:0;background:none;box-shadow:none;accent-color:var(--acc)}
 #lsInfo{margin:2px 0 0;color:var(--acc);font:500 12px/1.4 var(--mono)}
+/* voyant bit-perfect : la sortie du moteur est la copie exacte des 24 bits de la carte */
+.bp{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;border:1px solid var(--line);background:var(--in);
+  font:700 11px/1 system-ui,sans-serif;letter-spacing:.02em;color:var(--faint);cursor:help;white-space:nowrap}
+.bp::before{content:"";width:7px;height:7px;border-radius:50%;background:#3a4252;transition:.2s}
+.bp.on{color:#5eead4;border-color:rgba(45,212,191,.45)}
+.bp.on::before{background:var(--acc);box-shadow:0 0 7px var(--acc)}
+.dsphint p{margin:0;color:var(--muted);font-size:14px;line-height:1.5}
+.dsphint a{color:var(--acc)}
 
 /* ---------- Égaliseur ---------- */
 .eqtools{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
@@ -354,6 +362,25 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
 .pkrow .glv{height:96px;margin-top:2px}
 .band.off .pkrow .glv,.eq.byp .band .glv{opacity:.7}
 .geq.byp .gb .kw{opacity:.45;filter:saturate(.3)}
+/* filtre résonant (plugin) : type, pente, courbe déplaçable et trois boutons */
+.flt{--c:#f472b6}
+.flt .eqtools .seg{width:auto;max-width:none}
+.flt .eqtools .seg button{padding:5px 10px}
+.fltrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:center;margin-top:14px}
+#fltsvg{display:block;width:100%;height:auto;background:var(--ink);border:1px solid var(--line);border-radius:14px;touch-action:none;user-select:none;
+  -webkit-user-select:none;box-shadow:inset 0 2px 10px rgba(0,0,0,.6);cursor:crosshair}
+#fltsvg .gl{stroke:rgba(255,255,255,.055);stroke-width:1}
+#fltsvg .gl.z{stroke:rgba(255,255,255,.2)}
+#fltsvg text{fill:var(--faint);font:11px var(--mono)}
+#fltCurve{fill:none;stroke:var(--c);stroke-width:2.6;filter:drop-shadow(0 0 4px rgba(244,114,182,.55));transition:opacity .3s}
+#fltArea{fill:rgba(244,114,182,.09);transition:opacity .3s}
+#fltDot{fill:var(--c);stroke:var(--ink);stroke-width:2.5}
+.flt.byp #fltCurve,.flt.byp #fltArea,.flt.byp #fltDot{opacity:.25}
+.fltk{display:flex;gap:14px;align-items:flex-start}
+.flt.byp .fltk .kw{opacity:.45;filter:saturate(.3)}
+#fltInfo{margin-top:8px;color:var(--muted);font:500 12px/1.4 var(--mono)}
+#fltInfo.warn{color:#fde047}
+@media(max-width:900px){.fltrow{grid-template-columns:1fr}.fltk{justify-content:center}}
 /* enregistreur (plugin) : une ligne au-dessus des niveaux, tant qu'il est en marche */
 .card.rec{padding:12px 20px}.rec .chead{margin:0;gap:10px 16px}
 #recCard[hidden]+.card{margin-top:0}
@@ -407,8 +434,8 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
     <button class="pill" type="button" id="pSs" data-go="zSs" style="--z:var(--zss)" title="Flux Sendspin : réglages"><i class="dot"></i><span>…</span></button>
     <button class="pill" type="button" id="pDl" data-go="zDl" style="--z:var(--zdl)" title="Flux DLNA : réglages et lecteurs"><i class="dot"></i><span>…</span></button>
     <button class="pill" type="button" id="pSc" data-go="zSc" style="--z:var(--zsc)" title="Flux Snapcast : réglages et lecteurs"><i class="dot"></i><span>…</span></button>
-    <button class="pill" type="button" id="pEq" data-go="eq" title="Égaliseur"><i class="dot"></i><span>Égaliseur</span></button>
-    <span class="pill" id="pFmt" title="Format du flux audio commun, lu par tous les flux et les plugins (chacun le convertit au besoin)"><span>—</span></span>
+    <button class="pill" type="button" id="pHealth" data-go="t-status" title="Santé des flux"><i class="dot"></i><span>…</span></button>
+    <button class="pill" type="button" id="pNet" data-go="t-system" title="Qualité de la connexion"><i class="dot"></i><span>…</span></button>
 
   </div>
     <button class="pwr" id="pwrBtn" type="button" title="Éteindre ou redémarrer le Raspberry Pi" aria-label="Éteindre ou redémarrer le Raspberry Pi">
@@ -442,6 +469,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
     <div class="card">
       <div class="chead"><h2>Niveaux</h2>
         <div class="listen">
+          <span class="bp" id="bpLed" hidden role="status"></span>
           <span class="sub" id="lvlInfo"></span>
           <input type="range" id="lsVol" min="0" max="1" step="0.01" value="0.8" aria-label="Volume d'écoute" title="Volume d'écoute" hidden>
           <button class="btn sm" type="button" id="lsBtn" title="Écouter dans ce navigateur le flux envoyé à Music Assistant (après égaliseur)">
@@ -453,9 +481,14 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
       <div id="vuErr"></div>
     </div>
 
-    <div class="card eq" id="eqCard">
+    <div class="card dsphint" id="dspHint" hidden>
+      <p>Aucun traitement du son dans la console : l'égaliseur paramétrique, l'égaliseur 10 bandes et le filtre résonant
+        sont des plugins. Ajoutez-les depuis l'onglet <a href="#" data-go="t-plugins">Plugins</a>.</p>
+    </div>
+
+    <div class="card eq" id="eqCard" style="display:none">
       <div class="chead">
-        <h2>Égaliseur<span class="byptag">BYPASS</span></h2>
+        <h2>Égaliseur paramétrique<span class="byptag">BYPASS</span></h2>
         <div class="eqtools">
           <button class="btn sm" type="button" id="eqFlat" title="Remet les quatre bandes et le gain de sortie à 0 dB, sans kill ni bypass (fréquences, Q et formes conservées)">Remise à zéro</button>
           <button class="sw" type="button" role="switch" aria-checked="false" id="bypass"><i></i>Bypass</button>
@@ -483,6 +516,24 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
         </div>
       </div>
       <div class="geqb" id="geqBands"></div>
+    </div>
+
+    <div class="card eq flt" id="fltCard" style="display:none">
+      <div class="chead">
+        <h2>Filtre résonant<span class="byptag">BYPASS</span></h2>
+        <div class="eqtools">
+          <div class="seg" role="group" aria-label="Type de filtre"><button type="button" data-ftype="0">Passe-bas</button><button type="button" data-ftype="1">Passe-haut</button><button type="button" data-ftype="2">Passe-bande</button></div>
+          <div class="seg" role="group" aria-label="Pente du filtre" title="Pente au-delà de la coupure, par octave"><button type="button" data-fslope="0">12 dB</button><button type="button" data-fslope="1">24 dB</button></div>
+          <button class="sw" type="button" role="switch" aria-checked="true" id="fltBypass"><i></i>Bypass</button>
+        </div>
+      </div>
+      <div class="fltrow">
+        <svg id="fltsvg" viewBox="0 0 640 200" aria-label="Courbe de réponse du filtre : glisser pour régler la fréquence (horizontalement) et la résonance (verticalement)">
+          <g id="fltGrid"></g><path id="fltArea"/><path id="fltCurve"/><circle id="fltDot" r="8"/>
+        </svg>
+        <div class="fltk"><div data-k="flt_freq"></div><div data-k="flt_res"></div><div data-k="flt_gain"></div></div>
+      </div>
+      <div id="fltInfo"></div>
     </div>
   </section>
 
@@ -998,13 +1049,14 @@ document.addEventListener("click", e => {                  // clic sur l'en-têt
 });
 
 function go(id) {                                  // pastilles et chaîne audio : aller à la zone concernée
+  if (id.startsWith("t-")) { showTab(id.slice(2)); window.scrollTo({top: 0, behavior: "smooth"}); return; }   // onglet entier
   const el = id === "eq" ? $("#eqCard") : $("#" + id);
   showTab(id === "eq" ? "console" : "config");
   if (el.classList.contains("folded")) setFold(el, false);
   el.scrollIntoView({behavior: "smooth", block: "start"});
   el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash");
 }
-$$("[data-go]").forEach(b => b.onclick = () => go(b.dataset.go));
+$$("[data-go]").forEach(b => b.onclick = e => { e.preventDefault(); go(b.dataset.go); });
 showTab(TABS.some(b => b.dataset.t === location.hash.slice(1)) ? location.hash.slice(1) : "console");
 
 /* ---------- Vumètres ---------- */
@@ -1037,9 +1089,29 @@ function onLevel(d) {
   }
   if (LV) {
     $("#lvlInfo").textContent = `crête · RMS en dBFS · ${(LV.rate / 1000).toLocaleString("fr-FR")} kHz`;
-    if (LV.rate !== FS) { FS = LV.rate; drawCurve(); }
+    if (LV.rate !== FS) { FS = LV.rate; drawCurve(); if (EQ.flt_on) drawFlt(); }
     syncEq(LV.eq);
   }
+  bpRender();
+}
+// Voyant bit-perfect (moteur 2.1 ou plus) : allumé quand rien ne touche au son (gain d'entrée à 0 dB, égaliseurs et
+// filtre en bypass ou neutres) ; sinon, les traitements en cause dans l'infobulle
+function bpRender() {
+  const el = $("#bpLed"), on = LV && LV.bitperfect;
+  el.hidden = !LV || LV.bitperfect === undefined || !!LV.stall;
+  if (el.hidden) return;
+  el.classList.toggle("on", !!on);
+  el.textContent = "BitPerfect";                           // voyant allumé ou éteint, la raison dans l'infobulle
+  const why = [];
+  if (EQ.in_gain) why.push(`gain d'entrée ${EQ.in_gain > 0 ? "+" : ""}${nf(EQ.in_gain, 1)} dB`);
+  if (EQ.eq_on && !EQ.bypass) why.push("égaliseur paramétrique en service");
+  if (geqOn()) why.push("égaliseur 10 bandes en service");
+  if (fltOn()) why.push("filtre résonant en service");
+  el.title = on
+    ? "BitPerfect : sortie du moteur identique au bit près aux 24 bits de la carte ADC, rien ne touche au son. Les flux en 24 bits "
+      + "sans perte (VBAN 24 bits, Snapcast FLAC ou PCM, DLNA WAV ou FLAC, Sendspin, écoute) le transmettent tel quel."
+    : "BitPerfect éteint : le son est recalculé (puis arrondi à 24 bits)" + (why.length ? " : " + why.join(", ") : " (transition en cours)")
+      + ". Pour l'allumer : gain d'entrée à 0 dB, égaliseurs et filtre en bypass.";
 }
 function connectLevel() {
   const es = new EventSource("/api/level?bands=1");     // bands=1 : le moteur calcule les indicateurs des bandes
@@ -1070,7 +1142,7 @@ const BANDS = [
   {i: 3, name: "Haut-médium", color: "#2dd4bf", fmin: 200, fmax: 16000, f: 2500, q: 1},
   {i: 4, name: "Aigus", color: "#38bdf8", fmin: 1000, fmax: 20000, side: "hs", f: 8000, q: 0.71, shelf: 1},
 ];
-const EQDEF = {bypass: 0, gain: 0, in_gain: 0};
+const EQDEF = {eq_on: 0, bypass: 0, gain: 0, in_gain: 0};   // eq_on : plugin « Égaliseur paramétrique » activé
 for (const b of BANDS) {
   const p = b.p = `b${b.i}_`;
   Object.assign(EQDEF, {[p + "gain"]: 0, [p + "freq"]: b.f, [p + "q"]: b.q, [p + "kill"]: 0, [p + "byp"]: 0});
@@ -1081,7 +1153,9 @@ const GEQ_COL = ["#fbbf24", "#f59e0b", "#a3e635", "#4ade80", "#2dd4bf", "#22d3ee
 EQDEF.geq_on = 0;                           // plugin « Égaliseur 10 bandes » activé (jamais envoyé par la page)
 EQDEF.geq_bypass = 0;
 GEQ.forEach((f, i) => EQDEF[`geq_${i + 1}`] = 0);
-const isFlag = k => k === "bypass" || k === "geq_bypass" || k === "geq_on" || /_(kill|byp|shelf)$/.test(k);
+Object.assign(EQDEF, {flt_on: 0, flt_bypass: 1, flt_type: 0, flt_slope: 0, flt_freq: 1000, flt_res: 25, flt_gain: 0});   // filtre résonant (plugin)
+const isFlag = k => ["eq_on", "bypass", "geq_bypass", "geq_on", "flt_on", "flt_bypass", "flt_slope"].includes(k) || /_(kill|byp|shelf)$/.test(k);
+const fltOn = () => !!EQ.flt_on && !EQ.flt_bypass;            // le filtre agit sur le son
 const geqOn = () => !!EQ.geq_on && !EQ.geq_bypass && GEQ.some((f, i) => EQ[`geq_${i + 1}`]);   // agit réellement sur le son
 let EQ = {...EQDEF}, FS = 96000, eqTouched = -1e9, dragging = false;
 
@@ -1289,6 +1363,87 @@ BANDS.forEach(b => PLV.push(mkLv($(`#band-${b.i} .glv`))));
   $("#geqBypass").onclick = () => eqChange({geq_bypass: EQ.geq_bypass ? 0 : 1});
   $("#geqFlat").onclick = () => { const z = {}; GEQ.forEach((f, i) => z[`geq_${i + 1}`] = 0); eqChange(z); };
 })();
+/* ---------- Filtre résonant : mêmes formules que audiopitx-engine (réponse d'un filtre à variables d'état
+ * trapézoïdal = celle des filtres du « Audio EQ Cookbook ») ---------- */
+const FLT_QMAX = 12, FLT_T = ["Passe-bas", "Passe-haut", "Passe-bande"];
+function fltQ(type, slope, r) {                       // Q de chaque étage selon la résonance (0 à 100 %)
+  const t = r / 100, q1 = Math.SQRT1_2 * Math.pow(FLT_QMAX / Math.SQRT1_2, t);
+  return type !== 2 && slope ? [0.5411961, 1.306563 * Math.pow(FLT_QMAX / 1.306563, t)] : slope ? [q1, q1] : [q1];
+}
+function fltCoef(type, fs, f, q) {
+  const w = 2 * Math.PI * Math.min(f, fs * 0.45) / fs, c = Math.cos(w), al = Math.sin(w) / (2 * q), a0 = 1 + al;
+  const b = type === 0 ? [(1 - c) / 2, 1 - c, (1 - c) / 2] : type === 1 ? [(1 + c) / 2, -(1 + c), (1 + c) / 2] : [al, 0, -al];
+  return [b[0] / a0, b[1] / a0, b[2] / a0, -2 * c / a0, (1 - al) / a0];
+}
+function fltDb(f) {                                   // réponse du filtre réglé à la fréquence f (dB, gain compris)
+  const w = 2 * Math.PI * Math.min(f, FS * 0.499) / FS;
+  return fltQ(EQ.flt_type, EQ.flt_slope, EQ.flt_res).reduce((s, q) => s + magDb(fltCoef(EQ.flt_type, FS, EQ.flt_freq, q), w), 0) + EQ.flt_gain;
+}
+const FW = 640, FH = 200, FDB0 = -36, FDB1 = 24;
+const ffx = f => PL + Math.log(f / FMIN) / Math.log(FMAX / FMIN) * (FW - PL - PR);
+const ffy = db => PT + (FDB1 - clamp(db, FDB0, FDB1)) / (FDB1 - FDB0) * (FH - PT - PB);
+(function buildFlt() {
+  let g = "";
+  for (const f of [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000]) {
+    const x = ffx(f).toFixed(1);
+    g += `<line class="gl" x1="${x}" x2="${x}" y1="${PT}" y2="${FH - PB}"/><text x="${x}" y="${FH - 7}" text-anchor="${f === 20 ? "start" : f === 20000 ? "end" : "middle"}">${f >= 1000 ? f / 1000 + "k" : f}</text>`;
+  }
+  for (const d of [-36, -24, -12, 0, 12, 24]) {
+    const y = ffy(d).toFixed(1);
+    g += `<line class="gl${d ? "" : " z"}" x1="${PL}" x2="${FW - PR}" y1="${y}" y2="${y}"/><text x="${PL - 6}" y="${y}" text-anchor="end" dominant-baseline="central">${d > 0 ? "+" + d : d}</text>`;
+  }
+  $("#fltGrid").innerHTML = g;
+  const box = $("#fltCard");
+  const mk = (key, o) => KN[key] = Knob($(`[data-k="${key}"]`, box), {...o, def: EQDEF[key], change: v => eqChange({[key]: v})});
+  mk("flt_freq", {label: "Fréquence", aria: "Fréquence du filtre", min: 20, max: 20000, log: true, snap: snapHz, fmt: fmtHz});
+  mk("flt_res", {label: "Résonance", aria: "Résonance du filtre", min: 0, max: 100, step: 1, small: true, fmt: v => [String(Math.round(v)), "%"]});
+  mk("flt_gain", {label: "Gain", aria: "Gain du filtre", min: -24, max: 12, step: 0.5, bip: true, small: true, fmt: fmtDb});
+  $("#fltBypass").onclick = () => eqChange({flt_bypass: EQ.flt_bypass ? 0 : 1});
+  for (const el of $$("[data-ftype]", box)) el.onclick = () => eqChange({flt_type: +el.dataset.ftype});
+  for (const el of $$("[data-fslope]", box)) el.onclick = () => eqChange({flt_slope: +el.dataset.fslope});
+  // glisser sur la courbe : fréquence à l'horizontale, résonance à la verticale (haut = 100 %)
+  const svg = $("#fltsvg");
+  const at = e => { const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; return p.matrixTransform(svg.getScreenCTM().inverse()); };
+  const set = e => {
+    const p = at(e), f = snapHz(clamp(FMIN * Math.pow(FMAX / FMIN, (p.x - PL) / (FW - PL - PR)), 20, 20000));
+    const r = Math.round(clamp((FH - PB - p.y) / (FH - PT - PB) * 100, 0, 100));
+    if (f !== EQ.flt_freq || r !== EQ.flt_res) eqChange({flt_freq: f, flt_res: r});
+  };
+  svg.addEventListener("pointerdown", e => { svg.setPointerCapture(e.pointerId); dragging = true; e.preventDefault(); set(e); });
+  svg.addEventListener("pointermove", e => { if (svg.hasPointerCapture(e.pointerId)) set(e); });
+  const end = () => { dragging = false; };
+  svg.addEventListener("pointerup", end);
+  svg.addEventListener("pointercancel", end);
+})();
+function drawFlt() {
+  const N = 200, pts = [];
+  let peak = -99;
+  for (let i = 0; i <= N; i++) {
+    const f = FMIN * Math.pow(FMAX / FMIN, i / N), d = fltDb(f);
+    peak = Math.max(peak, d);
+    pts.push(ffx(f).toFixed(1) + " " + ffy(d).toFixed(1));
+  }
+  $("#fltCurve").setAttribute("d", "M" + pts.join("L"));
+  $("#fltArea").setAttribute("d", `M${PL} ${ffy(FDB0)}L${pts.join("L")}L${FW - PR} ${ffy(FDB0)}Z`);
+  const dot = $("#fltDot"), f = Math.min(EQ.flt_freq, FS * 0.45);
+  dot.setAttribute("cx", ffx(f).toFixed(1));
+  dot.setAttribute("cy", (FH - PB - EQ.flt_res / 100 * (FH - PT - PB)).toFixed(1));
+  const info = $("#fltInfo"), max = peak;
+  const q = fltQ(EQ.flt_type, EQ.flt_slope, EQ.flt_res);
+  info.textContent = `${FLT_T[EQ.flt_type]} ${fmtHz(EQ.flt_freq).join(" ")}, ${EQ.flt_slope ? 24 : 12} dB par octave, Q ${q[q.length - 1].toLocaleString("fr-FR", {maximumFractionDigits: 2})}`
+    + ` · gain maximal ${max > 0 ? "+" : ""}${nf(max, 1)} dB` + (max > 6 ? " : baisser le gain si la sortie sature" : "");
+  info.classList.toggle("warn", max > 6);
+}
+function renderFlt() {
+  const c = $("#fltCard");
+  c.style.display = EQ.flt_on ? "" : "none";
+  c.classList.toggle("byp", !!EQ.flt_bypass);
+  $("#fltBypass").setAttribute("aria-checked", !!EQ.flt_bypass);
+  for (const b of $$("[data-ftype]", c)) b.setAttribute("aria-pressed", +b.dataset.ftype === EQ.flt_type);
+  for (const b of $$("[data-fslope]", c)) b.setAttribute("aria-pressed", +b.dataset.fslope === (EQ.flt_slope ? 1 : 0));
+  if (EQ.flt_on) drawFlt();
+}
+
 // indicateurs : niveau RMS de chaque bande en sortie (relevé de l'émetteur 1.11 ou plus), retombée douce
 function drawLv(list, b, t) {
   list.forEach((g, i) => {
@@ -1302,7 +1457,7 @@ function drawLv(list, b, t) {
   });
 }
 function drawGeq(t) {
-  drawLv(PLV, LV && LV.pbands, t);
+  if (EQ.eq_on) drawLv(PLV, LV && LV.pbands, t);
   if (EQ.geq_on) drawLv(GLV, LV && LV.bands, t);
 }
 
@@ -1320,21 +1475,24 @@ function renderEq() {
     for (const s of $$("[data-shape]", card)) s.setAttribute("aria-pressed", +s.dataset.v === (isShelf(b) ? 1 : 0));
     if (kill && !byp) kills++;
   }
-  const byp = !!EQ.bypass, gOn = geqOn();
+  const pOn = !!EQ.eq_on, byp = !!EQ.bypass, gOn = geqOn() || fltOn();
+  $("#eqCard").style.display = pOn ? "" : "none";
+  $("#dspHint").hidden = pOn || !!EQ.geq_on || !!EQ.flt_on;
   $("#eqCard").classList.toggle("byp", byp);
   $("#bypass").setAttribute("aria-checked", byp);
   $("#geqCard").style.display = EQ.geq_on ? "" : "none";
   $("#geqCard").classList.toggle("byp", !!EQ.geq_bypass);
   $("#geqBypass").setAttribute("aria-checked", !!EQ.geq_bypass);
-  const p = $("#pEq"), off = byp && !gOn;
-  $(".dot", p).className = "dot " + (off ? "warn" : kills && !byp ? "bad" : "acc");
-  $("span", p).textContent = off ? "Bypass" : byp ? "Égaliseur 10 bandes" : kills ? `Égaliseur · ${kills} kill` : gOn ? "Égaliseurs actifs" : "Égaliseur actif";
+  const off = (!pOn || byp) && !gOn;
   const active = BANDS.filter(b => !EQ[b.p + "byp"]).length;
   const ig = EQ.in_gain ? ` · entrée ${EQ.in_gain > 0 ? "+" : ""}${nf(EQ.in_gain, 1)} dB` : "";
-  const geqT = !EQ.geq_on ? "" : EQ.geq_bypass ? " · 10 bandes en bypass" : gOn ? " · 10 bandes actif" : "";
-  $("#fEq").textContent = (byp ? "paramétrique en bypass" : `${active} bande${active > 1 ? "s" : ""} active${active > 1 ? "s" : ""}${kills ? ` · ${kills} kill` : ""} · sortie ${EQ.gain > 0 ? "+" : ""}${nf(EQ.gain, 1)} dB`) + geqT + ig;
+  const geqT = (!EQ.geq_on ? "" : EQ.geq_bypass ? " · 10 bandes en bypass" : geqOn() ? " · 10 bandes actif" : "")
+    + (!EQ.flt_on ? "" : EQ.flt_bypass ? " · filtre en bypass" : ` · ${FLT_T[EQ.flt_type].toLowerCase()} ${fmtHz(EQ.flt_freq).join(" ")}`);
+  const peqT = !pOn ? "" : byp ? " · paramétrique en bypass" : ` · ${active} bande${active > 1 ? "s" : ""} active${active > 1 ? "s" : ""}${kills ? ` · ${kills} kill` : ""} · sortie ${EQ.gain > 0 ? "+" : ""}${nf(EQ.gain, 1)} dB`;
+  $("#fEq").textContent = (peqT + geqT + ig).slice(3) || "aucun traitement";
   $("#fEqN").style.setProperty("--z", off ? "var(--warn)" : "var(--acc2)");
   drawCurve();
+  renderFlt();
 }
 
 // Seuls les réglages touchés sont envoyés : un changement fait ailleurs (autre navigateur, appli, plugin MIDI)
@@ -1544,6 +1702,36 @@ function lsPlay(me) {
 /* ---------- Statut ---------- */
 const SVC_TXT = {active: "En émission", activating: "Démarrage…", deactivating: "Arrêt…", inactive: "Arrêté", failed: "En défaut"};
 
+// Santé des flux (incidents de la dernière minute, état de chaque flux en marche) et qualité de la connexion
+// (liaison et signal Wi-Fi du Pi, ping vers la box, temps de réponse du Pi à cette page)
+let RTT = [];
+function renderHealth(s) {
+  const h = s.health, n = s.network, ph = $("#pHealth"), pn = $("#pNet");
+  ph.hidden = !h;
+  if (h) {
+    const bad = h.flows.filter(f => f.state !== "ok");
+    pill("#pHealth", h.state, "");
+    $("span", ph).innerHTML = `<b>Santé</b> · ${h.state === "ok" ? `${h.flows.length} flux ${h.flows.length > 1 ? "sains" : "sain"}`
+      : esc(bad.map(f => f.name).join(", ")) + (h.state === "bad" ? " en défaut" : " : alerte")}`;
+    ph.title = `Santé des flux (incidents des ${h.window_s} dernières s) :\n` + h.flows.map(f =>
+      `${f.state === "ok" ? "✓" : f.state === "warn" ? "⚠" : "✗"} ${f.name} : ${f.issues.length ? f.issues.join(" ; ") : "aucun incident"}`).join("\n");
+  }
+  pn.hidden = !n;
+  if (n) {
+    const pg = n.ping || {}, rtt = RTT.length ? RTT.reduce((a, b) => a + b, 0) / RTT.length : null;
+    const link = {ethernet: "Ethernet", wifi: "Wi-Fi", ap: "Point d'accès", none: "Hors réseau"}[n.link] || n.link;
+    const sig = n.link === "wifi" && n.signal != null ? ` ${n.signal} %` : "";
+    let cls = n.state;
+    if (cls === "ok" && rtt != null && rtt > 400) cls = "warn";              // page lente à joindre le Pi
+    pill("#pNet", cls, "");
+    $("span", pn).innerHTML = `<b>${esc(link)}</b>${esc(sig)}` + (pg.avg_ms != null ? ` · ${nf(pg.avg_ms, pg.avg_ms < 10 ? 1 : 0)} ms` : "")
+      + (pg.loss_pct ? ` · ${pg.loss_pct} % perdus` : "");
+    pn.title = [`Connexion du Pi : ${link}${n.interface ? " (" + n.interface + ")" : ""}`,
+      n.link === "wifi" && n.signal != null ? `Signal Wi-Fi : ${n.signal} % (${n.level_dbm} dBm)` : "",
+      pg.count ? `Ping vers la box ${n.gateway || ""} : moyenne ${nf(pg.avg_ms, 1)} ms, pointe ${nf(pg.max_ms, 1)} ms, ${pg.loss_pct} % perdus (${pg.count} essais)` : "Ping vers la box : mesure en cours",
+      rtt != null ? `Réponse du Pi à cette page : ${Math.round(rtt)} ms` : ""].filter(Boolean).join("\n");
+  }
+}
 function pill(id, cls, txt) { const p = $(id); $(".dot", p).className = "dot " + cls; $("span", p).textContent = txt; }
 function setBar(id, frac, color) { const b = $(id); b.style.width = clamp(frac * 100, 0, 100) + "%"; b.style.background = color; }
 function kv(rows) { return rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v}</td></tr>`).join(""); }
@@ -1564,10 +1752,10 @@ function render(s) {
   document.title = "AudioPiTx" + (h.hostname && h.hostname !== "audiopitx" ? " · " + h.hostname : "");
   pill("#pVb", vbCls, vbTxt);
   $("#pVb span").innerHTML = `<b>VBAN</b> · ${esc(vbTxt.toLowerCase())}`;
+  renderHealth(s);
   // format du flux commun (24 bits stéréo), celui que reçoivent tous les flux ; VBAN a le sien (tableau Système)
   const rate = em ? em.rate : +c.VBAN_RATE, bits = em && em.bus_bits ? em.bus_bits : 24, ch = em && em.bus_ch ? em.bus_ch : 2;
   const fmtTxt = rate ? `${(rate / 1000).toLocaleString("fr-FR")} kHz · ${bits} bits · ${ch === 1 ? "mono" : "stéréo"}` : "—";
-  $("#pFmt span").textContent = fmtTxt;
   $("#fSrc").textContent = em && em.stall ? "pas de signal I2S" : fmtTxt;
   $("#zSrcB").className = "b " + (em ? (em.stall ? "bwarn" : "bok") : "bbad");
   $("#zSrcB").textContent = em ? (em.stall ? "Pas de signal I2S" : `Capture ${esc(em.fmt)}`) : "Moteur audio arrêté";
@@ -2233,7 +2421,11 @@ for (const f of $$("#cfgSrc, #cfgVban, #ssForm, #dlForm, #scForm"))
 let pollT = 0;
 async function poll() {
   clearTimeout(pollT);
-  try { render(await api("/api/status")); $("#offline").hidden = true; }
+  try {
+    const t0 = performance.now(), st = await api("/api/status");
+    RTT = [...RTT.slice(-4), performance.now() - t0];                      // 5 dernières réponses
+    render(st); $("#offline").hidden = true;
+  }
   catch (e) { $("#offline").hidden = false; pill("#pVb", "bad", "Hors ligne"); }
   pollT = setTimeout(poll, document.hidden ? 6000 : 2000);
 }
@@ -2461,7 +2653,10 @@ function plUpdate(el, p) {
 
 // Droits « api » d'un plugin : ce qu'il peut piloter dans AudioPiTx
 function dspText(d) {                                      // traitement de l'émetteur mis en service par le plugin
-  return (d || []).includes("geq10") ? "Ajoute l'égaliseur 10 bandes à la console" : "";
+  d = d || [];
+  return [d.includes("peq") ? "Ajoute l'égaliseur paramétrique à la console" : "",
+          d.includes("geq10") ? "Ajoute l'égaliseur 10 bandes à la console" : "",
+          d.includes("filter") ? "Ajoute le filtre résonant à la console" : ""].filter(Boolean).join(" ; ");
 }
 function storageText(st) {                                 // supports où le plugin écrit en plus de son dossier
   return (st || []).includes("usb") ? "Écrit sur la clé USB (dossier AudioPiTx)" : "";

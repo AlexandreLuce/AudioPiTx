@@ -10,7 +10,7 @@ essayé par d'autres sur diverses configurations. D'ici là, les versions sont n
 - [ ] **2. Analyse des performances audio : carte ADC PCM1802**
 - [x] **3. Analyse des performances audio : carte ADC WM8782**
 - [x] **4. Intégration du protocole Snapcast**
-- [ ] **5. Plugin filtre résonant**
+- [x] **5. Plugin filtre résonant**
 - [x] **6. Plugin émetteur infrarouge**
 - [x] **7. Wiki de documentation**
 - [x] **8. Stockage externe pour le plugin Enregistreur**
@@ -100,14 +100,44 @@ Pi 3 comme lecteur :
 - charge sur Pi 2, 96 kHz / 24 bits, un lecteur : snapserver 18,5 % d'un cœur en FLAC (8,8 % en PCM), passerelle
   10,7 %, émetteur + 6 % ; moins de 2 % sans lecteur.
 
-Reste : l'appli Companion (marche / arrêt, réglages et volume des lecteurs) ; un essai avec la musique du Pi 3 comme
-source et plusieurs lecteurs dans des pièces différentes.
+Complété en 0.9.6 (Companion 0.9.6) :
+- appli Companion : zone Snapcast (marche / arrêt, mode, codec, retard, contrôle), lecteurs avec volume, coupure et
+  retard propre ;
+- essai multipièce : Pi 3 serveur (musique du disque de test, FLAC 96 kHz / 24 bits, tampon 1 s), deux lecteurs
+  Volumio (snapclient 0.26, carte son USB et JustBoom Digi) pendant 9 min : aucun recalage, 96 % des blocs de 10 ms
+  identiques au bit près à l'entrée (le reste aux trames retirées ou doublées pour suivre l'horloge, 17 ppm) ;
+  lecteurs revenus seuls après un redémarrage du service ; charge du Pi 3 : moteur 8 %, service Snapcast 15,6 %.
 
 ## 5. Plugin filtre résonant
 
 Filtre passe-bas, passe-haut ou passe-bande avec résonance réglable, appliqué au flux en direct :
 - fréquence et résonance réglables depuis la page ;
 - pilotage possible par la surface de contrôle MIDI.
+
+Fait (0.9.6, plugin Filtre résonant 1.0.0, moteur audio 2.2, page web 2.24.0, plugin MIDI 1.2.0, Companion 0.9.6),
+essayé sur le Pi 2 (tests, charge) et le Pi 3 (musique, mesure en vrai) :
+- filtre à variables d'état trapézoïdal dans le moteur, après les égaliseurs : passe-bas, passe-haut, passe-bande,
+  12 ou 24 dB par octave, fréquence 20 Hz à 20 kHz, résonance 0 à 100 % (Q 0,71 à 12, bosse de +21,6 dB), gain
+  −24 à +12 dB ; réglages lissés sur 10 ms, type, pente et bypass par un fondu de 20 ms ; en service tant que le
+  plugin est activé (`FLT_ON`, écrit par la page seule), en bypass à l'installation ;
+- console : carte avec courbe glissable (fréquence à l'horizontale, résonance à la verticale), boutons, gain maximal
+  du réglage ; appli Companion : même carte ;
+- plugin MIDI 1.2.0 : fréquence, résonance, gain, bypass, type, pente, et **balayage DJ** sur un bouton (milieu
+  neutre, gauche passe-bas, droite passe-haut) ;
+- tests du moteur : 3 types × 2 pentes × 3 résonances × 7 fréquences à 0,014 dB au plus de la théorie, balayage très
+  rapide stable, bypass et plugin désactivé au bit près ; mesure en vrai sur le Pi 3 (sons purs du disque de test,
+  `tools/bilan-sonore/mesure_filtre.py`) : ±0,1 dB de la théorie jusqu'au bruit de fond ;
+- charge sur Pi 2, 96 kHz / 24 bits : moteur 9,5 % d'un cœur en 12 dB, 10,2 % en 24 dB (6,9 % tout en bypass) ;
+  coefficients recalculés toutes les 32 trames et seulement quand un réglage bouge.
+
+Avec, en 0.9.6 :
+- **égaliseur paramétrique en plugin** (Égaliseur paramétrique 1.0.0, `EQ_ON`) : la console ne garde que le gain
+  d'entrée et les vumètres ; mise à jour depuis une version antérieure : plugin installé et activé seul, réglages
+  conservés (essayé sur les deux Pi) ; désactivé, il n'est plus calculé ;
+- voyant **BitPerfect** dans la console et l'appli (sortie du moteur identique au bit près à la carte) ;
+- en-tête de la page réservé aux flux : pastilles **Santé** (incidents de la dernière minute) et **Connexion**
+  (Wi-Fi ou Ethernet, signal, ping de la box), à la place des pastilles égaliseur et format ; santé et connexion
+  aussi dans l'appli.
 
 ## 6. Plugin émetteur infrarouge
 

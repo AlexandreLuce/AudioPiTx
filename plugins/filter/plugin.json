@@ -1,0 +1,15 @@
+{
+  "id": "filter",
+  "name": "Filtre résonant",
+  "version": "1.0.0",
+  "author": "AudioPiTx",
+  "description": "Ajoute à la console un filtre passe-bas, passe-haut ou passe-bande (12 ou 24 dB par octave), avec fréquence, résonance et gain réglables, appliqué au flux en direct après les égaliseurs. Pilotable par la surface de contrôle MIDI, balayage « DJ » compris. Le traitement est fait par le moteur audio : il est en service tant que ce plugin est activé.",
+  "exec": ["python3", "main.py"],
+  "dsp": ["filter"],
+  "api": ["eq"],
+  "actions": [
+    {"id": "bypass", "label": "Bypass (marche / arrêt)"},
+    {"id": "type", "label": "Type suivant (bas, haut, bande)"},
+    {"id": "reset", "label": "Réglages par défaut", "confirm": "Remettre le filtre à ses réglages par défaut (passe-bas 1 kHz, 12 dB, résonance 25 %, gain 0 dB, bypass) ?"}
+  ]
+}

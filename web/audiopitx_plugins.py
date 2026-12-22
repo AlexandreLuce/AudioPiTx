@@ -43,7 +43,7 @@ STORAGE = ("usb",)
 USB_GROUP = "audiopitx-usb"
 USB_PARENT = "/media/audiopitx"
 # Traitements de l'émetteur qu'un plugin met en service tant qu'il est activé (champ « dsp » de plugin.json)
-DSP = {"geq10": "égaliseur 10 bandes"}
+DSP = {"peq": "égaliseur paramétrique", "geq10": "égaliseur 10 bandes", "filter": "filtre résonant"}
 # Matériel du connecteur GPIO qu'un plugin met en service tant qu'il est activé (champ « hardware » de plugin.json) :
 # overlays du noyau choisis par audiopitx_hardware.py, jamais par le plugin
 HARDWARE = hardware.HARDWARE

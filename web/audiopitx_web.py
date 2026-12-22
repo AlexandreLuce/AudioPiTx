@@ -16,8 +16,8 @@ import audiopitx_plugins as plugins
 import audiopitx_storage as storage
 import audiopitx_wifi as wifi
 
-RELEASE = "0.9.5"   # version du projet (tags GitHub) ; VERSION est celle de la page web
-VERSION = "2.22.0"
+RELEASE = "0.9.6"   # version du projet (tags GitHub) ; VERSION est celle de la page web
+VERSION = "2.24.0"
 CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 # Fichiers de commande lus par des services root (émetteur, Wi-Fi) : dans un dossier où seul root écrit. Dans
 # /dev/shm, partagé avec les services sans droits (plugins, DLNA, Sendspin), ils pourraient être créés par eux.
@@ -123,7 +123,26 @@ for _i in range(1, len(GEQ_FREQS) + 1):
     EQ[f"geq_{_i}"] = (f"GEQ_{_i}", -12, 12, 0.0)
 EQ["geq_on"] = ("GEQ_ON", 0, 1, 0)          # plugin « Égaliseur 10 bandes » activé : écrit par la page seule
 EQ_FLAGS |= {"geq_bypass", "geq_on"}
-EQ_SERVER = {"geq_on"}                      # jamais pris d'une requête ni d'une sauvegarde
+# Filtre résonant (plugin « Filtre résonant »), après le 10 bandes : type 0 passe-bas, 1 passe-haut, 2 passe-bande ;
+# pente 0 = 12 dB par octave, 1 = 24 ; résonance 0 à 100 % ; bypass par défaut : activer le plugin ne change rien
+EQ["flt_on"] = ("FLT_ON", 0, 1, 0)          # plugin activé : écrit par la page seule
+EQ["flt_bypass"] = ("FLT_BYPASS", 0, 1, 1)
+EQ["flt_type"] = ("FLT_TYPE", 0, 2, 0)
+EQ["flt_slope"] = ("FLT_SLOPE", 0, 1, 0)
+EQ["flt_freq"] = ("FLT_FREQ", 20, 20000, 1000.0)
+EQ["flt_res"] = ("FLT_RES", 0, 100, 25.0)
+EQ["flt_gain"] = ("FLT_GAIN", -24, 12, 0.0)
+EQ_FLAGS |= {"flt_on", "flt_bypass", "flt_slope"}
+# Égaliseur paramétrique (bypass, gain, b1_ à b4_) : en service tant que le plugin « Égaliseur paramétrique » est activé
+EQ["eq_on"] = ("EQ_ON", 0, 1, 0)            # plugin activé : écrit par la page seule
+EQ_FLAGS |= {"eq_on"}
+EQ_INTS = {"flt_type"}                      # valeurs entières (choix)
+EQ_SERVER = {"eq_on", "geq_on", "flt_on"}   # jamais pris d'une requête ni d'une sauvegarde
+# Traitements du moteur mis en service par un plugin (« dsp » de plugin.json) : clé d'activation, et réglages remis
+# à leur valeur par défaut quand plus aucun plugin installé ne le déclare
+DSP_KEYS = {"peq": ("eq_on", ["bypass", "gain"] + [k for k in EQ if re.match(r"b\d_", k)]),
+            "geq10": ("geq_on", [k for k in EQ if k.startswith("geq_") and k != "geq_on"]),
+            "filter": ("flt_on", [k for k in EQ if k.startswith("flt_") and k != "flt_on"])}
 
 
 def host_allowed(host):
@@ -373,7 +392,7 @@ def eq_clean(src):
         if not math.isfinite(v):
             v = d
         v = min(hi, max(lo, v))
-        out[k] = int(v != 0) if k in EQ_FLAGS else round(v, 3)
+        out[k] = int(v != 0) if k in EQ_FLAGS else int(round(v)) if k in EQ_INTS else round(v, 3)
     for i in range(1, len(EQ_BANDS) + 1):
         if out.get(f"b{i}_shelf"):          # plateau : Q limité à 2 (au-delà, bosse excessive)
             out[f"b{i}_q"] = min(out[f"b{i}_q"], 2.0)
@@ -425,18 +444,35 @@ EQSTORE = EqStore()
 EQ_LOCK = threading.Lock()                  # lecture + modification + écriture d'un changement partiel
 
 
-def geq_sync():
-    """L'égaliseur 10 bandes est en service tant qu'un plugin qui le déclare (« dsp » : geq10) est activé ;
-    plugin désinstallé : ses réglages repartent à plat, comme ceux de tout plugin."""
-    installed, on = plugins.dsp_state("geq10")
+def dsp_sync():
+    """L'égaliseur paramétrique (« dsp » : peq), l'égaliseur 10 bandes (geq10) et le filtre résonant (filter) sont en
+    service tant qu'un plugin qui les déclare est activé ; plugin désinstallé : leurs réglages repartent par défaut
+    (bandes à 0 dB, filtre en bypass), comme ceux de tout plugin."""
     with EQ_LOCK:
         eq = read_eq()
-        new = dict(eq, geq_on=int(on))
-        if not installed:
-            new.update({k: EQ[k][3] for k in EQ if k.startswith("geq_") and k != "geq_on"})
+        new = dict(eq)
+        for block, (on_key, keys) in DSP_KEYS.items():
+            installed, on = plugins.dsp_state(block)
+            new[on_key] = int(on)
+            if not installed:
+                new.update({k: EQ[k][3] for k in keys})
         if new != eq:
             EQSTORE.set(eq_clean(new))
             EQSTORE.flush()
+
+
+def peq_migrate():
+    """Mise à jour d'une version où l'égaliseur paramétrique faisait partie de la console (avant 0.9.6) : réglage
+    enregistré sans EQ_ON, donc d'avant le plugin. Le plugin « Égaliseur paramétrique » est installé et activé, pour
+    que l'égaliseur et ses réglages restent en place ; ensuite, EQ_ON est écrit et cela ne se refait plus (plugin
+    désinstallé ou désactivé : il le reste). Installation neuve : aucun plugin, comme les autres."""
+    kv = read_kv(EQ_SAVED) if os.path.exists(EQ_SAVED) else {}
+    if not kv or "EQ_ON" in kv or "peq" in plugins.installed_ids():
+        return
+    plugins._install("catalog", "peq")
+    if "peq" in plugins.installed_ids():
+        plugins._set_enabled("peq", True)
+        print("Égaliseur paramétrique : devenu un plugin, installé et activé (réglages conservés)", flush=True)
 
 
 # ---------------------------------------------------------------- Écoute
@@ -654,6 +690,182 @@ def host_info():
                 load=read_file("/proc/loadavg").split()[:3], temp_c=temp, sd=sd_writes(), usb=storage.info())
 
 
+# ---------------------------------------------------------------- Santé des flux, qualité de la connexion
+
+HEALTH_WINDOW = 60                          # s : les incidents comptent pendant une minute
+_health = deque()                           # (instant, compteurs) relevés à chaque /api/status
+_health_lock = threading.Lock()
+
+
+def _health_counters(st):
+    """Compteurs cumulés d'incidents, par flux (une hausse = un incident depuis le relevé précédent)."""
+    em = st.get("emitter") or {}
+    c = {"engine": {"xrun": em.get("xrun") or 0}}
+    if em.get("vban"):
+        c["vban"] = {k: em.get(k) or 0 for k in ("lost", "err", "drop")}
+        c["vban"]["sndbuf"] = st.get("udp_sndbuf_errors") or 0
+    sc = (st.get("snapcast") or {}).get("status") or {}
+    if sc:
+        c["snapcast"] = {k: sc.get(k) or 0 for k in ("overflows", "lost", "jumps", "wrong_format")}
+    ss = (st.get("sendspin") or {}).get("status") or {}
+    if ss:
+        c["sendspin"] = {k: ss.get(k) or 0 for k in ("dropped", "resyncs")}
+    dl = (st.get("dlna") or {}).get("status") or {}
+    if dl:
+        c["dlna"] = {"relaunches": sum(r.get("relaunches") or 0 for r in dl.get("renderers") or [])}
+    return c
+
+
+HEALTH_TXT = {"xrun": "débordement de la capture", "lost": "son perdu", "err": "erreur d'envoi", "drop": "paquet sauté",
+              "sndbuf": "tampon d'envoi UDP plein", "overflows": "serveur en retard (son sauté)",
+              "jumps": "saut dans le flux", "wrong_format": "format refusé", "dropped": "bloc sauté",
+              "resyncs": "recalage", "relaunches": "lecteur relancé"}
+FLOW_NAMES = {"engine": "Moteur audio", "vban": "VBAN", "snapcast": "Snapcast", "sendspin": "Sendspin", "dlna": "DLNA"}
+
+
+def flow_health(st):
+    """État de chaque flux en marche : ok, warn (incident dans la dernière minute, ou état dégradé) ou bad (arrêt,
+    pas de signal). Les compteurs remis à zéro (service redémarré) ne comptent pas comme des incidents."""
+    now = time.monotonic()
+    cur = _health_counters(st)
+    with _health_lock:
+        _health.append((now, cur))
+        while len(_health) > 1 and now - _health[1][0] >= HEALTH_WINDOW:
+            _health.popleft()
+        t0, base = _health[0]
+    flows = []
+    em, sv = st.get("emitter") or {}, st.get("service") or {}
+
+    def add(fid, state, issues):
+        flows.append({"id": fid, "name": FLOW_NAMES[fid], "state": state, "issues": issues})
+
+    def incidents(fid):
+        out = []
+        for k, v in cur.get(fid, {}).items():
+            d = v - base.get(fid, {}).get(k, v)
+            if d > 0:
+                out.append(f"{d} × {HEALTH_TXT[k]}")
+        return out
+
+    if sv.get("ActiveState") != "active" or not em:
+        add("engine", "bad", ["moteur audio arrêté"])
+    elif em.get("stall"):
+        add("engine", "bad", ["pas de signal I2S (carte ADC)"])
+    else:
+        add("engine", "warn" if incidents("engine") else "ok", incidents("engine"))
+    if em.get("vban"):
+        iss = incidents("vban")
+        exp, pps = em.get("expected_pps"), st.get("pps")
+        if em.get("resolved") == 0:
+            iss.append("destination introuvable")
+        if exp and pps is not None and pps < exp * 0.97:
+            iss.append(f"débit {pps:.0f} paquets/s au lieu de {exp:.0f}")
+        add("vban", "warn" if iss else "ok", iss)
+    elif (st.get("conf") or {}).get("VBAN_ENABLED") != "0":
+        add("vban", "bad", ["service VBAN arrêté"])
+    for fid in ("snapcast", "sendspin", "dlna"):
+        info = st.get(fid) or {}
+        conf = info.get("conf") or {}
+        if conf.get(f"{fid.upper()}_ENABLED") != "1":
+            continue
+        stat_ = info.get("status")
+        if info.get("service") not in ("active", None) and not stat_:
+            add(fid, "bad", ["service arrêté"])
+            continue
+        iss = incidents(fid)
+        if stat_ and time.time() - (stat_.get("t") or 0) > 15:
+            iss.append("état non publié depuis plus de 15 s")
+        if fid == "snapcast" and stat_:
+            ctl = stat_.get("control") or {}
+            if ctl and not ctl.get("ok", True):
+                iss.append("serveur Snapcast injoignable")
+        if fid == "dlna" and stat_:
+            iss += [f"{r.get('name')} : {r['error']}" for r in stat_.get("renderers") or [] if r.get("error") and r.get("desired")]
+        add(fid, "warn" if iss else "ok", iss)
+    worst = "bad" if any(f["state"] == "bad" for f in flows) else "warn" if any(f["state"] == "warn" for f in flows) else "ok"
+    return {"state": worst, "window_s": round(now - t0), "flows": flows}
+
+
+class NetProbe:
+    """Qualité de la connexion du Pi : liaison (Ethernet, Wi-Fi et son signal, point d'accès) et ping vers la box
+    (passerelle par défaut) toutes les 10 s : perte et temps d'aller-retour sur les 30 dernières tentatives."""
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.pings = deque(maxlen=30)       # temps d'aller-retour, ms ; None = perdu
+        self.gateway = None
+        self.started = False
+
+    @staticmethod
+    def route():
+        """(passerelle, interface) de la route par défaut."""
+        try:
+            with open("/proc/net/route") as f:
+                for line in f.readlines()[1:]:
+                    p = line.split()
+                    if len(p) > 3 and p[1] == "00000000" and int(p[3], 16) & 2:
+                        gw = socket.inet_ntoa(int(p[2], 16).to_bytes(4, "little"))
+                        return gw, p[0]
+        except (OSError, ValueError):
+            pass
+        return None, None
+
+    def loop(self):
+        while True:
+            gw, _ = self.route()
+            res = []
+            if gw:
+                out = run("ping", "-n", "-q", "-c", "3", "-i", "0.3", "-W", "1", gw, timeout=6)
+                m = re.search(r"(\d+) packets transmitted, (\d+) received", out)
+                avg = re.search(r"= [\d.]+/([\d.]+)/", out)
+                if m:
+                    sent, got = int(m.group(1)), int(m.group(2))
+                    res = [float(avg.group(1)) if avg else None] * got + [None] * (sent - got)
+            with self.lock:
+                self.gateway = gw
+                self.pings.extend(res)
+            time.sleep(10)
+
+    def info(self):
+        if not self.started:
+            self.started = True
+            threading.Thread(target=self.loop, daemon=True).start()
+        gw, dev = self.route()
+        out = {"interface": dev, "gateway": gw}
+        if not dev:
+            ap = os.path.exists("/sys/class/net/wlan0") and "10.42.0.1" in run("hostname", "-I")
+            out["link"] = "ap" if ap else "none"
+        elif dev.startswith(("eth", "en")):
+            out["link"] = "ethernet"
+        else:
+            out["link"] = "wifi"
+            try:
+                for line in open("/proc/net/wireless").read().splitlines()[2:]:
+                    p = line.split()
+                    if p and p[0].rstrip(":") == dev:
+                        out["signal"] = min(100, round(float(p[2]) / 70 * 100))   # qualité, sur 70 (pilote brcmfmac)
+                        out["level_dbm"] = round(float(p[3]))
+                        out["retries"] = int(p[8])
+            except (OSError, ValueError, IndexError):
+                pass
+        with self.lock:
+            pings = list(self.pings)
+        ok = [v for v in pings if v is not None]
+        out["ping"] = {"count": len(pings), "loss_pct": round(100 * (len(pings) - len(ok)) / len(pings)) if pings else None,
+                       "avg_ms": round(sum(ok) / len(ok), 1) if ok else None, "max_ms": round(max(ok), 1) if ok else None}
+        loss, avg, sig = out["ping"]["loss_pct"], out["ping"]["avg_ms"], out.get("signal")
+        if out["link"] == "none" or (loss is not None and loss >= 30):
+            q = "bad"
+        elif (loss or 0) > 0 or (avg or 0) > 30 or (sig is not None and sig < 40):
+            q = "warn"
+        else:
+            q = "ok"
+        out["state"] = q
+        return out
+
+
+NET = NetProbe()
+
+
 _rates = {"t": None, "pk": None, "ticks": {}, "pps": None, "cpu": {}}
 _rates_lock = threading.Lock()
 
@@ -696,7 +908,7 @@ def status():
         # appli Companion) : bits, ch, fpp, compteurs = flux VBAN ; bus_bits, bus_ch = flux commun
         conf = read_conf()
         emitter = {k: lv.get(k) for k in ("version", "rate", "period", "buffer", "fmt", "xrun", "stall", "eq_src",
-                                          "mclk", "adc", "lr_fix", "lr_switches", "bus", "frames")}
+                                          "mclk", "adc", "lr_fix", "lr_switches", "bus", "frames", "bitperfect")}
         emitter.update(bus_bits=lv.get("bits"), bus_ch=lv.get("ch"), vban=1 if vb else 0,
                        vban_version=vb.get("version") if vb else None)
         bits = vb.get("bits") if vb else (24 if conf.get("VBAN_FORMAT") == "24I" else 16)
@@ -707,7 +919,7 @@ def status():
                        resolved=vb.get("resolved") if vb else None)
         emitter["expected_pps"] = round(lv["rate"] / fpp, 1) if fpp and lv.get("rate") else None
         emitter["packet_bytes"] = 28 + fpp * ch * bits // 8
-    return {
+    out = {
         "version": VERSION,
         "release": RELEASE,
         "service": svc,
@@ -732,6 +944,9 @@ def status():
         "log": cached("log", 3, lambda: run("journalctl", "-u", SERVICE, "-u", VB_SERVICE, "-n", "30", "--no-pager",
                                             "-o", "short-iso")),
     }
+    out["health"] = flow_health(out)
+    out["network"] = NET.info()
+    return out
 
 
 def power_later(action):
@@ -749,6 +964,12 @@ class H(BaseHTTPRequestHandler):
 
     def log_message(self, *a):
         pass
+
+    def handle(self):
+        try:
+            super().handle()
+        except (BrokenPipeError, ConnectionResetError):   # navigateur ou appli parti avant la réponse : sans suite
+            pass
 
     def auth_ok(self):
         if not PASSWORD:
@@ -1288,11 +1509,15 @@ if __name__ == "__main__":
         plugins.refresh_units()
     except Exception as e:                  # la page web doit démarrer même si un plugin est abîmé
         print("Plugins :", e, flush=True)
-    plugins.ON_CHANGE = geq_sync
     try:
-        geq_sync()
+        peq_migrate()
     except Exception as e:
-        print("Égaliseur 10 bandes :", e, flush=True)
+        print("Égaliseur paramétrique :", e, flush=True)
+    plugins.ON_CHANGE = dsp_sync
+    try:
+        dsp_sync()
+    except Exception as e:
+        print("Égaliseurs et filtre :", e, flush=True)
     try:
         wifi.ensure_conf()
     except Exception as e:

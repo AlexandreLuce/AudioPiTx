@@ -1,5 +1,5 @@
 /* Tests du traitement de audiopitx-engine (gain d'entrée, égaliseur 4 bandes, kill, bypass par bande, gain, bypass,
- * égaliseur graphique 10 bandes, son bypass et son plugin, niveaux par bande des deux égaliseurs, trame I2S
+ * égaliseur graphique 10 bandes, son bypass et son plugin, filtre résonant, niveaux par bande des deux égaliseurs, trame I2S
  * décalée, sortie 24 bits du flux commun et conversion des protocoles), sans carte son :
  *   gcc -O2 -o test_dsp engine/test_dsp.c -lasound -lm && ./test_dsp */
 #define main engine_main
@@ -47,7 +47,36 @@ static int fails;
 #define TRUE(name, cond) do { int ok_ = (cond); printf("%-50s %s\n", name, ok_ ? "OK" : "ÉCHEC"); fails += !ok_; } while (0)
 
 /* 10 bandes en service (plugin activé) */
-#define GEQ0 ((eq_t){ .bypass = 0, .gain = 0, .b = { EQ_DEFAULT.b[0], EQ_DEFAULT.b[1], EQ_DEFAULT.b[2], EQ_DEFAULT.b[3] }, .geq_on = 1 })
+#define GEQ0 ((eq_t){ .bypass = 0, .gain = 0, .b = { EQ_DEFAULT.b[0], EQ_DEFAULT.b[1], EQ_DEFAULT.b[2], EQ_DEFAULT.b[3] }, .geq_on = 1, .eq_on = 1 })
+
+/* Filtre résonant en service (plugin activé, pas en bypass) */
+static eq_t flt(int type, int slope, double f, double res, double gain)
+{
+    eq_t e = EQ_DEFAULT;
+    e.bypass = 1;                                     /* paramétrique en bypass : seul le filtre agit */
+    e.flt_on = 1; e.flt_bypass = 0; e.flt_type = type; e.flt_slope = slope; e.flt_freq = f; e.flt_res = res; e.flt_gain = gain;
+    return e;
+}
+
+/* Réponse théorique : filtres du « Audio EQ Cookbook » (même réponse que le filtre à variables d'état), dB */
+static double cb_db(const coef_t *c, double f, double fs)
+{
+    double w = 2 * M_PI * f / fs, c1 = cos(w), s1 = sin(w), c2 = cos(2 * w), s2 = sin(2 * w);
+    double nr = c->b0 + c->b1 * c1 + c->b2 * c2, ni = -(c->b1 * s1 + c->b2 * s2);
+    double dr = 1 + c->a1 * c1 + c->a2 * c2, di = -(c->a1 * s1 + c->a2 * s2);
+    return 10 * log10((nr * nr + ni * ni) / (dr * dr + di * di));
+}
+static double flt_theory(const eq_t *e, double f, double fs)
+{
+    double q[2], db = e->flt_gain;
+    int k, kind = e->flt_type == FLT_LP ? LOWPASS : e->flt_type == FLT_HP ? HIGHPASS : BANDPASS;
+    flt_q(e->flt_type, e->flt_slope, e->flt_res, q);
+    for (k = 0; k < (e->flt_slope ? 2 : 1); k++) {
+        coef_t c = design(kind, fs, e->flt_freq, 0.0, q[k]);
+        db += cb_db(&c, f, fs);
+    }
+    return db;
+}
 
 static eq_t band(int i, int shelf, double g, double f, double q)
 {
@@ -266,6 +295,99 @@ int main(void)
     e = GEQ0; e.geq[2] = 30; e.geq[4] = -30; e.geq[9] = 6; e.geq_bypass = 5; eq_sanitize(&e, 32000);
     TRUE("10 bandes : bornes ±12, bande 16 kHz neutre à 32 kHz", e.geq[2] == 12 && e.geq[4] == -12 && e.geq[9] == 0 && e.geq_bypass == 1);
 
+    {   /* filtre résonant : réponse mesurée = réponse théorique, pour chaque type, pente et résonance */
+        static const double fr[] = { 50, 250, 700, 1000, 1400, 4000, 15000 };
+        static const char *tn[] = { "passe-bas", "passe-haut", "passe-bande" };
+        double worst = 0; char name[96];
+        int t, sl, r, j, all = 1;
+        for (t = 0; t < 3; t++)
+            for (sl = 0; sl < 2; sl++)
+                for (r = 0; r <= 100; r += 50)
+                    for (j = 0; j < 7; j++) {
+                        eq_t f = flt(t, sl, 1000, r, -24);      /* -24 dB : la bosse (+21,6 dB) ne sature pas */
+                        double want = flt_theory(&f, fr[j], 96000), got;
+                        if (want < -100) continue;              /* sous le bruit d'arrondi 24 bits */
+                        got = run(f, fr[j], 24, 2, NULL);
+                        if (fabs(got - want) > fabs(worst)) worst = got - want;
+                        if (fabs(got - want) > (want < -70 ? 1.0 : 0.05)) {
+                            snprintf(name, sizeof name, "  %s %d dB, résonance %d %%, %.0f Hz", tn[t], sl ? 24 : 12, r, fr[j]);
+                            CHECK(name, got, want, 0.05);
+                            all = 0;
+                        }
+                    }
+        printf("filtre résonant : 3 types x 2 pentes x 3 résonances x 7 fréquences, plus grand écart à la théorie %.3f dB\n", worst);
+        TRUE("filtre résonant : réponse conforme à la théorie (±0,05 dB)", all);
+    }
+    e = flt(FLT_LP, 0, 1000, 0, 0);
+    CHECK("filtre passe-bas 12 dB 1 kHz, résonance 0 : -3 dB à 1 kHz", run(e, 1000, 24, 2, NULL), -3.01, 0.05);
+    CHECK("  une octave plus haut (2 kHz)", run(e, 2000, 24, 2, NULL), -12.3, 0.2);
+    e = flt(FLT_LP, 1, 1000, 0, 0);
+    CHECK("filtre passe-bas 24 dB 1 kHz, résonance 0 : -3 dB à 1 kHz", run(e, 1000, 24, 2, NULL), -3.01, 0.05);
+    CHECK("  4 kHz : -48 dB (24 dB par octave)", run(e, 4000, 24, 2, NULL), -48.2, 0.5);
+    e = flt(FLT_HP, 0, 1000, 100, -24);
+    CHECK("filtre passe-haut 12 dB, résonance 100 % (Q 12) : bosse à 1 kHz", run(e, 1000, 24, 2, NULL), 20 * log10(12.0) - 24, 0.1);
+    e = flt(FLT_BP, 0, 1000, 60, 0);
+    CHECK("filtre passe-bande 1 kHz : 0 dB au centre", run(e, 1000, 24, 2, NULL), 0, 0.05);
+    e = flt(FLT_LP, 0, 1000, 25, 6);
+    CHECK("gain du filtre +6 dB (100 Hz)", run(e, 100, 24, 2, NULL), 6 + flt_theory(&(eq_t){ .flt_type = FLT_LP, .flt_freq = 1000, .flt_res = 25 }, 100, 96000), 0.05);
+    e = flt(FLT_LP, 0, 500, 50, 0); e.flt_bypass = 1; run(e, 2000, 24, 2, &ex);
+    TRUE("filtre en bypass : au bit près", ex);
+    e.flt_bypass = 0; e.flt_on = 0; run(e, 2000, 24, 2, &ex);
+    TRUE("filtre réglé, plugin désactivé : au bit près", ex);
+    e.flt_on = 1; run(e, 2000, 24, 2, &ex);
+    TRUE("filtre en service : pas au bit près", !ex);
+    e = flt(FLT_LP, 0, 1000, 0, 0); l = e; l.flt_type = FLT_HP;
+    CHECK("passe-bas -> passe-haut en cours de lecture (100 Hz)", run2(e, &l, 100, 24, 2, NULL, &fin), flt_theory(&l, 100, 96000), 0.1);
+    TRUE("  aucune valeur non finie", fin);
+    e = flt(FLT_HP, 0, 200, 30, 0); l = e; l.flt_slope = 1;
+    CHECK("pente 12 -> 24 dB en cours de lecture (100 Hz)", run2(e, &l, 100, 24, 2, NULL, NULL), flt_theory(&l, 100, 96000), 0.1);
+    e = flt(FLT_LP, 0, 300, 40, 0); l = e; l.flt_bypass = 1;
+    CHECK("filtre mis en bypass en cours de lecture (2 kHz)", run2(e, &l, 2000, 24, 2, NULL, NULL), 0, 0.01);
+    e = l; l.flt_bypass = 0;
+    CHECK("filtre remis en service en cours de lecture (2 kHz)", run2(e, &l, 2000, 24, 2, NULL, NULL), flt_theory(&l, 2000, 96000), 0.1);
+    e = flt(FLT_LP, 0, 200, 0, 0); l = e; l.flt_freq = 5000;
+    CHECK("fréquence tournée en cours de lecture (1 kHz)", run2(e, &l, 1000, 24, 2, NULL, NULL), flt_theory(&l, 1000, 96000), 0.05);
+    {   /* balayage rapide (bouton MIDI tourné vite) à résonance maximale : stable, sans saut d'un échantillon à l'autre
+         * plus grand que celui du signal filtré */
+        dsp_t d; meters_t m; int32_t in[2 * 240], out[2 * 240]; int n, ok = 1, prev = 0; double peak = 0, jump = 0;
+        e = flt(FLT_LP, 1, 1000, 100, -24); eq_sanitize(&e, 96000); dsp_init(&d, 96000, &e); memset(&m, 0, sizeof m);
+        for (n = 0; n < 800; n++) {
+            eq_t t = e;
+            t.flt_freq = 20 * pow(1000, 0.5 + 0.5 * sin(n * 0.21));   /* 20 Hz à 20 kHz, aller-retour en 0,07 s */
+            t.flt_res = n % 50 < 25 ? 100 : 0;
+            t.flt_type = n % 200 < 100 ? FLT_LP : FLT_BP;
+            eq_sanitize(&t, 96000); d.tgt = t;
+            for (i = 0; i < 240; i++) {
+                double x = 0.2 * sin(2 * M_PI * 440 * (n * 240 + i) / 96000.0) + 0.05 * ((rand() % 2001) / 1000.0 - 1);
+                in[2 * i] = in[2 * i + 1] = (int32_t)lrint(x * 2147483647.0);
+            }
+            process(&d, &m, in, 240, out);
+            for (i = 0; i < 240; i++) {
+                double y = (out[2 * i] >> 8) / 8388608.0;
+                if (!isfinite(d.fst[0][0].s1) || !isfinite(d.fst[0][1].s2)) ok = 0;
+                peak = fmax(peak, fabs(y));
+                jump = fmax(jump, fabs(y - prev / 8388608.0));
+                prev = out[2 * i] >> 8;
+            }
+        }
+        printf("balayage rapide : crête %.3f, plus grand saut entre deux échantillons %.3f\n", peak, jump);
+        TRUE("filtre balayé vite, résonance 0 à 100 %, types changés : stable", ok && peak < 0.9);
+    }
+    /* plugin « Égaliseur paramétrique » désactivé (EQ_ON=0) : réglages gardés, mais hors du son */
+    e = band(1, 0, 9, 1000, 1); e.eq_on = 0;
+    CHECK("paramétrique réglé, plugin désactivé : neutre", run(e, 1000, 24, 2, &ex), 0, 0.001);
+    TRUE("  au bit près", ex);
+    e.eq_on = 1;
+    CHECK("paramétrique réglé, plugin activé : +9 dB", run(e, 1000, 24, 2, NULL), 9, 0.05);
+    l = e; l.eq_on = 0;
+    CHECK("plugin désactivé en cours de lecture (1 kHz)", run2(e, &l, 1000, 24, 2, NULL, &fin), 0, 0.01);
+    TRUE("  aucune valeur non finie", fin);
+    e = flt(7, 3, 1e9, 150, 50); eq_sanitize(&e, 44100);
+    TRUE("filtre : bornes (type, pente, 0,45 x fs, résonance 100 %, gain +12)", e.flt_type == FLT_LP && e.flt_slope == 1
+         && fabs(e.flt_freq - 19845) < 0.01 && e.flt_res == 100 && e.flt_gain == 12);
+    e = flt(FLT_BP, 0, 1, -5, -50); eq_sanitize(&e, 96000);
+    TRUE("filtre : bornes basses (20 Hz, 0 %, -24 dB)", e.flt_type == FLT_BP && e.flt_freq == 20 && e.flt_res == 0 && e.flt_gain == -24);
+
     e = EQ_DEFAULT; e.b[0].freq = 1; e.b[3].freq = 1e9; e.b[1].q = -5; e.b[3].q = 5; e.gain = 99;
     e.b[1].shelf = 1; e.b[2].kill = 7;
     eq_sanitize(&e, 96000);
@@ -282,7 +404,8 @@ int main(void)
         FILE *f = fopen(p, "w");
         fputs("# test\nEQ_BYPASS=0\nEQ_GAIN=-3\nEQ_B2_GAIN=4.5\nEQ_B2_FREQ=750\nEQ_B2_Q=2.5\nEQ_B3_KILL=1\n"
               "EQ_B4_SHELF=0\nEQ_B4_BYPASS=1\nEQ_B9_GAIN=5\nEQ_LOW_GAIN=9\nIN_GAIN=7.5\n"
-              "GEQ_ON=1\nGEQ_BYPASS=1\nGEQ_1=-4\nGEQ_10=2.5\nGEQ_11=9\nGEQ_0=9\nGEQ_3X=9\n", f);
+              "GEQ_ON=1\nGEQ_BYPASS=1\nGEQ_1=-4\nGEQ_10=2.5\nGEQ_11=9\nGEQ_0=9\nGEQ_3X=9\n"
+              "FLT_ON=1\nFLT_BYPASS=0\nFLT_TYPE=2\nFLT_SLOPE=1\nFLT_FREQ=350\nFLT_RES=62.5\nFLT_GAIN=-4.5\nEQ_ON=0\n", f);
         fclose(f);
         eq_load(p, &e);
         unlink(p);
@@ -291,13 +414,17 @@ int main(void)
              && e.b[0].gain == 0 && e.b[0].shelf == 1 && e.in_gain == 7.5);
         TRUE("lecture du 10 bandes (GEQ_11, GEQ_0, GEQ_3X ignorées)", e.geq_on == 1 && e.geq_bypass == 1 && e.geq[0] == -4 && e.geq[9] == 2.5
              && e.geq[1] == 0 && e.geq[2] == 0);
+        TRUE("lecture du filtre résonant", e.flt_on == 1 && e.flt_bypass == 0 && e.flt_type == FLT_BP && e.flt_slope == 1
+             && e.flt_freq == 350 && e.flt_res == 62.5 && e.flt_gain == -4.5 && e.eq_on == 0);
     }
     {   /* démarrage sans aucun fichier de réglage : valeurs par défaut, jamais de valeurs indéterminées */
         eqwatch_t w; const char *src = "?"; int ok = 1, i;
         memset(&w, 0, sizeof w); w.which = -1;
         memset(&e, 0x7f, sizeof e);
         eq_poll(&w, "/inexistant/eq-live", "/inexistant/eq-saved", 96000, &e, &src);
-        ok = e.bypass == 0 && e.gain == 0 && e.in_gain == 0 && e.geq_bypass == 0 && e.geq_on == 0 && !strcmp(src, "default");
+        ok = e.bypass == 0 && e.gain == 0 && e.in_gain == 0 && e.geq_bypass == 0 && e.geq_on == 0 && !strcmp(src, "default")
+            && e.flt_on == 0 && e.flt_bypass == 1 && e.flt_type == FLT_LP && e.flt_slope == 0 && e.flt_freq == 1000
+            && e.flt_res == 25 && e.flt_gain == 0 && e.eq_on == 1;
         for (i = 0; i < NG; i++) ok &= e.geq[i] == 0;
         for (i = 0; i < NB; i++)
             ok &= e.b[i].shelf == EQ_DEFAULT.b[i].shelf && e.b[i].kill == 0 && e.b[i].byp == 0 && e.b[i].gain == 0
