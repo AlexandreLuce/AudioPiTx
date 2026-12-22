@@ -16,6 +16,8 @@ essayé par d'autres sur diverses configurations. D'ici là, les versions sont n
 - [x] **8. Stockage externe pour le plugin Enregistreur**
 - [x] **9. Moteur audio indépendant des protocoles**
 - [ ] **10. Plugin écho et réverbération**
+- [ ] **11. Intégration d'un émetteur Bluetooth**
+- [ ] **12. Plugin WLED Audio Sync**
 - [ ] **13. Surface MIDI compatible avec les principales surfaces de contrôle**
 
 ---
@@ -270,6 +272,35 @@ Fait (plugin Écho et réverbération 1.0.0, moteur audio 2.3, page web 2.25.0, 
   plugin (`p1`…`p5`, `p1d`…`p5d` : le statut n'admet que des valeurs simples).
 
 Reste : la carte dans l'appli Companion.
+
+## 11. Intégration d'un émetteur Bluetooth
+
+Envoyer le son vers une enceinte ou un casque Bluetooth (profil A2DP, le Pi en source), comme un flux de plus à côté
+de VBAN, Sendspin, DLNA et Snapcast.
+
+À prévoir :
+- service à part, sans droits, qui lit le flux commun (`/run/audiopitx/audio`) et le rééchantillonne au besoin
+  (A2DP : 44,1 ou 48 kHz, 16 bits) ; marche / arrêt sans couper la capture ;
+- pile BlueZ + `bluez-alsa` (plus léger que PipeWire sur Pi 2) ; codecs SBC et AAC, aptX / LDAC si disponibles ;
+- page web : recherche des appareils, appairage, connexion automatique au démarrage et au retour de l'appareil,
+  état de la liaison et codec en cours ;
+- matériel : Bluetooth intégré du Pi 3 (même puce que le Wi-Fi : vérifier que le flux Wi-Fi n'en souffre pas) ;
+  clé USB sur Pi 2 ;
+- mesurer le retard (A2DP : souvent 150 à 300 ms), la charge sur Pi 2 et la tenue de la liaison sur une longue durée.
+
+## 12. Plugin WLED Audio Sync
+
+Faire réagir des rubans LED pilotés par WLED (version « Sound Reactive ») à la musique captée par le Pi, sans micro
+sur les modules : le plugin envoie les données « Audio Sync » de WLED par UDP (multicast 239.0.0.1, port 11988 par
+défaut).
+
+À prévoir :
+- plugin qui lit le flux commun, calcule niveau, crête et spectre en 16 bandes (FFT, comme le plugin Analyse audio)
+  et envoie des paquets au format v2 environ 50 fois par seconde ;
+- réglages : gain, seuil de bruit, lissage, adresse (multicast ou modules choisis), port ; découverte des modules
+  WLED du réseau (mDNS) pour les afficher dans sa page ;
+- carte dans la console : marche / arrêt, modules vus, niveau envoyé ;
+- essai avec un vrai module WLED (ESP32) ; mesurer le décalage son / lumière et la charge sur Pi 2.
 
 ## 13. Surface MIDI compatible avec les principales surfaces de contrôle
 
