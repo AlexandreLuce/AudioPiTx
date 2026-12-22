@@ -130,7 +130,7 @@ chmod -R u=rwX,go=rX /opt/audiopitx-web/plugins
 cp audiopitx-emitter.service audiopitx-web.service audiopitx-sendspin.service audiopitx-dlna.service \
    audiopitx-wifi.service /etc/systemd/system/
 systemctl daemon-reload
-# 1.9 : Sendspin tourne sans droits : ses anciens fichiers (écrits en root) sont retirés avant qu'elle reparte
+# 0.9.0 : Sendspin tourne sans droits : ses anciens fichiers (écrits en root) sont retirés avant qu'elle reparte
 systemctl stop audiopitx-sendspin 2>/dev/null || true
 rm -f /dev/shm/audiopitx-sendspin.json /dev/shm/audiopitx-monitor-sendspin /dev/shm/audiopitx-sendspin-cmd
 systemctl enable audiopitx-emitter audiopitx-web
@@ -170,7 +170,7 @@ else
     systemctl disable --now audiopitx-wifi 2>/dev/null || true
 fi
 
-# 1.9 : fichiers de commande des services root (égaliseur en cours, VBAN, écoute, Wi-Fi) passés de /dev/shm, partagé
+# 0.9.0 : fichiers de commande des services root (égaliseur en cours, VBAN, écoute, Wi-Fi) passés de /dev/shm, partagé
 # avec les services sans droits, à /run/audiopitx : anciens fichiers retirés une fois tous les services
 # redémarrés (l'ancien service Wi-Fi réécrivait le sien jusqu'à son redémarrage)
 rm -f /dev/shm/audiopitx-eq /dev/shm/audiopitx-eq.tmp /dev/shm/audiopitx-vban /dev/shm/audiopitx-bands \

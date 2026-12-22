@@ -8,6 +8,12 @@
 ![DLNA / UPnP](https://img.shields.io/badge/DLNA%20%2F%20UPnP-WAV%20%C2%B7%20FLAC%20%C2%B7%20MP3-f472b6)
 ![96 kHz / 24 bits](https://img.shields.io/badge/audio-96%20kHz%20%2F%2024%20bits-2dd4bf)
 
+**Statut : version 0.9 (préversion).** AudioPiTx tourne au quotidien sur les Pi de test, mais n'a pas encore été
+essayé sur assez de configurations différentes (modèles de Pi, cartes ADC, réseaux, lecteurs) pour être déclaré prêt
+pour la production. Vos retours sont les bienvenus ([issues](https://github.com/AlexandreLuce/AudioPiTx/issues)) :
+modèle de Pi, carte ADC, ce qui marche et ce qui ne marche pas. La version 1.0 viendra avec ces essais et la fin de
+la feuille de route.
+
 **Feuille de route** : les prochains chantiers (usure de la carte SD, mesures des cartes PCM1802 et WM8782, Snapcast,
 plugins filtre résonant et émetteur infrarouge, wiki, stockage USB pour l'Enregistreur) sont dans [TODO.md](TODO.md).
 
@@ -61,6 +67,9 @@ au Pi devient une source écoutable sur tous les lecteurs de la maison, avec ou 
 > The emitter is written in C (about 15 % of one Raspberry Pi 2 core, 2.7 ms capture
 > latency); the web server and the Sendspin and DLNA bridges are in Python; `install.sh` sets up everything on
 > Raspberry Pi OS Lite trixie, 32 or 64-bit (Raspberry Pi 2, 3, 4, 5, 400, 500, Zero 2 W, CM3 to CM5).
+> **Status: 0.9 (pre-release).** It runs daily on the test Pis but has not yet been tried on enough setups to be called
+> production-ready; reports from other Pi models, ADC boards and players are welcome (issues). Version 1.0 will follow
+> those tests and the end of the [roadmap](TODO.md).
 
 ```
  Source audio ──► ADC WM8782 ──I2S──► Raspberry Pi 2–5 ──────┬─ VBAN/UDP 6980 ───────────┬─► Music Assistant ──► lecteurs
@@ -702,7 +711,7 @@ Tant que le plugin est **en marche** (qu'il enregistre ou non), la **console** m
 une ligne au-dessus des vumètres : statut, détail (durée, taille et fichier pendant l'enregistrement ; seuil
 et place libre sinon), **Enregistrer** / **Arrêter**, **Nouveau fichier**, interrupteur **Automatique**
 (suspendre / reprendre) et lien **Fichiers** vers sa page. Plugin arrêté : la ligne disparaît. L'appli
-[Companion](https://github.com/AlexandreLuce/AudioPiTx-AndroidCompanion) (1.4.0 ou plus) montre la même carte
+[Companion](https://github.com/AlexandreLuce/AudioPiTx-AndroidCompanion) montre la même carte
 en haut de son onglet Direct.
 
 | Statut         | Signification                                                                              |
@@ -761,7 +770,7 @@ deux actifs) ; la pastille de l'en-tête dit lequel agit sur le son.
 - Indicateurs : niveau du son de chaque bande en sortie (après les deux égaliseurs), une octave de large.
 - La carte du plugin (onglet Plugins) montre son état (en service, en bypass, bandes réglées) et a deux boutons :
   **Bypass** et **À plat** ; le plugin MIDI et l'appli [Companion](https://github.com/AlexandreLuce/AudioPiTx-AndroidCompanion)
-  (1.3.0 ou plus) peuvent aussi le piloter.
+  peuvent aussi le piloter.
 - **Désactiver** le plugin retire l'égaliseur du son et de la console en gardant ses réglages ;
   le **désinstaller** les remet à plat.
 
@@ -943,10 +952,9 @@ gcc -O2 -o /tmp/test_dsp emitter/test_dsp.c -lasound -lm && /tmp/test_dsp
 | « Paquets perdus, réseau lent » qui augmentent   | Réseau trop lent pour le flux VBAN (Wi-Fi chargé, Pi loin de la box) : Ethernet, ou 16 bits / 48 kHz. La capture, l'écoute, Sendspin, DLNA et les plugins ne sont pas touchés |
 | Paquets UDP/s à 0                                | Service arrêté : voir le journal sur la page            |
 | Alimentation « sous-tension »                    | Alimentation 5 V trop faible ou câble trop fin (voir § 1 pour chaque modèle) |
-| Réglages des bandes remis par défaut quand on change un autre réglage (gain général, gain d'entrée…), ou après un redémarrage | Corrigé en 1.6.1 (les réglages des bandes n'étaient pas relus). Mettre à jour, puis refaire une fois le réglage des bandes |
-| Pi 3, 4 ou 5 en Wi-Fi : trous dans le son        | L'économie d'énergie du Wi-Fi est coupée par AudioPiTx (1.5.0 ou plus) sur tous les réseaux, à chaque démarrage. Vérifier : `iw wlan0 get power_save` doit répondre `off`. Sinon passer en Ethernet, ou rapprocher le Pi de la box |
+| Pi 3, 4 ou 5 en Wi-Fi : trous dans le son        | L'économie d'énergie du Wi-Fi est coupée par AudioPiTx sur tous les réseaux, à chaque démarrage. Vérifier : `iw wlan0 get power_save` doit répondre `off`. Sinon passer en Ethernet, ou rapprocher le Pi de la box |
 | Pi injoignable après un changement de box        | Attendre le point d'accès de secours `AudioPiTx-XXXX` (2 min par défaut), s'y connecter : la page s'ouvre (`http://10.42.0.1`) |
-| Téléphone : connexion au point d'accès impossible | Mettre AudioPiTx à jour (1.3.1 ou plus : WPA2 seul), puis oublier le réseau sur le téléphone et s'y reconnecter |
+| Téléphone : connexion au point d'accès impossible | Le point d'accès est en WPA2 seul : oublier le réseau sur le téléphone et s'y reconnecter |
 | Carte Wi-Fi absente de l'onglet Système          | Pi sans Wi-Fi (Pi 2), ou système sans NetworkManager |
 | Point d'accès : mot de passe oublié              | Brancher le Pi en Ethernet : carte Wi-Fi de l'onglet Système (œil), ou `sudo cat /etc/default/audiopitx-wifi` |
 | Sendspin « En attente de MA »                    | Music Assistant < 2.11, autre sous-réseau (mDNS non relayé), port 8928 filtré |

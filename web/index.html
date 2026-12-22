@@ -1561,7 +1561,7 @@ function render(s) {
   ]);
   const ssv = s.sendspin && s.sendspin.status && s.sendspin.status.version;
   const dlv = s.dlna && s.dlna.status && s.dlna.status.version;
-  $("#foot").textContent = `AudioPiTx · page ${s.version} · ${em ? "audiopitx-emitter " + em.version : "émetteur arrêté"}${ssv ? " · passerelle Sendspin " + ssv : ""}${dlv ? " · DLNA " + dlv : ""} · ${h.model || "Raspberry Pi"}`;
+  $("#foot").textContent = `AudioPiTx${s.release ? " " + s.release : ""} · page ${s.version} · ${em ? "audiopitx-emitter " + em.version : "émetteur arrêté"}${ssv ? " · passerelle Sendspin " + ssv : ""}${dlv ? " · DLNA " + dlv : ""} · ${h.model || "Raspberry Pi"}`;
   renderSs(s.sendspin);
   renderDl(s.dlna);
 }

@@ -13,6 +13,7 @@ import audiopitx_backup as backup
 import audiopitx_plugins as plugins
 import audiopitx_wifi as wifi
 
+RELEASE = "0.9.0"   # version du projet (tags GitHub) ; VERSION est celle de la page web
 VERSION = "2.17.0"
 CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 # Fichiers de commande lus par des services root (émetteur, Wi-Fi) : dans un dossier où seul root écrit. Dans
@@ -566,6 +567,7 @@ def status():
         emitter["packet_bytes"] = 28 + lv["fpp"] * lv["ch"] * lv["bits"] // 8
     return {
         "version": VERSION,
+        "release": RELEASE,
         "service": svc,
         "since_s": since,
         "emitter": emitter,
@@ -1049,7 +1051,7 @@ class H(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    print(f"Page web AudioPiTx {VERSION} sur le port {PORT}", flush=True)
+    print(f"AudioPiTx {RELEASE}, page web {VERSION} sur le port {PORT}", flush=True)
     signal.signal(signal.SIGTERM, lambda *a: sys.exit(0))   # arrêt du service : enregistre l'égaliseur
     os.makedirs(RUN, mode=0o755, exist_ok=True)
     ThreadingHTTPServer.daemon_threads = True

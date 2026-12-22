@@ -3,6 +3,9 @@
 Cette liste est le fil conducteur du projet. Les chantiers sont dans l'ordre prévu. Une case est cochée quand le
 chantier est publié dans une version.
 
+Objectif : la **version 1.0**, prête pour la production, quand cette liste sera terminée et que le projet aura été
+essayé par d'autres sur diverses configurations. D'ici là, les versions sont numérotées 0.x (0.9.0 au départ).
+
 - [x] **1. Limiter l'usure de la carte SD**
 - [ ] **2. Analyse des performances audio : carte ADC PCM1802**
 - [ ] **3. Analyse des performances audio : carte ADC WM8782**
