@@ -257,6 +257,7 @@ function tiles(d) {
   const b = d.balance;
   if (b) {
     if (mono) tile("tBal", "", "flux mono", "<span>—</span>", "Flux VBAN en mono : un seul canal.");
+    else if (b.db === null && b.single) tile("tBal", "", "un seul canal", "<span>—</span>", "Un seul canal reçoit du son : pas de déséquilibre à mesurer (voir la diaphonie).");
     else if (b.db === null) tile("tBal", "", "pas de son", "<span>—</span>", `mesuré sur les ${NF(30, 0)} dernières secondes avec du son`);
     else {
       const big = Math.abs(b.db) >= d.settings.imb_alert;
@@ -444,10 +445,14 @@ function toneTable(d) {
   const t = d.snr ? d.snr.tone : [null, null];
   if (!t || (!t[0] && !t[1])) { $("#toneT").innerHTML = `<tr><td colspan="3" class="muted" style="font-family:inherit">Aucun sinus dominant détecté.</td></tr>`; return; }
   const row = (lab, k, unit, n = 1) => `<tr><td style="font-family:inherit">${lab}</td>${t.map(v => `<td>${v ? NF(v[k], n) + " " + unit : "—"}</td>`).join("")}</tr>`;
-  $("#toneT").innerHTML = row("Fréquence", "f", "Hz") + row("Niveau (amplitude)", "level", "dBFS") + row("THD", "thd", "dB") +
+  const lt = v => v && v.thd_below ? "< " : "";
+  $("#toneT").innerHTML = row("Fréquence", "f", "Hz") + row("Niveau (amplitude)", "level", "dBFS") +
+    `<tr><td style="font-family:inherit">THD</td>${t.map(v => `<td>${v && v.thd !== null ? lt(v) + NF(v.thd) + " dB" : "—"}</td>`).join("")}</tr>` +
     row("THD + bruit", "thdn", "dB") + row("Signal / bruit", "snr", "dB") +
-    (t.some(v => v && v.thd === null) ? `<tr><td colspan="3" class="muted" style="font-family:inherit">Sinus trop grave pour la résolution de la FFT (harmoniques confondues avec le fondamental) : THD non mesurée ; une FFT plus grande abaisse cette limite.</td></tr>` : "") +
-    `<tr><td style="font-family:inherit">THD en %</td>${t.map(v => `<td>${v && v.thd !== null ? (100 * Math.pow(10, v.thd / 20)).toLocaleString("fr-FR", {maximumSignificantDigits: 3}) + " %" : "—"}</td>`).join("")}</tr>`;
+    (t.some(v => v && v.thd_below) ? `<tr><td colspan="3" class="muted" style="font-family:inherit">« < » : harmoniques sous le bruit de fond, la THD est au plus cette valeur.</td></tr>` : "") +
+    (t.some(v => v && v.thd === null && v.f < 1000) ? `<tr><td colspan="3" class="muted" style="font-family:inherit">Sinus trop grave pour la résolution de la FFT (harmoniques confondues avec le fondamental) : THD non mesurée ; une FFT plus grande abaisse cette limite.</td></tr>` : "") +
+    (t.some(v => v && v.thd === null && v.f >= 1000) ? `<tr><td colspan="3" class="muted" style="font-family:inherit">Sinus aigu : ses harmoniques sont au-delà de 20 kHz, pas de THD.</td></tr>` : "") +
+    `<tr><td style="font-family:inherit">THD en %</td>${t.map(v => `<td>${v && v.thd !== null ? lt(v) + (100 * Math.pow(10, v.thd / 20)).toLocaleString("fr-FR", {maximumSignificantDigits: 3}) + " %" : "—"}</td>`).join("")}</tr>`;
 }
 
 /* ---------- données ---------- */

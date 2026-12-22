@@ -1531,6 +1531,8 @@ function render(s) {
     ["Capture", `${esc(em.fmt)} · ${em.rate} Hz · stéréo`],
     ["Carte ADC", em.adc === 1 ? "à quartz : elle fournit ses horloges" : em.adc === 2 ? `sans quartz : horloge SCKI ${nf(em.rate * 256 / 1e6, 4)} MHz fournie par le Pi (GPIO4)`
       : em.mclk ? "non reconnue (horloge SCKI en essai sur GPIO4)" : "non reconnue"],
+    ...(em.lr_fix == null ? [] : [["Trame I2S", em.lr_fix ? "décalée d'un échantillon par le Pi : voies remises en ordre"
+      : "alignée" + (em.lr_switches ? ` (corrigée ${em.lr_switches} fois depuis le démarrage)` : "")]]),
     ["Transmis", `${em.bits} bits · ${em.ch === 1 ? "mono" : "stéréo"} · ${em.fpp} trames/paquet`],
     ["Tampon ALSA", `${em.buffer} trames · période ${em.period} (${nf(em.period / em.rate * 1000, 1)} ms)`],
     ["Paquets envoyés", em.pk.toLocaleString("fr-FR")],

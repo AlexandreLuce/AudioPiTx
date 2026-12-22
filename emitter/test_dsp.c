@@ -1,5 +1,6 @@
 /* Tests du traitement de audiopitx-emitter (gain d'entrée, égaliseur 4 bandes, kill, bypass par bande, gain, bypass,
- * égaliseur graphique 10 bandes, son bypass et son plugin, niveaux par bande des deux égaliseurs), sans carte son :
+ * égaliseur graphique 10 bandes, son bypass et son plugin, niveaux par bande des deux égaliseurs, trame I2S
+ * décalée), sans carte son :
  *   gcc -O2 -o test_dsp emitter/test_dsp.c -lasound -lm && ./test_dsp */
 #define main emitter_main
 #include "audiopitx_emitter.c"   /* teste les fonctions internes de l'émetteur */
@@ -48,6 +49,56 @@ static eq_t band(int i, int shelf, double g, double f, double q)
     eq_t e = EQ_DEFAULT;
     e.b[i].shelf = shelf; e.b[i].gain = g; e.b[i].freq = f; e.b[i].q = q;
     return e;
+}
+
+/* Trame I2S décalée : source stéréo de synthèse, reçue juste (slip 0), décalée (1), ou décalée 45 s puis juste
+ * (2, réalignement sans réouverture vue). Renvoie l'instant (s) de la première mise en service de la correction
+ * (-1 : jamais) ; *after : après la correction (ou sans elle), la sortie est-elle exactement la source ? */
+enum { LR_MUSIC, LR_ANTI, LR_HALF, LR_UNCORR, LR_LEFT, LR_SINE };
+static uint32_t lr_seed = 12345;
+static double lr_noise(void)                         /* à peu près gaussien, écart type ~0,29 */
+{
+    double s = 0; int i;
+    for (i = 0; i < 4; i++) { lr_seed = lr_seed * 1664525u + 1013904223u; s += (lr_seed >> 8) / 16777216.0 - 0.5; }
+    return s / 2;
+}
+static double lr_run(int kind, int slip, int secs, int *after, int *switches)
+{
+    const unsigned fs = 96000; const long per = 256, total = (long)fs * secs;
+    lrfix_t z; int32_t buf[2 * 256], *L, *R; long n, i, fix_at = -1; int ok = 1;
+    double c = 0, c1 = 0, a = 0, b = 0;
+    L = malloc((total + 2) * sizeof *L); R = malloc((total + 2) * sizeof *R);
+    for (n = 0; n < total + 2; n++) {                /* source (gauche, droite) */
+        double l, r;
+        c1 = c; c = 0.97 * c + lr_noise();           /* bruit grave, comme une musique */
+        a = 0.9 * a + lr_noise(); b = 0.9 * b + lr_noise();
+        switch (kind) {
+        case LR_ANTI:   l = c + 0.3 * a; r = -c + 0.3 * b; break;
+        case LR_HALF:   l = c + 0.3 * a; r = 0.5 * (c + c1) + 0.3 * b; break;
+        case LR_UNCORR: l = a; r = b; break;
+        case LR_LEFT:   l = c + 0.3 * a; r = 0; break;
+        case LR_SINE:   l = r = 3 * sin(2 * M_PI * 1000.0 * n / fs); break;
+        default:        l = c + 0.3 * a; r = c + 0.3 * b;
+        }
+        L[n] = (int32_t)lrint(l * 0.03 * 2147483647.0); R[n] = (int32_t)lrint(r * 0.03 * 2147483647.0);
+    }
+    lr_init(&z, fs);
+    for (n = 0; n + per <= total; n += per) {
+        int s = slip == 1 || (slip == 2 && n < 45L * fs);
+        for (i = 0; i < per; i++) {                  /* décalée : (droite n, gauche n+1) */
+            buf[2 * i] = s ? R[n + i] : L[n + i];
+            buf[2 * i + 1] = s ? L[n + i + 1] : R[n + i];
+        }
+        lr_process(&z, buf, per);
+        if (z.fix && fix_at < 0) fix_at = n;
+        if (slip == 0 || (slip == 1 && fix_at >= 0 && n > fix_at + fs / 10))
+            for (i = 0; i < per; i++)
+                if (buf[2 * i] != L[n + i] || buf[2 * i + 1] != R[n + i]) ok = 0;
+    }
+    if (after) *after = ok;
+    if (switches) *switches = (int)z.switches;
+    free(L); free(R);
+    return fix_at < 0 ? -1.0 : (double)fix_at / fs;
 }
 
 int main(void)
@@ -248,6 +299,29 @@ int main(void)
             ok &= e.b[i].shelf == EQ_DEFAULT.b[i].shelf && e.b[i].kill == 0 && e.b[i].byp == 0 && e.b[i].gain == 0
                 && e.b[i].freq == EQ_DEFAULT.b[i].freq && e.b[i].q == EQ_DEFAULT.b[i].q;
         TRUE("sans fichier de réglage : valeurs par défaut", ok);
+    }
+    {   /* trame I2S décalée : détection et correction */
+        double t; int after;
+        t = lr_run(LR_MUSIC, 1, 60, &after, NULL);
+        TRUE("trame décalée (musique stéréo) : corrigée en moins de 10 s", t > 0 && t < 10);
+        TRUE("  sortie ensuite identique à la source (droite et gauche remises)", after);
+        t = lr_run(LR_MUSIC, 0, 60, &after, NULL);
+        TRUE("trame juste (musique stéréo) : aucune correction", t < 0 && after);
+        t = lr_run(LR_ANTI, 1, 60, NULL, NULL);
+        TRUE("trame décalée, voies en opposition de phase : corrigée", t > 0 && t < 10);
+        t = lr_run(LR_HALF, 0, 120, NULL, NULL);
+        TRUE("vrai retard d'un demi-échantillon : aucune correction", t < 0);
+        t = lr_run(LR_UNCORR, 1, 60, NULL, NULL);
+        TRUE("voies sans rapport : aucune correction", t < 0);
+        t = lr_run(LR_LEFT, 1, 60, NULL, NULL);
+        TRUE("une seule voie : aucune correction", t < 0);
+        t = lr_run(LR_SINE, 0, 60, NULL, NULL);
+        TRUE("sinus 1 kHz, trame juste : aucune correction", t < 0);
+        {   /* correction en service puis trame redevenue juste (réouverture non vue) : correction arrêtée */
+            int sw = 0;
+            lr_run(LR_MUSIC, 2, 90, NULL, &sw);
+            TRUE("trame décalée puis juste : correction mise puis retirée", sw == 2);
+        }
     }
     printf("\n%s\n", fails ? "*** ÉCHECS ***" : "Tous les tests passent.");
     return fails != 0;

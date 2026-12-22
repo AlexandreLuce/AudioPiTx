@@ -29,6 +29,8 @@ le téléphone, dans un salon Discord. En haute résolution, réglée en direct,
   Windows, Volumio, amplis réseau et TV, écoute dans le navigateur et sur Android, diffusion Discord.
 - 🎚️ **Haute résolution sans compromis** : jusqu'à 96 kHz / 24 bits, transmis sans conversion ; égaliseur en bypass,
   le son est **identique au bit près** à ce que fournit la carte.
+- 📈 **Mesuré** : avec une WM8782, réponse plate à 0,7 dB près de 20 Hz à 19 kHz, THD de −90 dB, diaphonie de −88 dB,
+  aucun paquet perdu ([bilan sonore](https://github.com/AlexandreLuce/AudioPiTx/wiki/Bilan-WM8782)).
 - 🎛️ **Le son en main** : gain d'entrée, égaliseur paramétrique 4 bandes (kill et bypass par bande), égaliseur
   graphique 10 bandes, vumètres et indicateur par bande ; tout se règle en direct, sans clic, depuis le navigateur,
   le téléphone ou un **contrôleur MIDI**.
@@ -144,8 +146,9 @@ stream on and off, manages Wi-Fi with a **fallback access point**, backs up the 
 voice channel bot, MIDI control surface (Akai MPK mini), or your own. An Android app,
 [AudioPiTx Companion](https://github.com/AlexandreLuce/AudioPiTx-AndroidCompanion), controls all emitters from a
 phone. The emitter is written in C (about 15 % of one Raspberry Pi 2 core); `install.sh` sets up everything on
-Raspberry Pi OS Lite trixie, 32 or 64-bit. Documentation (in French): see the
-[wiki](https://github.com/AlexandreLuce/AudioPiTx/wiki).
+Raspberry Pi OS Lite trixie, 32 or 64-bit. Measured with a WM8782 board: flat within 0.7 dB from 20 Hz to 19 kHz,
+−90 dB THD, −88 dB crosstalk ([audio report](https://github.com/AlexandreLuce/AudioPiTx/wiki/Bilan-WM8782), in
+French). Documentation (in French): see the [wiki](https://github.com/AlexandreLuce/AudioPiTx/wiki).
 
 **Status: 0.9 (pre-release).** It runs daily on the test Pis but has not yet been tried on enough setups to be
 called production-ready; reports from other Pi models, ADC boards and players are welcome

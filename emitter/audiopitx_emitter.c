@@ -19,6 +19,8 @@
  * - Niveau de la sortie dans chaque bande des deux égaliseurs (indicateurs), calculé seulement tant qu'une
  *   page l'affiche (fichier témoin rafraîchi par la page web).
  * - Les deux égaliseurs en bypass, gain d'entrée nul : le signal est transmis tel quel, au bit près (stéréo).
+ * - Trame I2S décalée d'un échantillon par le contrôleur du Pi (voies inversées, droite en avance) : reconnue sur
+ *   le signal et corrigée avant tout traitement (voir « Trame I2S décalée »).
  * - Écoute depuis la page web, ponts Sendspin et DLNA : tant qu'un fichier « moniteur » (tmpfs) est
  *   rafraîchi, une copie de chaque paquet part aussi vers le port local qu'il indique.
  * - Publie 20 fois par seconde les niveaux d'entrée et de sortie et ses compteurs dans un
@@ -47,7 +49,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define VERSION          "1.12"
+#define VERSION          "1.13"
 #define VBAN_HEADER      28
 #define VBAN_MAX_PACKET  1464
 #define VBAN_MAX_DATA    (VBAN_MAX_PACKET - VBAN_HEADER)
@@ -605,6 +607,157 @@ static void to_s32(const void *raw, int32_t *dst, long samples, snd_pcm_format_t
         for (i = 0; i < samples; i++) dst[i] = (int32_t)((uint32_t)(uint16_t)((const int16_t *)raw)[i] << 16);
 }
 
+/* ------------------------------------------------------------------ Trame I2S décalée
+ *
+ * Le Pi est esclave I2S (la carte ADC fournit BCK et LRCK). À l'ouverture de la capture (et après un débordement),
+ * son contrôleur I2S peut ranger les échantillons en commençant par celui de droite : chaque « trame » reçue est
+ * alors (droite n, gauche n+1). Les voies sont inversées et la droite est en avance d'un échantillon (10,4 µs à
+ * 96 kHz). Rien ne l'indique côté ALSA ; observé une fois sur 27 démarrages avec une WM8782 (bilan sonore).
+ *
+ * Détection sur le signal reçu : corrélation des dérivées des deux voies (elles font ressortir les aigus, où un
+ * échantillon d'écart se voit) pour des décalages de -1 à 2, par fenêtres de 0,5 s. Une trame décalée donne un pic
+ * net exactement centré sur 1 ; une trame juste, sur 0. Un vrai écart entre voies d'une fraction d'échantillon, ou
+ * des voies sans rapport, ne donnent pas d'avis. Il faut LR_NEED fenêtres concordantes sur les LR_HIST dernières, et
+ * aucune contraire, pour changer d'état. Correction : gauche(n) = droite reçue(n-1), droite(n) = gauche reçue(n),
+ * avec un fondu de 20 ms (pas de clic). Une réouverture de la capture repart sans correction (cas le plus
+ * fréquent), la détection reprend. */
+#define LR_WIN_S   0.5
+#define LR_HIST    60          /* fenêtres gardées : 30 s */
+#define LR_NEED    10          /* fenêtres concordantes pour changer d'état */
+#define LR_MIN_R   0.3         /* corrélation minimale des dérivées */
+#define LR_MIN_C   0.01        /* le pic dépasse ses voisins d'au moins autant */
+#define LR_MAX_D   0.25        /* sommet interpolé à moins d'un quart d'échantillon du décalage entier */
+
+typedef struct {
+    double s[4], el, er;       /* sommes de la fenêtre : décalages -1, 0, 1, 2 ; énergies des dérivées */
+    double l1, r1, dl1, dr1, dr2;
+    long   n, win;
+    signed char hist[LR_HIST];
+    int    pos, n_slip, n_ok;
+    int    fix;                /* 1 = correction en service */
+    double mix, step;          /* fondu vers l'état demandé */
+    int32_t prev_r;            /* dernier échantillon droit reçu */
+    int    sim;                /* essai : trame décalée simulée (variable AUDIOPITX_TEST_SLIP=1) */
+    int32_t sim_r;
+    unsigned long switches;
+} lrfix_t;
+
+static void lr_reset(lrfix_t *z)
+{
+    memset(z->s, 0, sizeof z->s);
+    z->el = z->er = z->l1 = z->r1 = z->dl1 = z->dr1 = z->dr2 = 0;
+    z->n = 0;
+    memset(z->hist, 0, sizeof z->hist);
+    z->pos = z->n_slip = z->n_ok = 0;
+    z->fix = 0;
+    z->mix = 0;
+}
+
+static void lr_init(lrfix_t *z, unsigned rate)
+{
+    memset(z, 0, sizeof *z);
+    z->win = (long)(rate * LR_WIN_S);
+    z->step = 1.0 / (0.020 * rate);
+    lr_reset(z);
+}
+
+/* Avis d'une fenêtre : 1 = trame décalée, -1 = trame juste, 0 = pas d'avis. */
+static int lr_verdict(const double s[4], double el, double er)
+{
+    double e = sqrt(el * er), r[4], g;
+    int k, kmax = 0, res = 0;
+    if (!(e > 0))
+        return 0;
+    for (k = 0; k < 4; k++) {
+        r[k] = s[k] / e;
+        if (fabs(r[k]) > fabs(r[kmax]))
+            kmax = k;
+    }
+    g = r[kmax] < 0 ? -1.0 : 1.0;                    /* voies en opposition de phase : même règle */
+    for (k = 0; k < 4; k++)
+        r[k] *= g;
+    for (k = 1; k <= 2; k++) {                       /* r[1] : décalage 0, r[2] : décalage 1 */
+        double c, den, d;
+        if (r[k] < LR_MIN_R || r[k] <= r[k - 1] || r[k] <= r[k + 1])
+            continue;
+        c = r[k] - fmax(r[k - 1], r[k + 1]);
+        den = r[k - 1] - 2 * r[k] + r[k + 1];
+        d = den != 0 ? 0.5 * (r[k - 1] - r[k + 1]) / den : 0.0;
+        if (c >= LR_MIN_C && fabs(d) <= LR_MAX_D)
+            res = k == 2 ? 1 : -1;
+    }
+    return res;
+}
+
+/* Fin de fenêtre : avis gardé, changement d'état si les avis concordent. Renvoie 1 si l'état change. */
+static int lr_window(lrfix_t *z)
+{
+    int v = lr_verdict(z->s, z->el, z->er), old = z->hist[z->pos];
+    z->n_slip -= old == 1;
+    z->n_ok -= old == -1;
+    z->hist[z->pos] = (signed char)v;
+    z->n_slip += v == 1;
+    z->n_ok += v == -1;
+    z->pos = (z->pos + 1) % LR_HIST;
+    memset(z->s, 0, sizeof z->s);
+    z->el = z->er = 0;
+    z->n = 0;
+    if (z->n_ok == 0 && z->n_slip >= LR_NEED && !z->fix) {
+        z->fix = 1;
+    } else if (z->n_slip == 0 && z->n_ok >= LR_NEED && z->fix) {
+        z->fix = 0;
+    } else
+        return 0;
+    memset(z->hist, 0, sizeof z->hist);              /* nouveaux avis pour le changement suivant */
+    z->n_slip = z->n_ok = 0;
+    z->switches++;
+    return 1;
+}
+
+/* Détecte et corrige sur place n trames stéréo (entiers 32 bits). Renvoie 1 si l'état a changé. */
+static int lr_process(lrfix_t *z, int32_t *in, long n)
+{
+    const double k = 1.0 / 2147483648.0;
+    int changed = 0;
+    long i;
+    for (i = 0; i < n; i++) {
+        int32_t L = in[2 * i], R = in[2 * i + 1];
+        double l, r, dl, dr, want;
+        if (z->sim) {                                /* essai : trame (droite n-1, gauche n) */
+            int32_t t = z->sim_r;
+            z->sim_r = R;
+            R = L;
+            L = t;
+        }
+        l = L * k; r = R * k;
+        dl = l - z->l1; dr = r - z->r1;
+        z->s[0] += z->dl1 * dr;                      /* gauche(n-1) avec droite(n) : décalage -1 */
+        z->s[1] += dl * dr;                          /* décalage 0 */
+        z->s[2] += dl * z->dr1;                      /* gauche(n) avec droite(n-1) : décalage 1 */
+        z->s[3] += dl * z->dr2;                      /* décalage 2 */
+        z->el += dl * dl;
+        z->er += dr * dr;
+        z->l1 = l; z->r1 = r; z->dl1 = dl; z->dr2 = z->dr1; z->dr1 = dr;
+        if (++z->n >= z->win)
+            changed |= lr_window(z);
+        want = z->fix;
+        if (z->mix != want)
+            z->mix = want > z->mix ? fmin(want, z->mix + z->step) : fmax(want, z->mix - z->step);
+        if (z->mix >= 1.0) {
+            in[2 * i] = z->prev_r;
+            in[2 * i + 1] = L;
+        } else if (z->mix > 0.0) {
+            in[2 * i] = (int32_t)lrint(L + (z->prev_r - (double)L) * z->mix);
+            in[2 * i + 1] = (int32_t)lrint(R + ((double)L - R) * z->mix);
+        } else if (z->sim) {
+            in[2 * i] = L;
+            in[2 * i + 1] = R;
+        }
+        z->prev_r = R;
+    }
+    return changed;
+}
+
 /* ------------------------------------------------------------------ Fichiers d'état */
 
 /* Fichier temporaire recréé à chaque fois, sans suivre de lien : /dev/shm est partagé avec les services sans
@@ -631,6 +784,8 @@ typedef struct {
     int stall, vban;                                 /* vban : 1 = paquets envoyés à Music Assistant */
     const char *eq_src;
     int mclk, adc;                                   /* SCKI fournie par le Pi (GPIO4) ; carte : 0 inconnue, 1 à quartz, 2 sans */
+    int lr_fix;                                      /* trame I2S décalée, corrigée en ce moment */
+    unsigned long lr_switches;                       /* changements d'état de la correction */
 } stats_t;
 
 static void write_levels(const char *path, meters_t *m, const dsp_t *d, const stats_t *s,
@@ -688,11 +843,11 @@ static void write_levels(const char *path, meters_t *m, const dsp_t *d, const st
     n = snprintf(buf, sizeof buf,
         "{\"t\":%.3f,\"pid\":%d,\"version\":\"" VERSION "\",\"rate\":%u,\"bits\":%d,\"ch\":%d,\"fpp\":%d,"
         "\"period\":%lu,\"buffer\":%lu,\"fmt\":\"%s\",\"pk\":%lu,\"err\":%lu,\"drop\":%lu,\"xrun\":%lu,\"stall\":%d,\"mix\":%.3f,"
-        "\"vban\":%d,\"mclk\":%d,\"adc\":%d,\"eq_src\":\"%s\",\"eq\":%s,\"gmix\":%.3f,\"bands\":%s,\"pbands\":%s,"
+        "\"vban\":%d,\"mclk\":%d,\"adc\":%d,\"lr_fix\":%d,\"lr_switches\":%lu,\"eq_src\":\"%s\",\"eq\":%s,\"gmix\":%.3f,\"bands\":%s,\"pbands\":%s,"
         "\"in\":[[%.1f,%.1f,%d],[%.1f,%.1f,%d]],\"out\":[[%.1f,%.1f,%d],[%.1f,%.1f,%d]]}\n",
         ts.tv_sec + ts.tv_nsec / 1e9, (int)getpid(), rate, bits, out_ch, fpp,
         (unsigned long)period, (unsigned long)buffer, snd_pcm_format_name(fmt),
-        s->packets, s->send_err, s->drops, s->xruns, s->stall, d->mix, s->vban, s->mclk, s->adc, s->eq_src, eqs, d->gmix, bands, pbands,
+        s->packets, s->send_err, s->drops, s->xruns, s->stall, d->mix, s->vban, s->mclk, s->adc, s->lr_fix, s->lr_switches, s->eq_src, eqs, d->gmix, bands, pbands,
         v[0][0][0], v[0][0][1], m->in[0].clip, v[0][1][0], v[0][1][1], m->in[1].clip,
         v[1][0][0], v[1][0][1], m->out[0].clip, v[1][1][0], v[1][1][1], m->out[1].clip);
     if (n > 0 && n < (int)sizeof buf)
@@ -1043,7 +1198,8 @@ int main(int argc, char **argv)
     int32_t *cap;
     dsp_t dsp;
     meters_t meters;
-    stats_t stats = { 0, 0, 0, 0, 0, 1, "default", 0, 0 };
+    stats_t stats = { 0, 0, 0, 0, 0, 1, "default", 0, 0, 0, 0 };
+    lrfix_t lrz;
     fwatch_t vwatch;
     eqwatch_t watch;
     monitor_t mon[MAX_MONITORS + MAX_PLUGIN_MONITORS];
@@ -1188,6 +1344,10 @@ int main(int argc, char **argv)
     level_every = rate / 20;                         /* niveaux : 20 fois par seconde */
     eq_every = rate / 10;                            /* réglages : relus toutes les 100 ms */
 
+    lr_init(&lrz, rate);
+    lrz.sim = getenv("AUDIOPITX_TEST_SLIP") && !strcmp(getenv("AUDIOPITX_TEST_SLIP"), "1");
+    if (lrz.sim)
+        logmsg("Essai : trame I2S décalée simulée (AUDIOPITX_TEST_SLIP=1)");
     raw = malloc(period * 2 * 4);
     cap = malloc(period * 2 * sizeof(int32_t));
     if (!raw || !cap)
@@ -1218,6 +1378,8 @@ int main(int argc, char **argv)
             }
             if (acted && !(pcm = reopen_capture(pcm, dev, rate, bufsize, persize, fmt, period, buffer)))
                 break;
+            if (acted)
+                lr_reset(&lrz);                      /* nouvelle capture : alignement à revoir */
             if (!acted && !stall_logged) {
                 logmsg(mclk == 1 ? "Aucun échantillon reçu depuis 1 s : carte PCM1802 en maître 256 fs (MODE0 et MODE1 à 1), alimentée, POW à 3,3 V, SCKI sur la broche 7 ?"
                        : mclk == 2 ? "Aucun échantillon reçu depuis 1 s, avec ou sans horloge SCKI : carte ADC branchée et alimentée ? (à quartz : mode maître ; PCM1802 : maître 256 fs, POW à 3,3 V, SCKI sur la broche 7)"
@@ -1254,6 +1416,7 @@ int main(int argc, char **argv)
                 logmsg("Capture interrompue : %s", snd_strerror(c));
                 break;
             }
+            lr_reset(&lrz);                          /* contrôleur I2S relancé : alignement à revoir */
             continue;
         }
         if (mclk == 2 && !mclk_running && (adc != 1 || verifying)) {   /* échantillons sans SCKI : à quartz */
@@ -1265,6 +1428,7 @@ int main(int argc, char **argv)
             verifying = 1;
             if (!(pcm = reopen_capture(pcm, dev, rate, bufsize, persize, fmt, period, buffer)))
                 break;
+            lr_reset(&lrz);
             continue;
         }
         if (stall_logged)
@@ -1274,6 +1438,11 @@ int main(int argc, char **argv)
         stats.mclk = mclk_running;
         stats.adc = adc;
         to_s32(raw, cap, got * 2, fmt);
+        if (lr_process(&lrz, cap, got))
+            logmsg(lrz.fix ? "Trame I2S décalée d'un échantillon (voies gauche et droite inversées) : corrigée"
+                           : "Trame I2S de nouveau alignée : correction arrêtée");
+        stats.lr_fix = lrz.fix;
+        stats.lr_switches = lrz.switches;
 
         while (off < got) {
             int take = fpp - pkt_frames;

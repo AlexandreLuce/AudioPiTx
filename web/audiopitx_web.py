@@ -13,8 +13,8 @@ import audiopitx_backup as backup
 import audiopitx_plugins as plugins
 import audiopitx_wifi as wifi
 
-RELEASE = "0.9.0"   # version du projet (tags GitHub) ; VERSION est celle de la page web
-VERSION = "2.17.0"
+RELEASE = "0.9.1"   # version du projet (tags GitHub) ; VERSION est celle de la page web
+VERSION = "2.18.0"
 CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 # Fichiers de commande lus par des services root (émetteur, Wi-Fi) : dans un dossier où seul root écrit. Dans
 # /dev/shm, partagé avec les services sans droits (plugins, DLNA, Sendspin), ils pourraient être créés par eux.
@@ -562,7 +562,8 @@ def status():
     emitter = None
     if lv:
         emitter = {k: lv.get(k) for k in ("version", "rate", "bits", "ch", "fpp", "period", "buffer", "fmt",
-                                          "pk", "err", "drop", "xrun", "stall", "eq_src", "vban", "mclk", "adc")}
+                                          "pk", "err", "drop", "xrun", "stall", "eq_src", "vban", "mclk", "adc",
+                                          "lr_fix", "lr_switches")}
         emitter["expected_pps"] = round(lv["rate"] / lv["fpp"], 1) if lv.get("fpp") else None
         emitter["packet_bytes"] = 28 + lv["fpp"] * lv["ch"] * lv["bits"] // 8
     return {

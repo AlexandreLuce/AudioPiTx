@@ -1,7 +1,7 @@
 {
   "id": "analyzer",
   "name": "Analyse audio",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "author": "AudioPiTx",
   "description": "Mesure l'entrée ligne sur une page dédiée : niveaux RMS et crête, rapport signal/bruit, saturation, déséquilibre gauche/droite, composante continue, spectre FFT, ronflement secteur (50 Hz et harmoniques) et diaphonie entre canaux.",
   "exec": ["python3", "main.py"],

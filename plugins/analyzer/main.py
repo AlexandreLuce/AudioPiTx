@@ -35,6 +35,8 @@ NOISE_REF_S = 5                 # mesure du bruit de fond de référence
 XT_GAP_DB = 30                  # diaphonie : l'autre canal au moins 30 dB plus bas que le canal alimenté
 CLIP_RUN = 3                    # saturation : au moins 3 échantillons consécutifs à pleine échelle
 CLIP_RECENT_S = 10
+DC_BLOCKS = 100                 # composante continue : moyenne sur 10 s (sur 1 s, un sinus grave ou du bruit rose
+                                # laissaient un faux continu de −60 à −70 dBFS)
 N_HARM = 20                     # ronflement : fondamental et harmoniques jusqu'à 20 x 50 Hz = 1 kHz
 OCTAVES = (31.5, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000)
 VIEW_S = 20                     # page ouverte : dernière demande il y a moins de 20 s (analyse complète)
@@ -158,6 +160,7 @@ class Analyzer:
         self.pow_k = 2.0 / (n * (self.win ** 2).sum())             # |X|² -> puissance (somme = moyenne quadratique)
         self.freqs = np.fft.rfftfreq(n, 1.0 / rate)
         self.fmin = max(20.0, 6 * rate / n)                        # au-dessus du lobe principal du continu
+        self.band_k = (int(np.searchsorted(self.freqs, self.fmin)), int(np.searchsorted(self.freqs, self.fmax, "right")))
         # Ronflement : raies jusqu'à 20 x 60 Hz, donc signal décimé vers ~12 kHz (filtre polyphase : la FFT de 1 s
         # coûte 15 fois moins qu'à 96 kHz). Passe-bande plat jusqu'à 1,3 kHz ; tout ce qui se replierait sur les
         # raies (au-delà de fs/D − 1,3 kHz) est atténué de plus de 120 dB.
@@ -194,11 +197,12 @@ class Analyzer:
         self.hist_n = 0
         self.peak_max, self.peak_max_t = [0.0, 0.0], [None, None]
         self.clip_samples, self.clip_events, self.clip_last, self.run = [0, 0], [0, 0], [None, None], [0, 0]
-        self.dc = deque(maxlen=10)
+        self.dc = deque(maxlen=DC_BLOCKS)
         self.corr = deque(maxlen=int(BAL_S / BLOCK_S))
+        self.single_t = None
         self.spec_fast = self.spec_slow = None
         self.tone_seen = [None, None]                   # sinus de test : (fréquence, niveau, depuis) par canal
-        self.hum_seen = None                            # ronflement pendant le son : (fréquence, raies, depuis)
+        self.hum_seen = None                            # ronflement : (fréquence, {raie: depuis}, depuis)
         self.hum_avg = None
         self.hum = None
         self.xt = [Crosstalk(), Crosstalk()]
@@ -265,7 +269,13 @@ class Analyzer:
         self.hist[self.hist_n % len(self.hist)] = (now, ms[0], ms[1], pk[0], pk[1], active)
         self.hist_n += 1
         if active and not self.mono:
-            self.corr.append((float(x[0] @ x[1]) / n, float(ms[0]), float(ms[1])))
+            if min(ms) <= max(ms) * 10 ** (-XT_GAP_DB / 10):
+                # un seul canal reçoit du son (mesure de diaphonie) : le déséquilibre n'a pas de sens, et des blocs
+                # « gauche seule » puis « droite seule » mêlés sur 30 s donnaient une fausse alerte
+                self.corr.clear()
+                self.single_t = now
+            else:
+                self.corr.append((float(x[0] @ x[1]) / n, float(ms[0]), float(ms[1])))
         self.last = (ms, pk)
         if self.noise_meas is not None:
             nm = self.noise_meas
@@ -324,8 +334,8 @@ class Analyzer:
             self.clip_last[c] = now
 
     def dc_now(self):
-        """Composante continue : moyenne sur la dernière seconde (une fenêtre plus courte qu'un nombre entier de
-        périodes donnerait un faux continu)."""
+        """Composante continue : moyenne sur les 10 dernières secondes (une fenêtre courte laisse passer une part
+        des graves : 31,5 Hz à −10 dBFS donnait −63 dBFS de faux continu sur 1 s)."""
         return np.mean(np.array(self.dc), axis=0)[:, None] if self.dc else np.zeros((2, 1))
 
     def _tail(self, n):
@@ -353,6 +363,11 @@ class Analyzer:
         if self.spec_slow is None:
             self.spec_slow = m2.copy()
         else:
+            # Signal changé (autre fréquence, autre niveau, silence) : la moyenne lente repart de zéro. Sinon elle
+            # gardait la trace du sinus précédent (THD+N faussé, vers −42 dB, pendant plus de 10 s).
+            for c in range(2):
+                if self._changed(m2[c], self.spec_slow[c]):
+                    self.spec_slow[c] = m2[c]
             self.spec_slow += 0.08 * (m2 - self.spec_slow)
         if not self.mono:
             ms = (seg * seg).mean(axis=1)
@@ -360,6 +375,17 @@ class Analyzer:
             for d in (0, 1):
                 if lv[d] >= THRESHOLD and lv[1 - d] <= lv[d] - XT_GAP_DB:
                     self.xt[d].add(X[d], X[1 - d], lv[d])
+
+    def _changed(self, now, slow, band=None, ratio=2.0, peak=True):
+        """Le spectre de cette trame diffère-t-il nettement de la moyenne lente : puissance dans la bande changée de
+        plus de `ratio` (2 : 3 dB), ou raie dominante déplacée de plus de 3 cases (si `peak`) ?"""
+        b0, b1 = band or self.band_k
+        pn, ps = now[b0:b1].sum(), slow[b0:b1].sum()
+        if pn <= 0 or ps <= 0:
+            return pn != ps
+        if not 1 / ratio < pn / ps < ratio:
+            return True
+        return peak and abs(int(np.argmax(now[b0:b1])) - int(np.argmax(slow[b0:b1]))) > 3
 
     def tone(self, c):
         """Sinus de test dominant (plus de la moitié de la puissance entre 20 Hz et 20 kHz) : fréquence, niveau,
@@ -373,6 +399,11 @@ class Analyzer:
         if tot <= 1e-20:
             return None
         k0 = int(np.flatnonzero(band)[np.argmax(P[band])])
+        # vrai sommet seulement : en bord de bande, le maximum est le flanc d'une raie plus grave (un sinus de 20 Hz
+        # était annoncé à 76 Hz)
+        if k0 <= 1 or k0 >= len(P) - 1 or P[k0 - 1] > P[k0] or P[k0 + 1] > P[k0]:
+            self.tone_seen[c] = None
+            return None
         L = 7
         lobe = lambda k: slice(max(k - L, 1), k + L + 1)
         tone = P[lobe(k0)].sum()
@@ -397,14 +428,25 @@ class Analyzer:
                 break
             hm[lobe(k)] = True
         hm &= ~used & band
+        has_h = bool(hm.any())                          # pas d'harmonique sous 20 kHz (sinus aigu) : pas de THD
         harm = P[hm].sum()
-        noise = P[band & ~used & ~hm].sum()
+        nmask = band & ~used & ~hm
+        noise = P[nmask].sum()
         if noise <= 0:
             return None
+        # Les cases des harmoniques contiennent aussi du bruit (9 lobes de 15 cases : environ 11 dB sous le bruit
+        # total) : retranché, sinon la THD affichée suit le THD+N (−70 dB lus pour −85 dB à −20 dBFS sur une
+        # WM8782). Des harmoniques plus faibles que le quart de ce bruit ne se mesurent pas : THD donnée comme
+        # limite (« < »).
+        exp_h = noise / max(int(nmask.sum()), 1) * int(hm.sum())
+        lim = 0.25 * exp_h
+        below = harm - exp_h < lim
+        thd = db10(max(harm - exp_h, lim) / tone)
         # sous 2 × 7 cases (165 Hz avec la FFT de 8192 points à 96 kHz), la 2e harmonique tombe dans le lobe du
         # fondamental : pas de THD plutôt qu'une valeur fausse
         sep = f0 / df > 2 * L
-        return {"f": round(f0, 1), "level": r1(db10(2 * tone)), "thd": r1(db10(harm / tone)) if sep else None,
+        return {"f": round(f0, 1), "level": r1(db10(2 * tone)), "thd": r1(thd) if sep and has_h else None,
+                "thd_below": bool(below) if sep and has_h else False,
                 "thdn": r1(db10((harm + noise) / tone)) if sep else None, "snr": r1(db10(tone / noise))}
 
     @staticmethod
@@ -424,7 +466,15 @@ class Analyzer:
         seg = self._decimated(self.nh) - self.dc_now()
         X = np.fft.rfft(seg * self.winh, axis=1)
         m2 = X.real ** 2 + X.imag ** 2
-        self.hum_avg = m2 if self.hum_avg is None else self.hum_avg + 0.35 * (m2 - self.hum_avg)
+        if self.hum_avg is None:
+            self.hum_avg = m2
+        else:
+            # fin d'un sinus, silence : la trace de l'ancien signal ne compte plus (seulement sur un changement de plus
+            # de 10 dB : pendant la musique, la moyenne aide à voir un ronflement faible)
+            for c in range(2):
+                if self._changed(m2[c], self.hum_avg[c], (1, len(m2[c])), ratio=10.0, peak=False):
+                    self.hum_avg[c] = m2[c]
+            self.hum_avg += 0.35 * (m2 - self.hum_avg)
         H, df = self.hum_avg, self.rate_h / self.nh
         tones = [t["f"] for t in (self.tone(0), self.tone(1)) if t]
         seg_ms = float((seg * seg).mean())
@@ -453,6 +503,11 @@ class Analyzer:
         # Un vrai ronflement : des raies aux multiples exacts d'une même fréquence (celle du secteur, qui varie un
         # peu). Une raie isolée ou décalée (note de musique, raie repliée d'un signal saturé) ne compte pas ; pendant
         # le son, il faut au moins deux raies cohérentes.
+        # une raie plus forte de 12 dB que les trois premières, au-delà de la 6e (sinus de 1 kHz trop faible pour être
+        # reconnu comme sinus de test : 1 kHz = 20 × 50 Hz) n'est pas du ronflement
+        for c in range(2):
+            low = max([e[2] for e in cand if e[1] == c and e[0] <= 3] + [-200.0])
+            cand = [e for e in cand if e[1] != c or e[0] <= 6 or e[2] <= low + 12]
         total, fm, ok = [0.0, 0.0], None, []
         if cand:
             fm = float(np.median([fp / k for k, _, _, _, fp in cand]))
@@ -467,13 +522,15 @@ class Analyzer:
                 ok = []
         # des partiels de la musique (fondus de fin de morceau compris) tombent parfois près de multiples de 50 Hz,
         # chaque fois d'autres : un ronflement garde les mêmes raies ; il doit durer 10 s pour être annoncé
+        # Une raie qui rejoint une série déjà reconnue doit elle aussi durer 5 s : le début d'un sinus de 1 kHz
+        # (20 × 50 Hz), encore trop court pour être reconnu comme sinus de test, donnait une alerte d'une seconde.
         if ok:
             ks, now, seen = {e[0] for e in ok}, self.pos / self.rate, self.hum_seen
-            if seen is None or abs(fm - seen[0]) > 0.1 or not ks & seen[1]:
-                seen = (fm, ks, now)
-            self.hum_seen = seen
-            if now - seen[2] < 10:
-                ok = []
+            if seen is None or abs(fm - seen[0]) > 0.1 or not ks & seen[1].keys():
+                seen = (fm, {}, now)
+            since = {k: seen[1].get(k, now) for k in ks}
+            self.hum_seen = (seen[0], since, seen[2])
+            ok = [] if now - seen[2] < 10 else [e for e in ok if now - since[e[0]] >= 5]
         else:
             self.hum_seen = None
         for k, c, lvl, _, _ in ok:
@@ -535,13 +592,14 @@ class Analyzer:
         out["clip"] = {"samples": self.clip_samples, "events": self.clip_events, "last": self.clip_last,
                        "recent": [t is not None and now - t < CLIP_RECENT_S for t in self.clip_last]}
 
-        bal = {"db": None, "corr": None, "active_s": round(len(self.corr) * BLOCK_S, 1), "single": False}
+        bal = {"db": None, "corr": None, "active_s": round(len(self.corr) * BLOCK_S, 1),
+               "single": self.single_t is not None and now - self.single_t < 2 and not self.corr}
         if self.corr and not self.mono:
             sxy, sxx, syy = np.sum(self.corr, axis=0).tolist()
             if sxx > 0 and syy > 0:
                 bal["db"] = r1(db10(sxx) - db10(syy))
                 bal["corr"] = round(sxy / math.sqrt(sxx * syy), 3)
-                bal["single"] = abs(bal["db"]) >= XT_GAP_DB
+                bal["single"] = bal["single"] or abs(bal["db"]) >= XT_GAP_DB
         out["balance"] = bal
 
         dc = self.dc_now()[:, 0]
@@ -636,7 +694,9 @@ def alerts(s):
         for c in (0, 1):
             if dc["alert"][c]:
                 out.append(["warn", f"Composante continue sur la voie {names[c]} : {fr(dc['db'][c])} dBFS"])
-    b = s.get("balance") or {}
+    lvl = s.get("level") or {}
+    sound = bool(lvl.get("rms1")) and None not in lvl["rms1"] and max(lvl["rms1"]) >= THRESHOLD
+    b = (s.get("balance") or {}) if sound else {}       # au silence : rien de neuf depuis le dernier son
     if b.get("db") is not None and not b.get("single") and abs(b["db"]) >= IMB_ALERT:
         out.append(["warn", f"Déséquilibre : voie {'gauche' if b['db'] > 0 else 'droite'} plus forte de {fr(abs(b['db']))} dB"])
     if b.get("corr") is not None and b["corr"] < -0.3 and not b.get("single"):
@@ -655,7 +715,8 @@ def snapshot(an, light=False):
                     "in_clip": EMIT["in_clip"], "in_last": EMIT["in_last"],
                     "in_peak": [lv["in"][c][0] for c in (0, 1)] if lv and lv.get("in") else None,
                     "in_gain": (lv.get("eq") or {}).get("in_gain") if lv else None,
-                    "eq_bypass": (lv.get("eq") or {}).get("bypass") if lv else None}
+                    "eq_bypass": (lv.get("eq") or {}).get("bypass") if lv else None,
+                    "lr_fix": bool(lv.get("lr_fix")) if lv else False}
     s["settings"] = {"threshold": THRESHOLD, "dc_alert": DC_ALERT, "hum_alert": HUM_ALERT, "imb_alert": IMB_ALERT,
                      "mains": MAINS, "fft": an.n if an else FFT_SIZE, "xt_gap": XT_GAP_DB}
     s["alerts"] = alerts(s)
@@ -701,6 +762,8 @@ def publish_status(s):
         items["Ronflement"] = (("détecté : " if hm["alert"] else "faible : ")
                                + " · ".join(f"{'GD'[c]} {fr(v)}" for c, v in enumerate(hm["total"]) if v is not None)
                                + f" dBFS ({fr(hm['freq'], 2)} Hz)") if hm["detected"] else "non détecté"
+    if em.get("lr_fix"):
+        items["Trame I2S"] = "décalée par le Pi, remise en ordre par l'émetteur"
     for d, xt in enumerate(s.get("xt") or []):
         if xt:
             items["Diaphonie " + ("G → D" if d == 0 else "D → G")] = (("< " if xt["below"] else "") + f"{fr(xt['db'])} dB"
