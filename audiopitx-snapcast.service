@@ -1,6 +1,6 @@
 [Unit]
 Description=AudioPiTx : flux Snapcast (serveur intégré, ou source d'un serveur Snapcast existant)
-After=network-online.target audiopitx-emitter.service avahi-daemon.service
+After=network-online.target audiopitx-engine.service avahi-daemon.service
 Wants=network-online.target
 
 [Service]
@@ -8,8 +8,8 @@ ExecStart=/usr/bin/python3 /opt/audiopitx-snapcast/audiopitx_snapcast.py
 # Serveur intégré : clients, groupes et volumes de snapserver (/var/lib/audiopitx-snapcast)
 StateDirectory=audiopitx-snapcast
 StateDirectoryMode=0700
-# Demande de copie du flux (lue par l'émetteur), tube lu par snapserver, état lu par la page web : dossier du
-# service, fermé aux autres utilisateurs (/run/audiopitx-snapcast)
+# Tube lu par snapserver, état lu par la page web : dossier du service, fermé aux autres utilisateurs
+# (/run/audiopitx-snapcast). Le son vient du flux audio commun du moteur (/run/audiopitx/audio, lisible par tous)
 RuntimeDirectory=audiopitx-snapcast
 RuntimeDirectoryMode=0700
 # Service ouvert au réseau (contrôle Snapcast sans authentification) : utilisateur sans droits, propre à ce service
@@ -34,7 +34,7 @@ PrivateDevices=yes
 RestrictNamespaces=yes
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
 LockPersonality=yes
-# snapserver lancé en temps réel (SCHED_RR 10, au-dessous de l'émetteur, FIFO 20) : sans quoi, sur un Pi 2 chargé, un
+# snapserver lancé en temps réel (SCHED_RR 10, au-dessous du moteur audio, FIFO 20) : sans quoi, sur un Pi 2 chargé, un
 # tour de lecture et de codage dépasse parfois 20 ms et snapserver recale son flux (à-coup chez les lecteurs).
 # La passerelle Python, elle, reste en temps partagé.
 LimitRTPRIO=10

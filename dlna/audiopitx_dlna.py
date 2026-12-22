@@ -6,13 +6,13 @@
   (BubbleUPnP, mconnect, Kodi, appli HEOS…) ou depuis le lecteur lui-même.
 - Envoi actif : le service cherche les lecteurs du réseau (SSDP, « MediaRenderer ») ; depuis la page
   web, un clic leur fait lire le flux (SetAVTransportURI puis Play), volume réglable.
-- Le son vient de audiopitx-emitter : tant qu'un lecteur écoute, /dev/shm/audiopitx-monitor-dlna est
-  rafraîchi et l'émetteur envoie une copie des paquets VBAN (déjà égalisés) au port local indiqué.
-- Formats : WAV ou LPCM au format natif, sans conversion (Python seul) ; 16 bits jusqu'à 48 kHz,
-  FLAC et MP3 par ffmpeg s'il est installé (un processus par lecteur).
+- Le son vient du moteur audio (audiopitx-engine) : tant qu'un lecteur écoute, le service lit le flux audio
+  commun (/run/audiopitx/audio, après le gain et les égaliseurs), à son rythme, comme les autres protocoles.
+- Formats : WAV ou LPCM au format de la source (24 bits, stéréo), sans conversion (Python seul) ; 16 bits jusqu'à
+  48 kHz, FLAC et MP3 par ffmpeg s'il est installé (un processus par lecteur).
 - Le flux est en direct et sans fin : la taille annoncée se règle par lecteur (sans taille, par
   morceaux, 4 Go, très grande) ; quand un lecteur s'arrête au bout de la taille annoncée, ou que le
-  format de la source change, il est relancé. Si l'émetteur se tait, du silence est envoyé.
+  format de la source change, il est relancé. Si le moteur se tait, du silence est envoyé.
 - État publié dans /dev/shm/audiopitx-dlna.json (lu par la page web) ; commandes de la page web
   reçues en HTTP, depuis l'adresse locale uniquement (/local/cmd).
 
@@ -43,31 +43,31 @@ from email.utils import formatdate
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from xml.sax.saxutils import escape as _xesc
 
-VERSION = "1.1.1"
+import audiopitx_bus as apbus
+
+VERSION = "1.2.0"
 CONF = os.environ.get("AUDIOPITX_DLNA_CONF", "/etc/default/audiopitx-dlna")
 EMITTER_CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 STATE_DIR = os.environ.get("STATE_DIRECTORY", "/var/lib/audiopitx-dlna").split(":")[0]
 SHM = os.environ.get("AUDIOPITX_SHM", "/dev/shm")
-MONITOR = os.path.join(SHM, "audiopitx-monitor-dlna")   # port local où audiopitx-emitter envoie la copie du flux
-LEVEL = os.path.join(SHM, "audiopitx-level")             # niveaux et format publiés par audiopitx-emitter
+BUS_PATH = os.environ.get("AUDIOPITX_BUS", apbus.PATH)   # flux audio commun écrit par le moteur audio
+LEVEL = os.path.join(SHM, "audiopitx-level")             # niveaux et format publiés par le moteur audio
 STATUS = os.path.join(SHM, "audiopitx-dlna.json")        # état, lu par la page web
 FFMPEG = shutil.which("ffmpeg")
 
 SSDP_GROUP, SSDP_PORT = "239.255.255.250", 1900
 MAX_AGE = 1800                  # durée de validité des annonces SSDP, s
 RESUME_S = 900                  # au redémarrage du service, reprise des lecteurs actifs il y a moins de 15 min
-BLOCK_S = 0.02                  # paquets VBAN regroupés en blocs de 20 ms : moins de travail pour Python
+BLOCK_S = 0.02                  # flux commun lu par blocs de 20 ms : peu de travail pour Python
 QUEUE_BLOCKS = 185              # retard maximal toléré par lecteur (≈ 3,7 s) avant de perdre des blocs
 PREFILL_S = 0.3                 # flux déjà reçu envoyé d'emblée à un nouveau lecteur (démarrage plus rapide)
-SILENCE_S = 0.5                 # sans paquet pendant ce temps (émetteur arrêté) : autant de silence
+SILENCE_S = 0.5                 # sans son pendant ce temps (moteur arrêté) : autant de silence
 FFMPEG_KEEP_S = 0.1             # ffmpeg lancé : attente ramenée à 0,1 s (le reste du préremplissage est déjà passé)
 SERVER = f"Linux/{os.uname().release if hasattr(os, 'uname') else '0'} UPnP/1.0 AudioPiTx-DLNA/{VERSION}"
 DEV_MS = "urn:schemas-upnp-org:device:MediaServer:1"
 SVC_CD = "urn:schemas-upnp-org:service:ContentDirectory:1"
 SVC_CM = "urn:schemas-upnp-org:service:ConnectionManager:1"
 RENDERER_RX = re.compile(r"urn:schemas-upnp-org:device:MediaRenderer:\d")
-SR_LIST = [6000, 12000, 24000, 48000, 96000, 192000, 384000, 8000, 16000, 32000, 64000, 128000,
-           256000, 512000, 11025, 22050, 44100, 88200, 176400, 352800, 705600]
 
 log = logging.getLogger("audiopitx-dlna")
 STOP = threading.Event()
@@ -257,7 +257,7 @@ def silence(native, secs):
     return bytes(int(rate * secs) * ch * bits // 8)
 
 
-# ---------------------------------------------------------------- Réception du flux de l'émetteur
+# ---------------------------------------------------------------- Lecture du flux commun du moteur
 
 def pcm_secs(fmt, pcm):
     return len(pcm) / (fmt[0] * fmt[1] // 8 * fmt[2])
@@ -299,80 +299,60 @@ class Sub:
 
 
 class Bus:
-    """Copie locale du flux VBAN : demandée à audiopitx-emitter tant qu'au moins un lecteur écoute,
-    puis distribuée à chaque lecteur (PCM petit-boutiste, entrelacé, au format de la source)."""
+    """Flux audio commun du moteur : lu tant qu'au moins un lecteur écoute (blocs de 20 ms, avec d'emblée les
+    PREFILL_S dernières secondes), puis distribué à chaque lecteur (PCM 24 bits petit-boutiste, stéréo entrelacée :
+    le format de la source)."""
 
     def __init__(self):
-        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        self.sock.bind(("127.0.0.1", 0))
-        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1 << 18)
-        self.sock.settimeout(1.0)
-        self.port = self.sock.getsockname()[1]
         self.lock = threading.Lock()
         self.subs = set()
-        self.fmt = None                         # (fréquence, bits, canaux) du dernier paquet
+        self.fmt = None                         # (fréquence, bits, canaux) du dernier bloc
         self.last = 0.0
         self.ring = collections.deque(maxlen=64)
         self.wake = threading.Event()
-        threading.Thread(target=self._recv, daemon=True).start()
-        threading.Thread(target=self._announce, daemon=True).start()
+        threading.Thread(target=self._run, daemon=True).start()
 
-    def _recv(self):
-        dontwait = getattr(socket, "MSG_DONTWAIT", 0)
-        fmt, parts, frames = None, [], 0
-        while not STOP.is_set():
-            try:
-                data = self.sock.recv(2048)
-            except (socket.timeout, OSError):
-                if parts:                       # émetteur arrêté : dernier bloc incomplet transmis
-                    self._publish(fmt, parts)
-                    parts, frames = [], 0
-                continue
-            while data:
-                if len(data) >= 28 and data[:4] == b"VBAN" and not data[4] & 0xE0 and data[7] & 7 in (1, 2):
-                    bps = 2 if data[7] & 7 == 1 else 3
-                    ns, nc = data[5] + 1, data[6] + 1
-                    f = (SR_LIST[data[4] & 0x1F], bps * 8, nc)
-                    if f != fmt and parts:
-                        self._publish(fmt, parts)
-                        parts, frames = [], 0
-                    fmt = f
-                    parts.append(data[28:28 + ns * nc * bps])
-                    frames += ns
-                    if frames >= fmt[0] * BLOCK_S:
-                        self._publish(fmt, parts)
-                        parts, frames = [], 0
-                try:                            # paquets déjà arrivés : lus sans attendre
-                    data = self.sock.recv(2048, dontwait) if dontwait else b""
-                except (BlockingIOError, OSError):
-                    data = b""
-
-    def _publish(self, fmt, parts):
-        item = (fmt, b"".join(parts))
-        now = time.monotonic()
-        with self.lock:
-            if fmt != self.fmt and self.fmt:
-                log.info("Format de la source : %d Hz, %d bits, %d canal(aux)", *fmt)
-            self.fmt, self.last = fmt, now
-            self.ring.append((now, item))
-            subs = list(self.subs)
-        for s in subs:
-            s.put(item)
-
-    def _announce(self):
+    def _run(self):
+        rd = None
         while not STOP.is_set():
             with self.lock:
                 active = bool(self.subs)
+            if not active:                      # personne n'écoute : rien n'est lu
+                if rd is not None:
+                    rd.close()
+                    rd = None
+                self.wake.wait(1.0)
+                self.wake.clear()
+                continue
+            if rd is None:
+                rd = apbus.Reader(BUS_PATH, prefill=PREFILL_S)
             try:
-                if active:
-                    write_atomic(MONITOR, f"{self.port}\n")
-                elif os.path.exists(MONITOR):
-                    os.unlink(MONITOR)
-            except OSError:
-                pass
-            self.wake.wait(1.0)
-            self.wake.clear()
-        unlink(MONITOR)
+                blk = rd.read(secs=BLOCK_S, timeout=1.0)
+            except Exception as e:              # flux commun illisible : nouvel essai
+                log.warning("Flux audio commun : %s", e)
+                rd.close()
+                rd = None
+                STOP.wait(1.0)
+                continue
+            if blk is None:                     # moteur arrêté ou sans signal I2S : le lecteur reçoit du silence
+                continue
+            if blk.lost:
+                log.info("Lecture du flux commun en retard : %.2f s de son sautées", blk.lost / blk.rate)
+            # heure de capture de la dernière trame du bloc : comme une publication à l'instant
+            self._publish((blk.rate, 24, blk.channels), apbus.to_s24(blk.data), blk.t + blk.frames / blk.rate)
+
+    def _publish(self, fmt, pcm, t_end):
+        item = (fmt, pcm)
+        with self.lock:
+            if fmt != self.fmt and self.fmt:
+                log.info("Format de la source : %d Hz, %d bits, %d canal(aux)", *fmt)
+            self.fmt, self.last = fmt, time.monotonic()
+            self.ring.append((t_end, item))
+            subs = list(self.subs)
+        for s in subs:
+            if s.origin is None:                # premier bloc de ce lecteur : heure de capture de son début
+                s.origin = t_end - pcm_secs(*item)
+            s.put(item)
 
     def subscribe(self):
         s = Sub()
@@ -387,7 +367,7 @@ class Bus:
             if last is not None:                 # dernier échantillon du dernier bloc : capturé à sa publication
                 s.origin = last - pre
             self.subs.add(s)
-        self.wake.set()                          # annonce immédiate : l'émetteur copie le flux en moins de 0,1 s
+        self.wake.set()                          # lecture immédiate du flux commun
         return s
 
     def unsubscribe(self, s):
@@ -400,17 +380,17 @@ class Bus:
             return bool(self.fmt) and time.monotonic() - self.last < 2
 
     def current_format(self):
-        """Format de la source : celui annoncé par l'émetteur en marche, sinon le dernier paquet reçu, sinon
-        la configuration de l'émetteur."""
-        lv = read_level()
-        if lv and lv.get("rate"):
-            return int(lv["rate"]), int(lv["bits"]), int(lv["ch"])
+        """Format de la source : celui du flux commun lu en ce moment, sinon celui annoncé par le moteur en marche,
+        sinon sa configuration (le flux commun est toujours en 24 bits, stéréo)."""
         with self.lock:
             if self.fmt and time.monotonic() - self.last < 3:
                 return self.fmt
+        lv = read_level()
+        if lv and lv.get("rate"):
+            return int(lv["rate"]), int(lv.get("bits", 24)), int(lv.get("ch", 2))
         c = read_kv(EMITTER_CONF)
         try:
-            return int(c.get("VBAN_RATE", 48000)), 24 if c.get("VBAN_FORMAT") == "24I" else 16, int(c.get("VBAN_CHANNELS", 2))
+            return int(c.get("VBAN_RATE", 48000)), 24, 2
         except ValueError:
             return None
 
@@ -458,7 +438,7 @@ class Stream:
         self.sent += len(data)
 
     def pull(self):
-        """Prochains échantillons au format de la source ; silence si l'émetteur se tait ; None si le format change."""
+        """Prochains échantillons au format de la source ; silence si le moteur se tait ; None si le format change."""
         if self.fmt_changed:
             self.end("format")
             return None
@@ -477,7 +457,7 @@ class Stream:
             if self.synced or time.monotonic() - self.t0 > 1.0:
                 self.end("format")
                 return None
-            # début du flux pendant un changement de format : l'émetteur annonce déjà le nouveau format
+            # début du flux pendant un changement de format : le moteur annonce déjà le nouveau format
             # alors que les derniers paquets de l'ancien arrivent encore ; ils sont ignorés
         chunks = [pcm]
         while len(chunks) < 8:                   # regroupe les blocs en attente : moins d'appels système
@@ -1658,7 +1638,6 @@ def main():
     stop_streams(reason="shutdown")
     time.sleep(0.3)
     srv.shutdown()
-    unlink(MONITOR)
     unlink(STATUS)
 
 

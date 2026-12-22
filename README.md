@@ -41,7 +41,7 @@ fois avec Snapcast, dans le navigateur, sur le téléphone, dans un salon Discor
   Home Assistant, Discord… ou vos propres plugins, chacun dans un service isolé.
 - 🛟 **Robuste et sans entretien** : point d'accès Wi-Fi de secours si le Pi perd son réseau, sauvegarde de la
   configuration en un fichier, environ 5 Mo écrits par jour sur la carte SD, services exposés sans droits.
-- 🪶 **Léger** : émetteur en C, environ 15 % d'un cœur d'un Raspberry Pi 2, égaliseur compris ; 2,7 ms de retard de
+- 🪶 **Léger** : moteur audio en C, environ 15 % d'un cœur d'un Raspberry Pi 2, égaliseur compris (VBAN : 4 % de plus) ; 2,7 ms de retard de
   capture.
 - 🔌 **Simple à monter** : cinq fils, carte ADC reconnue automatiquement (WM8782 avec quartz ou PCM1802 sans quartz),
   un script d'installation.
@@ -51,20 +51,20 @@ fois avec Snapcast, dans le navigateur, sur le téléphone, dans un salon Discor
 | Étape                  | Formats                                                                                   |
 |------------------------|-------------------------------------------------------------------------------------------|
 | **Entrée**             | Niveau ligne, stéréo ; carte ADC I2S **WM8782** (48 ou 96 kHz) ou **PCM1802** (44,1, 48, 88,2 ou 96 kHz) ; 16 ou 24 bits |
-| **VBAN**               | PCM 16 ou 24 bits, format de la source, paquets VBAN standard (UDP 6980)                  |
-| **Sendspin**           | PCM, format de la source, liaison chiffrée (Music Assistant 2.11 et plus)                 |
+| **VBAN**               | PCM 16 ou 24 bits, stéréo ou mono, paquets VBAN standard (UDP 6980)                       |
+| **Sendspin**           | PCM 24 bits, liaison chiffrée (Music Assistant 2.11 et plus)                              |
 | **DLNA / UPnP**        | **WAV** et **LPCM** natifs ou 16 bits, **FLAC** sans perte, **MP3** 320 kbit/s ; choix automatique du meilleur format pour chaque lecteur |
-| **Snapcast**           | **FLAC** sans perte, PCM ou Opus, format de la source ; lecteurs synchronisés (snapclient, appli Android, Snapweb, Home Assistant) |
-| **Navigateur, Android**| PCM, format de la source                                                                  |
-| **Enregistreur**       | **FLAC** (niveau 0 à 8) ou **WAV**, format de la source ; carte SD ou clé USB (FAT32, exFAT, ext4) |
+| **Snapcast**           | **FLAC** sans perte, PCM ou Opus, 24 bits ; lecteurs synchronisés (snapclient, appli Android, Snapweb, Home Assistant) |
+| **Navigateur, Android**| PCM 24 bits                                                                               |
+| **Enregistreur**       | **FLAC** (niveau 0 à 8) ou **WAV**, 24 bits ; carte SD ou clé USB (FAT32, exFAT, ext4)    |
 | **Discord**            | Opus 48 kHz, 64 à 384 kbit/s, chiffrement de bout en bout DAVE                            |
 
 ## Comment ça marche
 
 ```
  Source audio ──► carte ADC ──I2S──► Raspberry Pi 2–5 ─────────┬─ VBAN/UDP 6980 ──────────┬─► Music Assistant ──► lecteurs
- (niveau ligne)   WM8782 ou          audiopitx-emitter         ├─ Sendspin :8928 ─────────┘
-                  PCM1802            gain, égaliseurs          ├─ DLNA :8930 ─────────────────► lecteurs DLNA
+ (niveau ligne)   WM8782 ou          moteur audio : gain,      ├─ Sendspin :8928 ─────────┘
+                  PCM1802            égaliseurs, flux commun   ├─ DLNA :8930 ─────────────────► lecteurs DLNA
                                                                ├─ Snapcast :1704 ─────────────► lecteurs Snapcast synchronisés
                                      + page web :80            ├─ écoute ─────────────────────► navigateur, appli Android
                                                                └─ plugins ────────────────────► enregistreur, analyse, Discord…

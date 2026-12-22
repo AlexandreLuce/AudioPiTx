@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Passerelle VBAN -> Sendspin : AudioPiTx devient une entrée ligne de Music Assistant.
+"""Passerelle Sendspin : AudioPiTx devient une entrée ligne de Music Assistant.
 
 Le service joue le rôle Sendspin « source » (source@v1) avec aiosendspin, la bibliothèque de
 Music Assistant :
 - il s'annonce en mDNS (_sendspin._tcp, port 8928) ; Music Assistant s'y connecte et liste
   l'entrée parmi ses sources (« Live Input ») ;
-- quand Music Assistant demande le flux (commande « start »), il réclame à audiopitx-emitter une copie
-  des paquets VBAN déjà égalisés (fichier /dev/shm/audiopitx-monitor-sendspin) et les retransmet sans
-  conversion : le PCM VBAN (petit-boutiste, entrelacé, 16 ou 24 bits) est celui de Sendspin ;
-- il signale la présence d'un signal d'après les vumètres de audiopitx-emitter (démarrage automatique
-  possible dans Music Assistant) ;
+- quand Music Assistant demande le flux (commande « start »), il lit le flux audio commun du moteur
+  (/run/audiopitx/audio, après le gain et les égaliseurs), à son rythme comme les autres protocoles, et
+  l'envoie en PCM 24 bits stéréo, par blocs de 20 ms horodatés à l'heure de leur capture ;
+- il signale la présence d'un signal d'après les vumètres du moteur (démarrage automatique possible dans
+  Music Assistant) ;
 - il publie son état dans /dev/shm/audiopitx-sendspin.json et lit les demandes d'appairage de la
   page web dans /run/audiopitx/sendspin-cmd (écrit par root, lu sans être effacé).
 """
@@ -19,7 +19,6 @@ import logging
 import os
 import re
 import signal
-import socket
 import time
 from pathlib import Path
 
@@ -30,12 +29,14 @@ from aiosendspin.models.player import SupportedAudioFormat
 from aiosendspin.models.types import AudioCodec, Roles, SignalState
 from aiosendspin.noise import FileClientPairingStore, Identity, b64url_decode, b64url_encode
 
-VERSION = "1.1.0"
+import audiopitx_bus as apbus
+
+VERSION = "1.2.0"
 CONF = os.environ.get("AUDIOPITX_SENDSPIN_CONF", "/etc/default/audiopitx-sendspin")
 EMITTER_CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 STATE_DIR = Path(os.environ.get("STATE_DIRECTORY", "/var/lib/audiopitx-sendspin"))
-MONITOR = "/dev/shm/audiopitx-monitor-sendspin"     # port local où audiopitx-emitter envoie la copie du flux
-LEVEL = "/dev/shm/audiopitx-level"                   # niveaux et format publiés par audiopitx-emitter
+BUS_PATH = os.environ.get("AUDIOPITX_BUS", apbus.PATH)   # flux audio commun écrit par le moteur audio
+LEVEL = "/dev/shm/audiopitx-level"                   # niveaux et format publiés par le moteur audio
 STATUS = "/dev/shm/audiopitx-sendspin.json"          # état, lu par la page web
 # Demandes de la page web (appairage) : fichier écrit par root dans /run/audiopitx ; le service, sans droits, le
 # lit sans pouvoir l'effacer : une demande est un fichier nouveau (autre inode ou autre date)
@@ -49,10 +50,7 @@ def cmd_sig():
     except OSError:
         return None
 
-SR_LIST = [6000, 12000, 24000, 48000, 96000, 192000, 384000, 8000, 16000, 32000, 64000, 128000,
-           256000, 512000, 11025, 22050, 44100, 88200, 176400, 352800, 705600]
 CHUNK_MS = 20                   # durée des blocs envoyés (spécification : 5 à 150 ms)
-DSP_LATENCY_US = 1_000          # traitement, réveil et envoi local d'un paquet par audiopitx-emitter
 SIGNAL_ATTACK_S = 0.5           # signal au-dessus du seuil pendant 0,5 s : « présent »
 SIGNAL_RELEASE_S = 5.0          # sous le seuil pendant 5 s : « absent »
 
@@ -120,18 +118,14 @@ class Bridge:
         self.fmt = None                  # (fréquence, bits, canaux) du flux ouvert
         self.lock = asyncio.Lock()
         self.queue = asyncio.Queue(maxsize=50)
-        self.buf = bytearray()
-        self.buf_frames = 0
-        self.buf_ts = 0
         self.next_ts = None              # horodatage (horloge client, µs) du prochain échantillon
-        self.period_us = 2_700           # période ALSA de l'émetteur (paquets envoyés par lots)
+        self.reader = None               # lecteur du flux commun, ouvert tant que le flux Sendspin l'est
         self.signal = SignalState.ABSENT
         self.above = self.below = 0.0
         self.pair_code = None
         self.stats = {"chunks": 0, "dropped": 0, "resyncs": 0, "mismatch": 0, "starts": 0}
         self.last_error = ""
         self.stream_since = None
-        self.udp_port = 0
 
     # ------------------------------------------------------------ démarrage
 
@@ -154,27 +148,19 @@ class Bridge:
         self.client.add_server_command_listener(self._on_command)
         self.client.add_disconnect_listener(lambda: asyncio.ensure_future(self.end_stream("déconnexion")))
 
-        loop = asyncio.get_running_loop()
-        transport, _ = await loop.create_datagram_endpoint(
-            lambda: _Udp(self), local_addr=("127.0.0.1", 0))
-        transport.get_extra_info("socket").setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1 << 18)
-        self.udp_port = transport.get_extra_info("sockname")[1]
-
         listener = ClientListener(client_id=identity.peer_id, on_connection=self._on_connection,
                                   port=self.port, client_name=self.name)
         await listener.start()
         log.info("Passerelle Sendspin %s : « %s », identifiant %s, port %d, accès sans appairage %s",
                  VERSION, self.name, identity.peer_id, self.port, "autorisé" if self.unpaired else "refusé")
-        tasks = [asyncio.create_task(t) for t in (self._feeder(), self._announce(), self._watch_signal(),
-                                                   self._status())]
+        tasks = [asyncio.create_task(t) for t in (self._reader(), self._feeder(), self._watch_stream(),
+                                                   self._watch_signal(), self._status())]
         try:
             await asyncio.gather(*tasks)
         finally:
-            unlink(MONITOR)
             unlink(STATUS)
             await self.client.disconnect()
             await listener.stop()
-            transport.close()
 
     async def _on_connection(self, ws: web.WebSocketResponse):
         log.info("Connexion entrante d'un serveur Sendspin")
@@ -202,12 +188,12 @@ class Bridge:
             asyncio.ensure_future(self.end_stream("demandé par le serveur"))
 
     def _current_format(self):
-        """Format du flux VBAN : celui annoncé par audiopitx-emitter, sinon sa configuration."""
+        """Format du flux commun (24 bits, stéréo) : fréquence annoncée par le moteur, sinon sa configuration."""
         lv = read_level()
         if lv and lv.get("rate"):
-            return int(lv["rate"]), int(lv["bits"]), int(lv["ch"])
+            return int(lv["rate"]), 24, int(lv.get("ch", 2))
         c = read_kv(EMITTER_CONF)
-        return int(c.get("VBAN_RATE", 48000)), 24 if c.get("VBAN_FORMAT") == "24I" else 16, int(c.get("VBAN_CHANNELS", 2))
+        return int(c.get("VBAN_RATE", 48000)), 24, 2
 
     async def begin_stream(self):
         """Ouvre un flux pour chaque « start » du serveur.
@@ -230,23 +216,17 @@ class Bridge:
                     SupportedAudioFormat(codec=AudioCodec.PCM, sample_rate=rate, bit_depth=bits, channels=ch))
                 await capture.start()
             except Exception as err:
-                unlink(MONITOR)
                 self.stream_since = None
                 log.warning("Flux Sendspin non démarré : %s", err)
                 self.last_error = f"démarrage refusé : {err}"
                 return
             self.capture, self.fmt = capture, (rate, bits, ch)
-            lv = read_level()
-            self.period_us = (lv["period"] / rate * 1e6) if lv and lv.get("period") else 2_700
-            self.buf.clear()
-            self.buf_frames = 0
             self.next_ts = None
             while not self.queue.empty():       # blocs de l'ancien flux
                 self.queue.get_nowait()
             self.stream_since = time.time()
             self.stats["starts"] += 1
             self.last_error = ""
-            write_atomic(MONITOR, f"{self.udp_port}\n")      # audiopitx-emitter commence la copie (< 100 ms)
             log.info("Flux Sendspin ouvert : PCM %d Hz, %d bits, %d canal(aux)", rate, bits, ch)
 
     @staticmethod
@@ -259,17 +239,15 @@ class Bridge:
             return True
 
     async def _check_stream(self):
-        """Libère la capture dont aiosendspin a fermé le flux (la copie VBAN s'arrête)."""
+        """Libère la capture dont aiosendspin a fermé le flux (la lecture du flux commun s'arrête)."""
         async with self.lock:
             if self.capture is not None and not self._stream_open(self.capture):
                 self.capture = None
                 self.stream_since = None
-                unlink(MONITOR)
                 log.info("Flux Sendspin fermé par le serveur")
 
     async def end_stream(self, why):
         async with self.lock:
-            unlink(MONITOR)
             capture, self.capture = self.capture, None
             self.stream_since = None
             if capture is None:
@@ -280,44 +258,55 @@ class Bridge:
                 log.debug("Fin de flux : %s", err)
             log.info("Flux Sendspin fermé (%s)", why)
 
-    def on_packet(self, data):
-        """Paquet VBAN reçu de audiopitx-emitter : regroupé en blocs de 20 ms horodatés."""
-        if self.capture is None or len(data) < 28 or data[:4] != b"VBAN" or data[4] & 0xE0:
-            return
-        bps = {1: 2, 2: 3}.get(data[7] & 7)
-        if not bps:
-            return
-        rate, ns, nc = SR_LIST[data[4] & 0x1F], data[5] + 1, data[6] + 1
-        if (rate, bps * 8, nc) != self.fmt:
+    async def _reader(self):
+        """Lit le flux commun tant que le flux Sendspin est ouvert : blocs de 20 ms, sans gêner le moteur."""
+        secs = CHUNK_MS / 1000
+        while True:
+            if self.capture is None:
+                if self.reader is not None:
+                    self.reader.close()
+                    self.reader = None
+                await asyncio.sleep(0.05)
+                continue
+            if self.reader is None:
+                self.reader = apbus.Reader(BUS_PATH)      # départ au son en cours
+            try:
+                blk = self.reader.read_nowait(secs=secs)
+            except Exception as err:            # flux commun illisible : nouvel essai
+                log.warning("Flux audio commun : %s", err)
+                self.reader.close()
+                self.reader = None
+                await asyncio.sleep(1.0)
+                continue
+            if blk is None:
+                await asyncio.sleep(max(0.002, self.reader.wait_hint(secs=secs)))
+                continue
+            self.on_block(blk)
+
+    def on_block(self, blk):
+        """Bloc du flux commun : converti en PCM 24 bits et horodaté (horloge du client Sendspin)."""
+        if (blk.rate, 24, blk.channels) != self.fmt:
             self.stats["mismatch"] += 1
-            if self.stats["mismatch"] % 400 == 1:
-                log.warning("Format VBAN %d Hz/%d bits/%d can. différent du flux ouvert %s : paquets ignorés",
-                            rate, bps * 8, nc, self.fmt)
+            if self.stats["mismatch"] % 50 == 1:
+                log.warning("Flux commun à %d Hz/%d voies, différent du flux Sendspin ouvert %s : son ignoré",
+                            blk.rate, blk.channels, self.fmt)
             return
-        dur = ns * 1_000_000 / rate
-        # Horloge d'échantillons continue, recalée en douceur sur l'heure d'arrivée des paquets :
-        # gigue de réception lissée, dérive entre le quartz de l'ADC et l'horloge du Pi suivie.
-        # Les paquets d'une période ALSA partent ensemble à sa fin : en moyenne, le début d'un paquet a
-        # été capturé (période + paquet) / 2 avant son arrivée, plus le temps de traitement.
-        est = self.client.now_us() - (self.period_us + dur) / 2 - DSP_LATENCY_US
-        if self.next_ts is None or abs(est - self.next_ts) > 100_000:
+        dur = blk.frames * 1_000_000 / blk.rate
+        # Horloge d'échantillons continue, recalée en douceur sur l'heure de capture donnée par le moteur :
+        # gigue de lecture lissée, dérive entre le quartz de l'ADC et l'horloge du Pi suivie. Après un trou (son
+        # sauté, capture relancée), recalage immédiat.
+        est = self.client.now_us() - (time.monotonic() - blk.t) * 1e6
+        if self.next_ts is None or abs(est - self.next_ts) > 100_000 or blk.disc:
             if self.next_ts is not None:
                 self.stats["resyncs"] += 1
             self.next_ts = est
         else:
             self.next_ts += (est - self.next_ts) * 0.005
-        if not self.buf_frames:
-            self.buf_ts = int(self.next_ts)
-        self.buf += data[28:28 + ns * nc * bps]
-        self.buf_frames += ns
+        try:
+            self.queue.put_nowait((apbus.to_s24(blk.data), int(self.next_ts)))
+        except asyncio.QueueFull:
+            self.stats["dropped"] += 1
         self.next_ts += dur
-        if self.buf_frames >= rate * CHUNK_MS // 1000:
-            try:
-                self.queue.put_nowait((bytes(self.buf), self.buf_ts))
-            except asyncio.QueueFull:
-                pass
-            self.buf.clear()
-            self.buf_frames = 0
 
     async def _feeder(self):
         while True:
@@ -334,16 +323,13 @@ class Bridge:
                     if not self._stream_open(self.capture):
                         self.capture = None
                         self.stream_since = None
-                        unlink(MONITOR)
                         log.info("Flux Sendspin fermé par le serveur")
 
-    async def _announce(self):
-        """Rafraîchit la demande de copie tant que le flux est ouvert (audiopitx-emitter l'oublie après 3 s)."""
+    async def _watch_stream(self):
+        """Vérifie chaque seconde que le flux est toujours ouvert côté aiosendspin."""
         while True:
             await asyncio.sleep(1.0)
             await self._check_stream()
-            if self.capture is not None:
-                write_atomic(MONITOR, f"{self.udp_port}\n")
 
     # ------------------------------------------------------------ signal, état, commandes
 
@@ -409,14 +395,6 @@ class Bridge:
             except OSError:
                 pass
             await asyncio.sleep(1.0)
-
-
-class _Udp(asyncio.DatagramProtocol):
-    def __init__(self, bridge):
-        self.bridge = bridge
-
-    def datagram_received(self, data, addr):
-        self.bridge.on_packet(data)
 
 
 async def main():

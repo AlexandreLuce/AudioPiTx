@@ -1,0 +1,22 @@
+[Unit]
+Description=AudioPiTx : moteur audio (entrée ADC I2S -> gain et égaliseurs -> flux audio commun)
+After=sound.target
+
+[Service]
+# Source audio : VBAN_DEVICE, VBAN_RATE, VBAN_BUFSIZE, VBAN_PERIOD, ADC_MCLK (les réglages VBAN_IP, VBAN_PORT,
+# VBAN_STREAM, VBAN_CHANNELS, VBAN_FORMAT et VBAN_ENABLED du même fichier sont ceux du service audiopitx-vban)
+EnvironmentFile=/etc/default/audiopitx-emitter
+# Flux audio commun, lu par VBAN, Sendspin, DLNA, Snapcast, l'écoute et les plugins : /run/audiopitx/audio
+# Égaliseur : /run/audiopitx/eq (réglage en cours) sinon /etc/default/audiopitx-eq (réglage enregistré)
+# Niveaux et compteurs pour la page web : /dev/shm/audiopitx-level
+# ADC_MCLK=auto : carte ADC détectée ; sans quartz (PCM1802), le moteur produit son horloge SCKI sur GPIO4 (root : /dev/mem)
+ExecStart=/usr/local/bin/audiopitx-engine -d ${VBAN_DEVICE} -r ${VBAN_RATE} -x ${VBAN_BUFSIZE} -P ${VBAN_PERIOD} -k ${ADC_MCLK}
+Restart=always
+RestartSec=3
+# Priorité temps réel modérée : la capture ne déborde pas si le Pi est chargé
+CPUSchedulingPolicy=fifo
+CPUSchedulingPriority=20
+SupplementaryGroups=audio
+
+[Install]
+WantedBy=multi-user.target

@@ -1,7 +1,7 @@
 """Sauvegarde et restauration de la configuration d'AudioPiTx (onglet Système de la page web).
 
-Le fichier exporté (JSON) contient les réglages de l'émetteur, de l'égaliseur, de Sendspin, du DLNA, de Snapcast,
-du Wi-Fi (point d'accès de secours, pays, réseaux connus) et des plugins installés. Sans l'option « mots de passe »,
+Le fichier exporté (JSON) contient les réglages de la source audio et du flux VBAN, de l'égaliseur, de Sendspin, du DLNA,
+de Snapcast, du Wi-Fi (point d'accès de secours, pays, réseaux connus) et des plugins installés. Sans l'option « mots de passe »,
 les mots de passe (réglages de type mot de passe des plugins, Wi-Fi) n'y figurent pas : à la restauration, les
 valeurs déjà présentes sur le Pi sont alors gardées.
 
@@ -81,7 +81,7 @@ def restore(web, d):
     plugins, wifi = web.plugins, web.wifi
     rep = []
 
-    # Émetteur : source audio et flux VBAN
+    # Source audio (moteur) et flux VBAN
     em, new, bad = d.get("emitter") or {}, {}, []
     if isinstance(em, dict):
         for k, rx in list(web.FIELDS.items()) + [("VBAN_ENABLED", r"^(0|1)$")]:
@@ -93,11 +93,11 @@ def restore(web, d):
             bad.append(new.pop("ADC_MCLK") and "ADC_MCLK")
     if new:
         web.write_conf(new)
-        if "VBAN_ENABLED" in new:
-            web.write_atomic(web.VBAN_LIVE, new["VBAN_ENABLED"] + "\n")
-        rep.append(("ok", f"Source audio et flux VBAN : {len(new)} réglage(s) appliqué(s), émetteur redémarré"))
+        on = web.vban_apply(restart=True)            # flux VBAN en marche ou arrêté, nouveaux réglages lus
+        rep.append(("ok", f"Source audio et flux VBAN : {len(new)} réglage(s) appliqué(s), moteur audio redémarré, "
+                          f"flux VBAN {'en marche' if on else 'arrêté'}"))
     if bad:
-        rep.append(("warn", "Émetteur : valeurs refusées, ignorées : " + ", ".join(bad)))
+        rep.append(("warn", "Source audio et flux VBAN : valeurs refusées, ignorées : " + ", ".join(bad)))
 
     # Égaliseur
     eq = d.get("eq")

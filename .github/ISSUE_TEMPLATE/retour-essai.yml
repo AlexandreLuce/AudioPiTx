@@ -61,5 +61,5 @@ body:
     id: journal
     attributes:
       label: Journal (en cas d'erreur)
-      description: Onglet Système, ou `journalctl -u audiopitx-emitter -n 50`
+      description: Onglet Système, ou `journalctl -u audiopitx-engine -u audiopitx-vban -n 50`
       render: text

@@ -1,6 +1,6 @@
 [Unit]
 Description=AudioPiTx : flux DLNA (serveur de médias et envoi vers les lecteurs DLNA)
-After=network-online.target audiopitx-emitter.service
+After=network-online.target audiopitx-engine.service
 Wants=network-online.target
 
 [Service]

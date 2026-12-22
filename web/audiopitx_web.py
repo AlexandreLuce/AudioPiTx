@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Page web d'AudioPiTx (émetteur audio réseau VBAN + Sendspin + DLNA + Snapcast) : configuration, égaliseur,
-vumètre, écoute, Sendspin, DLNA, Snapcast, plugins, Wi-Fi (point d'accès de secours), sauvegarde de la
-configuration, statut, extinction.
+"""Page web d'AudioPiTx (moteur audio + flux VBAN, Sendspin, DLNA, Snapcast) : configuration, égaliseur, vumètre,
+écoute, Sendspin, DLNA, Snapcast, plugins, Wi-Fi (point d'accès de secours), sauvegarde de la configuration, statut,
+extinction.
 
 Bibliothèque standard uniquement. Le service tourne en root (systemctl, écriture de /etc).
 """
@@ -11,12 +11,13 @@ from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import audiopitx_backup as backup
+import audiopitx_bus as bus
 import audiopitx_plugins as plugins
 import audiopitx_storage as storage
 import audiopitx_wifi as wifi
 
-RELEASE = "0.9.4"   # version du projet (tags GitHub) ; VERSION est celle de la page web
-VERSION = "2.21.0"
+RELEASE = "0.9.5"   # version du projet (tags GitHub) ; VERSION est celle de la page web
+VERSION = "2.22.0"
 CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 # Fichiers de commande lus par des services root (émetteur, Wi-Fi) : dans un dossier où seul root écrit. Dans
 # /dev/shm, partagé avec les services sans droits (plugins, DLNA, Sendspin), ils pourraient être créés par eux.
@@ -24,10 +25,14 @@ RUN = os.environ.get("AUDIOPITX_RUN", "/run/audiopitx")
 BANDS_FLAG = os.path.join(RUN, "bands")         # rafraîchi tant qu'une page affiche les indicateurs du 10 bandes
 EQ_LIVE = os.environ.get("AUDIOPITX_EQ_LIVE", os.path.join(RUN, "eq"))          # réglage en cours (tmpfs)
 EQ_SAVED = os.environ.get("AUDIOPITX_EQ_SAVED", "/etc/default/audiopitx-eq")    # réglage conservé au redémarrage
-LEVEL = os.environ.get("AUDIOPITX_LEVEL", "/dev/shm/audiopitx-level")           # niveaux publiés par audiopitx-emitter
-MONITOR = os.environ.get("AUDIOPITX_MONITOR", os.path.join(RUN, "monitor"))     # demande d'écoute pour audiopitx-emitter
-VBAN_LIVE = os.environ.get("AUDIOPITX_VBAN_LIVE", os.path.join(RUN, "vban"))    # marche / arrêt du flux VBAN en direct
-SERVICE = "audiopitx-emitter"
+LEVEL = os.environ.get("AUDIOPITX_LEVEL", "/dev/shm/audiopitx-level")           # niveaux publiés par le moteur audio
+BUS = os.environ.get("AUDIOPITX_BUS", bus.PATH)          # flux audio commun écrit par le moteur, lu par l'écoute
+SERVICE = "audiopitx-engine"                            # moteur audio : capture, gain, égaliseurs -> flux commun
+VB_SERVICE = "audiopitx-vban"                           # flux VBAN : un protocole parmi d'autres
+VB_STATUS = "/run/audiopitx-vban/status.json"           # état publié par le service VBAN (sans droits)
+# Réglages du fichier CONF propres au moteur (source audio) : les autres sont ceux du flux VBAN. Chacun ne redémarre
+# que son service : changer la destination VBAN ne coupe ni la capture ni les autres flux.
+ENGINE_KEYS = ("VBAN_DEVICE", "VBAN_RATE", "VBAN_BUFSIZE", "VBAN_PERIOD", "ADC_MCLK")
 SS_SERVICE = "audiopitx-sendspin"
 SS_CONF = os.environ.get("AUDIOPITX_SENDSPIN_CONF", "/etc/default/audiopitx-sendspin")
 SS_STATUS = "/dev/shm/audiopitx-sendspin.json"          # état publié par la passerelle Sendspin
@@ -93,7 +98,7 @@ FIELDS = {
     "ADC_MCLK":      r"^(auto|0|1)$",
 }
 
-# Égaliseur paramétrique 4 bandes, mêmes bornes que audiopitx-emitter.
+# Égaliseur paramétrique 4 bandes, mêmes bornes que audiopitx-engine.
 # (fmin, fmax, plateau possible, plateau par défaut, fréquence par défaut, Q par défaut)
 EQ_BANDS = [(20, 2000, True, 1, 100.0, 0.71), (40, 8000, False, 0, 400.0, 1.0),
             (200, 16000, False, 0, 2500.0, 1.0), (1000, 20000, True, 1, 8000.0, 0.71)]
@@ -166,7 +171,7 @@ SVC_PROPS = "ActiveState,SubState,UnitFileState,MainPID,NRestarts,ActiveEnterTim
 
 def services():
     """État des services en un seul appel à systemctl (un bloc par service, dans l'ordre demandé)."""
-    units = (SERVICE, SS_SERVICE, DL_SERVICE, SC_SERVICE, SC_DEBIAN)
+    units = (SERVICE, VB_SERVICE, SS_SERVICE, DL_SERVICE, SC_SERVICE, SC_DEBIAN)
     blocks = run("systemctl", "show", *units, "--property=" + SVC_PROPS).strip().split("\n\n")
     out = {}
     for u, b in zip(units, blocks + [""] * len(units)):
@@ -389,7 +394,7 @@ def eq_text(eq):
 
 
 class EqStore:
-    """Applique tout de suite (tmpfs, lu par audiopitx-emitter en < 100 ms) et n'écrit sur la
+    """Applique tout de suite (tmpfs, lu par le moteur audio en < 100 ms) et n'écrit sur la
     carte SD que 2 s après le dernier changement : tourner un bouton ne l'use pas."""
     def __init__(self):
         self.lock = threading.Lock()
@@ -437,74 +442,86 @@ def geq_sync():
 # ---------------------------------------------------------------- Écoute
 
 class Monitor:
-    """Relais du flux vers les navigateurs qui écoutent. Tant qu'il y a au moins un auditeur, le
-    fichier MONITOR (port UDP local) est rafraîchi chaque seconde : audiopitx-emitter envoie alors aussi une
-    copie de chaque paquet VBAN ici. Sans auditeur, le fichier disparaît et l'émetteur n'envoie rien."""
+    """Écoute dans le navigateur et dans l'appli : tant qu'au moins un auditeur écoute, le flux audio commun du
+    moteur est lu (par blocs d'environ 10 ms) et remis en paquets VBAN, le format de /api/listen : stéréo, 24 bits
+    (toute la résolution du flux commun, pour les mesures) ou 16 bits (?bits=16). Sans auditeur, rien n'est lu."""
     KEEPALIVE = b"VBAN\x60" + bytes(23)        # paquet « service » de 28 octets, ignoré par la page
+    RATES = (6000, 12000, 24000, 48000, 96000, 192000, 384000, 8000, 16000, 32000, 64000, 128000,
+             256000, 512000, 11025, 22050, 44100, 88200, 176400, 352800, 705600)
 
     def __init__(self):
-        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        self.sock.bind(("127.0.0.1", 0))
-        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1 << 18)
-        self.port = self.sock.getsockname()[1]
-        self.subs = set()
+        self.subs = {}                          # file d'attente -> bits demandés
         self.lock = threading.Lock()
         self.wake = threading.Event()
-        threading.Thread(target=self._recv, daemon=True).start()
-        threading.Thread(target=self._announce, daemon=True).start()
+        threading.Thread(target=self._run, daemon=True).start()
 
-    def _recv(self):
-        while True:
-            try:
-                data = self.sock.recv(2048)
-            except OSError:
-                time.sleep(0.5)
-                continue
-            if data[:4] != b"VBAN":
-                continue
-            with self.lock:
-                subs = list(self.subs)
-            for q in subs:
-                try:
-                    q.put_nowait(data)
-                except queue.Full:              # navigateur trop lent : paquet perdu pour lui seul
-                    pass
-
-    def _announce(self):
+    def _run(self):
+        rd, nu, rest = None, {16: 0, 24: 0}, {16: b"", 24: b""}   # rest : début du prochain paquet
         while True:
             with self.lock:
-                active = bool(self.subs)
+                subs = dict(self.subs)
+            if not subs:
+                if rd is not None:
+                    rd.close()
+                    rd = None
+                self.wake.wait(1.0)
+                self.wake.clear()
+                continue
+            if rd is None:
+                rd = bus.Reader(BUS)            # départ au son en cours
+                rest = {16: b"", 24: b""}
             try:
-                if active:
-                    write_atomic(MONITOR, f"{self.port}\n")
-                elif os.path.exists(MONITOR):
-                    os.unlink(MONITOR)
-            except OSError:
-                pass
-            self.wake.wait(1.0)
-            self.wake.clear()
+                blk = rd.read(secs=0.01, timeout=0.5, max_frames=8192)
+            except Exception as e:              # flux commun illisible : nouvel essai, la page continue
+                print("Écoute :", e, flush=True)
+                rd.close()
+                rd = None
+                time.sleep(1.0)
+                continue
+            if blk is None or blk.channels != 2 or blk.rate not in self.RATES:
+                continue
+            sr = self.RATES.index(blk.rate)
+            for bits in rest:
+                if bits not in subs.values():
+                    rest[bits] = b""            # plus d'auditeur à ce format : rien de périmé pour le suivant
+            for bits in set(subs.values()):
+                fb = 2 * bits // 8
+                fpp = min(256, 1436 // fb)
+                # paquets pleins (comme ceux du flux VBAN) ; le reste attend le bloc suivant (<= 2,7 ms à 96 kHz)
+                pcm = (b"" if blk.disc else rest[bits]) + bus.convert(blk.data, bits)
+                full = len(pcm) // (fpp * fb) * fpp
+                rest[bits] = pcm[full * fb:]
+                pkts = []
+                for o in range(0, full, fpp):
+                    pkts.append(b"VBAN" + bytes((sr, fpp - 1, 1, 1 if bits == 16 else 2)) + b"AudioPiTx".ljust(16, b"\0")
+                                + (nu[bits] & 0xFFFFFFFF).to_bytes(4, "little") + pcm[o * fb:(o + fpp) * fb])
+                    nu[bits] += 1
+                for q, b in subs.items():
+                    if b != bits:
+                        continue
+                    for pk in pkts:
+                        try:
+                            q.put_nowait(pk)
+                        except queue.Full:      # navigateur trop lent : paquet perdu pour lui seul
+                            break
 
-    def subscribe(self):
+    def subscribe(self, bits=24):
         q = queue.Queue(maxsize=800)            # ~2 s de paquets à 96 kHz
         with self.lock:
-            self.subs.add(q)
-        self.wake.set()                         # annonce immédiate : le son arrive en < 0,2 s
+            self.subs[q] = 16 if bits == 16 else 24
+        self.wake.set()                         # lecture immédiate : le son arrive en < 0,1 s
         return q
 
     def unsubscribe(self, q):
         with self.lock:
-            self.subs.discard(q)
-        self.wake.set()
+            self.subs.pop(q, None)
 
     def listeners(self):
         with self.lock:
             return len(self.subs)
 
     def close(self):
-        try:
-            os.unlink(MONITOR)
-        except OSError:
-            pass
+        pass
 
 
 MONITOR_HUB = None
@@ -512,15 +529,41 @@ MONITOR_HUB = None
 
 # ---------------------------------------------------------------- Mesures
 
-def read_level():
-    """Dernier relevé de audiopitx-emitter, ou None s'il est absent ou périmé (émetteur arrêté)."""
+def vban_status():
+    """État publié par le service VBAN (format transmis, compteurs), ou None s'il est arrêté."""
+    try:
+        d = json.loads(read_shared(VB_STATUS, 4096))
+    except ValueError:
+        return None
+    if not isinstance(d, dict) or time.time() - d.get("t", 0) > 2.5:
+        return None
+    return d
+
+
+def read_level(vban=True):
+    """Dernier relevé du moteur audio, ou None s'il est absent ou périmé (moteur arrêté). rate, bits, ch : format
+    du flux commun. vban : compteurs du flux VBAN ajoutés (pk, err, drop, vban), comme avant la séparation."""
     try:
         d = json.loads(read_shared(LEVEL))
     except ValueError:
         return None
     if not isinstance(d, dict) or time.time() - d.get("t", 0) > 2.5:
         return None
+    if vban:
+        vb = vban_status() or {}
+        d.update(vban=1 if vb else 0, pk=vb.get("pk", 0), err=vb.get("err", 0), drop=vb.get("drop", 0))
     return d
+
+
+def vban_apply(restart=False):
+    """Service VBAN en marche si VBAN_ENABLED vaut 1 (réglage enregistré), arrêté sinon ; restart : réglages
+    relus. Le moteur et les autres flux ne sont pas touchés."""
+    if read_conf().get("VBAN_ENABLED", "1") != "0":
+        run("systemctl", "enable", VB_SERVICE)
+        run("systemctl", "restart" if restart else "start", VB_SERVICE)
+        return True
+    run("systemctl", "disable", "--now", VB_SERVICE)
+    return False
 
 
 def proc_ticks(pid):
@@ -611,29 +654,34 @@ def host_info():
                 load=read_file("/proc/loadavg").split()[:3], temp_c=temp, sd=sd_writes(), usb=storage.info())
 
 
-_rates = {"t": None, "pk": None, "ticks": None, "pid": None, "pps": None, "cpu": None}
+_rates = {"t": None, "pk": None, "ticks": {}, "pps": None, "cpu": {}}
 _rates_lock = threading.Lock()
 
 
 def status():
     allsvc = services()
     svc = {k: v for k, v in allsvc[SERVICE].items() if k != "UnitFileState"}
-    lv = read_level()
-    pid = int(svc.get("MainPID") or 0)
+    vsvc = allsvc[VB_SERVICE]
+    lv = read_level(vban=False)
+    vb = vban_status()
+    pids = {"engine": int(svc.get("MainPID") or 0), "vban": int(vsvc.get("MainPID") or 0)}
     now = time.monotonic()
     with _rates_lock:                       # débit et CPU mesurés sur au moins 1 s
         r = _rates
         if r["t"] is None or now - r["t"] >= 1.0:
-            pk = lv["pk"] if lv else None
-            ticks = proc_ticks(pid) if pid else None
+            pk = vb["pk"] if vb else None
+            ticks = {k: (p, proc_ticks(p)) for k, p in pids.items() if p}
             if r["t"] is not None:
                 dt = now - r["t"]
                 r["pps"] = (round((pk - r["pk"]) / dt, 1)
                             if pk is not None and r["pk"] is not None and pk >= r["pk"] else None)
-                r["cpu"] = (round((ticks - r["ticks"]) / CLK_TCK / dt * 100, 1)
-                            if ticks is not None and r["ticks"] is not None and pid == r["pid"] else None)
-            r.update(t=now, pk=pk, ticks=ticks, pid=pid)
-        pps, cpu = r["pps"], r["cpu"]
+                r["cpu"] = {k: round((t - r["ticks"][k][1]) / CLK_TCK / dt * 100, 1) for k, (p, t) in ticks.items()
+                            if t is not None and k in r["ticks"] and r["ticks"][k][0] == p
+                            and r["ticks"][k][1] is not None}
+            r.update(t=now, pk=pk, ticks=ticks)
+        pps, cpus = r["pps"], dict(r["cpu"])
+    # CPU du moteur et du flux VBAN ensemble : comparable à l'ancien émetteur, qui faisait les deux
+    cpu = round(sum(cpus.values()), 1) if "engine" in cpus else None
     host = host_info()
     since = None
     try:
@@ -644,19 +692,32 @@ def status():
         pass
     emitter = None
     if lv:
-        emitter = {k: lv.get(k) for k in ("version", "rate", "bits", "ch", "fpp", "period", "buffer", "fmt",
-                                          "pk", "err", "drop", "xrun", "stall", "eq_src", "vban", "mclk", "adc",
-                                          "lr_fix", "lr_switches")}
-        emitter["expected_pps"] = round(lv["rate"] / lv["fpp"], 1) if lv.get("fpp") else None
-        emitter["packet_bytes"] = 28 + lv["fpp"] * lv["ch"] * lv["bits"] // 8
+        # Moteur (source, flux commun) et flux VBAN réunis sous « emitter », comme avant la séparation (page,
+        # appli Companion) : bits, ch, fpp, compteurs = flux VBAN ; bus_bits, bus_ch = flux commun
+        conf = read_conf()
+        emitter = {k: lv.get(k) for k in ("version", "rate", "period", "buffer", "fmt", "xrun", "stall", "eq_src",
+                                          "mclk", "adc", "lr_fix", "lr_switches", "bus", "frames")}
+        emitter.update(bus_bits=lv.get("bits"), bus_ch=lv.get("ch"), vban=1 if vb else 0,
+                       vban_version=vb.get("version") if vb else None)
+        bits = vb.get("bits") if vb else (24 if conf.get("VBAN_FORMAT") == "24I" else 16)
+        ch = vb.get("ch") if vb else (1 if conf.get("VBAN_CHANNELS") == "1" else 2)
+        fpp = vb.get("fpp") if vb else min(256, 1436 // (ch * bits // 8))
+        emitter.update(bits=bits, ch=ch, fpp=fpp, pk=vb.get("pk", 0) if vb else 0, err=vb.get("err", 0) if vb else 0,
+                       drop=vb.get("drop", 0) if vb else 0, lost=vb.get("lost", 0) if vb else 0,
+                       resolved=vb.get("resolved") if vb else None)
+        emitter["expected_pps"] = round(lv["rate"] / fpp, 1) if fpp and lv.get("rate") else None
+        emitter["packet_bytes"] = 28 + fpp * ch * bits // 8
     return {
         "version": VERSION,
         "release": RELEASE,
         "service": svc,
+        "vban_service": {k: v for k, v in vsvc.items() if k in ("ActiveState", "SubState", "UnitFileState",
+                                                                "NRestarts")},
         "since_s": since,
         "emitter": emitter,
         "pps": pps,
         "cpu": cpu,
+        "cpu_detail": cpus,
         "udp_sndbuf_errors": udp_sndbuf_errors(),
         "listeners": MONITOR_HUB.listeners() if MONITOR_HUB else 0,
         "sendspin": sendspin_info(allsvc[SS_SERVICE]),
@@ -668,7 +729,8 @@ def status():
         "cards": read_file("/proc/asound/cards"),
         "devices": cached("devices", 60, lambda: [l for l in run("arecord", "-L").splitlines()
                                                   if re.match(r"^(plug)?hw:", l)]),
-        "log": cached("log", 3, lambda: run("journalctl", "-u", SERVICE, "-n", "30", "--no-pager", "-o", "short-iso")),
+        "log": cached("log", 3, lambda: run("journalctl", "-u", SERVICE, "-u", VB_SERVICE, "-n", "30", "--no-pager",
+                                            "-o", "short-iso")),
     }
 
 
@@ -785,7 +847,7 @@ class H(BaseHTTPRequestHandler):
         elif path == "/api/level":
             self.stream_level()
         elif path == "/api/listen":
-            self.stream_audio()
+            self.stream_audio(16 if query.get("bits") == "16" else 24)
         elif path == "/api/plugins":
             try:
                 self.send(200, plugins.listing_for_plugins() if self.plugin_api else plugins.listing())
@@ -842,7 +904,7 @@ class H(BaseHTTPRequestHandler):
             while True:
                 if bands and time.monotonic() - flag_t >= 1:
                     flag_t = time.monotonic()
-                    try:                    # l'émetteur ne calcule les niveaux par bande que si ce fichier est récent
+                    try:                    # le moteur ne calcule les niveaux par bande que si ce fichier est récent
                         with open(BANDS_FLAG, "w"):
                             pass
                         os.utime(BANDS_FLAG)
@@ -850,7 +912,7 @@ class H(BaseHTTPRequestHandler):
                         pass
                 lv = read_level()
                 msg = json.dumps(lv, separators=(",", ":")) if lv else \
-                    '{"ok":false,"error":"Aucune mesure : émetteur arrêté ou en démarrage"}'
+                    '{"ok":false,"error":"Aucune mesure : moteur audio arrêté ou en démarrage"}'
                 now = time.monotonic()
                 if msg != last or now - last_t > 5:
                     self.wfile.write(b"data: " + msg.encode() + b"\n\n")
@@ -860,21 +922,21 @@ class H(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError, OSError):
             pass
 
-    def stream_audio(self):
-        """Flux VBAN brut (paquets mis bout à bout) pour l'écoute dans le navigateur."""
+    def stream_audio(self, bits=24):
+        """Flux VBAN brut (paquets mis bout à bout) pour l'écoute dans le navigateur et l'appli : flux audio
+        commun remis en paquets VBAN, stéréo, 24 bits (ou 16 bits : ?bits=16)."""
         self.send_response(200)
         self.send_header("Content-Type", "application/octet-stream")
         self.send_header("Cache-Control", "no-store")
         self.send_header("Connection", "close")
         self.end_headers()
         self.close_connection = True
-        q = MONITOR_HUB.subscribe()
+        q = MONITOR_HUB.subscribe(bits)
         try:
             while True:
                 try:
-                    chunk = [q.get(timeout=1.0)]
-                    time.sleep(0.01)            # laisse arriver ~4 paquets : un envoi par lot, moins de CPU
-                except queue.Empty:             # émetteur arrêté : garde la connexion vivante
+                    chunk = [q.get(timeout=1.0)]   # les paquets d'un bloc de 10 ms arrivent ensemble
+                except queue.Empty:             # moteur arrêté : garde la connexion vivante
                     chunk = [Monitor.KEEPALIVE]
                 while len(chunk) < 64:          # regroupe les paquets en attente
                     try:
@@ -925,8 +987,15 @@ class H(BaseHTTPRequestHandler):
             if errors:
                 return self.send(400, {"error": "Valeurs invalides : " + ", ".join(errors)})
             write_conf(new)
-            run("systemctl", "restart", SERVICE)
-            return self.send(200, {"ok": True})
+            # chacun son service : la source audio redémarre le moteur (coupure d'une à deux secondes pour tous les
+            # flux, qui le reprennent seuls) ; les réglages VBAN ne redémarrent que le flux VBAN
+            engine = any(k in ENGINE_KEYS for k in new)
+            vban = any(k not in ENGINE_KEYS for k in new)
+            if engine:
+                run("systemctl", "restart", SERVICE)
+            if vban:
+                run("systemctl", "try-restart", VB_SERVICE)
+            return self.send(200, {"ok": True, "restarted": [u for u, f in ((SERVICE, engine), (VB_SERVICE, vban)) if f]})
 
         if self.path == "/api/eq":
             with EQ_LOCK:                   # page, appli et plugins à la fois : aucun changement perdu
@@ -937,14 +1006,14 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, eq)
 
         if self.path == "/api/vban":
-            # Marche / arrêt du flux VBAN sans redémarrer l'émetteur : enregistré (prochain démarrage) et
-            # transmis en direct (relu par audiopitx-emitter en moins de 100 ms)
+            # Marche / arrêt du flux VBAN : son service démarre ou s'arrête (enregistré pour le prochain démarrage) ;
+            # le moteur, l'écoute et les autres flux continuent
             on = body.get("enabled")
             if on not in (0, 1, True, False, "0", "1"):
                 return self.send(400, {"error": "enabled : 0 ou 1"})
             v = "1" if str(int(on)) == "1" else "0"
             write_conf({"VBAN_ENABLED": v})
-            write_atomic(VBAN_LIVE, v + "\n")
+            vban_apply()
             return self.send(200, {"ok": True, "enabled": v == "1"})
 
         if self.path == "/api/service":

@@ -1,8 +1,13 @@
 /*
- * audiopitx-emitter : émetteur VBAN pour Raspberry Pi + ADC I2S, avec égaliseur.
+ * audiopitx-engine : moteur audio d'AudioPiTx (Raspberry Pi + ADC I2S), indépendant des protocoles.
  *
- *   ADC (ALSA, S32) -> gain d'entrée -> égaliseur paramétrique 4 bandes + gain général (ou bypass)
- *                   -> égaliseur graphique 10 bandes (plugin, ou bypass) -> paquets VBAN/UDP
+ *   ADC (ALSA, S32) -> trame I2S recalée -> gain d'entrée -> égaliseur paramétrique 4 bandes + gain général
+ *                   (ou bypass) -> égaliseur graphique 10 bandes (plugin, ou bypass) -> flux audio commun
+ *
+ * Le flux commun (audiobus.h) est un anneau en mémoire partagée, /run/audiopitx/audio : stéréo, 24 bits utiles
+ * dans des entiers 32 bits, horodaté. Le moteur l'écrit une seule fois ; VBAN (audiopitx-vban), Sendspin, DLNA,
+ * Snapcast, l'écoute de la page web et les plugins le lisent chacun de leur côté, à leur rythme, et le
+ * convertissent dans leur format. Le moteur n'envoie rien sur le réseau.
  *
  * - Gain d'entrée (-24 à +12 dB) : appliqué avant les vumètres d'entrée et l'égaliseur, même en bypass ; il
  *   rattrape une source trop faible (les cartes ADC n'ont pas de réglage de gain). Le voyant de saturation de
@@ -18,25 +23,21 @@
  *   égaliseurs marchent ensemble ou séparément.
  * - Niveau de la sortie dans chaque bande des deux égaliseurs (indicateurs), calculé seulement tant qu'une
  *   page l'affiche (fichier témoin rafraîchi par la page web).
- * - Les deux égaliseurs en bypass, gain d'entrée nul : le signal est transmis tel quel, au bit près (stéréo).
+ * - Les deux égaliseurs en bypass, gain d'entrée nul : les 24 bits de la carte passent tels quels, au bit près.
+ *   Sinon, le résultat (calculé en double) est arrondi à 24 bits.
  * - Trame I2S décalée d'un échantillon par le contrôleur du Pi (voies inversées, droite en avance) : reconnue sur
  *   le signal et corrigée avant tout traitement (voir « Trame I2S décalée »).
- * - Écoute depuis la page web, ponts Sendspin, DLNA et Snapcast : tant qu'un fichier « moniteur » (tmpfs) est
- *   rafraîchi, une copie de chaque paquet part aussi vers le port local qu'il indique.
  * - Publie 20 fois par seconde les niveaux d'entrée et de sortie et ses compteurs dans un
  *   petit fichier JSON (tmpfs) lu par la page web : plus besoin d'un second lecteur audio.
  *
- * Compilation : gcc -O2 -Wall -o audiopitx-emitter audiopitx_emitter.c -lasound -lm
+ * Compilation : gcc -O2 -Wall -o audiopitx-engine audiopitx_engine.c -lasound -lm
  */
 #define _GNU_SOURCE
 #include <alsa/asoundlib.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <getopt.h>
-#include <glob.h>
 #include <math.h>
-#include <netdb.h>
-#include <netinet/in.h>
 #include <signal.h>
 #include <stdarg.h>
 #include <stdint.h>
@@ -44,22 +45,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
-#include <sys/socket.h>
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
 
-#define VERSION          "1.14"
-#define VBAN_HEADER      28
-#define VBAN_MAX_PACKET  1464
-#define VBAN_MAX_DATA    (VBAN_MAX_PACKET - VBAN_HEADER)
-#define VBAN_MAX_SAMPLES 256
+#include "audiobus.h"
 
-static const long SR_LIST[] = {
-    6000, 12000, 24000, 48000, 96000, 192000, 384000,
-    8000, 16000, 32000, 64000, 128000, 256000, 512000,
-    11025, 22050, 44100, 88200, 176400, 352800, 705600
-};
+#define VERSION          "2.0"
 
 static volatile sig_atomic_t running = 1;
 static void on_signal(int s) { (void)s; running = 0; }
@@ -384,11 +376,12 @@ static double to_db(double x) { return x > 1e-6 ? 20.0 * log10(x) : -120.0; }
 
 /* ------------------------------------------------------------------ Traitement */
 
-/* Traite n trames stéréo (entiers 32 bits normalisés) et écrit la charge utile VBAN. */
-#define BLOCK VBAN_MAX_SAMPLES
+/* Traite n trames stéréo (entiers 32 bits normalisés) et écrit le flux commun : stéréo, entiers 32 bits à
+ * 24 bits utiles (octet de poids faible nul). */
+#define BLOCK 256
 
 /* Traite au plus BLOCK trames, par étapes : chaque filtre passe sur tout le bloc. */
-static void process_block(dsp_t *d, meters_t *m, const int32_t *in, int n, uint8_t *out, int out_ch, int bits)
+static void process_block(dsp_t *d, meters_t *m, const int32_t *in, int n, int32_t *out)
 {
     const double tau = 0.010 * d->fs;                /* lissage des réglages : ~10 ms */
     const double k = 1.0 - exp(-n / tau);
@@ -436,7 +429,7 @@ static void process_block(dsp_t *d, meters_t *m, const int32_t *in, int n, uint8
         memset(d->gst, 0, sizeof d->gst);
     }
     /* les deux égaliseurs en bypass (ou le graphique à plat), gain d'entrée nul : copie au bit près */
-    exact = m0 == 0.0 && m1 == 0.0 && gn == 0 && out_ch == 2 && i0 == 1.0 && i1 == 1.0;
+    exact = m0 == 0.0 && m1 == 0.0 && gn == 0 && i0 == 1.0 && i1 == 1.0;
 
     /* 1. gain d'entrée et vumètres d'entrée ; xb : signal sec, yb : copie filtrée par le paramétrique.
      * Les filtres tournent aussi en bypass : leur état reste chaud pour le retour. */
@@ -489,29 +482,19 @@ static void process_block(dsp_t *d, meters_t *m, const int32_t *in, int n, uint8
             }
         }
     }
-    /* 5. mono éventuel, vumètres de sortie, charge utile VBAN */
+    /* 5. vumètres de sortie, flux commun (24 bits utiles : chaque protocole en tire 16 ou 24 bits en
+     *    gardant les bits de poids fort, sans nouvel arrondi) */
     for (i = 0; i < n; i++) {
-        double y[2] = { yb[0][i], yb[1][i] };
-        if (out_ch == 1)
-            y[0] = y[1] = 0.5 * (y[0] + y[1]);
         for (ch = 0; ch < 2; ch++) {
-            double ay = fabs(y[ch]);
+            double y = yb[ch][i], ay = fabs(y);
             meter_t *mo = &m->out[ch];
             if (ay > mo->peak) mo->peak = ay;
-            mo->sum += y[ch] * y[ch];
+            mo->sum += y * y;
             if (ay >= 0.99999) mo->clip = 1;
-        }
-        for (ch = 0; ch < out_ch; ch++) {
-            int32_t v;
-            if (bits == 24) {
-                if (exact) v = in[2 * i + ch] >> 8;
-                else v = (int32_t)lrint(clampd(y[ch] * 8388608.0, -8388608.0, 8388607.0));
-                *out++ = v & 0xFF; *out++ = (v >> 8) & 0xFF; *out++ = (v >> 16) & 0xFF;
-            } else {
-                if (exact) v = in[2 * i + ch] >> 16;
-                else v = (int32_t)lrint(clampd(y[ch] * 32768.0, -32768.0, 32767.0));
-                *out++ = v & 0xFF; *out++ = (v >> 8) & 0xFF;
-            }
+            if (exact)
+                out[2 * i + ch] = (int32_t)((uint32_t)in[2 * i + ch] & 0xFFFFFF00u);
+            else
+                out[2 * i + ch] = (int32_t)((uint32_t)(int32_t)lrint(clampd(y * 8388608.0, -8388608.0, 8388607.0)) << 8);
         }
     }
     d->gain_lin = g1;
@@ -521,13 +504,13 @@ static void process_block(dsp_t *d, meters_t *m, const int32_t *in, int n, uint8
     m->frames += n;
 }
 
-static void process(dsp_t *d, meters_t *m, const int32_t *in, int n, uint8_t *out, int out_ch, int bits)
+static void process(dsp_t *d, meters_t *m, const int32_t *in, int n, int32_t *out)
 {
     while (n > 0) {
         int k = n > BLOCK ? BLOCK : n;
-        process_block(d, m, in, k, out, out_ch, bits);
+        process_block(d, m, in, k, out);
         in += 2 * k;
-        out += k * out_ch * (bits / 8);
+        out += 2 * k;
         n -= k;
     }
 }
@@ -780,16 +763,17 @@ static int write_atomic(const char *path, const char *txt, size_t len)
 }
 
 typedef struct {
-    unsigned long packets, send_err, xruns, drops;   /* drops : paquets VBAN abandonnés, réseau saturé */
-    int stall, vban;                                 /* vban : 1 = paquets envoyés à Music Assistant */
+    unsigned long xruns;
+    int stall;
     const char *eq_src;
     int mclk, adc;                                   /* SCKI fournie par le Pi (GPIO4) ; carte : 0 inconnue, 1 à quartz, 2 sans */
     int lr_fix;                                      /* trame I2S décalée, corrigée en ce moment */
     unsigned long lr_switches;                       /* changements d'état de la correction */
+    const char *bus;                                 /* flux commun */
+    uint32_t frames;                                 /* trames écrites dans le flux commun */
 } stats_t;
 
-static void write_levels(const char *path, meters_t *m, const dsp_t *d, const stats_t *s,
-                         unsigned rate, int bits, int out_ch, int fpp,
+static void write_levels(const char *path, meters_t *m, const dsp_t *d, const stats_t *s, unsigned rate,
                          snd_pcm_uframes_t period, snd_pcm_uframes_t buffer, snd_pcm_format_t fmt)
 {
     char buf[3200], eqs[1280], bands[256], pbands[96];
@@ -840,14 +824,16 @@ static void write_levels(const char *path, meters_t *m, const dsp_t *d, const st
             v[io][ch][1] = s->stall || !m->frames ? -120.0 : to_db(sqrt(mt->sum / m->frames));
         }
     clock_gettime(CLOCK_REALTIME, &ts);
+    /* rate, bits, ch : format du flux commun (celui que reçoivent les protocoles et les plugins) */
     n = snprintf(buf, sizeof buf,
-        "{\"t\":%.3f,\"pid\":%d,\"version\":\"" VERSION "\",\"rate\":%u,\"bits\":%d,\"ch\":%d,\"fpp\":%d,"
-        "\"period\":%lu,\"buffer\":%lu,\"fmt\":\"%s\",\"pk\":%lu,\"err\":%lu,\"drop\":%lu,\"xrun\":%lu,\"stall\":%d,\"mix\":%.3f,"
-        "\"vban\":%d,\"mclk\":%d,\"adc\":%d,\"lr_fix\":%d,\"lr_switches\":%lu,\"eq_src\":\"%s\",\"eq\":%s,\"gmix\":%.3f,\"bands\":%s,\"pbands\":%s,"
+        "{\"t\":%.3f,\"pid\":%d,\"version\":\"" VERSION "\",\"engine\":1,\"rate\":%u,\"bits\":%d,\"ch\":2,"
+        "\"bus\":\"%s\",\"frames\":%lu,"
+        "\"period\":%lu,\"buffer\":%lu,\"fmt\":\"%s\",\"xrun\":%lu,\"stall\":%d,\"mix\":%.3f,"
+        "\"mclk\":%d,\"adc\":%d,\"lr_fix\":%d,\"lr_switches\":%lu,\"eq_src\":\"%s\",\"eq\":%s,\"gmix\":%.3f,\"bands\":%s,\"pbands\":%s,"
         "\"in\":[[%.1f,%.1f,%d],[%.1f,%.1f,%d]],\"out\":[[%.1f,%.1f,%d],[%.1f,%.1f,%d]]}\n",
-        ts.tv_sec + ts.tv_nsec / 1e9, (int)getpid(), rate, bits, out_ch, fpp,
+        ts.tv_sec + ts.tv_nsec / 1e9, (int)getpid(), rate, BUS_VALID_BITS, s->bus, (unsigned long)s->frames,
         (unsigned long)period, (unsigned long)buffer, snd_pcm_format_name(fmt),
-        s->packets, s->send_err, s->drops, s->xruns, s->stall, d->mix, s->vban, s->mclk, s->adc, s->lr_fix, s->lr_switches, s->eq_src, eqs, d->gmix, bands, pbands,
+        s->xruns, s->stall, d->mix, s->mclk, s->adc, s->lr_fix, s->lr_switches, s->eq_src, eqs, d->gmix, bands, pbands,
         v[0][0][0], v[0][0][1], m->in[0].clip, v[0][1][0], v[0][1][1], m->in[1].clip,
         v[1][0][0], v[1][0][1], m->out[0].clip, v[1][1][0], v[1][1][1], m->out[1].clip);
     if (n > 0 && n < (int)sizeof buf)
@@ -894,125 +880,6 @@ static int eq_poll(eqwatch_t *w, const char *live, const char *saved, double fs,
     *e = ne;
     *src = which == 1 ? "live" : which == 2 ? "saved" : "default";
     return 1;
-}
-
-/* Marche / arrêt du flux VBAN en direct (page web) : le fichier contient 0 ou 1 et n'est relu que s'il change.
- * Arrêté, l'émetteur continue de capturer et d'égaliser : écoute, Sendspin, DLNA, Snapcast et plugins ne sont pas
- * coupés. */
-typedef struct { struct timespec mt; ino_t ino; int seen; } fwatch_t;
-
-static int vban_poll(fwatch_t *w, const char *path, int *on)
-{
-    struct stat st;
-    FILE *f;
-    int c;
-
-    if (stat(path, &st) != 0) {
-        w->seen = 0;
-        return 0;
-    }
-    if (w->seen && st.st_ino == w->ino && st.st_mtim.tv_sec == w->mt.tv_sec && st.st_mtim.tv_nsec == w->mt.tv_nsec)
-        return 0;
-    w->seen = 1;
-    w->ino = st.st_ino;
-    w->mt = st.st_mtim;
-    if (!(f = fopen(path, "r")))
-        return 0;
-    c = fgetc(f);
-    fclose(f);
-    if ((c != '0' && c != '1') || (c == '1') == *on)
-        return 0;
-    *on = c == '1';
-    return 1;
-}
-
-/* Copies locales du flux : écoute depuis la page web, ponts Sendspin, DLNA et Snapcast, plugins. Chaque
- * demandeur écrit dans son fichier (tmpfs) le port UDP local où il attend une copie des paquets, et le rafraîchit
- * chaque seconde tant qu'il en a besoin. Fichier absent ou plus vieux que 3 s : plus de copie.
- * Les fichiers des plugins (/run/audiopitx-plugin-ID/monitor) sont découverts toutes les 0,5 s. Ces fichiers
- * viennent de services sans droits : lus seulement s'ils sont ordinaires (ni lien, ni tube nommé, dont
- * l'ouverture bloquerait l'émetteur). */
-#define MAX_MONITORS 6
-#define SNAPCAST_MONITOR "/run/audiopitx-snapcast/monitor"   /* dossier propre au service Snapcast */
-#define VBAN_LIVE RUN_DIR "/vban"
-#define MAX_PLUGIN_MONITORS 8
-#define PLUGIN_MONITORS "/run/audiopitx-plugin-*/monitor"   /* dossier propre à chaque plugin */
-typedef struct { const char *path; int sock, port, dyn; struct sockaddr_in addr; } monitor_t;
-
-static void monitor_poll(monitor_t *m)
-{
-    const char *path = m->path;
-    struct stat st;
-    int port = 0, fd;
-    char buf[16];
-    ssize_t n;
-    if (lstat(path, &st) == 0 && S_ISREG(st.st_mode) && time(NULL) - st.st_mtime < 3
-            && (fd = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)) >= 0) {
-        if (fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && (n = read(fd, buf, sizeof buf - 1)) > 0) {
-            buf[n] = 0;
-            if (sscanf(buf, "%d", &port) != 1 || port < 1 || port > 65535)
-                port = 0;
-        }
-        close(fd);
-    }
-    if (port == m->port)
-        return;
-    if (!port && m->sock >= 0 && m->dyn) {          /* plugin parti : emplacement libéré après ce message */
-        close(m->sock);
-        m->sock = -1;
-    }
-    if (port && m->sock < 0)
-        m->sock = socket(AF_INET, SOCK_DGRAM, 0);
-    if (port && m->sock < 0)
-        port = 0;
-    m->port = port;
-    memset(&m->addr, 0, sizeof m->addr);
-    m->addr.sin_family = AF_INET;
-    m->addr.sin_port = htons((uint16_t)port);
-    m->addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    if (port)
-        logmsg("Copie du flux vers le port local %d (%s)", port, path);
-    else
-        logmsg("Copie du flux terminée (%s)", path);
-}
-
-/* Nouveaux fichiers de plugins : chacun prend un emplacement libre (path == NULL). */
-static void monitor_scan(monitor_t *dyn, int n, const char *pattern)
-{
-    glob_t g;
-    size_t i;
-    int k, have;
-
-    if (glob(pattern, GLOB_NOSORT, NULL, &g) != 0) {
-        globfree(&g);
-        return;
-    }
-    for (i = 0; i < g.gl_pathc; i++) {
-        for (have = 0, k = 0; k < n && !have; k++)
-            have = dyn[k].path && !strcmp(dyn[k].path, g.gl_pathv[i]);
-        for (k = 0; k < n && !have; k++)
-            if (!dyn[k].path && (dyn[k].path = strdup(g.gl_pathv[i])) != NULL) {
-                dyn[k].port = 0;
-                dyn[k].sock = -1;
-                have = 1;
-            }
-    }
-    globfree(&g);
-}
-
-/* Relit chaque demande ; un emplacement de plugin sans copie en cours est libéré (fichier périmé ou effacé). */
-static void monitors_poll(monitor_t *mon, int n)
-{
-    int m;
-    for (m = 0; m < n; m++) {
-        if (!mon[m].path)
-            continue;
-        monitor_poll(&mon[m]);
-        if (mon[m].dyn && !mon[m].port) {
-            free((char *)mon[m].path);
-            mon[m].path = NULL;
-        }
-    }
 }
 
 /* ------------------------------------------------------------------ Horloge SCKI (carte sans quartz) */
@@ -1145,7 +1012,7 @@ static snd_pcm_t *reopen_capture(snd_pcm_t *pcm, const char *dev, unsigned rate,
     snd_pcm_close(pcm);
     pcm = open_capture(dev, rate, bufsize, persize, &f, &p, &b);
     if (pcm && (f != fmt || p != period || b != buffer)) {
-        logmsg("%s : réglages changés à la réouverture : redémarrage de l'émetteur", dev);
+        logmsg("%s : réglages changés à la réouverture : redémarrage du moteur", dev);
         snd_pcm_close(pcm);
         pcm = NULL;
     }
@@ -1156,115 +1023,71 @@ static snd_pcm_t *reopen_capture(snd_pcm_t *pcm, const char *dev, unsigned rate,
 
 static void usage(void)
 {
-    printf("audiopitx-emitter " VERSION " : émetteur VBAN avec égaliseur\n\n"
-           "  -i IP       destination (obligatoire)\n"
-           "  -p PORT     port UDP (6980)\n"
-           "  -s NOM      nom du flux, 16 caractères max (obligatoire)\n"
+    printf("audiopitx-engine " VERSION " : moteur audio d'AudioPiTx (capture, gain, égaliseurs -> flux commun)\n\n"
            "  -d DEV      périphérique ALSA de capture (hw:CARD=I2SADC,DEV=0)\n"
            "  -r HZ       fréquence (48000)\n"
-           "  -n 1|2      canaux transmis (2)\n"
-           "  -f 16I|24I  format transmis (16I)\n"
            "  -x TRAMES   tampon ALSA en trames (1024) : marge contre les débordements\n"
            "  -P TRAMES   période ALSA en trames, lue à chaque réveil (0 = auto : 256, au plus tampon / 2) ;\n"
            "              plus petite = moins de retard à la capture\n"
+           "  -B FICHIER  flux audio commun, lu par les protocoles et les plugins (" BUS_PATH ")\n"
            "  -e FICHIER  réglage d'égaliseur en direct (" RUN_DIR "/eq)\n"
            "  -E FICHIER  réglage d'égaliseur enregistré (/etc/default/audiopitx-eq)\n"
            "  -L FICHIER  niveaux et compteurs, JSON (/dev/shm/audiopitx-level)\n"
-           "  -M FICHIER  demande de copie locale du flux, répétable\n"
-           "              (" RUN_DIR "/monitor : page web, /dev/shm/audiopitx-monitor-sendspin : Sendspin,\n"
-           "               /dev/shm/audiopitx-monitor-dlna : DLNA, " SNAPCAST_MONITOR " : Snapcast)\n"
-           "  -V 0|1      flux VBAN arrêté (0) ou en marche (1, défaut) au démarrage ; ensuite, marche / arrêt\n"
-           "              en direct par le fichier " VBAN_LIVE " (0 ou 1, écrit par la page web)\n"
-           "  -G MOTIF    demandes des plugins, découvertes au fil de l'eau (" PLUGIN_MONITORS ") ;\n"
-           "              « - » : aucune\n"
            "  -k auto|0|1 carte ADC : auto (défaut) = détectée ; 0 = à quartz (elle fournit ses horloges) ;\n"
            "              1 = sans quartz (PCM1802 en maître 256 fs) : horloge système SCKI = 256 x fréquence\n"
-           "              fournie par le Pi sur GPIO4 (GPCLK0, broche 7) ; Pi 2, 3 et 4\n");
+           "              fournie par le Pi sur GPIO4 (GPCLK0, broche 7) ; Pi 2, 3 et 4\n\n"
+           "Le moteur n'envoie rien sur le réseau : VBAN est le service audiopitx-vban, qui lit le flux commun\n"
+           "comme Sendspin, DLNA, Snapcast, l'écoute et les plugins.\n");
 }
 
 int main(int argc, char **argv)
 {
-    const char *ip = NULL, *stream = NULL, *dev = "hw:CARD=I2SADC,DEV=0";
+    const char *dev = "hw:CARD=I2SADC,DEV=0", *bus_path = BUS_PATH;
     const char *eq_live = RUN_DIR "/eq", *eq_saved = "/etc/default/audiopitx-eq", *lvl = "/dev/shm/audiopitx-level";
-    const char *port = "6980", *plugin_glob = PLUGIN_MONITORS;
     unsigned rate = 48000, bufsize = 1024, persize = 0;
-    int out_ch = 2, bits = 16, mclk = 2, adc = 0, verifying = 0, stall_logged = 0, c, sr_idx = -1, sock, fpp, frame_bytes, pkt_frames = 0;
-    struct addrinfo hints, *ai;
+    int mclk = 2, adc = 0, verifying = 0, stall_logged = 0, c;
     struct sigaction sa;
     snd_pcm_t *pcm;
     snd_pcm_format_t fmt;
     snd_pcm_uframes_t period, buffer;
-    uint8_t pkt[VBAN_MAX_PACKET];
-    uint32_t nu = 0;
     void *raw;
     int32_t *cap;
     dsp_t dsp;
     meters_t meters;
-    stats_t stats = { 0, 0, 0, 0, 0, 1, "default", 0, 0, 0, 0 };
+    stats_t stats = { 0, 0, "default", 0, 0, 0, 0, BUS_PATH, 0 };
     lrfix_t lrz;
-    fwatch_t vwatch;
     eqwatch_t watch;
-    monitor_t mon[MAX_MONITORS + MAX_PLUGIN_MONITORS];
-    int n_mon = 0, n_all, m;
+    bus_t bus;
     eq_t eq;
     long since_eq = 0, level_every, eq_every, scans = 0;
-    unsigned i;
 
     setvbuf(stderr, NULL, _IOLBF, 0);
-    while ((c = getopt(argc, argv, "i:p:s:d:r:n:f:x:P:e:E:L:M:G:V:k:l:b:h")) != -1) {
+    /* i, p, s, n, f, M, G, V, l, b : options de l'ancien émetteur (VBAN), acceptées et sans effet */
+    while ((c = getopt(argc, argv, "d:r:x:P:B:e:E:L:k:i:p:s:n:f:M:G:V:l:b:h")) != -1) {
         switch (c) {
-        case 'i': ip = optarg; break;
-        case 'p': port = optarg; break;
-        case 's': stream = optarg; break;
         case 'd': dev = optarg; break;
         case 'r': rate = (unsigned)atoi(optarg); break;
-        case 'n': out_ch = atoi(optarg) == 1 ? 1 : 2; break;
-        case 'f': bits = !strcmp(optarg, "24I") ? 24 : 16; break;
         case 'x': bufsize = (unsigned)atoi(optarg); break;
         case 'P': persize = (unsigned)atoi(optarg); break;   /* vide ou 0 : automatique */
+        case 'B': bus_path = optarg; break;
         case 'e': eq_live = optarg; break;
         case 'E': eq_saved = optarg; break;
         case 'L': lvl = optarg; break;
-        case 'M':
-            if (n_mon < MAX_MONITORS) mon[n_mon++].path = optarg;
-            break;
-        case 'V': stats.vban = strcmp(optarg, "0") != 0; break;   /* vide : en marche */
         case 'k': mclk = !strcmp(optarg, "0") ? 0 : !strcmp(optarg, "1") ? 1 : 2; break;   /* 2 : détection */
-        case 'G': plugin_glob = strcmp(optarg, "-") ? optarg : NULL; break;
-        case 'l': case 'b': break;                   /* compatibilité avec vban_emitter */
+        case 'i': case 'p': case 's': case 'n': case 'f': case 'M': case 'G': case 'V': case 'l': case 'b': break;
         default: usage(); return 2;
         }
     }
-    if (!ip || !stream || !*stream) {
-        usage();
-        return 2;
-    }
-    if (!n_mon) {
-        mon[n_mon++].path = RUN_DIR "/monitor";
-        mon[n_mon++].path = "/dev/shm/audiopitx-monitor-sendspin";
-        mon[n_mon++].path = "/dev/shm/audiopitx-monitor-dlna";
-        mon[n_mon++].path = SNAPCAST_MONITOR;
-    }
-    n_all = n_mon + (plugin_glob ? MAX_PLUGIN_MONITORS : 0);
-    for (m = 0; m < n_all; m++) {
-        if (m >= n_mon)
-            mon[m].path = NULL;                      /* emplacement de plugin libre */
-        mon[m].dyn = m >= n_mon;
-        mon[m].sock = -1;
-        mon[m].port = 0;
-    }
-    for (i = 0; i < sizeof SR_LIST / sizeof SR_LIST[0]; i++)
-        if (SR_LIST[i] == (long)rate)
-            sr_idx = (int)i;
-    if (sr_idx < 0) {
-        logmsg("Fréquence %u Hz non prévue par VBAN", rate);
+    if (rate < 8000 || rate > 384000) {
+        logmsg("Fréquence %u Hz non prévue", rate);
         return 2;
     }
     if (bufsize < 256) bufsize = 256;
     if (bufsize > 16384) bufsize = 16384;
-    if (!persize) persize = 256;                     /* ~ un paquet VBAN : 2,7 ms à 96 kHz, 5,3 ms à 48 kHz */
+    if (!persize) persize = 256;                     /* 2,7 ms à 96 kHz, 5,3 ms à 48 kHz */
     if (persize < 64) persize = 64;
-    if (persize > bufsize / 2) persize = bufsize / 2;
+    if (persize > bufsize / 2) persize = bufsize / 2;   /* <= 8192 : jamais plus que la garde du flux commun */
+    stats.bus = bus_path;
 
     memset(&sa, 0, sizeof sa);
     sa.sa_handler = on_signal;                       /* sans SA_RESTART : interrompt l'attente ALSA */
@@ -1272,30 +1095,13 @@ int main(int argc, char **argv)
     sigaction(SIGINT, &sa, NULL);
     signal(SIGPIPE, SIG_IGN);
 
-    memset(&hints, 0, sizeof hints);
-    hints.ai_family = AF_INET;
-    hints.ai_socktype = SOCK_DGRAM;
-    /* Destination VBAN. Flux arrêté : une adresse introuvable n'empêche pas les autres flux de tourner
-     * (remise en marche : l'émetteur redémarre pour la chercher de nouveau). */
-    sock = -1;
-    if ((c = getaddrinfo(ip, port, &hints, &ai)) != 0) {
-        logmsg("Adresse %s:%s introuvable : %s", ip, port, gai_strerror(c));
-        if (stats.vban)
-            return 1;
-    } else {
-        sock = socket(ai->ai_family, ai->ai_socktype, ai->ai_protocol);
-        if (sock < 0 || connect(sock, ai->ai_addr, ai->ai_addrlen) < 0) {
-            logmsg("Socket UDP vers %s:%s : %s", ip, port, strerror(errno));
-            if (stats.vban)
-                return 1;
-            if (sock >= 0)
-                close(sock);
-            sock = -1;
-        }
-        freeaddrinfo(ai);
+    /* Flux commun : créé dès le démarrage, « pas d'horloge » tant que la carte ne fournit rien */
+    if (!strncmp(bus_path, RUN_DIR "/", sizeof RUN_DIR))
+        mkdir(RUN_DIR, 0755);
+    if (bus_create(&bus, bus_path, rate, 2) < 0) {
+        logmsg("Flux audio commun %s impossible à créer : %s", bus_path, strerror(errno));
+        return 1;
     }
-    unlink(VBAN_LIVE);                               /* au démarrage, -V (réglage enregistré) fait foi */
-    memset(&vwatch, 0, sizeof vwatch);
 
     /* Carte ADC. mclk : 0 = à quartz, 1 = sans quartz (SCKI fournie par le Pi), 2 = détection : la capture
      * démarre sans horloge ; pas d'échantillon en 1 s : SCKI sur GPIO4 ; des échantillons arrivent alors :
@@ -1305,12 +1111,16 @@ int main(int argc, char **argv)
         char why[160];
         if (mclk_init(rate, why, sizeof why) < 0) {
             logmsg(mclk == 1 ? "Horloge SCKI (carte sans quartz) : %s" : "Détection d'une carte sans quartz impossible : %s ; carte à quartz attendue", why);
-            if (mclk == 1)
+            if (mclk == 1) {
+                bus_close(&bus);
                 return 1;
+            }
             mclk = 0;
         } else if (mclk == 1) {
-            if (mclk_on() < 0)
+            if (mclk_on() < 0) {
+                bus_close(&bus);
                 return 1;
+            }
             adc = 2;
             logmsg("Carte ADC sans quartz (réglage) : horloge SCKI %.4f MHz sur GPIO4, PLLD / %.4f", mclk_hz / 1e6, mclk_div / 4096.0);
         }
@@ -1320,23 +1130,11 @@ int main(int argc, char **argv)
     pcm = open_capture(dev, rate, bufsize, persize, &fmt, &period, &buffer);
     if (!pcm) {
         mclk_off();
+        bus_close(&bus);
         return 1;
     }
     stats.mclk = mclk_running;
     stats.adc = adc;
-
-    frame_bytes = (bits / 8) * out_ch;
-    fpp = VBAN_MAX_DATA / frame_bytes;
-    if (fpp > VBAN_MAX_SAMPLES)
-        fpp = VBAN_MAX_SAMPLES;
-
-    memset(pkt, 0, sizeof pkt);
-    memcpy(pkt, "VBAN", 4);
-    pkt[4] = (uint8_t)sr_idx;                        /* protocole audio (0) | fréquence */
-    pkt[5] = (uint8_t)(fpp - 1);
-    pkt[6] = (uint8_t)(out_ch - 1);
-    pkt[7] = bits == 24 ? 2 : 1;                     /* PCM, entiers 24 ou 16 bits */
-    strncpy((char *)pkt + 8, stream, 16);
 
     memset(&watch, 0, sizeof watch);
     watch.which = -1;                                /* force la première lecture */
@@ -1353,18 +1151,21 @@ int main(int argc, char **argv)
         logmsg("Essai : trame I2S décalée simulée (AUDIOPITX_TEST_SLIP=1)");
     raw = malloc(period * 2 * 4);
     cap = malloc(period * 2 * sizeof(int32_t));
-    if (!raw || !cap)
+    if (!raw || !cap) {
+        snd_pcm_close(pcm);
+        mclk_off();
+        bus_close(&bus);
         return 1;
+    }
 
-    logmsg("audiopitx-emitter " VERSION " : %s %s %u Hz -> %s:%s « %.16s », %d bits, %d canal(aux), "
-           "%d trames/paquet, période %lu, tampon %lu, égaliseur %s (%s)%s",
-           dev, snd_pcm_format_name(fmt), rate, ip, port, stream, bits, out_ch, fpp,
-           (unsigned long)period, (unsigned long)buffer, eq.bypass ? "en bypass" : "actif", stats.eq_src,
-           stats.vban ? "" : ", flux VBAN arrêté");
+    logmsg("audiopitx-engine " VERSION " : %s %s %u Hz -> flux commun %s (stéréo, %d bits), période %lu, tampon %lu, "
+           "égaliseur %s (%s)", dev, snd_pcm_format_name(fmt), rate, bus_path, BUS_VALID_BITS,
+           (unsigned long)period, (unsigned long)buffer, eq.bypass ? "en bypass" : "actif", stats.eq_src);
 
     while (running) {
         snd_pcm_sframes_t got;
         long off = 0;
+        int64_t t_cap;
         int w = snd_pcm_wait(pcm, 1000);
         if (!running)
             break;
@@ -1392,21 +1193,12 @@ int main(int argc, char **argv)
             stats.stall = 1;
             stats.mclk = mclk_running;
             stats.adc = adc;
+            bus_update(&bus, 0, 0, BUS_STALL, acted);   /* lecteurs : moteur en vie, pas de son */
             memset(&meters, 0, sizeof meters);
-            write_levels(lvl, &meters, &dsp, &stats, rate, bits, out_ch, fpp, period, buffer, fmt);
+            write_levels(lvl, &meters, &dsp, &stats, rate, period, buffer, fmt);
             if (eq_poll(&watch, eq_live, eq_saved, rate, &eq, &stats.eq_src))
                 dsp.tgt = eq;
             dsp.bands_on = bands_wanted(BANDS_FLAG);
-            if (plugin_glob)                         /* sans signal : réveil chaque seconde */
-                monitor_scan(mon + n_mon, MAX_PLUGIN_MONITORS, plugin_glob);
-            monitors_poll(mon, n_all);
-            if (vban_poll(&vwatch, VBAN_LIVE, &stats.vban)) {
-                logmsg(stats.vban ? "Flux VBAN remis en marche" : "Flux VBAN arrêté (écoute, Sendspin, DLNA, Snapcast et plugins continuent)");
-                if (stats.vban && sock < 0) {
-                    logmsg("Destination VBAN %s introuvable au démarrage : redémarrage de l'émetteur", ip);
-                    running = 0;
-                }
-            }
             continue;
         }
         got = w < 0 ? w : snd_pcm_readi(pcm, raw, period);
@@ -1420,8 +1212,11 @@ int main(int argc, char **argv)
                 break;
             }
             lr_reset(&lrz);                          /* contrôleur I2S relancé : alignement à revoir */
+            bus_discontinuity(&bus);                 /* son perdu : trou dans le temps pour les lecteurs */
             continue;
         }
+        /* fin de la dernière trame lue : capturée à l'instant (la lecture rend la main dès la période complète) */
+        t_cap = bus_now_ns(CLOCK_MONOTONIC);
         if (mclk == 2 && !mclk_running && (adc != 1 || verifying)) {   /* échantillons sans SCKI : à quartz */
             logmsg("Carte ADC à quartz détectée : elle fournit ses horloges%s", verifying ? " (horloge SCKI arrêtée)" : "");
             adc = 1;
@@ -1432,10 +1227,11 @@ int main(int argc, char **argv)
             if (!(pcm = reopen_capture(pcm, dev, rate, bufsize, persize, fmt, period, buffer)))
                 break;
             lr_reset(&lrz);
+            bus_discontinuity(&bus);
             continue;
         }
         if (stall_logged)
-            logmsg("Échantillons reçus : émission en cours");
+            logmsg("Échantillons reçus : flux audio en cours");
         stall_logged = 0;
         stats.stall = 0;
         stats.mclk = mclk_running;
@@ -1447,38 +1243,19 @@ int main(int argc, char **argv)
         stats.lr_fix = lrz.fix;
         stats.lr_switches = lrz.switches;
 
+        /* traitement écrit directement dans l'anneau (en deux fois s'il en atteint la fin), puis publié */
         while (off < got) {
-            int take = fpp - pkt_frames;
-            if (take > got - off)
-                take = (int)(got - off);
-            process(&dsp, &meters, cap + off * 2, take, pkt + VBAN_HEADER + pkt_frames * frame_bytes, out_ch, bits);
-            pkt_frames += take;
+            uint32_t pos = bus.h->wpos + (uint32_t)off;
+            long take = got - off;
+            if (take > (long)bus_contig(&bus, pos))
+                take = bus_contig(&bus, pos);
+            process(&dsp, &meters, cap + off * 2, (int)take, bus_slot(&bus, pos));
             off += take;
-            if (pkt_frames == fpp) {
-                pkt[24] = nu & 0xFF; pkt[25] = (nu >> 8) & 0xFF; pkt[26] = (nu >> 16) & 0xFF; pkt[27] = nu >> 24;
-                nu++;
-                if (!stats.vban)
-                    ;                                /* flux VBAN arrêté : copies locales seulement */
-                /* Sans attente : réseau saturé (Wi-Fi lent…), le paquet est abandonné et la capture continue.
-                 * Avant, l'envoi attendait : le tampon de capture débordait et tous les flux avaient un trou. */
-                else if (send(sock, pkt, VBAN_HEADER + fpp * frame_bytes, MSG_DONTWAIT) < 0) {
-                    if (errno == EAGAIN || errno == EWOULDBLOCK || errno == ENOBUFS) {
-                        if (stats.drops++ % 1000 == 0)
-                            logmsg("Réseau saturé : paquets VBAN abandonnés (%lu), la capture et les autres flux continuent",
-                                   stats.drops);
-                    } else if (stats.send_err++ % 1000 == 0)
-                        logmsg("Envoi UDP impossible (%lu) : %s", stats.send_err, strerror(errno));
-                } else
-                    stats.packets++;
-                for (m = 0; m < n_all; m++)          /* copies locales ; erreurs ignorées */
-                    if (mon[m].port)
-                        sendto(mon[m].sock, pkt, VBAN_HEADER + fpp * frame_bytes, MSG_DONTWAIT,
-                               (struct sockaddr *)&mon[m].addr, sizeof mon[m].addr);
-                pkt_frames = 0;
-            }
-            if (meters.frames >= level_every)
-                write_levels(lvl, &meters, &dsp, &stats, rate, bits, out_ch, fpp, period, buffer, fmt);
         }
+        bus_publish(&bus, (uint32_t)got, t_cap);
+        stats.frames = bus.h->wpos;
+        if (meters.frames >= level_every)
+            write_levels(lvl, &meters, &dsp, &stats, rate, period, buffer, fmt);
         since_eq += got;
         if (since_eq >= eq_every) {
             since_eq = 0;
@@ -1492,26 +1269,15 @@ int main(int argc, char **argv)
                 }
                 dsp.bands_on = on;
             }
-            if (plugin_glob && scans % 5 == 0)       /* toutes les 0,5 s */
-                monitor_scan(mon + n_mon, MAX_PLUGIN_MONITORS, plugin_glob);
-            monitors_poll(mon, n_all);
             scans++;
-            if (vban_poll(&vwatch, VBAN_LIVE, &stats.vban)) {
-                logmsg(stats.vban ? "Flux VBAN remis en marche" : "Flux VBAN arrêté (écoute, Sendspin, DLNA, Snapcast et plugins continuent)");
-                if (stats.vban && sock < 0) {
-                    logmsg("Destination VBAN %s introuvable au démarrage : redémarrage de l'émetteur", ip);
-                    running = 0;
-                }
-            }
         }
     }
 
-    logmsg("Arrêt de l'émetteur (%lu paquets envoyés)", stats.packets);
+    logmsg("Arrêt du moteur audio (%lu trames dans le flux commun)", (unsigned long)bus.h->wpos);
     if (pcm)
         snd_pcm_close(pcm);
     mclk_off();                                      /* GPIO4 libéré */
-    if (sock >= 0)
-        close(sock);
+    bus_close(&bus);
     unlink(lvl);
     return 0;
 }

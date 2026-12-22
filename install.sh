@@ -1,7 +1,7 @@
 #!/bin/bash
-# Installation et mise à jour d'AudioPiTx (émetteur audio réseau VBAN + Sendspin + DLNA + Snapcast + plugins) sur
+# Installation et mise à jour d'AudioPiTx (moteur audio + flux VBAN, Sendspin, DLNA, Snapcast + plugins) sur
 # Raspberry Pi 2, 3, 4 ou 5 (et Pi 400, 500, Zero 2 W, modules CM3 à CM5), sous Raspberry Pi OS Lite trixie, 32 ou 64 bits.
-# Relancer ce script après un « git pull » met à jour l'émetteur et la page web ; les réglages
+# Relancer ce script après un « git pull » met à jour le moteur, les flux et la page web ; les réglages
 # (/etc/default/audiopitx-emitter, -eq, -sendspin, -dlna, -snapcast) sont conservés.
 set -e
 [ "$(id -u)" = 0 ] || { echo "Lancer avec sudo"; exit 1; }
@@ -36,7 +36,7 @@ if [ -e /etc/systemd/system/vban-emitter.service ] || [ -d /opt/vban-web ] || [ 
     rm -f /etc/systemd/system/vban-emitter.service /etc/systemd/system/vban-web.service \
           /etc/systemd/system/vban-sendspin.service /usr/local/bin/vban_send
     systemctl daemon-reload
-    echo "Migration terminée : services audiopitx-emitter, audiopitx-web, audiopitx-sendspin ; réglages dans /etc/default/audiopitx-*."
+    echo "Migration terminée : services audiopitx-engine, audiopitx-vban, audiopitx-web, audiopitx-sendspin ; réglages dans /etc/default/audiopitx-*."
 fi
 
 # 1. Dépendances (seulement si elles manquent)
@@ -61,10 +61,21 @@ if [ ! -x /usr/bin/snapserver ]; then                   # (dpkg -s réussit enco
     fi
 fi
 
-# 2. Émetteur audiopitx-emitter (capture ALSA + égaliseur + VBAN)
-gcc -O2 -Wall -o /tmp/audiopitx-emitter emitter/audiopitx_emitter.c -lasound -lm
-install -m 755 /tmp/audiopitx-emitter /usr/local/bin/audiopitx-emitter
-rm -f /tmp/audiopitx-emitter
+# 2. Moteur audio audiopitx-engine (capture ALSA + gain + égaliseurs -> flux audio commun /run/audiopitx/audio) et
+#    flux VBAN audiopitx-vban (lit le flux commun, comme Sendspin, DLNA, l'écoute et les plugins)
+gcc -O2 -Wall -o /tmp/audiopitx-engine engine/audiopitx_engine.c -lasound -lm
+gcc -O2 -Wall -o /tmp/audiopitx-vban vban/audiopitx_vban.c -lm
+install -m 755 /tmp/audiopitx-engine /usr/local/bin/audiopitx-engine
+install -m 755 /tmp/audiopitx-vban /usr/local/bin/audiopitx-vban
+rm -f /tmp/audiopitx-engine /tmp/audiopitx-vban
+# Passage au moteur audio : l'émetteur (audiopitx-emitter, capture + égaliseurs + VBAN) devient le moteur audio, et VBAN un service à
+# part ; ses copies locales du flux (fichiers « monitor ») ne servent plus : chaque flux lit le flux commun
+if [ -e /etc/systemd/system/audiopitx-emitter.service ] || [ -e /usr/local/bin/audiopitx-emitter ]; then
+    systemctl disable --now audiopitx-emitter 2>/dev/null || true
+    rm -f /etc/systemd/system/audiopitx-emitter.service /usr/local/bin/audiopitx-emitter
+    rm -f /run/audiopitx/vban /run/audiopitx/monitor /dev/shm/audiopitx-monitor-sendspin /dev/shm/audiopitx-monitor-dlna
+    echo "Émetteur remplacé par le moteur audio (audiopitx-engine) et le flux VBAN (audiopitx-vban)."
+fi
 
 # 3. Overlay I2S (mode « carte maître ») : le même pour tous les modèles. Il vise le contrôleur I2S esclave
 #    (i2s_clk_consumer) : celui du BCM2835 sur Pi 2 à 4, celui du RP1 sur Pi 5 ; broches GPIO 18 à 21 partout.
@@ -111,7 +122,7 @@ fi
 
 # 6. Passerelle Sendspin (environnement Python à part, réinstallé seulement si les versions changent)
 install -d /opt/audiopitx-sendspin
-install -m 644 sendspin/audiopitx_sendspin.py /opt/audiopitx-sendspin/
+install -m 644 sendspin/audiopitx_sendspin.py engine/audiopitx_bus.py /opt/audiopitx-sendspin/
 rm -f /opt/audiopitx-sendspin/vban_sendspin.py          # ancien nom (vban-pi)
 if ! cmp -s sendspin/requirements.txt /opt/audiopitx-sendspin/requirements.txt; then
     if python3 -m venv /opt/audiopitx-sendspin/venv \
@@ -126,14 +137,14 @@ fi
 #    standard ; serveur intégré : ports 1704, 1705 et 1780)
 install -d /opt/audiopitx-web /opt/audiopitx-dlna /opt/audiopitx-snapcast
 install -m 644 web/audiopitx_web.py web/audiopitx_plugins.py web/audiopitx_wifi.py web/audiopitx_backup.py \
-    web/audiopitx_storage.py web/audiopitx_hardware.py web/index.html /opt/audiopitx-web/
+    web/audiopitx_storage.py web/audiopitx_hardware.py web/index.html engine/audiopitx_bus.py /opt/audiopitx-web/
 # Clé ou disque USB des plugins (Enregistreur) : montée par la page web dans /media/audiopitx/usb, dossier ouvert
 # au seul groupe audiopitx-usb (plugins qui déclarent « storage » dans leur plugin.json)
 getent group audiopitx-usb >/dev/null || groupadd --system audiopitx-usb
 install -d -m 750 -g audiopitx-usb /media/audiopitx
 [ -d /media/audiopitx/usb ] || install -d -m 755 /media/audiopitx/usb    # jamais touché s'il est monté
-install -m 644 dlna/audiopitx_dlna.py /opt/audiopitx-dlna/
-install -m 644 snapcast/audiopitx_snapcast.py /opt/audiopitx-snapcast/
+install -m 644 dlna/audiopitx_dlna.py engine/audiopitx_bus.py /opt/audiopitx-dlna/
+install -m 644 snapcast/audiopitx_snapcast.py engine/audiopitx_bus.py /opt/audiopitx-snapcast/
 # Snapcast : utilisateur système sans droits (pas DynamicUser : snapserver annonce le serveur par Avahi, sur le bus
 # D-Bus du système, que les utilisateurs dynamiques ne peuvent pas joindre sur Raspberry Pi OS)
 getent passwd audiopitx-snapcast >/dev/null || useradd --system --no-create-home --home-dir /nonexistent \
@@ -141,7 +152,8 @@ getent passwd audiopitx-snapcast >/dev/null || useradd --system --no-create-home
 # Plugins : bibliothèque des plugins, et catalogue des plugins fournis. Aucun n'est installé ni activé ici : on les
 # ajoute depuis la page web (onglet Plugins). Les plugins déjà installés (/opt/audiopitx-plugins/ID) ne sont pas touchés.
 install -d /opt/audiopitx-plugins/lib
-install -m 644 plugins/sdk/audiopitx_plugin.py /opt/audiopitx-plugins/lib/
+# lecture du flux audio commun (ap.Audio) : module à côté de la bibliothèque
+install -m 644 plugins/sdk/audiopitx_plugin.py engine/audiopitx_bus.py /opt/audiopitx-plugins/lib/
 rm -rf /opt/audiopitx-web/plugins
 install -d /opt/audiopitx-web/plugins
 for d in plugins/*/; do
@@ -149,14 +161,21 @@ for d in plugins/*/; do
 done
 find /opt/audiopitx-web/plugins -name __pycache__ -prune -exec rm -rf {} +
 chmod -R u=rwX,go=rX /opt/audiopitx-web/plugins
-cp audiopitx-emitter.service audiopitx-web.service audiopitx-sendspin.service audiopitx-dlna.service \
-   audiopitx-snapcast.service audiopitx-wifi.service /etc/systemd/system/
+cp audiopitx-engine.service audiopitx-vban.service audiopitx-web.service audiopitx-sendspin.service \
+   audiopitx-dlna.service audiopitx-snapcast.service audiopitx-wifi.service /etc/systemd/system/
 systemctl daemon-reload
 # 0.9.0 : Sendspin tourne sans droits : ses anciens fichiers (écrits en root) sont retirés avant qu'elle reparte
 systemctl stop audiopitx-sendspin 2>/dev/null || true
 rm -f /dev/shm/audiopitx-sendspin.json /dev/shm/audiopitx-monitor-sendspin /dev/shm/audiopitx-sendspin-cmd
-systemctl enable audiopitx-emitter audiopitx-web
-systemctl restart audiopitx-emitter audiopitx-web
+systemctl enable audiopitx-engine audiopitx-web
+systemctl restart audiopitx-engine audiopitx-web
+# VBAN : actif sauf s'il a été arrêté (page web, onglet Flux & réglages : VBAN_ENABLED=0)
+if grep -q '^VBAN_ENABLED=0' /etc/default/audiopitx-emitter; then
+    systemctl disable --now audiopitx-vban 2>/dev/null || true
+else
+    systemctl enable audiopitx-vban
+    systemctl restart audiopitx-vban
+fi
 # Sendspin : actif seulement si activé (page web, onglet Flux & réglages)
 if grep -q '^SENDSPIN_ENABLED=1' /etc/default/audiopitx-sendspin && [ -x /opt/audiopitx-sendspin/venv/bin/python ]; then
     systemctl enable audiopitx-sendspin

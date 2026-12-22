@@ -408,7 +408,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
     <button class="pill" type="button" id="pDl" data-go="zDl" style="--z:var(--zdl)" title="Flux DLNA : réglages et lecteurs"><i class="dot"></i><span>…</span></button>
     <button class="pill" type="button" id="pSc" data-go="zSc" style="--z:var(--zsc)" title="Flux Snapcast : réglages et lecteurs"><i class="dot"></i><span>…</span></button>
     <button class="pill" type="button" id="pEq" data-go="eq" title="Égaliseur"><i class="dot"></i><span>Égaliseur</span></button>
-    <span class="pill" id="pFmt" title="Format de la source (VBAN, Sendspin et Snapcast le transmettent tel quel)"><span>—</span></span>
+    <span class="pill" id="pFmt" title="Format du flux audio commun, lu par tous les flux et les plugins (chacun le convertit au besoin)"><span>—</span></span>
 
   </div>
     <button class="pwr" id="pwrBtn" type="button" title="Éteindre ou redémarrer le Raspberry Pi" aria-label="Éteindre ou redémarrer le Raspberry Pi">
@@ -555,7 +555,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
     <h2 class="zt" style="--z:var(--muted)"><i></i>Raspberry Pi</h2>
     <div class="grid g3">
       <div class="card metric">
-        <div class="k"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg>CPU de l'émetteur</div>
+        <div class="k"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg>CPU moteur + VBAN</div>
         <div class="v" id="mCpu">—<small>%</small></div><div class="d" id="mCpuD">—</div><div class="mbar"><i id="mCpuB"></i></div>
       </div>
       <div class="card metric">
@@ -599,16 +599,12 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
             <select id="fAdc" name="ADC_MCLK"><option value="auto">Automatique</option><option value="0">Avec quartz (WM8782…)</option><option value="1">Sans quartz (PCM1802)</option></select></div>
           <div><label for="fRate">Fréquence</label>
             <select id="fRate" name="VBAN_RATE"><option value="96000">96 kHz</option><option value="48000">48 kHz</option><option value="88200">88,2 kHz</option><option value="44100">44,1 kHz</option></select></div>
-          <div><label for="fFmt">Résolution</label>
-            <select id="fFmt" name="VBAN_FORMAT"><option value="24I">24 bits</option><option value="16I">16 bits</option></select></div>
-          <div><label for="fCh">Canaux</label>
-            <select id="fCh" name="VBAN_CHANNELS"><option value="2">Stéréo</option><option value="1">Mono (G+D)</option></select></div>
           <div><label for="fBuf">Tampon ALSA</label>
             <select id="fBuf" name="VBAN_BUFSIZE"><option value="256">256 trames</option><option value="512">512 trames</option><option value="1024">1024 trames</option><option value="2048">2048 trames</option><option value="4096">4096 trames</option></select></div>
           <div><label for="fPer">Période</label>
             <select id="fPer" name="VBAN_PERIOD"><option value="0">Auto (256)</option><option value="128">128 trames</option><option value="256">256 trames</option><option value="512">512 trames</option><option value="1024">1024 trames</option></select></div>
         </div>
-        <p class="hint">Carte ADC reconnue au démarrage (Automatique). Avec quartz (WM8782…) : elle fournit ses horloges, la fréquence doit correspondre à son quartz et à ses cavaliers (24,576 MHz : 48 ou 96 kHz). Sans quartz (PCM1802) : le Pi lui fournit son horloge système (256 × la fréquence, GPIO4, broche 7), toutes les fréquences conviennent ; Pi 2, 3 et 4 (README). Tampon : marge contre les débordements (plus grand = plus robuste, sans retard ajouté). Période : audio lu à chaque réveil de l'émetteur, c'est le retard de capture (256 trames = 2,7 ms à 96 kHz) ; au plus la moitié du tampon. VBAN, Sendspin et Snapcast transmettent ce format sans conversion ; DLNA le propose tel quel ou converti.</p>
+        <p class="hint">Carte ADC reconnue au démarrage (Automatique). Avec quartz (WM8782…) : elle fournit ses horloges, la fréquence doit correspondre à son quartz et à ses cavaliers (24,576 MHz : 48 ou 96 kHz). Sans quartz (PCM1802) : le Pi lui fournit son horloge système (256 × la fréquence, GPIO4, broche 7), toutes les fréquences conviennent ; Pi 2, 3 et 4 (README). Tampon : marge contre les débordements (plus grand = plus robuste, sans retard ajouté). Période : audio lu à chaque réveil du moteur audio, c'est le retard de capture (256 trames = 2,7 ms à 96 kHz) ; au plus la moitié du tampon. Le moteur écrit le son (24 bits, stéréo) une seule fois dans le flux audio commun ; VBAN, Sendspin, DLNA, Snapcast, l'écoute et les plugins le lisent chacun de leur côté et le convertissent au besoin. <b>Appliquer</b> redémarre le moteur : coupure d'une à deux secondes pour tous les flux, qui reprennent seuls.</p>
         <div class="zact"><span class="dirty">Modifications non enregistrées</span>
           <button class="btn sm" type="reset">Annuler</button>
           <button class="btn primary" type="submit" disabled>Appliquer</button></div>
@@ -631,6 +627,10 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
             <div><label for="fIp">Adresse de Music Assistant</label><input id="fIp" name="VBAN_IP" required pattern="[A-Za-z0-9.\-]{1,253}"></div>
             <div><label for="fPort">Port UDP</label><input id="fPort" name="VBAN_PORT" type="number" min="1" max="65535" required></div>
             <div><label for="fStream">Nom du flux</label><input id="fStream" name="VBAN_STREAM" maxlength="16" pattern="[A-Za-z0-9_\-]{1,16}" required title="16 caractères max, identique dans le plugin VBAN Receiver"></div>
+            <div><label for="fFmt">Résolution</label>
+              <select id="fFmt" name="VBAN_FORMAT"><option value="24I">24 bits</option><option value="16I">16 bits</option></select></div>
+            <div><label for="fCh">Canaux</label>
+              <select id="fCh" name="VBAN_CHANNELS"><option value="2">Stéréo</option><option value="1">Mono (G+D)</option></select></div>
           </div>
           <div class="zact"><span class="dirty">Modifications non enregistrées</span>
             <button class="btn sm" type="reset">Annuler</button>
@@ -641,7 +641,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
             <div class="zstat"><small>Débit</small><b id="zvRate">—</b></div>
             <div class="zstat"><small>Incidents</small><b id="zvErr">—</b></div>
           </div>
-          <p class="hint"><b>Marche / Arrêt</b> : envoi VBAN seul, immédiat ; l'écoute, Sendspin, DLNA, Snapcast et les plugins continuent. <b>Appliquer</b> redémarre l'émetteur : coupure d'une à deux secondes pour tous les flux. Le nom du flux (16 caractères max) doit être identique dans le plugin VBAN Receiver.</p>
+          <p class="hint"><b>Marche / Arrêt</b> et <b>Appliquer</b> ne touchent que le flux VBAN (son propre service) : le moteur audio, l'écoute, Sendspin, DLNA, Snapcast et les plugins continuent sans coupure. Résolution et canaux ne valent que pour VBAN : les autres flux reçoivent le flux commun en 24 bits stéréo. Le nom du flux (16 caractères max) doit être identique dans le plugin VBAN Receiver.</p>
         </form>
       </section>
 
@@ -744,7 +744,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
           <div id="scList"></div>
           <div class="zsec">En direct</div>
           <table class="kv" id="scKv"></table>
-          <p class="hint"><b>Intégré au Pi</b> : le Pi est le serveur ; installez snapclient sur les autres appareils (Raspberry Pi, PC Linux, appli Snapcast sur Android), ils le trouvent seuls sur le réseau. Le son n'est demandé à l'émetteur que tant qu'un lecteur est connecté. <b>Serveur existant</b> : le Pi envoie le son à votre serveur Snapcast (Home Assistant, NAS…), qui le joue sur ses lecteurs. Le retard de lecture est le même pour tous les lecteurs : plus grand, il résiste mieux au Wi-Fi. Le retard propre d'un lecteur compense son ampli ou ses enceintes. Appliquer redémarre le service : coupure de quelques secondes chez les lecteurs.</p>
+          <p class="hint"><b>Intégré au Pi</b> : le Pi est le serveur ; installez snapclient sur les autres appareils (Raspberry Pi, PC Linux, appli Snapcast sur Android), ils le trouvent seuls sur le réseau. Le flux audio commun n'est lu que tant qu'un lecteur est connecté ; le son part en 24 bits stéréo, quel que soit le format choisi pour VBAN. <b>Serveur existant</b> : le Pi envoie le son à votre serveur Snapcast (Home Assistant, NAS…), qui le joue sur ses lecteurs. Le retard de lecture est le même pour tous les lecteurs : plus grand, il résiste mieux au Wi-Fi. Le retard propre d'un lecteur compense son ampli ou ses enceintes. Appliquer redémarre le service : coupure de quelques secondes chez les lecteurs.</p>
         </div>
       </section>
     </div>
@@ -780,14 +780,14 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
   <section class="tab" id="t-system">
     <div class="grid">
       <div class="card pwrcard">
-        <h2>Émetteur · capture, égaliseur, envoi</h2>
+        <h2>Moteur audio · capture, gain, égaliseurs</h2>
         <table class="kv" id="sSvc"></table>
         <div class="actions">
           <button class="btn" type="button" data-svc="start">Démarrer</button>
           <button class="btn" type="button" data-svc="stop">Arrêter</button>
           <button class="btn" type="button" data-svc="restart">Redémarrer</button>
         </div>
-        <p class="hint">Tous les flux (VBAN, Sendspin, DLNA, Snapcast), l'écoute et les plugins reçoivent le son de l'émetteur : l'arrêter les coupe tous. Pour n'arrêter que l'envoi VBAN : interrupteur de la carte Flux VBAN.</p>
+        <p class="hint">Le moteur écrit le flux audio commun que lisent tous les flux (VBAN, Sendspin, DLNA, Snapcast), l'écoute et les plugins : l'arrêter les coupe tous, ils reprennent seuls à son retour. Pour n'arrêter que l'envoi VBAN : interrupteur de la carte Flux VBAN.</p>
       </div>
       <div class="card pwrcard">
         <h2>Raspberry Pi</h2>
@@ -876,9 +876,9 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
     </section>
     <div class="grid g12">
       <div class="card"><h2>Capture ALSA · valeurs réelles</h2><pre id="sCapture">—</pre></div>
-      <div class="card"><h2>Émetteur en cours</h2><table class="kv" id="sEmit"></table></div>
+      <div class="card"><h2>Moteur audio et flux VBAN en cours</h2><table class="kv" id="sEmit"></table></div>
     </div>
-    <div class="card"><h2>Journal de l'émetteur</h2><pre id="sLog">—</pre></div>
+    <div class="card"><h2>Journal du moteur audio et du flux VBAN</h2><pre id="sLog">—</pre></div>
   </section>
 
   <footer id="foot">AudioPiTx</footer>
@@ -1042,7 +1042,7 @@ function onLevel(d) {
   }
 }
 function connectLevel() {
-  const es = new EventSource("/api/level?bands=1");     // bands=1 : l'émetteur calcule les indicateurs des bandes
+  const es = new EventSource("/api/level?bands=1");     // bands=1 : le moteur calcule les indicateurs des bandes
   es.onmessage = e => { try { onLevel(JSON.parse(e.data)); } catch (_) {} };
   es.onerror = () => onLevel({error: "Connexion au vumètre perdue, nouvelle tentative…"});
 }
@@ -1062,7 +1062,7 @@ function drawMeters(t) {
   requestAnimationFrame(drawMeters);
 }
 
-/* ---------- Égaliseur : modèle (mêmes bornes et formules que audiopitx-emitter) ---------- */
+/* ---------- Égaliseur : modèle (mêmes bornes et formules que audiopitx-engine) ---------- */
 const KILL_DB = -40;
 const BANDS = [
   {i: 1, name: "Graves", color: "#fbbf24", fmin: 20, fmax: 2000, side: "ls", f: 100, q: 0.71, shelf: 1},
@@ -1366,7 +1366,7 @@ async function sendEq() {
     renderEq();
   }
 }
-// Réglage appliqué par l'émetteur (autre navigateur, redémarrage…) : repris si l'on ne touche à rien
+// Réglage appliqué par le moteur (autre navigateur, redémarrage…) : repris si l'on ne touche à rien
 function syncEq(e) {
   if (!e || dragging || sending || sendT || performance.now() - eqTouched < 2500) return;
   const tol = k => isFlag(k) ? 0 : k.endsWith("freq") ? 0.6 : 0.011;
@@ -1440,7 +1440,7 @@ function lsUi() {
 function lsInfo() {
   if (!LS) return;
   const ago = performance.now() - LS.lastAudio;
-  $("#lsInfo").textContent = !LS.rate || ago > 1500 ? "Écoute : en attente du flux (émetteur arrêté ou sans signal I2S ?)"
+  $("#lsInfo").textContent = !LS.rate || ago > 1500 ? "Écoute : en attente du flux (moteur audio arrêté ou sans signal I2S ?)"
     : `Écoute : ${(LS.rate / 1000).toLocaleString("fr-FR")} kHz · ${LS.bits} bits · ${LS.ch === 1 ? "mono" : "stéréo"} · retard ≈ ${nf(Math.max(0, LS.next - LS.ctx.currentTime) + (LS.ctx.baseLatency || 0) + (LS.ctx.outputLatency || 0), 2)} s`
       + (LS.under ? ` · ${LS.under} coupure(s)` : "") + (LS.drop ? ` · ${LS.drop} bloc(s) sauté(s)` : "");
 }
@@ -1550,22 +1550,27 @@ function kv(rows) { return rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v}<
 
 function render(s) {
   const sv = s.service || {}, em = s.emitter, h = s.host || {}, c = s.conf || {};
-  const act = sv.ActiveState === "active";
-  const vbOn = em && em.vban !== undefined ? em.vban !== 0 : c.VBAN_ENABLED !== "0";   // envoi VBAN en marche
-  const vbCls = act ? (!vbOn ? "" : em && !em.stall ? "ok" : "warn") : sv.ActiveState === "activating" ? "warn" : "bad";
-  const vbTxt = act && !vbOn ? "Arrêté" : act && em && em.stall ? "Pas de signal I2S"
+  const act = sv.ActiveState === "active", vs = s.vban_service || {};
+  // flux VBAN : son propre service ; interrupteur = réglage (VBAN_ENABLED), état = service et son relevé
+  const vbOn = c.VBAN_ENABLED !== "0";                                 // absent : en marche (comme à l'installation)
+  const vbRun = !!(em && em.vban), vbStarting = vs.ActiveState === "activating" || vs.ActiveState === "active";
+  const vbCls = act ? (!vbOn ? "" : !vbRun ? (vbStarting ? "warn" : "bad") : em.resolved === 0 || em.stall ? "warn" : "ok")
+    : sv.ActiveState === "activating" ? "warn" : "bad";
+  const vbTxt = act && !vbOn ? "Arrêté" : act && !vbRun ? (vbStarting ? "Démarrage" : "Service VBAN arrêté")
+    : act && em.resolved === 0 ? "Destination introuvable" : act && em && em.stall ? "Pas de signal I2S"
     : SVC_TXT[sv.ActiveState] || sv.ActiveState || "inconnu";
   if (!vbBusy) setVbSwitch(vbOn);
   $("#zVban").classList.toggle("zoff", !vbOn);
   document.title = "AudioPiTx" + (h.hostname && h.hostname !== "audiopitx" ? " · " + h.hostname : "");
   pill("#pVb", vbCls, vbTxt);
   $("#pVb span").innerHTML = `<b>VBAN</b> · ${esc(vbTxt.toLowerCase())}`;
-  const rate = em ? em.rate : +c.VBAN_RATE, bits = em ? em.bits : c.VBAN_FORMAT === "24I" ? 24 : 16, ch = em ? em.ch : +c.VBAN_CHANNELS;
-  $("#pFmt span").textContent = rate ? `${(rate / 1000).toLocaleString("fr-FR")} kHz · ${bits} bits · ${ch === 1 ? "mono" : "stéréo"}` : "—";
+  // format du flux commun (24 bits stéréo), celui que reçoivent tous les flux ; VBAN a le sien (tableau Système)
+  const rate = em ? em.rate : +c.VBAN_RATE, bits = em && em.bus_bits ? em.bus_bits : 24, ch = em && em.bus_ch ? em.bus_ch : 2;
   const fmtTxt = rate ? `${(rate / 1000).toLocaleString("fr-FR")} kHz · ${bits} bits · ${ch === 1 ? "mono" : "stéréo"}` : "—";
+  $("#pFmt span").textContent = fmtTxt;
   $("#fSrc").textContent = em && em.stall ? "pas de signal I2S" : fmtTxt;
   $("#zSrcB").className = "b " + (em ? (em.stall ? "bwarn" : "bok") : "bbad");
-  $("#zSrcB").textContent = em ? (em.stall ? "Pas de signal I2S" : `Capture ${esc(em.fmt)}`) : "Émetteur arrêté";
+  $("#zSrcB").textContent = em ? (em.stall ? "Pas de signal I2S" : `Capture ${esc(em.fmt)}`) : "Moteur audio arrêté";
   const dest = `${c.VBAN_IP || "?"}:${c.VBAN_PORT || "?"} · « ${c.VBAN_STREAM || "?"} »`;
   $("#fVb").textContent = vbOn ? dest : "arrêté";
   $("#fVbN").classList.toggle("off", !vbOn);
@@ -1578,13 +1583,14 @@ function render(s) {
   const exp = em && em.expected_pps, pps = s.pps;
   $("#mPps").innerHTML = (typeof pps === "number" ? nf(pps, 1) : "—") + "<small>/ s</small>";
   const ok = typeof pps === "number" && exp && Math.abs(pps - exp) <= exp * 0.05;
-  $("#mPpsD").textContent = act && !vbOn ? "flux VBAN arrêté (Flux & réglages)" : exp ? `attendu ≈ ${nf(exp, 1)} / s${typeof pps === "number" ? (ok ? " ✓" : " ⚠") : ""} · ${em.fpp} trames par paquet` : act ? "mesure…" : "émetteur arrêté";
+  $("#mPpsD").textContent = act && !vbOn ? "flux VBAN arrêté (Flux & réglages)" : exp ? `attendu ≈ ${nf(exp, 1)} / s${typeof pps === "number" ? (ok ? " ✓" : " ⚠") : ""} · ${em.fpp} trames par paquet` : act ? "mesure…" : "moteur audio arrêté";
   setBar("#mPpsB", exp && typeof pps === "number" ? pps / exp : 0, ok ? "var(--ok)" : "var(--warn)");
   const mbps = em && typeof pps === "number" ? pps * (em.packet_bytes + 28) * 8 / 1e6 : null;   // + en-têtes UDP/IP
   $("#mRate").innerHTML = (mbps === null ? "—" : nf(mbps, 2)) + "<small>Mbit/s</small>";
   $("#mRateD").textContent = em ? `paquets de ${em.packet_bytes} octets vers ${c.VBAN_IP}` : "—";
   $("#mCpu").innerHTML = (typeof s.cpu === "number" ? nf(s.cpu, 1) : "—") + "<small>%</small>";
-  $("#mCpuD").textContent = "d'un cœur · charge système " + (h.load || []).join("  ");
+  const cd = s.cpu_detail || {};
+  $("#mCpuD").textContent = "d'un cœur" + (typeof cd.vban === "number" ? ` (VBAN ${nf(cd.vban, 1)})` : "") + " · charge système " + (h.load || []).join("  ");
   setBar("#mCpuB", (s.cpu || 0) / 100, (s.cpu || 0) > 60 ? "var(--warn)" : "var(--acc)");
   const t = h.temp_c;
   $("#mTemp").innerHTML = (typeof t === "number" ? nf(t, 1) : "—") + "<small>°C</small>";
@@ -1594,7 +1600,7 @@ function render(s) {
   $("#mUpD").textContent = +sv.NRestarts ? `${sv.NRestarts} redémarrage(s) automatique(s)` : act ? "sans redémarrage automatique" : "—";
   const drop = em ? em.drop || 0 : 0;                                  // paquets abandonnés : réseau saturé
   $("#mErr").textContent = em ? em.err + em.xrun + drop : "—";
-  $("#mErrD").textContent = em ? `${drop} paquet(s) perdu(s), réseau lent · ${em.err} envoi(s) UDP refusé(s) · ${em.xrun} débordement(s) ALSA` : "—";
+  $("#mErrD").textContent = em ? `${drop} paquet(s) perdu(s), réseau lent · ${em.err} envoi(s) UDP refusé(s) · ${em.xrun} débordement(s) ALSA${em.lost ? ` · ${em.lost} trame(s) sautée(s) par VBAN, Pi surchargé` : ""}` : "—";
   $("#zvPps").textContent = typeof pps === "number" ? nf(pps, 1) + (exp ? (ok ? " ✓" : " ⚠") : "") : "—";
   $("#zvRate").textContent = mbps === null ? "—" : nf(mbps, 2) + " Mbit/s";
   $("#zvErr").textContent = em ? String(em.err + em.xrun + drop) : "—";
@@ -1607,18 +1613,19 @@ function render(s) {
     if (atEnd) lg.scrollTop = lg.scrollHeight;                         // lignes récentes en bas
   }
   $("#sEmit").innerHTML = em ? kv([
-    ["Programme", `audiopitx-emitter ${esc(em.version)}`],
+    ["Programme", `audiopitx-engine ${esc(em.version)}` + (em.vban_version ? ` · audiopitx-vban ${esc(em.vban_version)}` : "")],
     ["Capture", `${esc(em.fmt)} · ${em.rate} Hz · stéréo`],
+    ["Flux commun", `${esc(em.bus || "/run/audiopitx/audio")} · ${em.bus_bits || 24} bits · stéréo`],
     ["Carte ADC", em.adc === 1 ? "à quartz : elle fournit ses horloges" : em.adc === 2 ? `sans quartz : horloge SCKI ${nf(em.rate * 256 / 1e6, 4)} MHz fournie par le Pi (GPIO4)`
       : em.mclk ? "non reconnue (horloge SCKI en essai sur GPIO4)" : "non reconnue"],
     ...(em.lr_fix == null ? [] : [["Trame I2S", em.lr_fix ? "décalée d'un échantillon par le Pi : voies remises en ordre"
       : "alignée" + (em.lr_switches ? ` (corrigée ${em.lr_switches} fois depuis le démarrage)` : "")]]),
-    ["Transmis", `${em.bits} bits · ${em.ch === 1 ? "mono" : "stéréo"} · ${em.fpp} trames/paquet`],
+    ["Transmis en VBAN", (em.vban ? "" : "(arrêté) ") + `${em.bits} bits · ${em.ch === 1 ? "mono" : "stéréo"} · ${em.fpp} trames/paquet`],
     ["Tampon ALSA", `${em.buffer} trames · période ${em.period} (${nf(em.period / em.rate * 1000, 1)} ms)`],
     ["Paquets envoyés", em.pk.toLocaleString("fr-FR")],
     ["Réglage égaliseur", {live: "en cours", saved: "enregistré", default: "par défaut"}[em.eq_src] || esc(em.eq_src)],
     ["Erreurs UDP du système", esc(s.udp_sndbuf_errors ?? "—")],
-  ]) : kv([["État", "émetteur arrêté"]]);
+  ]) : kv([["État", "moteur audio arrêté"]]);
   $("#devices").innerHTML = (s.devices || []).map(d => `<option value="${esc(d)}">`).join("");
 
   // système
@@ -1645,7 +1652,7 @@ function render(s) {
   const ssv = s.sendspin && s.sendspin.status && s.sendspin.status.version;
   const dlv = s.dlna && s.dlna.status && s.dlna.status.version;
   const scv = s.snapcast && s.snapcast.status && s.snapcast.status.version;
-  $("#foot").textContent = `AudioPiTx${s.release ? " " + s.release : ""} · page ${s.version} · ${em ? "audiopitx-emitter " + em.version : "émetteur arrêté"}${ssv ? " · passerelle Sendspin " + ssv : ""}${dlv ? " · DLNA " + dlv : ""}${scv ? " · Snapcast " + scv : ""} · ${h.model || "Raspberry Pi"}`;
+  $("#foot").textContent = `AudioPiTx${s.release ? " " + s.release : ""} · page ${s.version} · ${em ? "audiopitx-engine " + em.version : "moteur audio arrêté"}${ssv ? " · passerelle Sendspin " + ssv : ""}${dlv ? " · DLNA " + dlv : ""}${scv ? " · Snapcast " + scv : ""} · ${h.model || "Raspberry Pi"}`;
   renderSs(s.sendspin);
   renderDl(s.dlna);
   renderSc(s.snapcast, em);
@@ -1821,7 +1828,7 @@ function renderDl(dl) {
   if (live) {
     rows.push(["Serveur de médias", !st.server ? "masqué (envoi depuis cette page seulement)"
       : st.ssdp ? `visible : « ${esc(st.name)} » <small>(${esc(st.ip)}:${st.port})</small>` : badge("bbad", "annonces impossibles (port 1900 occupé ?)")]);
-    rows.push(["Source", dlFmt(st.native) + (clients.length && !st.live ? " · " + badge("bwarn", "émetteur muet : silence envoyé") : "")]);
+    rows.push(["Source", dlFmt(st.native) + (clients.length && !st.live ? " · " + badge("bwarn", "moteur audio muet : silence envoyé") : "")]);
     rows.push(["ffmpeg", st.ffmpeg ? "présent : FLAC, MP3, 16 bits jusqu'à 48 kHz" : badge("bwarn", "absent") + " WAV et LPCM au format de la source seulement"]);
     if (!clients.length) rows.push(["À l'écoute", "aucun lecteur"]);
     for (const k of clients) rows.push([`${k.who}${k.dms ? " (serveur de médias)" : ""}`,
@@ -2032,7 +2039,7 @@ function renderSc(sc, em) {
   $(".dot", $("#fScN")).className = "dot " + state[0];
 
   // serveur existant : ligne à ajouter à sa configuration
-  const sf = em ? `${em.rate}:${em.bits}:${em.ch}` : null;
+  const sf = em ? `${em.rate}:${em.bus_bits || 24}:${em.bus_ch || 2}` : null;   // flux commun, pas le format VBAN
   const src = live && st.remote ? st.remote.source
     : sf ? `tcp://0.0.0.0:${c.SNAPCAST_PORT || 4953}?name=${c.SNAPCAST_NAME || "AudioPiTx"}&mode=server&sampleformat=${sf}` : "";
   $("#scSrcBox").hidden = !(remote && src);
@@ -2193,7 +2200,7 @@ $("#scEn").onclick = async () => {
 $("#scForm").onsubmit = e => { e.preventDefault(); scSave($("#scEn").getAttribute("aria-checked") === "true", $("button[type=submit]", e.target)); };
 $("#scForm").addEventListener("reset", e => { e.preventDefault(); markClean(e.target); if (SC) renderSc(SC); });
 
-/* ---------- Flux VBAN : marche / arrêt immédiat, sans redémarrer l'émetteur ---------- */
+/* ---------- Flux VBAN : marche / arrêt de son service, sans toucher au moteur audio ---------- */
 let vbBusy = false;
 function setVbSwitch(on) {
   $("#vbEn").setAttribute("aria-checked", on);
@@ -2206,7 +2213,7 @@ $("#vbEn").onclick = async () => {
   $("#vbEn").disabled = true;
   try {
     await api("/api/vban", {enabled: on ? 1 : 0});
-    toast(on ? "Flux VBAN en marche" : "Flux VBAN arrêté", on ? "Envoi vers Music Assistant repris." : "L'écoute, Sendspin, DLNA, Snapcast et les plugins continuent.", "ok");
+    toast(on ? "Flux VBAN en marche" : "Flux VBAN arrêté", on ? "Envoi vers Music Assistant repris." : "Le moteur audio, l'écoute, Sendspin, DLNA, Snapcast et les plugins continuent.", "ok");
   } catch (err) { setVbSwitch(!on); toast("Commande refusée", err.message, "err"); }
   $("#vbEn").disabled = false;
   setTimeout(() => { vbBusy = false; poll(); }, 600);
@@ -2248,7 +2255,8 @@ for (const f of $$("#cfgSrc, #cfgVban")) {
     try {
       await api("/api/config", Object.fromEntries(new FormData(f)));
       markClean(f);
-      toast(f.id === "cfgSrc" ? "Source audio appliquée" : "Flux VBAN appliqué", "Émetteur redémarré.", "ok");
+      toast(f.id === "cfgSrc" ? "Source audio appliquée" : "Flux VBAN appliqué",
+            f.id === "cfgSrc" ? "Moteur audio redémarré : les flux reprennent seuls." : "Seul le flux VBAN a redémarré.", "ok");
       loadConfig();
     } catch (err) { toast("Réglage refusé", err.message, "err"); btn.disabled = false; }
     setTimeout(poll, 800);
@@ -2257,7 +2265,7 @@ for (const f of $$("#cfgSrc, #cfgVban")) {
 }
 
 /* ---------- Service ---------- */
-const SVC_DONE = {start: "Émetteur démarré", stop: "Émetteur arrêté", restart: "Émetteur redémarré"};
+const SVC_DONE = {start: "Moteur audio démarré", stop: "Moteur audio arrêté", restart: "Moteur audio redémarré"};
 $$("[data-svc]").forEach(b => b.onclick = async () => {
   try { await api("/api/service", {action: b.dataset.svc}); toast(SVC_DONE[b.dataset.svc], "", "ok"); }
   catch (e) { toast("Commande refusée", e.message, "err"); }
@@ -2582,7 +2590,7 @@ function recRender(r) {
   else if (on) {
     t = `${"seconds" in d ? `<b>${hms(d.seconds)}</b>` : ""}${"bytes" in d ? sizeTxt(d.bytes) + " · " : ""}${esc(d.file || "")}`;   // nom à la fin : seul coupé si la place manque
     tip = (d.forced ? "Démarré à la main" : "Démarré sur le son") + " · " + (d.file || "");
-  } else if (d.emitter === false) t = "Émetteur arrêté";         // clés absentes : plugin 1.1 ou plus ancien
+  } else if (d.emitter === false) t = "Moteur audio arrêté";         // clés absentes : plugin 1.1 ou plus ancien
   else if (d.forced) t = "Démarre dès que le son arrive";
   else if (d.hold) t = "Reprise au son après un silence";
   else if (d.auto) t = typeof d.threshold === "number" ? `Seuil ${thr} dBFS` : "Démarre au son";

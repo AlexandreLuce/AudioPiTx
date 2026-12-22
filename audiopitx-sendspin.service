@@ -1,6 +1,6 @@
 [Unit]
 Description=AudioPiTx : passerelle Sendspin (entrée ligne pour Music Assistant)
-After=network-online.target audiopitx-emitter.service
+After=network-online.target audiopitx-engine.service
 Wants=network-online.target
 
 [Service]

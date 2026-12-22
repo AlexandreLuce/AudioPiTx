@@ -14,6 +14,7 @@ essayé par d'autres sur diverses configurations. D'ici là, les versions sont n
 - [x] **6. Plugin émetteur infrarouge**
 - [x] **7. Wiki de documentation**
 - [x] **8. Stockage externe pour le plugin Enregistreur**
+- [x] **9. Moteur audio indépendant des protocoles**
 
 ---
 
@@ -167,3 +168,32 @@ Fait (0.9.2, Enregistreur 1.3.0, essayé sur Pi 2 et Pi 3 avec une clé FAT32 et
 - clé arrachée pendant un enregistrement : fichier fermé, retour à l'arrêt dans la seconde, clé remontée seule au
   retour ; les dernières secondes encore en mémoire sont perdues (fichier tronqué, signalé) ;
 - SDK 1.3.0 : `ap.usb()` et droit `storage` de l'API, pour d'autres plugins.
+
+## 9. Moteur audio indépendant des protocoles
+
+Le DSP produit un flux audio commun que VBAN, Sendspin, DLNA, Snapcast, l'écoute et les plugins consomment
+indépendamment. Jusqu'ici, l'émetteur fabriquait des paquets VBAN et en envoyait une copie UDP à chaque destinataire :
+chaque protocole recevait le format VBAN, un destinataire de plus chargeait l'émetteur, et changer un réglage VBAN
+coupait la capture.
+
+Fait (0.9.5, moteur audio 2.0, flux VBAN 1.0, Sendspin 1.2.0, DLNA 1.2.0, Snapcast 1.1.0, SDK 1.4.0, page web 2.22.0),
+essayé sur le Pi 2 (armhf, PCM1802) et le Pi 3 (arm64, WM8782, musique) :
+- `audiopitx-engine` (ex-émetteur) : capture, gain, égaliseurs, niveaux ; écrit le son une seule fois dans
+  `/run/audiopitx/audio` (anneau en mémoire partagée de 2¹⁸ trames, entiers 32 bits à 24 bits utiles, verrou de
+  séquence, réveil par futex, heure de capture, état et discontinuités) ; plus rien sur le réseau ;
+- chaque lecteur garde sa position : un lecteur lent ne perd que son propre son, sans gêner le moteur ni les autres ;
+  moteur redémarré : nouveau fichier repris seul ;
+- `audiopitx-vban` : service à part, sans droits ; marche / arrêt et réglages sans couper la capture ; résolution et
+  canaux propres à VBAN ;
+- Sendspin, DLNA, Snapcast, écoute et plugins lisent le flux commun : toujours 24 bits stéréo ; Snapcast et Sendspin
+  horodatent sur l'heure de capture donnée par le moteur ;
+- tests : `engine/test_bus.c` (contenu trame par trame, réveil ≈ 375 fois par seconde, retard de lecture 0,05 ms,
+  lecteur lent rattrapé, moteur sans horloge puis redémarré) et `engine/test_bus.py`, sur les deux Pi ; Snapcast
+  (Pi 3 serveur, lecteur sur le Pi 2) et DLNA WAV identiques au bit près au flux commun ; Sendspin : 50 blocs par
+  seconde, horodatages continus à 1 µs près ; lecture depuis le bac à sable d'un plugin vérifiée ;
+- charge sur Pi 2, 96 kHz / 24 bits : VBAN seul, 19,2 % d'un cœur (moteur 15,1 %, VBAN 4,1 %) contre 16,4 % pour
+  l'émetteur 1.14 ; avec un lecteur Snapcast, 29 % (moteur 16 %, VBAN 5 %, passerelle 8 %) contre 33,6 % (émetteur
+  22,9 %, passerelle 10,7 %).
+
+Reste : l'appli Companion n'a pas besoin de changer (API compatible) ; plugins d'autres langages : lire le flux
+commun (`engine/audiobus.h`), la copie UDP n'existe plus.

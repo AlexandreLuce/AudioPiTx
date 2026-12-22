@@ -480,7 +480,7 @@ def unit_text(m):
     return f"""# Généré par la page web d'AudioPiTx à l'installation du plugin : ne pas modifier.
 [Unit]
 Description=AudioPiTx, plugin : {name}
-After=network-online.target audiopitx-emitter.service
+After=network-online.target audiopitx-engine.service
 Wants=network-online.target
 StartLimitIntervalSec=120
 StartLimitBurst=5
@@ -499,8 +499,8 @@ ExecStart={' '.join(_q(a) for a in exe)}
 DynamicUser=yes
 StateDirectory={PREFIX}{m['id']}
 RuntimeDirectory={PREFIX}{m['id']}
-{grp_lines}# /dev/shm : niveaux de l'émetteur lisibles, rien d'écrit (fichiers des autres services) ; demande de copie du
-# flux dans son propre dossier /run/{PREFIX}{m['id']}
+{grp_lines}# /dev/shm : niveaux du moteur audio lisibles, rien d'écrit (fichiers des autres services) ; flux audio commun
+# lu dans /run/audiopitx/audio (lecture seule) ; état du plugin dans son propre dossier /run/{PREFIX}{m['id']}
 ReadOnlyPaths=/dev/shm
 {usb_lines}ProtectProc=invisible
 ProtectKernelTunables=yes

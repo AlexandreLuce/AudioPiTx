@@ -1,18 +1,20 @@
-/* Tests du traitement de audiopitx-emitter (gain d'entrée, égaliseur 4 bandes, kill, bypass par bande, gain, bypass,
+/* Tests du traitement de audiopitx-engine (gain d'entrée, égaliseur 4 bandes, kill, bypass par bande, gain, bypass,
  * égaliseur graphique 10 bandes, son bypass et son plugin, niveaux par bande des deux égaliseurs, trame I2S
- * décalée), sans carte son :
- *   gcc -O2 -o test_dsp emitter/test_dsp.c -lasound -lm && ./test_dsp */
-#define main emitter_main
-#include "audiopitx_emitter.c"   /* teste les fonctions internes de l'émetteur */
+ * décalée, sortie 24 bits du flux commun et conversion des protocoles), sans carte son :
+ *   gcc -O2 -o test_dsp engine/test_dsp.c -lasound -lm && ./test_dsp */
+#define main engine_main
+#include "audiopitx_engine.c"   /* teste les fonctions internes du moteur */
 #undef main
+
+static int low_fails;                                 /* sortie avec un octet de poids faible non nul */
 
 /* Sinus de fréquence f pendant 1 s ; renvoie le gain mesuré (dB) sur la seconde moitié.
  * Si later != NULL, le réglage passe à *later au quart du temps (transition en cours de lecture). */
 static double run2(eq_t e, const eq_t *later, double f, int bits, int out_ch, int *exact_ok, int *finite_ok)
 {
     dsp_t d; meters_t m; const double fs = 96000; int fpp = 239;
-    int total = (int)(fs * 1.0), i, n, ok = 1, fin = 1; double acc = 0; long cnt = 0;
-    int32_t in[2 * 256]; uint8_t out[256 * 6];
+    int total = (int)(fs * 1.0), i, n, ok = 1, fin = 1, lowbyte = 1; double acc = 0; long cnt = 0;
+    int32_t in[2 * 256], out[2 * 256]; uint8_t pcm[256 * 6];
     eq_sanitize(&e, fs); dsp_init(&d, fs, &e); memset(&m, 0, sizeof m);
     for (n = 0; n < total; n += fpp) {
         if (later && n >= total / 4 && n < total / 4 + fpp) { eq_t l = *later; eq_sanitize(&l, fs); d.tgt = l; }
@@ -20,10 +22,12 @@ static double run2(eq_t e, const eq_t *later, double f, int bits, int out_ch, in
             double s = 0.25 * sin(2 * M_PI * f * (n + i) / fs);
             in[2 * i] = in[2 * i + 1] = (int32_t)lrint(s * 2147483647.0);
         }
-        process(&d, &m, in, fpp, out, out_ch, bits);
+        process(&d, &m, in, fpp, out);
+        for (i = 0; i < 2 * fpp; i++) if (out[i] & 0xFF) lowbyte = 0;
+        bus_to_pcm(out, fpp, out_ch, bits, pcm);   /* comme les protocoles (VBAN) */
         for (i = 0; i < NB; i++) if (!isfinite(d.st[0][i].z1) || !isfinite(d.st[0][i].z2)) fin = 0;
         for (i = 0; i < fpp; i++) {
-            int32_t v; uint8_t *p = out + i * (bits / 8) * out_ch;
+            int32_t v; uint8_t *p = pcm + i * (bits / 8) * out_ch;
             if (bits == 24) v = (int32_t)((uint32_t)(p[0] | p[1] << 8 | p[2] << 16) << 8) >> 8;
             else v = (int16_t)(p[0] | p[1] << 8);
             if (exact_ok && v != (bits == 24 ? in[2 * i] >> 8 : in[2 * i] >> 16)) ok = 0;
@@ -32,6 +36,7 @@ static double run2(eq_t e, const eq_t *later, double f, int bits, int out_ch, in
     }
     if (exact_ok) *exact_ok = ok;
     if (finite_ok) *finite_ok = fin;
+    if (!lowbyte) low_fails++;
     return 20 * log10(fmax(sqrt(acc / cnt), 1e-9) / (0.25 / M_SQRT2));
 }
 static double run(eq_t e, double f, int bits, int out_ch, int *exact_ok) { return run2(e, NULL, f, bits, out_ch, exact_ok, NULL); }
@@ -165,23 +170,22 @@ int main(void)
     e = EQ_DEFAULT; e.in_gain = 6; e.bypass = 1; l = e; l.in_gain = 0;
     run2(e, &l, 1000, 24, 2, NULL, NULL);
     {   /* retour à 0 dB en bypass : de nouveau au bit près une fois la transition finie */
-        dsp_t d; meters_t m; int32_t in[2 * 239]; uint8_t out[239 * 6]; int n, i, same = 1;
+        dsp_t d; meters_t m; int32_t in[2 * 239]; int32_t out[2 * 239]; int n, i, same = 1;
         eq_sanitize(&e, 96000); dsp_init(&d, 96000, &e); memset(&m, 0, sizeof m); d.tgt = l;
         for (n = 0; n < 400; n++) {
             for (i = 0; i < 2 * 239; i++) in[i] = (int32_t)lrint(0.3 * sin(n * 239 + i) * 2147483647.0);
-            process(&d, &m, in, 239, out, 2, 24);
+            process(&d, &m, in, 239, out);
         }
         for (i = 0; i < 239 * 2; i++) {
-            int32_t v = (int32_t)((uint32_t)(out[3 * i] | out[3 * i + 1] << 8 | out[3 * i + 2] << 16) << 8) >> 8;
-            if (v != in[i] >> 8) same = 0;
+            if (out[i] != (int32_t)((uint32_t)in[i] & 0xFFFFFF00u)) same = 0;
         }
         TRUE("  gain d'entrée ramené à 0 en bypass : au bit près", same);
     }
     {   /* saturation : la carte (échantillon à pleine échelle) ou le gain qui fait dépasser */
-        dsp_t d; meters_t m; int32_t in[2 * 64]; uint8_t out[64 * 6]; int i;
+        dsp_t d; meters_t m; int32_t in[2 * 64]; int32_t out[2 * 64]; int i;
         e = EQ_DEFAULT; e.in_gain = 12; eq_sanitize(&e, 96000); dsp_init(&d, 96000, &e); memset(&m, 0, sizeof m);
         for (i = 0; i < 128; i++) in[i] = (int32_t)lrint((i & 1 ? 0.1 : 0.5) * sin(i * 0.3) * 2147483647.0);
-        process(&d, &m, in, 64, out, 2, 24);
+        process(&d, &m, in, 64, out);
         TRUE("  saturation d'entrée signalée (+12 dB sur 0,5 FS), pas sur 0,1 FS", m.in[0].clip && !m.in[1].clip);
     }
 
@@ -212,12 +216,12 @@ int main(void)
     CHECK("bande 4 kHz tournée en cours de lecture", run2(e, &l, 4000, 24, 2, NULL, NULL), -10, 0.1);
     e = GEQ0; e.geq[5] = 6; CHECK("10 bandes en mono 16 bits", run(e, 1000, 16, 1, NULL), 6, 0.1);
     {   /* niveau par bande de la sortie : un sinus à 1 kHz (0,25 FS, -15 dBFS RMS) tombe dans la bande 1 kHz */
-        dsp_t d; meters_t m; int32_t in[2 * 240]; uint8_t out[240 * 6]; int n, j, best = 0; double lv[NG];
+        dsp_t d; meters_t m; int32_t in[2 * 240]; int32_t out[2 * 240]; int n, j, best = 0; double lv[NG];
         e = GEQ0; eq_sanitize(&e, 96000); dsp_init(&d, 96000, &e); d.bands_on = 1;
         for (n = 0; n < 200; n++) {
             if (n == 100) memset(&m, 0, sizeof m);
             for (i = 0; i < 240; i++) in[2 * i] = in[2 * i + 1] = (int32_t)lrint(0.25 * sin(2 * M_PI * 1000 * (n * 240 + i) / 96000.0) * 2147483647.0);
-            process(&d, &m, in, 240, out, 2, 24);
+            process(&d, &m, in, 240, out);
         }
         for (j = 0; j < NG; j++) { lv[j] = to_db(sqrt(m.band[j] / m.frames)); if (lv[j] > lv[best]) best = j; }
         printf("niveaux par bande (dBFS) :"); for (j = 0; j < NG; j++) printf(" %.0f", lv[j]); printf("\n");
@@ -235,12 +239,12 @@ int main(void)
     e = l; l.geq_on = 1;
     CHECK("plugin réactivé en cours de lecture, 250 Hz", run2(e, &l, 250, 24, 2, NULL, &fin), 8, 0.1);
     {   /* indicateurs des 4 bandes du paramétrique : B1 plateau 100 Hz (passe-bas), B2 400 Hz, B3 1 kHz, B4 plateau 8 kHz */
-        dsp_t d; meters_t m; int32_t in[2 * 240]; uint8_t out[240 * 6]; int n, j; double lv[NB];
+        dsp_t d; meters_t m; int32_t in[2 * 240]; int32_t out[2 * 240]; int n, j; double lv[NB];
         e = EQ_DEFAULT; e.b[2].freq = 1000; e.geq[5] = 6; eq_sanitize(&e, 96000); dsp_init(&d, 96000, &e); d.bands_on = 1;
         for (n = 0; n < 200; n++) {
             if (n == 100) memset(&m, 0, sizeof m);
             for (i = 0; i < 240; i++) in[2 * i] = in[2 * i + 1] = (int32_t)lrint(0.25 * sin(2 * M_PI * 1000 * (n * 240 + i) / 96000.0) * 2147483647.0);
-            process(&d, &m, in, 240, out, 2, 24);
+            process(&d, &m, in, 240, out);
         }
         for (j = 0; j < NB; j++) lv[j] = to_db(sqrt(m.pband[j] / m.frames));
         printf("niveaux des bandes du paramétrique (dBFS) :"); for (j = 0; j < NB; j++) printf(" %.0f", lv[j]); printf("\n");
@@ -253,7 +257,7 @@ int main(void)
         for (n = 0; n < 100; n++) {
             for (i = 0; i < 240; i++) in[2 * i] = in[2 * i + 1] = (int32_t)lrint(0.25 * sin(2 * M_PI * 12000 * (n * 240 + i) / 96000.0) * 2147483647.0);
             if (n == 50) memset(&m, 0, sizeof m);
-            process(&d, &m, in, 240, out, 2, 24);
+            process(&d, &m, in, 240, out);
         }
         lv[3] = to_db(sqrt(m.pband[3] / m.frames));
         printf("B4 coupée (kill), sinus 12 kHz : %.0f dBFS\n", lv[3]);
@@ -322,6 +326,19 @@ int main(void)
             lr_run(LR_MUSIC, 2, 90, NULL, &sw);
             TRUE("trame décalée puis juste : correction mise puis retirée", sw == 2);
         }
+    }
+    TRUE("flux commun : octet de poids faible toujours nul (24 bits utiles)", low_fails == 0);
+    {   /* conversion des protocoles : 24 et 16 bits = bits de poids fort ; mono = moyenne */
+        int32_t s32[4] = { 0x12345600, (int32_t)0xFEDCBA00, 0x7FFFFF00, (int32_t)0x80000000 };
+        uint8_t o[12];
+        size_t n24 = bus_to_pcm(s32, 2, 2, 24, o);
+        TRUE("conversion 24 bits stéréo", n24 == 12 && o[0] == 0x56 && o[1] == 0x34 && o[2] == 0x12 && o[3] == 0xBA
+             && o[4] == 0xDC && o[5] == 0xFE && o[6] == 0xFF && o[8] == 0x7F && o[9] == 0x00 && o[11] == 0x80);
+        TRUE("conversion 16 bits stéréo", bus_to_pcm(s32, 2, 2, 16, o) == 8 && o[0] == 0x34 && o[1] == 0x12
+             && o[2] == 0xDC && o[3] == 0xFE && o[4] == 0xFF && o[5] == 0x7F && o[6] == 0x00 && o[7] == 0x80);
+        s32[0] = 0x40000000; s32[1] = (int32_t)0xC0000000; s32[2] = 0x7FFFFF00; s32[3] = 0x7FFFFF00;
+        TRUE("conversion mono (moyenne, sans débordement)", bus_to_pcm(s32, 2, 1, 16, o) == 4 && o[0] == 0 && o[1] == 0
+             && o[2] == 0xFF && o[3] == 0x7F);
     }
     printf("\n%s\n", fails ? "*** ÉCHECS ***" : "Tous les tests passent.");
     return fails != 0;

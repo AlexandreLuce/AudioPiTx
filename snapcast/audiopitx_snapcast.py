@@ -5,18 +5,19 @@ Deux façons de faire, au choix (SNAPCAST_MODE) :
 - « local », serveur intégré : le service lance lui-même snapserver (paquet Debian), avec une configuration
   écrite d'après le format de la source ; les lecteurs Snapcast de la maison (snapclient, Snapdroid, Snapweb)
   se relient au Pi. Le son lui arrive par un tube privé (dossier du service, que les autres utilisateurs ne
-  peuvent pas ouvrir). La copie du flux n'est demandée à l'émetteur que tant qu'un lecteur est connecté.
+  peuvent pas ouvrir). Le flux commun n'est lu que tant qu'un lecteur est connecté.
 - « remote », serveur existant : le Pi se connecte à une source TCP (« tcp://…?mode=server ») d'un serveur
   Snapcast déjà en place et lui envoie le son sans arrêt ; la page web indique la ligne à ajouter à sa
   configuration.
 
 Dans les deux cas :
-- le son vient de audiopitx-emitter (copie des paquets VBAN déjà égalisés, demandée par le fichier
-  /run/audiopitx-snapcast/monitor) et part en PCM au format de la source ; en 24 bits, Snapcast attend chaque
-  échantillon sur 4 octets (signe étendu) : conversion sans perte ;
+- le son vient du flux audio commun du moteur (/run/audiopitx/audio, déjà égalisé, lu à son rythme comme le
+  font VBAN, Sendspin et DLNA) et part en PCM 24 bits stéréo à la fréquence de la source ; Snapcast attend
+  chaque échantillon 24 bits sur 4 octets (signe étendu) : conversion sans perte ;
 - l'horloge de la carte ADC n'est pas exactement celle du Pi : Snapcast lit sa source au rythme de l'horloge
   du système, une source plus rapide finirait par déborder, une plus lente par manquer. La dérive est mesurée
-  sur l'heure d'arrivée des paquets et compensée en retirant ou en doublant de loin en loin une trame
+  sur l'heure de capture de chaque bloc (donnée par le moteur, sans la gigue du réveil de ce service) et
+  compensée en retirant ou en doublant de loin en loin une trame
   (à l'endroit où le signal varie le moins) : quelques trames par seconde au plus, inaudible ;
 - l'état est publié dans /run/audiopitx-snapcast/status.json (lu par la page web), avec les lecteurs du
   flux que donne l'API de contrôle de snapserver (JSON-RPC sur TCP, port 1705).
@@ -39,14 +40,14 @@ import termios
 import threading
 import time
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 CONF = os.environ.get("AUDIOPITX_SNAPCAST_CONF", "/etc/default/audiopitx-snapcast")
 EMITTER_CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 RUN_DIR = os.environ.get("RUNTIME_DIRECTORY", "/run/audiopitx-snapcast").split(":")[0]
 STATE_DIR = os.environ.get("STATE_DIRECTORY", "/var/lib/audiopitx-snapcast").split(":")[0]
 SHM = os.environ.get("AUDIOPITX_SHM", "/dev/shm")
-LEVEL = os.path.join(SHM, "audiopitx-level")             # niveaux et format publiés par audiopitx-emitter
-MONITOR = os.path.join(RUN_DIR, "monitor")               # port local où audiopitx-emitter envoie la copie du flux
+LEVEL = os.path.join(SHM, "audiopitx-level")             # niveaux et format publiés par le moteur audio
+BUS_PATH = os.environ.get("AUDIOPITX_BUS", "/run/audiopitx/audio")   # flux audio commun du moteur
 STATUS = os.path.join(RUN_DIR, "status.json")            # état, lu par la page web
 FIFO = os.path.join(RUN_DIR, "audio")                    # serveur intégré : tube lu par snapserver
 SERVER_CONF = os.path.join(RUN_DIR, "snapserver.conf")
@@ -57,15 +58,13 @@ SNAPWEB_DIRS = ("/opt/audiopitx-snapcast/snapweb", "/usr/share/snapserver/snapwe
 CHRT = shutil.which("chrt") or "/usr/bin/chrt"
 # Serveur intégré : snapserver lit sa source au rythme de l'horloge et recale le temps de son flux dès qu'un tour
 # (lecture, codage FLAC, envoi) dépasse la durée d'un bloc ; sur un Pi 2 chargé, un tour attend parfois son tour de
-# processeur. En temps réel (au-dessous de l'émetteur, FIFO 20), plus aucun recalage. Droit donné par le service
+# processeur. En temps réel (au-dessous du moteur audio, FIFO 20), plus aucun recalage. Droit donné par le service
 # (LimitRTPRIO=10).
 RT_PRIO = 10
 
-SR_LIST = [6000, 12000, 24000, 48000, 96000, 192000, 384000, 8000, 16000, 32000, 64000, 128000,
-           256000, 512000, 11025, 22050, 44100, 88200, 176400, 352800, 705600]
 CODECS = ("flac", "pcm", "opus")
 BLOCK_S = 0.02                  # paquets regroupés en blocs de 20 ms (le « chunk » de snapserver)
-GAP_S = 0.5                     # sans paquet pendant ce temps : fin de la séance (émetteur arrêté ou copie finie)
+GAP_S = 0.5                     # sans son pendant ce temps : fin de la séance (moteur arrêté ou lecture finie)
 PIPE_SIZE = 1 << 18             # tube du serveur intégré : 256 Kio (≈ 0,33 s à 96 kHz, 24 bits)
 PENDING_MAX_S = 0.25            # sortie bloquée plus longtemps : blocs abandonnés
 # Réserve au début de chaque flux : snapserver lit sa source au rythme de l'horloge du Pi et, au moindre bloc
@@ -75,8 +74,7 @@ PREFILL_REMOTE_S = 0.2          # réseau entre le Pi et le serveur : marge plus
 LINGER_S = 15                   # serveur intégré : copie gardée encore 15 s après le départ du dernier lecteur
 WARMUP_S = 10                   # dérive : mesure de référence après 10 s de flux
 DEADBAND_S = 0.0005             # écart toléré avant correction (0,5 ms)
-JUMP_S = 0.005                  # écart soudain de plus de 5 ms (débordement de l'émetteur…) : accepté tel quel
-SIGN = bytes(0 if i < 128 else 255 for i in range(256))   # octet de signe d'un échantillon 24 bits
+JUMP_S = 0.005                  # écart soudain de plus de 5 ms (débordement du moteur…) : accepté tel quel
 
 log = logging.getLogger("audiopitx-snapcast")
 STOP = threading.Event()
@@ -119,15 +117,15 @@ def read_level():
 
 
 def source_format():
-    """Format de la source : celui annoncé par l'émetteur en marche, sinon sa configuration."""
+    """Format envoyé : fréquence du moteur en marche (sinon de sa configuration), 24 bits stéréo (flux commun ;
+    la résolution et les canaux de VBAN ne concernent que VBAN)."""
     lv = read_level()
     if lv and lv.get("rate"):
-        return int(lv["rate"]), int(lv["bits"]), int(lv["ch"])
-    c = read_kv(EMITTER_CONF)
+        return int(lv["rate"]), 24, 2
     try:
-        return int(c.get("VBAN_RATE", 48000)), 24 if c.get("VBAN_FORMAT") == "24I" else 16, int(c.get("VBAN_CHANNELS", 2))
+        return int(read_kv(EMITTER_CONF).get("VBAN_RATE", 48000)), 24, 2
     except ValueError:
-        return 48000, 16, 2
+        return 48000, 24, 2
 
 
 def sampleformat(fmt):
@@ -160,22 +158,6 @@ def load_conf():
 
 
 # ---------------------------------------------------------------- Conversion et horloge
-
-def to_snapcast(pcm, bits):
-    """PCM VBAN (petit-boutiste, entrelacé) -> PCM Snapcast : 16 bits tel quel ; 24 bits sur 4 octets, signe
-    étendu (format S24_LE de Snapcast, lu en entiers 32 bits par son codeur FLAC). Opérations sur octets
-    seulement : pas de boucle Python par échantillon."""
-    if bits != 24:
-        return pcm
-    n = len(pcm) // 3
-    out = bytearray(n * 4)
-    out[0::4] = pcm[0::3]
-    out[1::4] = pcm[1::3]
-    hi = pcm[2::3]
-    out[2::4] = hi
-    out[3::4] = hi.translate(SIGN)
-    return out
-
 
 def quiet_frame(block, fs, ss, nframes):
     """Trame où le signal varie le moins (voie gauche), parmi 16 candidates : retirer ou doubler une trame à cet
@@ -237,7 +219,7 @@ class Clock:
             self.e0, self.t_ref = e, now
             return 0
         err = (e - self.e0) - self.corr / self.rate        # avance qui reste à rattraper, s
-        if abs(err) > JUMP_S:                              # trames perdues par l'émetteur : nouvelle référence
+        if abs(err) > JUMP_S:                              # trames perdues par le moteur : nouvelle référence
             self.e0 += err
             self.jumps += 1
             return 0
@@ -495,7 +477,7 @@ class Gateway:
         self.local = cfg["mode"] == "local"
         self.sink = Sink()
         self.rpc = Rpc()
-        self.feeding = False                    # copie du flux demandée à l'émetteur
+        self.feeding = False                    # flux commun lu (un lecteur écoute, ou serveur existant)
         self.linger_until = 0.0
         self.server = None                      # processus snapserver (serveur intégré)
         self.server_fmt = None
@@ -515,65 +497,54 @@ class Gateway:
         self.stats = {"bytes": 0, "blocks": 0, "overflows": 0, "lost": 0, "dropped_frames": 0, "inserted_frames": 0,
                       "sessions": 0, "jumps": 0, "wrong_format": 0}
         self.session = None                     # {"fmt", "since", "clock"}
-        self.last_t = 0.0                       # arrivée du dernier paquet (monotonic)
+        self.last_t = 0.0                       # arrivée du dernier bloc (monotonic)
         self.hold = None
         self.hold_n = max(1, round((PREFILL_LOCAL_S if self.local else PREFILL_REMOTE_S) / BLOCK_S))
         self.sent_gen = 0                       # sortie (re)ouverte depuis le dernier bloc : nouvelle réserve
         self.lock = threading.Lock()
-        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        self.sock.bind(("127.0.0.1", 0))
-        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1 << 18)
-        self.udp_port = self.sock.getsockname()[1]
-        self.wake = threading.Event()
+        self.wake = threading.Event()           # lecture demandée
 
     # ------------------------------------------------------------ réception et envoi
 
     def _recv(self):
-        """Réception des paquets de l'émetteur, regroupés en blocs de 20 ms. Chemin le plus court possible par
-        paquet (375 par seconde à 96 kHz) : en-tête comparé d'un bloc à celui du paquet précédent, horloge
-        mesurée une fois par bloc. Socket bloquant : la fin d'une séance (plus de paquets) est vue par la
-        supervision."""
-        recv = self.sock.recv
-        parts, frames, last_nu, hdr = [], 0, None, None
-        fmt = clock = None
-        ns = plen = need = 0
-        sess = None
+        """Lecture du flux commun par blocs de 20 ms, tant qu'elle est voulue (set_feeding). Un lecteur lent ne
+        gêne ni le moteur ni les autres flux : s'il prend plus de 2 s de retard, il saute le son perdu (remplacé
+        ici par du silence s'il est court, pour que la durée du flux reste juste)."""
+        import audiopitx_bus as apbus           # installé à côté de ce script
+        reader = None
+        fmt = clock = sess = None
         while not STOP.is_set():
-            try:
-                data = recv(2048)
-            except OSError:
-                time.sleep(0.1)
+            if not self.feeding:
+                if reader is not None:
+                    reader.close()
+                    reader = None
+                self.wake.wait(0.5)
+                self.wake.clear()
                 continue
+            if reader is None:
+                reader = apbus.Reader(BUS_PATH)
+            blk = reader.read(secs=BLOCK_S, timeout=0.25)
+            if blk is None:
+                continue                        # moteur arrêté ou sans horloge : fin de séance vue par run()
             now = time.monotonic()
-            if data[4:8] != hdr or self.session is not sess or now - self.last_t > GAP_S:
-                if len(data) < 28 or data[:4] != b"VBAN" or data[4] & 0xE0 or data[7] & 7 not in (1, 2):
-                    continue
-                bps = 2 if data[7] & 7 == 1 else 3
-                ns, nc = data[5] + 1, data[6] + 1
-                f = (SR_LIST[data[4] & 0x1F], bps * 8, nc)
-                if self.session is None or self.session is not sess or f != fmt or now - self.last_t > GAP_S:
-                    if self.session:
-                        self._end_session()
-                    fmt, clock = f, Clock(f[0])
-                    sess = self._begin_session(fmt, clock)
-                    parts, frames, last_nu = [], 0, None
-                hdr, plen, need = data[4:8], ns * nc * bps, fmt[0] * BLOCK_S
-            elif data[:4] != b"VBAN":
-                continue
-            nu = int.from_bytes(data[24:28], "little")
-            if last_nu is not None and nu != (last_nu + 1) & 0xFFFFFFFF:
-                miss = min((nu - last_nu - 1) & 0xFFFFFFFF, 64)
-                self.stats["lost"] += miss
-                parts.append(bytes(miss * plen))         # silence : la durée du flux reste juste
-                frames += miss * ns
-            last_nu = nu
+            f = (blk.rate, 24, blk.channels)
+            lost = blk.lost
+            if (self.session is None or self.session is not sess or f != fmt or now - self.last_t > GAP_S
+                    or lost > blk.rate * GAP_S):
+                if self.session:
+                    self._end_session()
+                fmt, clock = f, Clock(f[0])
+                sess = self._begin_session(fmt, clock)
+                lost = 0
             self.last_t = now
-            parts.append(data[28:28 + plen])
-            frames += ns
-            if frames >= need:
-                clock.packet(frames, now)
-                self._send_block(fmt, clock, b"".join(parts), frames, now)
-                parts, frames = [], 0
+            pcm, n = apbus.to_s24_32(blk.data), blk.frames
+            if lost:                            # son sauté (service trop lent) : silence à sa place
+                self.stats["lost"] += max(1, round(lost / (blk.rate * BLOCK_S)))
+                pcm, n = bytes(lost * 4 * blk.channels) + pcm, n + lost
+            clock.packet(n, blk.t + blk.frames / blk.rate)   # heure de capture de la dernière trame
+            self._send_block(fmt, clock, pcm, n, now)
+        if reader is not None:
+            reader.close()
 
     def _begin_session(self, fmt, clock):
         with self.lock:
@@ -581,7 +552,7 @@ class Gateway:
             self.hold = []                      # blocs gardés jusqu'à la réserve de départ
             self.stats["sessions"] += 1
             sess = self.session
-        log.info("Flux reçu de l'émetteur : %d Hz, %d bits, %d canal(aux)", *fmt)
+        log.info("Flux commun lu : %d Hz, %d bits, %d canal(aux)", *fmt)
         return sess
 
     def _end_session(self):
@@ -590,7 +561,7 @@ class Gateway:
         if s:
             c = s["clock"]
             self.stats["jumps"] += c.jumps
-            log.info("Fin du flux reçu (%s)%s", "copie terminée" if not self.feeding else "émetteur muet",
+            log.info("Fin du flux lu (%s)%s", "lecture terminée" if not self.feeding else "moteur audio muet",
                      f", dérive de la carte {c.ppm:+.1f} ppm" if c.ppm is not None else "")
 
     def _send_block(self, fmt, clock, pcm, nframes, now):
@@ -603,7 +574,7 @@ class Gateway:
             return
         if not self.sink.open:
             return
-        out = to_snapcast(pcm, bits)
+        out = pcm                               # déjà au format de Snapcast (24 bits sur 4 octets)
         ss = 4 if bits == 24 else 2
         fs = ss * ch
         k = clock.wanted(now)
@@ -633,24 +604,10 @@ class Gateway:
         else:
             log.warning("Sortie fermée : %s", self.sink.error)
 
-    def _announce(self):
-        """Demande de copie rafraîchie chaque seconde tant qu'elle est voulue (l'émetteur l'oublie après 3 s)."""
-        while not STOP.is_set():
-            try:
-                if self.feeding:
-                    write_atomic(MONITOR, f"{self.udp_port}\n")
-                elif os.path.exists(MONITOR):
-                    os.unlink(MONITOR)
-            except OSError:
-                pass
-            self.wake.wait(1.0)
-            self.wake.clear()
-        unlink(MONITOR)
-
     def set_feeding(self, on):
         if on != self.feeding:
             self.feeding = on
-            log.info("Copie du flux %s", "demandée à l'émetteur" if on else "arrêtée")
+            log.info("Lecture du flux commun %s", "commencée" if on else "arrêtée")
             self.wake.set()
 
     # ------------------------------------------------------------ serveur intégré
@@ -865,7 +822,6 @@ class Gateway:
         os.makedirs(RUN_DIR, exist_ok=True)
         os.makedirs(STATE_DIR, exist_ok=True)
         threading.Thread(target=self._recv, daemon=True).start()
-        threading.Thread(target=self._announce, daemon=True).start()
         c = self.cfg
         if self.local:
             log.info("Flux Snapcast %s : serveur intégré, flux « %s » (lecteurs sur le port %d)", VERSION, c["name"],
@@ -877,7 +833,7 @@ class Gateway:
         while not STOP.is_set():
             now = time.monotonic()
             if self.session and now - self.last_t > GAP_S:
-                self._end_session()              # plus de paquets : émetteur arrêté ou copie terminée
+                self._end_session()              # plus de son : moteur arrêté ou lecture terminée
             try:
                 self.supervise_local(now) if self.local else self.supervise_remote(now)
             except Exception:                    # erreur inattendue : notée, le service continue
@@ -890,7 +846,6 @@ class Gateway:
         if self.local:
             self.stop_server()
         self.sink.close()
-        unlink(MONITOR)
         unlink(STATUS)
 
 
