@@ -35,17 +35,29 @@ h2 small{margin-left:8px;text-transform:none;letter-spacing:0;font:500 12px var(
 .banner.last{background:var(--card2);border-color:var(--line);color:var(--muted)}.banner.last b{color:var(--text)}
 @keyframes pulse{50%{border-color:rgba(244,114,182,.9)}}
 /* dessin du contrôleur */
-.surface{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:28px;align-items:start}
 .zone h3{margin:0 0 10px;font:600 12px system-ui;letter-spacing:.1em;text-transform:uppercase;color:var(--faint)}
-.knobs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 10px}
 .kn,.pd{position:relative;display:flex;flex-direction:column;align-items:center;gap:5px;min-width:0;cursor:pointer;border-radius:12px;padding:6px 4px;transition:background .2s}
 .kn:hover,.pd:hover{background:rgba(255,255,255,.04)}
 .kn i{width:52px;height:52px;border-radius:50%;background:radial-gradient(circle at 50% 30%,#3c475b,#141b28 70%);box-shadow:0 0 0 3px #0b111d,0 0 0 4px rgba(255,255,255,.09),0 6px 14px rgba(0,0,0,.5);position:relative;transition:box-shadow .15s}
 .kn i::after{content:"";position:absolute;left:50%;top:5px;width:3px;height:13px;margin-left:-1.5px;border-radius:2px;background:var(--knob);box-shadow:0 0 6px var(--knob)}
 .kn.hot i{box-shadow:0 0 0 3px #0b111d,0 0 0 5px var(--knob),0 0 22px var(--knob)}
-.pads{display:grid;gap:16px}
-.bank{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-.pd i{width:100%;max-width:58px;aspect-ratio:1;border-radius:10px;background:linear-gradient(160deg,#2a3346,#161d2b);box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 4px 10px rgba(0,0,0,.45);transition:.15s}
+.sections{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:22px 28px;align-items:start}
+.sections .zone.wide{grid-column:1/-1}
+.grid{display:grid;gap:10px 8px}
+.kn.enc i{background:radial-gradient(circle at 50% 30%,#3c475b,#141b28 70%);outline:2px dashed rgba(167,139,250,.35);outline-offset:3px}
+.fd{position:relative;display:flex;flex-direction:column;align-items:center;gap:5px;min-width:0;cursor:pointer;border-radius:12px;padding:6px 4px;transition:background .2s}
+.fd:hover{background:rgba(255,255,255,.04)}
+.fd i{width:14px;height:64px;border-radius:7px;background:#0b111d;box-shadow:inset 0 0 0 1px rgba(255,255,255,.09);position:relative}
+.fd i::after{content:"";position:absolute;left:-9px;right:-9px;top:24px;height:14px;border-radius:4px;background:linear-gradient(#4b566b,#20283a);box-shadow:0 2px 6px rgba(0,0,0,.5),inset 0 -2px 0 var(--acc)}
+.fd.hot i::after{box-shadow:0 0 16px var(--acc),inset 0 -2px 0 var(--acc)}
+.pd.btn2 i{aspect-ratio:2/1;max-width:46px;border-radius:7px}
+.grid.dense .fn{font-size:10.5px}.grid.dense .kn i{width:40px;height:40px}.grid.dense .tag{font-size:10px}
+.mode{font:600 9.5px var(--mono);color:var(--knob);text-transform:uppercase;letter-spacing:.05em}
+select.ctl{font:inherit;font-size:12.5px;padding:4px 6px;background:#0b111d;color:var(--text);border:1px solid var(--line);border-radius:8px;max-width:100%}
+td select.ctl{font-size:11.5px;padding:2px 4px;max-width:140px}
+label.chk{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);cursor:pointer}
+.pnote{font-size:12.5px;color:var(--muted);margin:0 0 14px}.pnote b{color:var(--warn);font-weight:600}
+.pd i{width:100%;max-width:52px;aspect-ratio:1;border-radius:10px;background:linear-gradient(160deg,#2a3346,#161d2b);box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 4px 10px rgba(0,0,0,.45);transition:.15s}
 .pd.hot i{background:linear-gradient(160deg,var(--pad),#9d174d);box-shadow:0 0 22px rgba(244,114,182,.7)}
 .tag{font:600 11px var(--mono);color:var(--faint)}
 .fn{font-size:11.5px;line-height:1.25;text-align:center;color:var(--text);min-height:2.5em;overflow-wrap:anywhere}
@@ -77,9 +89,11 @@ td.b{text-align:right;white-space:nowrap}
 .prog .acts{display:flex;flex-direction:column;gap:6px}
 .prog.cur{border-color:rgba(167,139,250,.5)}
 footer{max-width:1180px;margin:0 auto;padding:0 16px 30px;color:var(--faint);font-size:12px}
-@media(max-width:900px){.surface,.cols{grid-template-columns:1fr}.progs{grid-template-columns:1fr 1fr}}
+@media(max-width:900px){.cols{grid-template-columns:minmax(0,1fr)}.progs{grid-template-columns:1fr 1fr}}
 .banner.hint{background:rgba(245,158,11,.1);border-color:rgba(245,158,11,.4);color:#fde68a}
 @media(max-width:520px){.progs{grid-template-columns:1fr}.kn i{width:44px;height:44px}}
+@media(max-width:700px){.grid{grid-template-columns:repeat(auto-fill,minmax(72px,1fr))!important}.tools{margin-left:0}}
+.tbl{overflow-x:auto;margin:0 -4px}
 </style>
 </head>
 <body>
@@ -97,20 +111,22 @@ footer{max-width:1180px;margin:0 auto;padding:0 16px 30px;color:var(--faint);fon
 
   <section class="card">
     <div class="chead"><h2>Contrôleur <small id="layoutSrc"></small></h2>
-      <button class="btn sm" type="button" id="defBtn">Correspondances par défaut</button></div>
-    <div class="surface">
-      <div class="zone"><h3>Boutons rotatifs</h3><div class="knobs" id="knobs"></div></div>
-      <div class="zone"><h3>Pads</h3><div class="pads"><div><div class="tag" style="margin-bottom:6px">Banque A</div><div class="bank" id="bankA"></div></div>
-        <div><div class="tag" style="margin-bottom:6px">Banque B (bouton PAD BANK)</div><div class="bank" id="bankB"></div></div></div></div>
-    </div>
-    <p class="hint">Dessin du contrôleur tel que la page le suppose (rangée du haut K1 à K4, pads 1 à 4 en bas). Cliquer sur un bouton ou un pad pour choisir sa fonction. Il s'allume quand le contrôleur l'envoie : s'il ne s'allume pas, utiliser « Apprendre » ci-dessous.</p>
+      <div class="tools">
+        <select class="ctl" id="profSel" title="Profil du contrôleur : sa disposition d'usine et ses associations par défaut"></select>
+        <label class="chk" id="fbBox" hidden><input type="checkbox" id="fbChk"> Retour vers le contrôleur</label>
+        <button class="btn sm" type="button" id="forgetBtn" hidden title="Retirer du dessin les commandes reçues sans fonction">Oublier les commandes reçues</button>
+        <button class="btn sm" type="button" id="defBtn">Correspondances par défaut</button></div></div>
+    <p class="pnote" id="pnote"></p>
+    <div class="sections" id="surface"></div>
+    <p class="hint">Cliquer sur une commande du dessin pour choisir sa fonction. Elle s'allume quand le contrôleur l'envoie : si elle ne s'allume pas, le contrôleur n'est pas dans la configuration attendue ; utiliser alors « Apprendre » ci-dessous, ou le profil générique. Chaque profil garde ses propres associations.</p>
   </section>
 
   <div class="cols">
     <section class="card">
       <div class="chead"><h2>Correspondances</h2><small class="sub" id="mode"></small></div>
-      <table><thead><tr><th>Fonction</th><th>Commande du contrôleur</th><th>Valeur</th><th></th></tr></thead><tbody id="rows"></tbody></table>
-      <p class="hint">« Apprendre » : toucher ensuite le bouton ou le pad voulu sur le contrôleur. Les boutons rotatifs règlent les valeurs, les pads font marche / arrêt. Les boutons « bande choisie » agissent sur la bande choisie par les pads « Choisir la bande ».</p>
+      <div class="tbl"><table><thead><tr><th>Fonction</th><th>Commande du contrôleur</th><th>Mode</th><th>Valeur</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+      <p class="hint">« Apprendre » : toucher ensuite le bouton, le curseur ou le pad voulu sur le contrôleur. Les boutons rotatifs et les curseurs règlent les valeurs, les pads et les boutons font marche / arrêt. Les boutons « bande choisie » agissent sur la bande choisie par les pads « Choisir la bande ».<br>
+      <b>Mode</b> d'un bouton rotatif : <i>absolu</i> (0 à 127) ou <i>relatif</i> (encodeur sans fin : chaque message dit de combien tourner, sans saut de valeur) ; en <i>auto</i>, un encodeur relatif est reconnu de lui-même dès qu'on le tourne. Mode d'un pad : <i>bascule</i> (chaque appui inverse) ou <i>suit la commande</i> (en marche tant qu'il est enfoncé, par exemple le kill d'une bande).</p>
     </section>
     <section class="card">
       <div class="chead"><h2>Activité MIDI</h2></div>
@@ -140,44 +156,54 @@ async function post(body) {
   return r.ok;
 }
 
-function fnOf(key) { const r = ST.rows.find(r => r.key === key); return r || null; }
+function fnOf(key) { return ST.rows.find(r => r.key === key) || null; }
+const MODE_TAG = {rel: "rel.", rel2c: "rel. 1/127", rel64: "rel. 64", relsm: "rel. Mackie"};
 
-function ctlCell(kind, idx, ch, num, label) {
-  const key = `${kind === "knob" ? "cc" : "note"}:${ch}:${num}`;
-  const r = fnOf(key), hot = ST.flash[key] !== undefined;
-  const cls = kind === "knob" ? "kn" : "pd";
-  return `<div class="${cls}${hot ? " hot" : ""}" data-key="${key}" data-kind="${kind}" title="${kind === "knob" ? "CC" : "note"} ${num} · canal ${ch + 1}">
-    <span class="tag">${esc(label)}</span><i></i>
-    <span class="fn${r ? "" : " none"}">${r ? esc(shortLab(r)) : "libre"}</span><span class="val">${r ? esc(r.value) : ""}</span></div>`;
+function cell(it) {
+  const cls = it.kind === "fader" ? "fd" : it.kind === "knob" || it.kind === "encoder" ? "kn" + (it.kind === "encoder" ? " enc" : "") : "pd" + (it.kind === "button" ? " btn2" : "");
+  const r = it.fn ? ST.rows.find(x => x.id === it.fn) : null;
+  return `<div class="${cls}${it.hot ? " hot" : ""}" data-key="${esc(it.key)}" data-accept="${it.accept}" data-kind="${it.kind}" title="${esc(r ? r.label + " · " + r.ctl : it.key.replace(/:/g, " "))}">
+    <span class="tag">${esc(it.label)}</span><i></i>
+    <span class="fn${it.fn ? "" : " none"}">${it.fn ? esc(it.short) : "libre"}</span><span class="val">${esc(it.value)}</span>${it.mode ? `<span class="mode">${esc(MODE_TAG[it.mode] || it.mode)}</span>` : ""}</div>`;
 }
 
-function shortLab(r) { return r.short || r.label; }
-
 function drawSurface() {
-  const L = ST.layout || {}, k = L.knobs || [], p = L.pads || [];
-  $("#layoutSrc").textContent = L.source ? "disposition : " + L.source : "";
-  $("#knobs").innerHTML = k.map(([ch, cc], i) => ctlCell("knob", i, ch, cc, "K" + (i + 1))).join("");
-  // pads : rangée du haut 5-8, du bas 1-4
-  const order = [4, 5, 6, 7, 0, 1, 2, 3];
-  $("#bankA").innerHTML = order.map(i => p[i] ? ctlCell("pad", i, p[i][0], p[i][1], "Pad " + (i + 1)) : "").join("");
-  $("#bankB").innerHTML = order.map(i => p[i + 8] ? ctlCell("pad", i + 8, p[i + 8][0], p[i + 8][1], "Pad " + (i + 1)) : "").join("");
-  if (picker) openPicker(picker, true);
+  const L = ST.layout;
+  $("#layoutSrc").textContent = ST.pname + (L && L.source ? " · disposition : " + L.source : "");
+  const ps = $("#profSel"), names = Object.fromEntries(ST.profiles.map(p => [p[0], p[1]]));
+  const opts = `<option value="auto">Reconnu seul${ST.profile === "auto" ? " : " + esc(names[ST.active]) : ST.detected ? " (" + esc(names[ST.detected]) + ")" : ""}</option>` +
+    ST.profiles.map(([id, n]) => `<option value="${id}">${esc(n)}</option>`).join("");
+  if (ps.dataset.h !== opts) { ps.innerHTML = opts; ps.dataset.h = opts; }
+  if (document.activeElement !== ps) ps.value = ST.profile;
+  $("#fbBox").hidden = !ST.fbable; $("#fbChk").checked = ST.feedback;
+  $("#pnote").innerHTML = esc(ST.pnote) + (ST.checked ? "" : " <b>Disposition d'après la documentation du fabricant, pas encore essayée avec ce contrôleur</b> : un écart se corrige avec « Apprendre », et un retour d'essai aide à fixer le profil.");
+  const secs = ST.surface;
+  $("#forgetBtn").hidden = !secs.some(s => /Commandes reçues|Autres commandes/.test(s.title) && s.items.some(i => !i.fn));
+  const h = secs.length ? secs.map(s => {
+    const cols = Math.max(1, Math.min(s.cols, 9, s.items.length)), wide = cols > 4;
+    return `<div class="zone${wide ? " wide" : ""}"><h3>${esc(s.title)}</h3><div class="grid${cols >= 8 ? " dense" : ""}" style="grid-template-columns:repeat(${cols},minmax(0,1fr))">${s.items.map(cell).join("")}</div></div>`;
+  }).join("") : '<p class="hint">Toucher les boutons, curseurs et pads du contrôleur : chacun apparaît ici, prêt à recevoir une fonction.</p>';
+  if ($("#surface").dataset.h !== h) { $("#surface").innerHTML = h; $("#surface").dataset.h = h; if (picker) openPicker(picker, true); }
 }
 
 function openPicker(key, keep) {
-  const el = document.querySelector(`[data-key="${key}"]`);
+  const el = document.querySelector(`#surface [data-key="${CSS.escape(key)}"]`);
   $$(".picker").forEach(x => x.remove());
   if (!el) { picker = null; return; }
   picker = key;
-  const knob = el.dataset.kind === "knob", cur = fnOf(key);
+  const acc = el.dataset.accept, cur = fnOf(key);
+  // un CC peut régler une valeur ou servir de bouton ; une note, un programme : bouton ; un pitch bend : valeur
+  const kinds = acc === "knob" ? ["knob"] : acc === "button" ? ["btn"] : el.dataset.kind === "button" || el.dataset.kind === "pad" ? ["btn", "knob"] : ["knob", "btn"];
   const opts = ['<option value="">— libre —</option>'];
-  let grp = "";
-  for (const r of ST.rows) {
-    if ((r.kind === "knob") !== knob) continue;
-    if (r.group !== grp) { if (grp) opts.push("</optgroup>"); opts.push(`<optgroup label="${esc(r.group)}">`); grp = r.group; }
-    opts.push(`<option value="${r.id}"${cur && cur.id === r.id ? " selected" : ""}>${esc(r.label)}${r.ctl && (!cur || cur.id !== r.id) ? " (déjà associé)" : ""}</option>`);
+  for (const k of kinds) {
+    let grp = "";
+    for (const r of ST.rows) {
+      if ((r.kind === "knob") !== (k === "knob")) continue;
+      if (r.group !== grp) { if (grp) opts.push("</optgroup>"); opts.push(`<optgroup label="${esc(r.group + (kinds.length > 1 ? (k === "knob" ? " · réglage" : " · appui") : ""))}">`); grp = r.group; }
+      opts.push(`<option value="${r.id}"${cur && cur.id === r.id ? " selected" : ""}>${esc(r.label)}${r.ctl && (!cur || cur.id !== r.id) ? " (déjà associé)" : ""}</option>`);
+    }
+    if (grp) opts.push("</optgroup>");
   }
-  opts.push("</optgroup>");
   const box = document.createElement("div");
   box.className = "picker";
   box.innerHTML = `<select>${opts.join("")}</select><div><button class="btn sm" type="button" data-x>Annuler</button><button class="btn sm on" type="button" data-ok>Associer</button></div>`;
@@ -188,10 +214,16 @@ function openPicker(key, keep) {
 }
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 document.addEventListener("click", e => {
-  const c = e.target.closest(".kn,.pd");
+  const c = e.target.closest("#surface .kn,#surface .pd,#surface .fd");
   if (c && !e.target.closest(".picker")) openPicker(c.dataset.key);
   else if (!e.target.closest(".picker") && picker) { picker = null; $$(".picker").forEach(x => x.remove()); }
 });
+
+function modeCell(r) {
+  if (!r.modekind) return "";
+  const m = r.modekind === "knob" ? ST.modes : ST.btnmodes;
+  return `<select class="ctl" data-mode="${r.id}">${Object.entries(m).map(([k, v]) => `<option value="${k}"${r.mode === k ? " selected" : ""}>${esc(v)}</option>`).join("")}</select>`;
+}
 
 function drawRows() {
   let grp = "", h = "";
@@ -199,23 +231,24 @@ function drawRows() {
     if (r.group !== grp) {
       grp = r.group;
       const extra = grp === "Bande choisie" ? ` · bande ${ST.sel} (${ST.bands[ST.sel - 1]})` : grp === "Enregistreur" && !ST.rec.installed ? " · plugin non installé" : "";
-      h += `<tr class="grp"><td colspan="4">${esc(grp + extra)}</td></tr>`;
+      h += `<tr class="grp"><td colspan="5">${esc(grp + extra)}</td></tr>`;
     }
     const learning = ST.learn === r.id;
-    h += `<tr class="${learning ? "learning" : ""}"><td>${esc(r.label)}</td><td class="ctl${r.ctl ? "" : " none"}">${esc(r.ctl || "—")}</td><td class="v">${esc(r.value)}</td>
+    h += `<tr class="${learning ? "learning" : ""}"><td>${esc(r.label)}</td><td class="ctl${r.ctl ? "" : " none"}">${esc(r.ctl || "—")}</td><td>${modeCell(r)}</td><td class="v">${esc(r.value)}</td>
       <td class="b"><button class="btn sm${learning ? " on" : ""}" type="button" data-learn="${r.id}">${learning ? "En attente…" : "Apprendre"}</button>
       ${r.ctl ? `<button class="btn sm" type="button" data-clear="${r.id}" title="Retirer la commande">✕</button>` : ""}</td></tr>`;
   }
-  if ($("#rows").dataset.h !== h) {
+  if ($("#rows").dataset.h !== h && !(document.activeElement && document.activeElement.matches("#rows select"))) {
     $("#rows").innerHTML = h; $("#rows").dataset.h = h;
     $$("[data-learn]").forEach(b => b.onclick = () => post({action: "learn", fn: ST.learn === b.dataset.learn ? null : b.dataset.learn}));
     $$("[data-clear]").forEach(b => b.onclick = () => post({action: "clear", fn: b.dataset.clear}));
+    $$("[data-mode]").forEach(s => s.onchange = () => { s.blur(); post({action: "mode", fn: s.dataset.mode, mode: s.value}); });
   }
 }
 
 function drawProgs() {
   const box = $("#mpk");
-  box.hidden = !(ST.model || "").startsWith("Akai MPK mini mk2");
+  box.hidden = !(ST.model || "").startsWith("Akai MPK mini mk2") || ST.active !== "mpk2";
   if (box.hidden) return;
   const busy = !!ST.busy, src = (ST.layout || {}).source || "";
   let h = "";
@@ -256,7 +289,7 @@ function draw() {
   if (d.learn) b += `<div class="banner learn">Apprentissage : <b>${esc(d.funcs[d.learn])}</b> — toucher le bouton ou le pad à associer sur le contrôleur. <button class="btn sm" type="button" id="stopLearn">Annuler</button></div>`;
   if (d.hint) b += `<div class="banner hint">${esc(d.hint)}</div>`;
   if (d.error) b += `<div class="banner err">${esc(d.error)}</div>`;
-  if (!d.device) b += `<div class="banner err">Aucun contrôleur MIDI${d.devices.length ? " retenu (présents : " + esc(d.devices.join(", ")) + ")" : " branché"}. Brancher le MPK mini en USB : il est reconnu en quelques secondes.</div>`;
+  if (!d.device) b += `<div class="banner err">Aucun contrôleur MIDI${d.devices.length ? " retenu (présents : " + esc(d.devices.join(", ")) + ")" : " branché"}. Brancher le contrôleur en USB : il est reconnu en quelques secondes.</div>`;
   if (d.last) b += `<div class="banner last">Dernière commande : <b>${esc(d.last[1])}</b> · il y a ${d.last[0]} s</div>`;
   if ($("#banners").dataset.h !== b) {
     $("#banners").innerHTML = b; $("#banners").dataset.h = b;
@@ -277,7 +310,10 @@ async function poll(now) {
   } catch (_) {}
   pt = setTimeout(poll, document.hidden ? 3000 : 400);
 }
-$("#defBtn").onclick = () => confirm("Remettre les correspondances par défaut (préréglage AudioPiTx du MPK mini) ?") && post({action: "default"});
+$("#defBtn").onclick = () => confirm(`Remettre les correspondances par défaut du profil ${ST.pname} ?`) && post({action: "default"});
+$("#forgetBtn").onclick = () => post({action: "forget"});
+$("#profSel").onchange = e => { e.target.blur(); post({action: "profile", id: e.target.value}); };
+$("#fbChk").onchange = e => post({action: "feedback", on: e.target.checked});
 $("#readAll").onclick = async () => { for (let p = 1; p <= 4; p++) if (!await post({action: "read", prog: p})) break; };
 document.addEventListener("keydown", e => { if (e.key === "Escape" && ST && ST.learn) post({action: "learn", fn: null}); });
 poll();

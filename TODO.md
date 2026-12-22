@@ -16,6 +16,7 @@ essayé par d'autres sur diverses configurations. D'ici là, les versions sont n
 - [x] **8. Stockage externe pour le plugin Enregistreur**
 - [x] **9. Moteur audio indépendant des protocoles**
 - [ ] **10. Plugin écho et réverbération**
+- [ ] **13. Surface MIDI compatible avec les principales surfaces de contrôle**
 
 ---
 
@@ -269,3 +270,26 @@ Fait (plugin Écho et réverbération 1.0.0, moteur audio 2.3, page web 2.25.0, 
   plugin (`p1`…`p5`, `p1d`…`p5d` : le statut n'admet que des valeurs simples).
 
 Reste : la carte dans l'appli Companion.
+
+## 13. Surface MIDI compatible avec les principales surfaces de contrôle
+
+Ajouté à la demande de l'utilisateur : le plugin MIDI ne connaissait que l'Akai MPK mini ; il doit reconnaître les
+surfaces de contrôle courantes et en tirer parti (encodeurs sans fin, voyants, curseurs motorisés, écran).
+
+Fait (plugin MIDI 1.5.0) :
+- **profils** (`plugins/midi/profiles.py`) : disposition d'usine, associations par défaut et retour d'état pour
+  Akai MPK mini mk2 et mk3, APC mini et APC mini mk2, Novation Launch Control XL et Launchkey Mini mk3, Korg
+  nanoKONTROL2, Behringer X-Touch Mini, Arturia MiniLab 3, surfaces **Mackie Control** (X-Touch, X-Touch One,
+  iCON, QCon…) ; reconnus d'après le nom ALSA, ou choisis dans la page ; un jeu d'associations par profil ;
+- profil **générique** : chaque commande reçue apparaît dans le dessin de la page, prête à recevoir une fonction ;
+- **encodeurs relatifs** (codages 1 / 127, 65 / 63 et 1 / 65 Mackie, accélération), reconnus seuls à
+  l'apprentissage ; **CC 14 bits** ; **changement de programme** (pédaliers) ; pad en mode « suit la commande »
+  (kill tant qu'il est enfoncé) ;
+- **retour vers le contrôleur**, 10 fois par seconde : voyants (fonctions en marche, préréglage en cours, bande
+  choisie, enregistrement), pads en couleur de l'APC mini mk2, voyants SysEx du Launch Control XL, anneaux et
+  écran Mackie, curseurs motorisés ; une commande que la main vient de bouger n'est pas reprise pendant 0,4 s ;
+- associations de la version 1.4 reprises ; essais sans matériel : faux SDK, messages injectés (504 vérifications),
+  page vue dans Edge sans fenêtre.
+
+Reste : essayer chaque profil avec le vrai contrôleur (seul le MPK mini mk2 l'a été) ; profils à ajouter selon les
+retours (MPK mini Plus, Launchkey mk4, Launch Control XL 3, contrôleurs DJ).
