@@ -10,6 +10,7 @@ chantier est publié dans une version.
 - [ ] **5. Plugin filtre résonant**
 - [ ] **6. Plugin émetteur infrarouge**
 - [ ] **7. Wiki de documentation**
+- [ ] **8. Stockage externe pour le plugin Enregistreur**
 
 ---
 
@@ -25,7 +26,7 @@ Pistes :
 - relever ce qui écrit encore sur la carte, et combien (journal systemd, pip, plugins, Enregistreur) ;
 - journal système en mémoire vive ou limité en taille ;
 - options de montage (`noatime`, `commit`) ;
-- enregistrements sur clé ou disque USB plutôt que sur la carte ;
+- enregistrements sur clé ou disque USB plutôt que sur la carte : chantier 8 ;
 - en option : système de fichiers en lecture seule (overlay).
 
 ## 2. Analyse des performances audio : carte ADC PCM1802
@@ -78,3 +79,16 @@ Le README dépasse 1 000 lignes. Il faut répartir la documentation dans un wiki
 - dépannage, sécurité, résultats des mesures.
 
 Le README restera une présentation courte qui renvoie au wiki.
+
+## 8. Stockage externe pour le plugin Enregistreur
+
+Enregistrer sur une clé ou un disque USB plutôt que sur la carte SD. L'Enregistreur est de loin ce qui écrit le plus :
+environ 1,4 Go par heure en FLAC 96 kHz / 24 bits, 2 Go en WAV. En mode automatique, il efface les plus anciens fichiers
+pour faire de la place, ce qui use la carte en continu.
+
+Pistes :
+- montage automatique d'une clé ou d'un disque USB (FAT32, exFAT, ext4) dans un dossier réservé, accessible au plugin
+  sans lui donner d'autres droits ;
+- choix du support dans les réglages du plugin (carte SD ou USB), place libre affichée pour chacun ;
+- retrait sans risque : bouton « Éjecter », fichier en cours fermé proprement, et retour à l'arrêt si le support
+  disparaît pendant un enregistrement.

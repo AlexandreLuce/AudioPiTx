@@ -9,7 +9,7 @@
 ![96 kHz / 24 bits](https://img.shields.io/badge/audio-96%20kHz%20%2F%2024%20bits-2dd4bf)
 
 **Feuille de route** : les prochains chantiers (usure de la carte SD, mesures des cartes PCM1802 et WM8782, Snapcast,
-plugins filtre résonant et émetteur infrarouge, wiki) sont dans [TODO.md](TODO.md).
+plugins filtre résonant et émetteur infrarouge, wiki, stockage USB pour l'Enregistreur) sont dans [TODO.md](TODO.md).
 
 **AudioPiTx** transforme un Raspberry Pi (**2, 3, 4 ou 5**, sous Raspberry Pi OS **trixie** 32 ou 64 bits)
 équipé d'une carte ADC I2S **WM8782** (avec quartz) ou **PCM1802** (sans quartz : le Pi lui fournit son horloge),
