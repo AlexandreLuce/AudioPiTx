@@ -483,12 +483,25 @@ orienter les essais avant la 1.0 (voir l'objectif en tête de cette liste).
 Ajouté à la demande de l'utilisateur (2026-12-23) : que le Pi signale lui-même qu'une nouvelle version d'AudioPiTx
 est publiée, au lieu d'aller voir sur GitHub.
 
-À définir :
-- source : dernière release du dépôt GitHub (numéro du projet, notes), comparée au `RELEASE` installé ; plugins du
-  catalogue en même temps ;
-- fréquence : une vérification par jour au plus, et un bouton « Vérifier maintenant » ; rien d'envoyé d'autre que la
-  requête elle-même ; désactivable ;
-- affichage : bandeau dans la page web et l'appli Android, avec les notes de version ;
-- installation : d'abord signaler seulement ; installer d'un clic ensuite (téléchargement de la release,
-  `install.sh`, réglages gardés, retour possible à la version d'avant), à essayer sur Pi 2 et Pi 3.
+Fait (page web 2.29.0, `web/audiopitx_update.py`) :
+- **manifeste** `release.json` à la racine : versions de la page, du moteur, des flux, du SDK et de chaque plugin
+  fourni (`python3 web/audiopitx_update.py --manifest . release.json`, `--check-manifest` avant de publier) ;
+  `install.sh` écrit celui de l'installation dans `/opt/audiopitx-web`. La comparaison se fait composant par
+  composant : une version republiée sous le même numéro (v0.9.2 rafraîchie) est vue aussi ;
+- **vérification** : 2 min après le démarrage de la page puis au plus une fois par jour, et « Vérifier
+  maintenant » ; dernière release du dépôt (préversions comprises) par l'API GitHub, puis son `release.json` ; rien
+  d'envoyé que la requête (`User-Agent: AudioPiTx`) ; désactivable (`/etc/default/audiopitx-update`) ;
+- **affichage** : zone « Mises à jour » de l'onglet Système (installé, dernière version publiée, ce qui change,
+  notes, journal) et pastille « Mise à jour » dans l'en-tête ; `/api/status` porte un indice `update` ;
+- **installation d'un clic** : service `audiopitx-update` (survit au redémarrage de la page), archive de la release
+  téléchargée en HTTPS, décompressée sans chemin dangereux, puis `install.sh` ; réglages gardés ;
+- **retour en arrière** : `install.sh` garde les sources installées (`/var/lib/audiopitx/src/current`, 2 Mo) et les
+  précédentes (`previous`) ; « Réinstaller la version précédente » échange les deux ;
+- **essayé sur le Pi 2** avec un faux GitHub servant une page 2.29.1 : vérification, installation en 83 s, retour en
+  82 s, réglages identiques, moteur sans débordement ; puis vérification contre le vrai GitHub (v0.9.2 sans
+  manifeste : « à jour », sans erreur).
 
+Reste :
+- republier la release avec `release.json` (sinon les Pi ne voient pas de différence) ;
+- bandeau dans l'appli Android (lire l'indice `update` de `/api/status`) ;
+- essai sur le Pi 3 (Wi-Fi) et d'une vraie mise à jour de bout en bout depuis GitHub.

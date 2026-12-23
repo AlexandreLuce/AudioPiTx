@@ -154,8 +154,11 @@ fi
 #    standard ; serveur intégré : ports 1704, 1705 et 1780)
 install -d /opt/audiopitx-web /opt/audiopitx-dlna /opt/audiopitx-snapcast
 install -m 644 web/audiopitx_web.py web/audiopitx_plugins.py web/audiopitx_wifi.py web/audiopitx_backup.py \
-    web/audiopitx_storage.py web/audiopitx_hardware.py web/audiopitx_systemd.py web/index.html engine/audiopitx_bus.py \
-    /opt/audiopitx-web/
+    web/audiopitx_storage.py web/audiopitx_hardware.py web/audiopitx_systemd.py web/audiopitx_update.py web/index.html \
+    engine/audiopitx_bus.py /opt/audiopitx-web/
+# Versions des composants installés (page web, moteur, flux, plugins fournis) : comparées à la dernière version
+# publiée par la vérification des mises à jour (onglet Système)
+python3 web/audiopitx_update.py --manifest . /opt/audiopitx-web/release.json
 # Clé ou disque USB des plugins (Enregistreur) : montée par la page web dans /media/audiopitx/usb, dossier ouvert
 # au seul groupe audiopitx-usb (plugins qui déclarent « storage » dans leur plugin.json)
 getent group audiopitx-usb >/dev/null || groupadd --system audiopitx-usb
@@ -247,6 +250,26 @@ fi
 # redémarrés (l'ancien service Wi-Fi réécrivait le sien jusqu'à son redémarrage)
 rm -f /dev/shm/audiopitx-eq /dev/shm/audiopitx-eq.tmp /dev/shm/audiopitx-vban /dev/shm/audiopitx-bands \
       /dev/shm/audiopitx-monitor /dev/shm/audiopitx-wifi.json /dev/shm/audiopitx-wifi-cmd /dev/shm/audiopitx-monitor-plugin-*
+
+# 8. Sources installées gardées pour « Réinstaller la version précédente » (onglet Système) : la version installée
+#    (current) et la précédente (previous). Un retour en arrière lance install.sh depuis previous : les deux s'échangent.
+KEEP=/var/lib/audiopitx/src
+HERE=$(pwd -P)
+install -d -m 755 /var/lib/audiopitx
+install -d -m 700 "$KEEP"
+if [ "$HERE" = "$KEEP/previous" ]; then
+    rm -rf "$KEEP/swap"
+    [ -d "$KEEP/current" ] && mv "$KEEP/current" "$KEEP/swap"
+    mv "$KEEP/previous" "$KEEP/current"
+    [ -d "$KEEP/swap" ] && mv "$KEEP/swap" "$KEEP/previous"
+elif [ "$HERE" != "$KEEP/current" ]; then
+    rm -rf "$KEEP/next"
+    install -d "$KEEP/next"
+    tar -C "$HERE" --exclude=./.git --exclude=./docs --exclude=__pycache__ -cf - . | tar -C "$KEEP/next" -xf -
+    rm -rf "$KEEP/previous"
+    [ -d "$KEEP/current" ] && mv "$KEEP/current" "$KEEP/previous"
+    mv "$KEEP/next" "$KEEP/current"
+fi
 
 echo
 if [ -f /etc/default/audiopitx-wifi ]; then

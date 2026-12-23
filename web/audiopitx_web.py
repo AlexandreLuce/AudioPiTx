@@ -15,10 +15,11 @@ import audiopitx_bus as bus
 import audiopitx_plugins as plugins
 import audiopitx_storage as storage
 import audiopitx_systemd as systemd
+import audiopitx_update as update
 import audiopitx_wifi as wifi
 
 RELEASE = "0.9.2"   # version du projet (tags GitHub) ; VERSION est celle de la page web
-VERSION = "2.28.1"
+VERSION = "2.29.0"
 CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 # Fichiers de commande lus par des services root (émetteur, Wi-Fi) : dans un dossier où seul root écrit. Dans
 # /dev/shm, partagé avec les services sans droits (plugins, DLNA, Sendspin), ils pourraient être créés par eux.
@@ -192,6 +193,30 @@ def run(*cmd, timeout=10):
 
 
 _CACHE = {}
+
+
+def update_hint():
+    """Mise à jour publiée ? (pour l'en-tête de la page et l'appli : lu toutes les 30 s au plus)"""
+    try:
+        u = update.summary()
+    except Exception:
+        return None
+    j = u.get("job") or {}
+    return {"available": u["available"], "name": (u.get("latest") or {}).get("name"),
+            "job": j.get("state") if j.get("state") == "running" else None}
+
+
+def update_loop():
+    """Vérification des mises à jour : 2 min après le démarrage, puis au plus une fois par jour."""
+    time.sleep(120)
+    while True:
+        try:
+            if update.due():
+                update.check()
+                _CACHE.pop("update", None)
+        except Exception as e:
+            print("Mises à jour :", e, flush=True)
+        time.sleep(600)
 
 
 def cached(key, ttl, fn):
@@ -982,6 +1007,7 @@ def status(log=True):
     out = {
         "version": VERSION,
         "release": RELEASE,
+        "update": cached("update", 30, update_hint),
         "service": svc,
         "vban_service": {k: v for k, v in vsvc.items() if k in ("ActiveState", "SubState", "UnitFileState",
                                                                 "NRestarts")},
@@ -1200,6 +1226,8 @@ class H(BaseHTTPRequestHandler):
             self.stream_level()
         elif path == "/api/listen":
             self.stream_audio(16 if query.get("bits") == "16" else 24)
+        elif path == "/api/update":
+            self.send(200, update.summary())
         elif path == "/api/plugins":
             try:
                 self.send(200, plugins.listing_for_plugins() if self.plugin_api else plugins.listing())
@@ -1516,6 +1544,23 @@ class H(BaseHTTPRequestHandler):
             except ValueError as e:
                 return self.send(400, {"error": str(e)})
 
+        if self.path == "/api/update":
+            action = body.get("action")
+            try:
+                if action == "check":
+                    update.check()
+                elif action == "settings":
+                    update.set_enabled(bool(body.get("enabled")))
+                elif action in ("install", "rollback"):
+                    EQSTORE.flush()
+                    update.start(action)
+                else:
+                    return self.send(400, {"error": "action inconnue"})
+            except (RuntimeError, OSError) as e:
+                return self.send(409, {"error": str(e)})
+            _CACHE.pop("update", None)
+            return self.send(200, update.summary())
+
         if self.path == "/api/power":
             action = body.get("action")
             if action not in ("poweroff", "reboot"):
@@ -1636,6 +1681,7 @@ if __name__ == "__main__":
                 pass
             time.sleep(300)
     threading.Thread(target=sd_sampler, daemon=True).start()
+    threading.Thread(target=update_loop, daemon=True).start()
     MONITOR_HUB = Monitor()
     storage.start()                         # clé ou disque USB : montage automatique pour les plugins
     try:

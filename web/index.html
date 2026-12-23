@@ -7,7 +7,7 @@
 <title>AudioPiTx</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%232dd4bf'/%3E%3Cstop offset='1' stop-color='%2338bdf8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='url(%23g)'/%3E%3Cpath d='M7 16h3l2-6 4 13 3-10 2 3h4' fill='none' stroke='%2306231f' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <style>
-:root{--zwf:#38bdf8;--zbk:#c4b5fd;--zsrc:#fbbf24;--zvb:#2dd4bf;--zss:#a78bfa;--zdl:#f472b6;--zsc:#fb923c;--zpl:#60a5fa;--bg:#0a0f1c;--card:rgba(255,255,255,.045);--line:rgba(255,255,255,.09);--in:rgba(0,0,0,.25);--ink:#070b15;
+:root{--zwf:#38bdf8;--zbk:#c4b5fd;--zup:#4ade80;--zsrc:#fbbf24;--zvb:#2dd4bf;--zss:#a78bfa;--zdl:#f472b6;--zsc:#fb923c;--zpl:#60a5fa;--bg:#0a0f1c;--card:rgba(255,255,255,.045);--line:rgba(255,255,255,.09);--in:rgba(0,0,0,.25);--ink:#070b15;
   --text:#e8ecf4;--muted:#8a94a8;--faint:#5d677c;--acc:#2dd4bf;--acc2:#38bdf8;
   --ok:#22c55e;--lime:#84cc16;--warn:#eab308;--orange:#f97316;--bad:#ef4444;
   --mono:ui-monospace,"SF Mono","Cascadia Mono","Roboto Mono",Menlo,Consolas,monospace;color-scheme:dark}
@@ -322,6 +322,7 @@ button.wnet{width:100%;font:inherit;color:inherit;text-align:left;cursor:pointer
 #bkSum{margin-top:10px}#bkSum ul,#bkRep{margin:8px 0 0;padding-left:18px;font-size:13.5px}
 #bkRep li{margin:3px 0}#bkRep li.warn{color:#fde047}#bkRep li.ok{color:#86efac}#bkRep li.info{color:var(--muted)}
 
+.upnotes{white-space:pre-wrap;max-height:260px;overflow:auto;font:12px/1.45 var(--mono);margin:8px 0 0}
 footer{text-align:center;color:var(--muted);font-size:12px;margin:28px 0 0}
 
 /* ---------- Dialogue, écran d'arrêt, notifications ---------- */
@@ -545,6 +546,7 @@ details.help>.hint{margin:10px 0 0;padding:12px 14px;border-radius:12px;backgrou
     <button class="pill" type="button" id="pSc" data-go="zSc" style="--z:var(--zsc)" title="Flux Snapcast : réglages et lecteurs"><i class="dot"></i><span>…</span></button>
     <button class="pill" type="button" id="pHealth" data-go="t-status" title="Santé des flux"><i class="dot"></i><span>…</span></button>
     <button class="pill" type="button" id="pNet" data-go="t-system" title="Qualité de la connexion"><i class="dot"></i><span>…</span></button>
+    <button class="pill" type="button" id="pUpd" data-go="zUpd" style="--z:var(--zup)" title="Mise à jour d'AudioPiTx" hidden><i class="dot ok"></i><span>Mise à jour</span></button>
 
   </div>
     <button class="pwr" id="pwrBtn" type="button" title="Éteindre ou redémarrer le Raspberry Pi" aria-label="Éteindre ou redémarrer le Raspberry Pi">
@@ -1047,6 +1049,27 @@ details.help>.hint{margin:10px 0 0;padding:12px 14px;border-radius:12px;backgrou
       </div>
     </section>
 
+    <section class="zone" id="zUpd" style="--z:var(--zup)">
+      <div class="zhead">
+        <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 4v5h-5"/><path d="M12 8v5l3 2"/></svg></span>
+        <div class="ztit"><h2><em>Mises à jour</em></h2><p>Dernière version publiée, installation d'un clic, retour à la version précédente</p></div>
+        <span class="b bmut" id="zUpB">—</span>
+        <button class="zfold" type="button" aria-expanded="true" title="Réduire ou déplier"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+      </div>
+      <div class="zbody">
+        <table class="kv" id="upKv"></table>
+        <div class="wbox" id="upNew" hidden></div>
+        <div class="wbox" id="upJob" hidden></div>
+        <div class="actions" style="margin-top:12px">
+          <button class="btn sm" type="button" id="upCheck">Vérifier maintenant</button>
+          <button class="btn primary" type="button" id="upInstall" hidden>Installer la mise à jour</button>
+          <button class="btn sm" type="button" id="upBack" hidden>Réinstaller la version précédente</button>
+        </div>
+        <label class="chk"><input type="checkbox" id="upAuto"> Vérifier chaque jour s'il y a une nouvelle version</label>
+        <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>Comment ça marche</summary><p class="hint">Une fois par jour au plus (et quand vous cliquez sur <b>Vérifier maintenant</b>), le Pi demande à GitHub la dernière version publiée d'AudioPiTx et compare ses composants (page web, moteur audio, flux, plugins fournis) à ceux installés : une version republiée sous le même numéro est donc vue aussi. Rien d'autre n'est envoyé que cette demande. <b>Installer la mise à jour</b> télécharge la version, puis lance <code>install.sh</code> comme une mise à jour à la main : réglages gardés, flux coupés une à deux minutes, page rechargée à la fin. Les plugins installés se mettent ensuite à jour un par un, dans l'onglet Plugins. La version précédente reste sur le Pi : <b>Réinstaller la version précédente</b> y revient (et garde à son tour celle qu'on quitte).</p></details>
+      </div>
+    </section>
+
     <section class="zone" id="zBackup" style="--z:var(--zbk)">
       <div class="zhead">
         <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg></span>
@@ -1320,9 +1343,9 @@ CON.addEventListener("keydown", e => {
 
 function go(id) {                                  // pastilles et chaîne audio : aller à la zone concernée
   if (id.startsWith("t-")) { showTab(id.slice(2)); window.scrollTo({top: 0, behavior: "smooth"}); return; }   // onglet entier
-  showTab(id === "eq" ? "console" : "config");
   // chaîne audio : le premier traitement du son de la console, dans l'ordre choisi (sinon le rappel des plugins)
   const el = id === "eq" ? conCards().find(c => CON_FOLD.includes(c.id)) || $("#dspHint") : $("#" + id);
+  showTab(id === "eq" ? "console" : (el.closest("section.tab")?.id || "t-config").slice(2));   // onglet de la zone
   if (el.classList.contains("folded")) el.classList.contains("zone") ? setFold(el, false) : conFold(el, false);
   el.scrollIntoView({behavior: "smooth", block: "start"});
   el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash");
@@ -2308,6 +2331,7 @@ function render(s) {
   const ssv = s.sendspin && s.sendspin.status && s.sendspin.status.version;
   const dlv = s.dlna && s.dlna.status && s.dlna.status.version;
   const scv = s.snapcast && s.snapcast.status && s.snapcast.status.version;
+  upFromStatus(s.update);
   $("#foot").textContent = `AudioPiTx${s.release ? " " + s.release : ""} · page ${s.version} · ${em ? "audiopitx-engine " + em.version : "moteur audio arrêté"}${ssv ? " · passerelle Sendspin " + ssv : ""}${dlv ? " · DLNA " + dlv : ""}${scv ? " · Snapcast " + scv : ""} · ${h.model || "Raspberry Pi"}`;
   renderSs(s.sendspin);
   renderDl(s.dlna);
@@ -3445,6 +3469,82 @@ $("#apDown").onclick = () => wfCmd({action: "ap_down"}, "Fermeture du point d'ac
 $("#apRetry").onclick = () => wfCmd({action: "retry"}, "Réseaux connus retentés", "Le point d'accès se ferme le temps de l'essai (environ 1 min).");
 $("#wfCountryBtn").onclick = () => { const c = $("#wfCountry").value; if (c) wfCmd({action: "country", country: c}, "Pays Wi-Fi réglé", c); };
 $$(".pwshow").forEach(b => b.onclick = () => { const i = b.parentElement.querySelector("input"); i.type = i.type === "password" ? "text" : "password"; });
+
+/* ---------- Mises à jour ---------- */
+let UPD = null, upT = 0, upWas = null;
+const upDate = t => t ? new Date(typeof t === "number" ? t * 1000 : t).toLocaleString("fr-FR", {dateStyle: "medium", timeStyle: "short"}) : "—";
+const upComp = m => m ? Object.entries(m.components || {}).filter(([k]) => ["page", "engine"].includes(k)).map(([k, v]) => `${m.names?.[k] || k} ${v}`).join(" · ") : "";
+function upRender() {
+  const u = UPD; if (!u) return;
+  const inst = u.installed || {}, l = u.latest, j = u.job, run = j?.state === "running";
+  const ups = (u.changes || []).filter(c => c.kind !== "down");
+  $("#upKv").innerHTML = kv([
+    ["Installé", esc(`AudioPiTx ${inst.release || "?"} · ${upComp(inst)}`)],
+    ["Dernière version publiée", l ? `${esc(l.name)}${l.prerelease ? " (préversion)" : ""} · ${esc(upDate(l.published))}${l.url ? ` · <a href="${esc(l.url)}" target="_blank" rel="noopener">notes</a>` : ""}` : "—"],
+    ...(u.previous ? [["Version précédente gardée", esc(`AudioPiTx ${u.previous.release || "?"} · ${upComp(u.previous)}`)]] : []),
+    ["Dernière vérification", u.checked ? esc(upDate(u.checked)) + (u.error ? ` <span class="b bwarn">${esc(u.error)}</span>` : "") : (u.enabled ? "dans les 2 min qui suivent le démarrage" : "jamais (vérification désactivée)")],
+  ]);
+  const b = $("#zUpB");
+  b.className = "b " + (run ? "bwarn" : u.available ? "bok" : u.error ? "bwarn" : "bmut");
+  b.textContent = run ? "Installation…" : u.available ? "Nouvelle version" : l ? "À jour" : "—";
+  $("#pUpd").hidden = !u.available && !run;
+  const nw = $("#upNew");
+  nw.hidden = !u.available;
+  if (u.available) nw.innerHTML = `<b>${esc(l?.name || "Nouvelle version")}</b> : ${ups.length ? ups.map(c => `${esc(c.name)} ${esc(c.local || "absent")} → <b>${esc(c.remote)}</b>`).join(", ") : "nouveau numéro de version"}.`
+      + (ups.some(c => c.id.startsWith("plugin:")) ? " Les plugins installés se mettent à jour ensuite dans l'onglet Plugins." : "")
+      + (l?.body ? `<details><summary>Notes de version</summary><pre class="upnotes">${esc(l.body)}</pre></details>` : "");
+  const jb = $("#upJob");
+  jb.hidden = !j;
+  if (j) {
+    const what = j.action === "rollback" ? "Réinstallation de la version précédente" : "Installation de la mise à jour";
+    jb.className = "wbox" + (j.state === "error" ? " err" : "");
+    jb.innerHTML = (run ? `${what} : ${esc(j.step || "…")}` : j.state === "ok" ? `${what} : terminé${j.finished ? " (" + esc(upDate(j.finished)) + ")" : ""}.`
+        : `${what} : <b>échec</b> — ${esc(j.error || "")}`)
+      + (j.log ? `<details${j.state === "error" ? " open" : ""}><summary>Journal</summary><pre class="upnotes">${esc(j.log)}</pre></details>` : "");
+  }
+  $("#upInstall").hidden = !u.available || run;
+  $("#upBack").hidden = !u.previous || run;
+  $("#upCheck").disabled = run;
+  $("#upAuto").checked = !!u.enabled;
+}
+async function upLoad() {
+  clearTimeout(upT);
+  try {
+    UPD = await api("/api/update");
+    const run = UPD.job?.state === "running";
+    if (upWas === "running" && !run && UPD.job) {          // installation finie : la page a peut-être changé
+      toast(UPD.job.state === "ok" ? "Mise à jour installée" : "Mise à jour : échec", UPD.job.state === "ok" ? "La page se recharge." : (UPD.job.error || ""), UPD.job.state === "ok" ? "ok" : "err");
+      if (UPD.job.state === "ok") setTimeout(() => location.reload(), 2500);
+    }
+    upWas = UPD.job?.state || null;
+    upRender();
+    if (run) upT = setTimeout(upLoad, 2000);
+  } catch (e) {
+    if (upWas === "running") { $("#upJob").innerHTML = "Installation : redémarrage de la page…"; upT = setTimeout(upLoad, 3000); }
+  }
+}
+$("#upCheck").onclick = async () => {
+  const b = $("#upCheck"); b.disabled = true; b.textContent = "Vérification…";
+  try { UPD = await api("/api/update", {action: "check"}); upRender(); toast(UPD.error ? "Vérification impossible" : UPD.available ? "Nouvelle version disponible" : "AudioPiTx est à jour", UPD.error || (UPD.latest?.name || ""), UPD.error ? "err" : "ok"); }
+  catch (e) { toast("Vérification refusée", e.message, "err"); }
+  b.disabled = false; b.textContent = "Vérifier maintenant";
+};
+$("#upAuto").onchange = async e => {
+  try { UPD = await api("/api/update", {action: "settings", enabled: e.target.checked}); upRender(); }
+  catch (err) { toast("Réglage refusé", err.message, "err"); }
+};
+async function upStart(action, msg) {
+  if (!confirm(msg)) return;
+  try { UPD = await api("/api/update", {action}); upWas = "running"; upRender(); upT = setTimeout(upLoad, 1500); }
+  catch (e) { toast("Refusé", e.message, "err"); }
+}
+$("#upInstall").onclick = () => upStart("install", `Installer ${UPD?.latest?.name || "la nouvelle version"} ? Les flux sont coupés une à deux minutes pendant l'installation ; les réglages sont gardés.`);
+$("#upBack").onclick = () => upStart("rollback", `Réinstaller la version précédente (${upComp(UPD?.previous)}) ? Les flux sont coupés une à deux minutes ; les réglages sont gardés.`);
+let upHint = null;
+function upFromStatus(h) {                                 // indice du relevé de statut : rafraîchit la zone s'il change
+  const k = JSON.stringify(h || null);
+  if (k !== upHint) { upHint = k; upLoad(); }
+}
 
 /* ---------- Sauvegarde de la configuration ---------- */
 $("#bkExport").onclick = () => {
