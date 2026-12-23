@@ -375,7 +375,8 @@ def load_manifest(d):
         raise ValueError(f"plugin.json : « storage » possibles : {', '.join(STORAGE)}")
     out["storage"] = sorted(set(storage))
     out["settings"] = _settings(m.get("settings"))
-    # « hardware » : {"ir-tx": {}, "ir-rx": {"pin": "RÉGLAGE"}} ; la broche du récepteur vient d'un réglage du plugin
+    # « hardware » : {"ir-tx": {}, "ir-rx": {"pin": "RÉGLAGE"}, "bluetooth": {"setting": "RÉGLAGE"}} ; la broche du
+    # récepteur infrarouge, la qualité SBC du Bluetooth viennent d'un réglage du plugin
     hw = m.get("hardware") or {}
     if isinstance(hw, list):
         hw = {k: {} for k in hw if isinstance(k, str)}
@@ -384,10 +385,13 @@ def load_manifest(d):
     keys = [s["key"] for s in out["settings"]]
     out["hardware"] = {}
     for k, v in sorted(hw.items()):
-        pin = v.get("pin")
-        if pin is not None and pin not in keys:
-            raise ValueError(f"plugin.json : « pin » de {k} : clé d'un réglage du plugin attendue")
-        out["hardware"][k] = {"pin": pin} if pin else {}
+        out["hardware"][k] = {}
+        for field in ("pin", "setting"):
+            ref = v.get(field)
+            if ref is not None and ref not in keys:
+                raise ValueError(f"plugin.json : « {field} » de {k} : clé d'un réglage du plugin attendue")
+            if ref:
+                out["hardware"][k][field] = ref
 
     acts = m.get("actions") or []
     if not isinstance(acts, list) or len(acts) > 16:
@@ -528,9 +532,36 @@ WantedBy=multi-user.target
 """
 
 
+USER_TAG = "AudioPiTx, plugin (bus D-Bus)"
+
+
+def needs_bus_user(m):
+    """Plugin qui parle au bus D-Bus du système (BlueZ, bluez-alsa : « hardware » bluetooth). Le bus ne connaît pas
+    les utilisateurs créés à la volée par systemd (dbus-daemon tourne avec SYSTEMD_NSS_DYNAMIC_BYPASS=1) et coupe
+    leur connexion. Un utilisateur système du nom du service (audiopitx-plugin-ID) est donc créé : systemd le prend
+    à la place d'un utilisateur dynamique, avec le même bac à sable (DynamicUser=yes reste)."""
+    return "bluetooth" in m["hardware"]
+
+
+def ensure_bus_user(m):
+    name = PREFIX + m["id"]
+    if not needs_bus_user(m) or len(name) > 32 or run("getent", "passwd", name).strip():
+        return
+    run("useradd", "--system", "--user-group", "--no-create-home", "--home-dir", "/nonexistent",
+        "--shell", "/usr/sbin/nologin", "--comment", USER_TAG, name)
+
+
+def remove_bus_user(pid):
+    """Utilisateur système d'un plugin désinstallé, s'il a été créé ici."""
+    name = PREFIX + pid
+    if USER_TAG in run("getent", "passwd", name):
+        run("userdel", name)
+
+
 def write_unit(m):
     """Écrit le service s'il a changé ; renvoie True dans ce cas (daemon-reload à faire)."""
     ensure_token(m)
+    ensure_bus_user(m)
     path = os.path.join(UNIT_DIR, unit_name(m["id"]))
     txt = unit_text(m)
     try:
@@ -986,7 +1017,12 @@ def dsp_state(block):
 
 def hardware_wanted():
     """Overlays voulus par les plugins installés et activés (démarrés avec le Pi)."""
-    ids, wanted = [], []
+    return [o for m in _hardware_enabled() for o in hardware.overlays_for(m["hardware"], merged_conf(m))]
+
+
+def _hardware_enabled():
+    """Manifestes des plugins installés et activés qui déclarent du matériel."""
+    ids, out = [], []
     for pid in installed_ids():
         try:
             if manifest_cached(os.path.join(ROOT, pid))["hardware"]:
@@ -997,15 +1033,22 @@ def hardware_wanted():
     for pid in ids:
         if states.get(pid, {}).get("UnitFileState") != "enabled":
             continue
-        m = manifest_cached(os.path.join(ROOT, pid))
-        wanted += hardware.overlays_for(m["hardware"], merged_conf(m))
-    return wanted
+        out.append(manifest_cached(os.path.join(ROOT, pid)))
+    return out
 
 
 def hardware_sync():
-    """config.txt et overlays chargés à jour (activation, réglage, désinstallation, démarrage de la page)."""
+    """config.txt et overlays chargés à jour, Bluetooth prêt ou rendu (activation, réglage, désinstallation,
+    démarrage de la page)."""
     try:
-        return hardware.apply(hardware_wanted())
+        enabled = _hardware_enabled()
+        bt = [m for m in enabled if "bluetooth" in m["hardware"]]
+        sbc = merged_conf(bt[0]).get(bt[0]["hardware"]["bluetooth"].get("setting") or "", "") if bt else ""
+        bt_err = hardware.bluetooth_apply(bool(bt), sbc=str(sbc))
+        st = hardware.apply([o for m in enabled for o in hardware.overlays_for(m["hardware"], merged_conf(m))])
+        if bt_err:
+            st["error"] = "; ".join(filter(None, [st.get("error"), *bt_err]))
+        return st
     except Exception as e:                  # la gestion des plugins ne doit pas échouer pour autant
         print("Matériel des plugins :", e, flush=True)
         return None
@@ -1119,5 +1162,6 @@ def _uninstall(pid):
                 os.unlink(p)
             else:
                 shutil.rmtree(p, ignore_errors=True)
+        remove_bus_user(pid)
         _MCACHE.pop(os.path.join(ROOT, pid, "plugin.json"), None)
         return m["name"]

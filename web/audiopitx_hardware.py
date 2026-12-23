@@ -18,19 +18,40 @@ paramètres, ni une broche du son (GPIO18 à 21 : I2S ; GPIO4 : horloge SCKI de 
   Pi 5 : gpio-ir-tx, envoyé trame par trame, car l'overlay pwm-ir-tx ne vise pas le PWM de la puce RP1.
 - ir-rx : récepteur infrarouge démodulé (TSOP382…, VS1838B) pour l'apprentissage, sur une broche prise dans un
   réglage du plugin parmi RX_PINS ; décodeurs du noyau coupés (rc-empty) : le plugin lit les durées brutes.
+- bluetooth : adaptateur Bluetooth du Pi (intégré, ou clé USB), sans overlay. Tant qu'un plugin qui le déclare est
+  activé : radio débloquée (rfkill, bloquée par défaut sur Raspberry Pi OS), bluez-alsa en émetteur A2DP seul
+  (fichier BLUEALSA_DROPIN : avec le rôle récepteur en plus, un PC Windows prend le Pi pour un casque et refuse de
+  l'écouter) et sans bluealsa-aplay (il jouerait sur le Pi le son qu'un téléphone lui enverrait). Plugin désactivé :
+  rôles de bluez-alsa d'origine ; la radio reste débloquée, bluealsa-aplay reste arrêté. La qualité de l'encodeur
+  SBC vient d'un réglage du plugin ({"bluetooth": {"setting": "CLÉ"}}) ; les codecs SBC, aptX, aptX HD et LDAC sont
+  offerts quand bluez-alsa sait les coder (l'appareil et le plugin choisissent ensuite).
 """
 import os, re, subprocess, threading
 
 TX_PIN = 12                                  # GPIO12, broche 32 : PWM0 (fonction ALT0) sur Pi 2 à 4
 RX_PINS = (27, 22, 23, 24, 25, 5, 6, 16, 17, 26)
-HARDWARE = {"ir-tx": "émetteur infrarouge (GPIO12, broche 32)", "ir-rx": "récepteur infrarouge"}
+HARDWARE = {"ir-tx": "émetteur infrarouge (GPIO12, broche 32)", "ir-rx": "récepteur infrarouge",
+            "bluetooth": "Bluetooth (intégré ou clé USB)"}
+BLUEALSA_DROPIN = os.environ.get("AUDIOPITX_BLUEALSA_DROPIN",
+                                 "/etc/systemd/system/bluealsa.service.d/audiopitx.conf")
+# Qualité de l'encodeur SBC (débit en stéréo), choisie dans un réglage du plugin (« setting » de son « hardware »).
+# Mesuré sur Pi 3 en Wi-Fi vers un PC : 10 coupures en 150 s en « high », 3 en « medium »
+SBC_QUALITY = {"low": "213 kbit/s", "medium": "237 kbit/s", "high": "345 kbit/s", "xq": "452 kbit/s"}
+# Codecs offerts aux appareils, s'ils sont compilés dans bluez-alsa (bluealsa --help ; sans -c, il n'offre que SBC).
+BT_CODECS = ("SBC", "aptX", "aptX-HD", "LDAC")
+BLUEALSA_TXT = """# AudioPiTx : géré par la page web tant qu'un plugin Bluetooth est activé, ne pas modifier.
+# bluez-alsa en émetteur A2DP seul (le Pi envoie le son vers une enceinte, un casque ou un PC), SBC en « {sbc} ».
+[Service]
+ExecStart=
+ExecStart=/usr/bin/bluealsa -S -p a2dp-source --sbc-quality={sbc}{codecs}
+"""
 MANAGED = ("pwm-ir-tx", "gpio-ir-tx", "gpio-ir")
 BEGIN = "# AudioPiTx : matériel des plugins (bloc géré par la page web, ne pas modifier)"
 END = "# AudioPiTx : fin du matériel des plugins"
 CONFIG = os.environ.get("AUDIOPITX_BOOT_CONFIG")
 DT = "/proc/device-tree"
 LOCK = threading.Lock()
-STATE = {"overlays": [], "reboot": False, "error": ""}
+STATE = {"overlays": [], "reboot": False, "error": "", "bluetooth": False}
 
 
 def run(*cmd, timeout=30):
@@ -174,6 +195,76 @@ def apply(wanted):
         if err:
             print("Matériel des plugins :", STATE["error"], flush=True)
         return dict(STATE)
+
+
+def _loaded(unit):
+    code, out = run("systemctl", "show", "-p", "LoadState", "--value", unit)
+    return not code and out.strip() == "loaded"
+
+
+_bt_codecs = None
+
+
+def bluealsa_codecs():
+    """Codecs de BT_CODECS que ce bluez-alsa sait coder (ligne « a2dp-source: » de bluealsa --help)."""
+    global _bt_codecs
+    if _bt_codecs is None:
+        _, out = run("bluealsa", "--help")
+        m = re.search(r"a2dp-source:\s*([^\n]*)", out)
+        if not m:
+            return []                       # bluez-alsa pas (encore) installé : on redemandera
+        have = {c.strip().lower() for c in m.group(1).split(",")}
+        _bt_codecs = [c for c in BT_CODECS if c.lower() in have]
+    return _bt_codecs
+
+
+def bluetooth_apply(wanted, sbc=""):
+    """Bluetooth prêt pour un plugin émetteur (wanted=True ; sbc : qualité SBC, « high » par défaut), ou bluez-alsa
+    rendu à ses réglages d'origine. Ne lève pas d'exception : renvoie la liste des erreurs."""
+    err, changed = [], False
+    with LOCK:
+        codecs = bluealsa_codecs() if wanted else []
+        txt = BLUEALSA_TXT.format(sbc=sbc if sbc in SBC_QUALITY else "high",
+                                  codecs="".join(f" -c {c}" for c in codecs if len(codecs) > 1))
+        if wanted:
+            code, out = run("rfkill", "unblock", "bluetooth")
+            if code:
+                err.append(f"rfkill : {out[-200:]}")
+        if wanted and _loaded("bluealsa.service"):
+            try:
+                with open(BLUEALSA_DROPIN, encoding="utf-8") as f:
+                    same = f.read() == txt
+            except OSError:
+                same = False
+            if not same:
+                try:
+                    os.makedirs(os.path.dirname(BLUEALSA_DROPIN), exist_ok=True)
+                    tmp = BLUEALSA_DROPIN + ".tmp"
+                    with open(tmp, "w", encoding="utf-8") as f:
+                        f.write(txt)
+                    os.replace(tmp, BLUEALSA_DROPIN)
+                    changed = True
+                except OSError as e:
+                    err.append(f"bluez-alsa : {e}")
+            if _loaded("bluealsa-aplay.service"):
+                code, out = run("systemctl", "is-enabled", "bluealsa-aplay.service")
+                if out.strip() == "enabled" or run("systemctl", "is-active", "bluealsa-aplay.service")[1] == "active":
+                    run("systemctl", "disable", "--now", "bluealsa-aplay.service")
+        elif not wanted and os.path.exists(BLUEALSA_DROPIN):
+            try:
+                os.unlink(BLUEALSA_DROPIN)
+                changed = True
+            except OSError as e:
+                err.append(f"bluez-alsa : {e}")
+        if changed:
+            run("systemctl", "daemon-reload")
+            run("systemctl", "try-restart", "bluealsa.service")
+        if wanted and _loaded("bluealsa.service"):
+            run("systemctl", "start", "bluetooth.service", "bluealsa.service")
+        STATE["bluetooth"] = bool(wanted)
+    if err:
+        print("Bluetooth des plugins :", "; ".join(err), flush=True)
+    return err
 
 
 def _present(name):

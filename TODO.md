@@ -16,7 +16,7 @@ essayé par d'autres sur diverses configurations. D'ici là, les versions sont n
 - [x] **8. Stockage externe pour le plugin Enregistreur**
 - [x] **9. Moteur audio indépendant des protocoles**
 - [x] **10. Plugin écho et réverbération**
-- [ ] **11. Intégration d'un émetteur Bluetooth**
+- [ ] **11. Intégration d'un émetteur Bluetooth** (plugin expérimental fait, reste un essai de longue durée)
 - [x] **12. Plugin WLED Audio Sync**
 - [x] **13. Surface MIDI compatible avec les principales surfaces de contrôle**
 
@@ -314,15 +314,24 @@ Reste : la carte dans l'appli Companion.
 Envoyer le son vers une enceinte ou un casque Bluetooth (profil A2DP, le Pi en source), comme un flux de plus à côté
 de VBAN, Sendspin, DLNA et Snapcast.
 
-À prévoir :
-- service à part, sans droits, qui lit le flux commun (`/run/audiopitx/audio`) et le rééchantillonne au besoin
-  (A2DP : 44,1 ou 48 kHz, 16 bits) ; marche / arrêt sans couper la capture ;
-- pile BlueZ + `bluez-alsa` (plus léger que PipeWire sur Pi 2) ; codecs SBC et AAC, aptX / LDAC si disponibles ;
-- page web : recherche des appareils, appairage, connexion automatique au démarrage et au retour de l'appareil,
-  état de la liaison et codec en cours ;
-- matériel : Bluetooth intégré du Pi 3 (même puce que le Wi-Fi : vérifier que le flux Wi-Fi n'en souffre pas) ;
-  clé USB sur Pi 2 ;
-- mesurer le retard (A2DP : souvent 150 à 300 ms), la charge sur Pi 2 et la tenue de la liaison sur une longue durée.
+Fait (plugin « Émetteur Bluetooth » 0.1.0, expérimental, page web 2.28.0) :
+- plugin sans droits qui lit le flux commun, le rééchantillonne (soxr) à la fréquence du codec et l'envoie par
+  bluez-alsa ; recherche, appairage sans saisie, connexion et reconnexion automatique depuis sa carte ; état de la
+  liaison, codec, retard estimé ;
+- clé `hardware` « bluetooth » : la page débloque la radio et règle bluez-alsa en émetteur seul (SBC, aptX, aptX HD,
+  LDAC) tant que le plugin est activé ; utilisateur système au nom du plugin, seul accepté par le bus D-Bus ;
+- codec automatique : aptX HD (24 bits) si l'appareil l'accepte, sinon aptX, sinon SBC (qualité réglable) ;
+- mesures sur Pi 3 en Wi-Fi :
+  - vers un Volumio : aptX HD à −80 dB de bruit + distorsion à 1 kHz, silence à −127 dBFS ; SBC à −66 dB ;
+  - pertes de son : 0 à 105 ms en 2 min ;
+  - vers un PC Windows (SBC) : retard bout à bout de 0,51 à 0,53 s, 3 à 10 coupures en 150 s ;
+  - charge de 12 % d'un cœur ; le Wi-Fi du Pi 3 souffre de l'envoi (même puce) ;
+  - détails dans le wiki, page « Émetteur Bluetooth ».
+
+Reste :
+- essai de plusieurs heures, avec les autres flux en marche ;
+- Pi 2 : la clé KY-BT100 essayée ne démarre pas (noyau 6.18) ; essayer une clé plus récente ;
+- AAC indisponible dans bluez-alsa de Debian ; LDAC proposé mais pas essayé (pas d'appareil).
 
 ## 12. Plugin WLED Audio Sync
 

@@ -3136,10 +3136,11 @@ function dspText(d) {                                      // traitement de l'é
 function storageText(st) {                                 // supports où le plugin écrit en plus de son dossier
   return (st || []).includes("usb") ? "Écrit sur la clé USB (dossier AudioPiTx)" : "";
 }
-function hwText(h) {                                      // matériel du connecteur GPIO mis en service par le plugin
+function hwText(h) {                                      // matériel mis en service par le plugin (GPIO, Bluetooth)
   const n = {"ir-tx": "émetteur infrarouge (broche 32)", "ir-rx": "récepteur infrarouge"};
-  const k = Object.keys(h || {});
-  return k.length ? "Utilise le GPIO : " + k.map(x => n[x] || x).join(", ") : "";
+  const k = Object.keys(h || {}), gpio = k.filter(x => x !== "bluetooth");
+  return [gpio.length && "Utilise le GPIO : " + gpio.map(x => n[x] || x).join(", "),
+          k.includes("bluetooth") && "Utilise le Bluetooth du Pi"].filter(Boolean).join(" · ");
 }
 function apiText(a) {
   const n = {eq: "l'égaliseur et le gain d'entrée", plugins: "les actions des autres plugins", storage: "l'éjection de la clé USB"};
