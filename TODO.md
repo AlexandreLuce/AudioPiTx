@@ -62,6 +62,33 @@ capture sur le fichier. Essayé sur de fausses captures à 96 kHz : la page du p
 Gravé, et bilan WM8782 refait avec lui (chantier 3) ; `regler_niveau.py` règle le niveau de la source et
 `analyser.py` fait tout le bilan d'une capture. Reste à mesurer la PCM1802 de la même façon.
 
+En cours (2026-12-23), Pi 2 mis à jour (page 2.27.0, moteur 2.4.1), tous les flux coupés, aucun traitement ;
+chaîne CD-S300 → Rotel → PCM1802, 96 kHz / 24 bits :
+- niveau réglé : gain de la chaîne −2,6 dB à gauche, −2,5 dB à droite, comme pour la WM8782 (ne plus toucher au
+  volume du Rotel) ;
+- premier constat : chute dans le grave propre à la carte, −12,5 dB à 20 Hz et −9 dB à 31,5 Hz par rapport à 1 kHz
+  (la WM8782 sur la même chaîne restait à 0,7 dB près dès 20 Hz) : sans doute des condensateurs de liaison trop
+  petits à l'entrée de la carte ; à confirmer par le bilan ;
+- **bloquant : parasite à −62 dBFS RMS** (mono, 20 à 500 Hz, raie flottante vers 93 Hz et d'autres vers 151, 187
+  et 246 Hz, presque rien à 50 Hz), 20 dB au-dessus du bruit de la chaîne WM8782 (−84,5 dBFS). Essais un geste à
+  la fois :
+  - pause du lecteur, autre entrée du Rotel : inchangé (ne vient ni du disque ni du lecteur) ;
+  - charge du processeur du Pi 2 : inchangé ;
+  - câble Ethernet du Pi 2 débranché : −62 → −66 dBFS, et reste à −66 après rebranchement ;
+  - câble RCA débranché côté Rotel : raie de 93 Hz disparue (−128 dBFS), revenue au rebranchement ;
+  - le Pi 3 n'est plus branché sur le Rotel.
+  
+  Diagnostic probable : boucle de masse entre le Rotel et le Pi 2, par la tresse du câble RCA, retour par
+  l'alimentation du Pi 2 (à découpage ?) et en partie par l'Ethernet. Le Pi 3 (Wi-Fi seul, autre alimentation)
+  n'avait pas ce chemin.
+- prochains gestes : alimentation du Pi 2 sur la même multiprise que le Rotel, puis autre alimentation (celle du
+  Pi 3, officielle) ; à défaut, isolateur de masse sur la liaison RCA ou coupleur Ethernet isolé ;
+- ensuite : bilan complet (deux tours du disque, `capture_flux.py --tour 1700` vers flac sur la carte SD du Pi 2,
+  `analyser.py` sur le PC), comparaison avec la WM8782, bruit de la carte seule entrée court-circuitée, et
+  surveillance des « Trame I2S décalée » du journal (vues avec le moteur 2.4 avant la mise à jour) ;
+- outil : le disque n'a qu'une plage (impossible de répéter la plage 3), `regler_niveau.py` devrait reconnaître
+  tous les sinus du disque d'après leur fréquence et leurs voies (essai fait à la main avec le niveau gravé du plan).
+
 Livrable : une fiche de résultats avec la méthode, et les réglages conseillés.
 
 ## 3. Analyse des performances audio : carte ADC WM8782
