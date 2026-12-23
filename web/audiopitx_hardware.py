@@ -26,13 +26,16 @@ seconde carte ADC sur Pi 5, overlay i2s-adc-dual).
   rôles de bluez-alsa d'origine ; la radio reste débloquée, bluealsa-aplay reste arrêté. La qualité de l'encodeur
   SBC vient d'un réglage du plugin ({"bluetooth": {"setting": "CLÉ"}}) ; les codecs SBC, aptX, aptX HD et LDAC sont
   offerts quand bluez-alsa sait les coder (l'appareil et le plugin choisissent ensuite).
+- zerotier : réseau privé ZeroTier, sans overlay : paquet, dépôt et service zerotier-one gérés par
+  audiopitx_zerotier.py (le Pi devient joignable depuis les autres membres du réseau ZeroTier choisi).
 """
 import os, re, subprocess, threading
 
 TX_PIN = 12                                  # GPIO12, broche 32 : PWM0 (fonction ALT0) sur Pi 2 à 4
 RX_PINS = (27, 22, 23, 24, 25, 5, 6, 16, 17, 26)
 HARDWARE = {"ir-tx": "émetteur infrarouge (GPIO12, broche 32)", "ir-rx": "récepteur infrarouge",
-            "bluetooth": "Bluetooth (intégré ou clé USB)"}
+            "bluetooth": "Bluetooth (intégré ou clé USB)",
+            "zerotier": "réseau privé ZeroTier (service zerotier-one)"}
 BLUEALSA_DROPIN = os.environ.get("AUDIOPITX_BLUEALSA_DROPIN",
                                  "/etc/systemd/system/bluealsa.service.d/audiopitx.conf")
 # Qualité de l'encodeur SBC (débit en stéréo), choisie dans un réglage du plugin (« setting » de son « hardware »).

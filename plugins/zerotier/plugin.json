@@ -1,0 +1,22 @@
+{
+  "id": "zerotier",
+  "name": "Accès à distance ZeroTier",
+  "version": "0.1.0",
+  "author": "AudioPiTx",
+  "homepage": "https://www.zerotier.com/",
+  "description": "Relie le Pi à votre réseau privé ZeroTier : la page web, l'appli Companion et SSH restent joignables hors de la maison (téléphone en 4G, autre lieu), sans ouvrir de port sur la box. Installe zerotier-one depuis le dépôt officiel de ZeroTier. Le son ne passe pas par ZeroTier : seuls les appareils du réseau choisi voient le Pi.",
+  "exec": ["python3", "main.py"],
+  "apt": ["zerotier-one"],
+  "hardware": {"zerotier": {}},
+  "settings": [
+    {"key": "NETWORK_ID", "label": "Identifiant du réseau ZeroTier", "type": "text", "maxlength": 16,
+     "help": "16 caractères (chiffres et lettres a à f), donnés par my.zerotier.com ou votre contrôleur. Vide : le Pi ne rejoint aucun réseau, la carte montre seulement son adresse de nœud"},
+    {"key": "CHECK_S", "label": "Relevé de l'état (s)", "type": "number", "min": 2, "max": 60, "step": 1,
+     "default": 5}
+  ],
+  "actions": [
+    {"id": "join", "label": "Rejoindre le réseau"},
+    {"id": "leave", "label": "Quitter le réseau",
+     "confirm": "Quitter le réseau ZeroTier ? Le Pi ne sera plus joignable par lui (si vous êtes connecté par ZeroTier, la page se fermera). « Rejoindre le réseau » le reconnecte."}
+  ]
+}

@@ -9,7 +9,9 @@ Un plugin est un dossier avec un fichier plugin.json (voir le README) :
 - dépendances Python éventuelles (requirements.txt) dans un environnement à part (.venv), installées
   sous l'utilisateur nobody : le code téléchargé ne s'exécute jamais en root ;
 - paquets Debian éventuels (« apt » dans plugin.json : bibliothèque Opus, numpy, flac…) installés avec le
-  plugin depuis les dépôts du système : rien n'est installé pour un plugin tant qu'on ne l'ajoute pas.
+  plugin depuis les dépôts du système : rien n'est installé pour un plugin tant qu'on ne l'ajoute pas ; seule
+  exception, le dépôt officiel de ZeroTier, ajouté pour un plugin qui déclare « hardware » zerotier
+  (audiopitx_zerotier.py, clé fournie avec AudioPiTx).
 
 Bibliothèque standard uniquement ; les opérations longues (téléchargement, pip) tournent en tâche de fond.
 """
@@ -17,6 +19,7 @@ import hmac, io, json, os, re, secrets, shutil, stat, subprocess, tempfile, thre
 
 import audiopitx_hardware as hardware
 import audiopitx_systemd as systemd
+import audiopitx_zerotier as zerotier
 
 ROOT = os.environ.get("AUDIOPITX_PLUGINS", "/opt/audiopitx-plugins")          # plugins installés
 LIB = os.path.join(ROOT, "lib")                                                 # audiopitx_plugin.py
@@ -115,6 +118,11 @@ def conf_path(pid):
 def token_path(pid):
     """Jeton d'accès à l'API d'un plugin qui déclare « api » : à part des réglages (que /api/plugins renvoie)."""
     return os.path.join(CONF_DIR, PREFIX + pid + ".token")
+
+
+def zerotier_env_path(pid):
+    """Jeton et port de l'API du démon zerotier-one, pour un plugin activé qui déclare « hardware » zerotier."""
+    return os.path.join(CONF_DIR, PREFIX + pid + ".zerotier")
 
 
 def ensure_token(m):
@@ -486,11 +494,13 @@ def unit_text(m):
     usb_lines = ("# Clé ou disque USB (« storage » de plugin.json) : monté par la page web dans "
                  f"{USB_PARENT}/usb\nReadWritePaths=-{USB_PARENT}\nUMask=0007\n") if usb else ""
     name = m["name"].replace("%", "%%")
+    # Réseau privé ZeroTier : le démon (root) démarre avec le plugin, au démarrage du Pi compris
+    zt = " zerotier-one.service" if "zerotier" in m["hardware"] else ""
     return f"""# Généré par la page web d'AudioPiTx à l'installation du plugin : ne pas modifier.
 [Unit]
 Description=AudioPiTx, plugin : {name}
-After=network-online.target audiopitx-engine.service
-Wants=network-online.target
+After=network-online.target audiopitx-engine.service{zt}
+Wants=network-online.target{zt}
 StartLimitIntervalSec=120
 StartLimitBurst=5
 
@@ -502,7 +512,7 @@ Environment=PYTHONUNBUFFERED=1
 Environment=PYTHONDONTWRITEBYTECODE=1
 EnvironmentFile=-{conf_path(m['id'])}
 {"EnvironmentFile=-" + token_path(m['id']) if m["api"] else "# Pas d'accès à l'API de la page web (champ « api » de plugin.json)"}
-WorkingDirectory={d}
+{"EnvironmentFile=-" + zerotier_env_path(m['id']) + chr(10) if "zerotier" in m["hardware"] else ""}WorkingDirectory={d}
 ExecStart={' '.join(_q(a) for a in exe)}
 # Utilisateur sans droits créé par systemd, système en lecture seule sauf ses dossiers
 DynamicUser=yes
@@ -926,6 +936,9 @@ def _install(kind, payload):
         _job(id=m["id"], msg=f"Installation de {m['name']} {m['version']}…")
         _fix_perms(base)
         dest = os.path.join(ROOT, m["id"])
+        if "zerotier" in m["hardware"]:
+            _job(msg="Dépôt officiel de ZeroTier…")
+            zerotier.ensure_repo(_job_log)
         _apt(m["apt"])
         _ACACHE.clear()
         _pip(base, dest)
@@ -1045,13 +1058,41 @@ def hardware_sync():
         bt = [m for m in enabled if "bluetooth" in m["hardware"]]
         sbc = merged_conf(bt[0]).get(bt[0]["hardware"]["bluetooth"].get("setting") or "", "") if bt else ""
         bt_err = hardware.bluetooth_apply(bool(bt), sbc=str(sbc))
+        zt_err = _zerotier_sync([m["id"] for m in enabled if "zerotier" in m["hardware"]])
         st = hardware.apply([o for m in enabled for o in hardware.overlays_for(m["hardware"], merged_conf(m))])
-        if bt_err:
-            st["error"] = "; ".join(filter(None, [st.get("error"), *bt_err]))
+        if bt_err or zt_err:
+            st["error"] = "; ".join(filter(None, [st.get("error"), *bt_err, *zt_err]))
         return st
     except Exception as e:                  # la gestion des plugins ne doit pas échouer pour autant
         print("Matériel des plugins :", e, flush=True)
         return None
+
+
+def _zerotier_sync(wanted_ids):
+    """zerotier-one démarré tant qu'un plugin ZeroTier est activé ; son jeton remis à ces plugins seuls (redémarrés
+    s'il change : premier démarrage du démon), retiré aux autres. Renvoie la liste des erreurs."""
+    env, err = zerotier.apply(bool(wanted_ids))
+    for pid in installed_ids():
+        try:
+            if "zerotier" not in manifest_cached(os.path.join(ROOT, pid))["hardware"]:
+                continue
+        except ValueError:
+            continue
+        path = zerotier_env_path(pid)
+        want = env if pid in wanted_ids else ""
+        try:
+            with open(path, encoding="utf-8") as f:
+                old = f.read()
+        except OSError:
+            old = None
+        if want and old != want:
+            write_atomic(path, want, 0o600)
+            run("systemctl", "try-restart", unit_name(pid))
+        elif not want and old is not None:
+            os.unlink(path)
+    if err:
+        print("ZeroTier des plugins :", "; ".join(err), flush=True)
+    return err
 
 
 def _changed():
@@ -1085,6 +1126,8 @@ def _set_enabled(pid, on):
                 if s["required"] and not merged_conf(m).get(s["key"]):
                     raise ValueError(f"réglage obligatoire : {s['label']}")
             write_unit(m) and run("systemctl", "daemon-reload")
+            if "zerotier" in m["hardware"]:     # démon et jeton prêts avant le premier démarrage du plugin
+                _zerotier_sync(sorted({pid, *[x["id"] for x in _hardware_enabled() if "zerotier" in x["hardware"]]}))
             run("systemctl", "reset-failed", unit)
             run("systemctl", "enable", "--now", unit)
         else:
@@ -1148,7 +1191,7 @@ def _uninstall(pid):
         m = _manifest(pid)
         unit = unit_name(pid)
         run("systemctl", "disable", "--now", unit)
-        for p in (os.path.join(UNIT_DIR, unit), conf_path(pid), token_path(pid),
+        for p in (os.path.join(UNIT_DIR, unit), conf_path(pid), token_path(pid), zerotier_env_path(pid),
                   f"/dev/shm/audiopitx-monitor-plugin-{pid}"):
             try:
                 os.unlink(p)

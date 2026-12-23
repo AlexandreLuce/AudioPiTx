@@ -4,7 +4,7 @@ Cette liste est le fil conducteur du projet. Les chantiers sont dans l'ordre pr�
 chantier est publié dans une version.
 
 Objectif : la **version 1.0**, prête pour la production, quand cette liste sera terminée et que le projet aura été
-essayé par d'autres sur diverses configurations. D'ici là, les versions sont numérotées 0.9.x (0.9.2 en cours).
+essayé par d'autres sur diverses configurations. D'ici là, les versions sont numérotées 0.9.x (0.9.3 en cours).
 Les chantiers 17 à 22 rassemblent ce qu'il manque pour passer en production ; ils ne demandent pas de nouvelle
 fonction.
 
@@ -647,5 +647,5 @@ Critère : au moins 5 installations extérieures sur au moins 3 modèles de Pi, 
 - relecture du wiki et du README (l'anglais du README à jour) ; captures d'écran actuelles ;
 - appli Companion 1.0 en même temps (versionName = numéro de la release), signée avec la même clé ;
 - annonce : notes de version, endroits où les testeurs ont été trouvés.
-Critère : release v1.0.0 publiée depuis `main`, installable neuve et par mise à jour depuis la 0.9.2.
+Critère : release v1.0.0 publiée depuis `main`, installable neuve et par mise à jour depuis la dernière 0.9.x.
 
