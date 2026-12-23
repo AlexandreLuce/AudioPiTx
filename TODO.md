@@ -20,6 +20,7 @@ essayé par d'autres sur diverses configurations. D'ici là, les versions sont n
 - [x] **12. Plugin WLED Audio Sync**
 - [x] **13. Surface MIDI compatible avec les principales surfaces de contrôle**
 - [ ] **14. Second ADC en parallèle pour un deuxième flux** (expérimental)
+- [ ] **15. Outil de collecte de statistiques anonymes**
 
 ---
 
@@ -461,3 +462,17 @@ broche 15) et le pilote dwc-i2s capte 4 voies :
 
 Après : Snapcast, DLNA, Sendspin pour le second flux ; plugins (Enregistreur, Analyse) sur l'un ou l'autre flux ;
 égaliseurs et effets sur le second flux.
+
+## 15. Outil de collecte de statistiques anonymes
+
+Ajouté à la demande de l'utilisateur (2026-12-23) : savoir sur quelles configurations AudioPiTx tourne, pour
+orienter les essais avant la 1.0 (voir l'objectif en tête de cette liste).
+
+À définir :
+- ce qui est collecté : par exemple modèle de Pi, système, carte ADC, format, versions, flux et plugins utilisés,
+  santé (débordements de la capture, redémarrages) ; jamais d'adresse, de nom de réseau, de mot de passe ni de
+  réglage personnel ;
+- consentement : désactivé par défaut, activé par l'utilisateur dans la page web, avec l'aperçu exact de ce qui est
+  envoyé ;
+- envoi et réception : identifiant aléatoire, révocable ; où les données arrivent et qui les lit ;
+- publication : synthèse des configurations vues (wiki ou page de mesures).
