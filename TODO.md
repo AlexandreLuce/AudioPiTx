@@ -499,9 +499,9 @@ Fait (page web 2.29.0, `web/audiopitx_update.py`) :
   précédentes (`previous`) ; « Réinstaller la version précédente » échange les deux ;
 - **essayé sur le Pi 2** avec un faux GitHub servant une page 2.29.1 : vérification, installation en 83 s, retour en
   82 s, réglages identiques, moteur sans débordement ; puis vérification contre le vrai GitHub (v0.9.2 sans
-  manifeste : « à jour », sans erreur).
+  manifeste : « à jour », sans erreur) ;
+- **release v0.9.2 republiée avec `release.json`** (tag sur cd25156) : le Pi 2 lit le manifeste de GitHub, « à jour ».
 
 Reste :
-- republier la release avec `release.json` (sinon les Pi ne voient pas de différence) ;
 - bandeau dans l'appli Android (lire l'indice `update` de `/api/status`) ;
 - essai sur le Pi 3 (Wi-Fi) et d'une vraie mise à jour de bout en bout depuis GitHub.
