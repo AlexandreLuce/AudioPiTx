@@ -22,7 +22,7 @@ fonction.
 - [x] **12. Plugin WLED Audio Sync**
 - [x] **13. Surface MIDI compatible avec les principales surfaces de contrôle**
 - [ ] **14. Second ADC en parallèle pour un deuxième flux** (expérimental, ne bloque pas la 1.0)
-- [ ] **15. Outil de collecte de statistiques anonymes**
+- [x] **15. Outil de collecte de statistiques anonymes**
 - [x] **16. Vérification automatique des mises à jour**
 
 Passage en production (1.0), évalué le 2026-12-23 :
@@ -34,8 +34,8 @@ Passage en production (1.0), évalué le 2026-12-23 :
 - [ ] **22. Publication de la 1.0**
 
 Hors chantiers :
-- [ ] **Appli Companion en 0.9.3** : versionName = numéro de la release (0.9.3), nouveau build signé (versionCode
-  suivant), release v0.9.3 du dépôt Companion. Elle reste en 0.9.2 d'ici là : rien n'y change pour la 0.9.3.
+- [x] **Appli Companion en 0.9.3** : build 15 signé, release v0.9.3 du dépôt Companion (2026-12-23), installée
+  sur le téléphone de test.
 
 ---
 
@@ -514,11 +514,13 @@ Fait (page web 2.30.0, `web/audiopitx_report.py`) :
   ni dans le texte, ni dans le lien, ni dans les données ;
 - essayé par un relais local (page de la copie de travail, données du Pi 3) dans Edge, largeur PC et téléphone.
 
-Reste :
-- essai sur un Pi (le banc n'était pas libre) ;
-- le champ « Rapport » du formulaire GitHub n'existe qu'une fois `main` à jour (GitHub lit les formulaires sur la
-  branche par défaut) ; les autres champs pré-remplis marchent déjà ;
-- plus tard, si l'utilisateur le veut : envoi automatique (serveur à choisir), synthèse publiée ; appli Android.
+Essayé sur le Pi 3 (page 2.30.2, publiée dans la v0.9.3) : rapport juste (Pi 3, 1 Go, aarch64, carte à quartz en
+96 kHz, flux et plugins en marche, Wi-Fi, santé), aucun nom, adresse IP ou Bluetooth, réseau Wi-Fi ni chemin dans le
+texte, le lien ou les données ; lien GitHub de 1 928 caractères. La page 2.30.2 corrige la hauteur du texte, réduit
+à 4 px quand il était préparé zone repliée ou après un changement d'onglet ou une rotation. Exemple réel dans le
+wiki (Participer). `main` mis à jour : le champ « Rapport » du formulaire GitHub est en service.
+
+Plus tard, si l'utilisateur le veut : envoi automatique (serveur à choisir), synthèse publiée ; appli Android.
 
 ## 16. Vérification automatique des mises à jour
 
