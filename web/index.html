@@ -3566,10 +3566,15 @@ $("#rpShow").onclick = async () => {
 };
 function rpFit() {                                     // tout le rapport visible (600 px au plus)
   const ta = $("#rpText");
-  if (ta.hidden) return;
+  if (ta.hidden || !ta.offsetParent) return;           // zone repliée ou autre onglet : refait en réapparaissant
   ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight + 4, 600) + "px";
 }
-addEventListener("resize", rpFit);
+let rpW = 0;                                           // largeur vue : refait quand elle change ou que le texte réapparaît
+new ResizeObserver(([e]) => {
+  const w = Math.round(e.contentRect.width);
+  if (!w) { rpW = 0; return; }
+  if (w !== rpW) { rpW = w; rpFit(); }
+}).observe($("#rpText"));
 $("#rpCopy").onclick = async () => {
   const ta = $("#rpText");
   ta.select();
