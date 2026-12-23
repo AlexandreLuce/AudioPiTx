@@ -5,6 +5,8 @@ chantier est publié dans une version.
 
 Objectif : la **version 1.0**, prête pour la production, quand cette liste sera terminée et que le projet aura été
 essayé par d'autres sur diverses configurations. D'ici là, les versions sont numérotées 0.9.x (0.9.2 en cours).
+Les chantiers 17 à 22 rassemblent ce qu'il manque pour passer en production ; ils ne demandent pas de nouvelle
+fonction.
 
 - [x] **1. Limiter l'usure de la carte SD**
 - [ ] **2. Analyse des performances audio : carte ADC PCM1802**
@@ -22,6 +24,14 @@ essayé par d'autres sur diverses configurations. D'ici là, les versions sont n
 - [ ] **14. Second ADC en parallèle pour un deuxième flux** (expérimental)
 - [ ] **15. Outil de collecte de statistiques anonymes**
 - [x] **16. Vérification automatique des mises à jour**
+
+Passage en production (1.0), évalué le 2026-12-23 :
+- [ ] **17. Installation neuve et matériel couvert**
+- [ ] **18. Fiabilité dans la durée : plusieurs jours, coupures de courant, vraie mise à jour**
+- [ ] **19. Contrôles automatiques (non-régression)**
+- [ ] **20. Sécurité pour la production**
+- [ ] **21. Essais par d'autres utilisateurs**
+- [ ] **22. Publication de la 1.0**
 
 ---
 
@@ -520,3 +530,102 @@ Fait (page web 2.29.0, `web/audiopitx_update.py`) :
   Pi 3.
 
 À faire à la prochaine release qui change un composant : une vraie mise à jour de bout en bout depuis GitHub.
+
+## Bilan avant la 1.0 (2026-12-23)
+
+Ce qui est solide :
+- fonctions complètes pour l'usage visé : capture, quatre flux, traitements, plugins, page web, appli Android ;
+- mesures sonores publiées (WM8782), charge mesurée sur Pi 2 et Pi 3, carte SD ménagée (≈ 5 Mo par jour) ;
+- essais de robustesse : 8 h d'endurance sans défaut, services tués revenus seuls, page sous charge, requêtes
+  hostiles, réseau coupé, point d'accès de secours ; audit de sécurité du 2026-12-21 ;
+- mises à jour depuis la page et l'appli, avec retour à la version précédente.
+
+Ce qui manque :
+- **matériel** : deux Pi seulement (Pi 2 et Pi 3), une seule carte ADC mesurée ; aucun essai sur Pi 4, Pi 5 ou
+  Pi Zero 2 W ; la PCM1802 n'a pas son bilan (chantier 2) ;
+- **installation neuve** : `install.sh` est relancé sur des Pi déjà installés depuis des semaines ; aucune
+  installation récente sur une carte SD neuve, en suivant seulement le Démarrage rapide ;
+- **durée** : rien au-delà de 8 h ; aucune coupure de courant (les essais l'ont exclue, par prudence pour le banc) ;
+- **non-régression** : des tests existent (`engine/test_dsp.c`, `engine/test_bus.c`, outils de robustesse) mais
+  rien ne les lance à chaque modification ; la page web et l'API n'ont pas de test ;
+- **essais par d'autres** : aucun retour extérieur pour l'instant, alors que c'est le critère de la 1.0 ;
+- **branches** : `main` a 9 commits de retard sur `dev`, d'où partent les releases ;
+- **fonctions expérimentales** : émetteur Bluetooth (11) et seconde entrée (14) ; à décider : les finir avant la
+  1.0, ou les livrer marquées « expérimental » sans qu'elles bloquent la 1.0 ;
+- **statistiques anonymes** (15) : utiles pour savoir ce qui tourne chez les autres, à définir.
+
+## 17. Installation neuve et matériel couvert
+
+But : qu'une personne qui suit le Démarrage rapide arrive à un Pi qui diffuse, sur le matériel annoncé.
+- installation sur une **carte SD neuve**, Raspberry Pi OS Lite trixie 32 et 64 bits, en suivant seulement le
+  Démarrage rapide (chronométrée) ; noter chaque écart avec la doc ;
+- `install.sh` relancé deux fois de suite sans effet de bord ; installation sans accès à Internet pendant
+  `install.sh` : message clair si un paquet manque ;
+- **Pi 4 et Pi 5** (et Pi Zero 2 W si possible) : capture, flux, page, charge ; matériel à trouver ;
+- **autres cartes ADC I2S** (PCM1808, cartes « HiFiBerry DAC+ADC », carte USB) : au moins une de plus ;
+- tableau « matériel essayé » dans le wiki, mis à jour à chaque retour.
+Critère : deux installations neuves sans aide extérieure, et un tableau de compatibilité publié.
+
+## 18. Fiabilité dans la durée
+
+- endurance de **7 jours** sur les deux Pi, flux et plugins habituels (outil `tools/robustesse`, mêmes relevés que
+  l'essai de 8 h) : mémoire, débordements, redémarrages, écritures sur la carte ;
+- **coupures de courant** (avec l'accord de l'utilisateur, une à la fois) : le Pi revient seul, réglages et
+  égaliseurs intacts, carte SD saine (`fsck`) ; essayer aussi pendant un enregistrement et pendant une mise à jour ;
+- option documentée de **système en lecture seule** (overlay de Raspberry Pi OS) : ce qui marche encore
+  (réglages, enregistreur sur clé USB, mises à jour) ;
+- **vraie mise à jour de bout en bout depuis GitHub** (chantier 16), puis retour à la version précédente ;
+- arrêt propre depuis la page et l'appli, redémarrage après une longue coupure du réseau.
+Critère : 7 jours sans défaut, 10 coupures de courant sans perte de réglage ni carte abîmée.
+
+## 19. Contrôles automatiques (non-régression)
+
+- **GitHub Actions** à chaque poussée :
+  - compilation du moteur et des flux en armhf et arm64 (compilateur croisé), avec avertissements bloquants ;
+  - `test_dsp` et `test_bus` ;
+  - Python : compilation de tous les fichiers, et un démarrage de la page web sur une fausse arborescence ;
+  - `shellcheck` sur `install.sh` et les scripts ;
+  - `release.json` identique au manifeste régénéré ; `plugin.json` valides ;
+  - appli Android : compilation debug ;
+- **tests de l'API** de la page : chaque route GET et POST, l'en-tête `X-AudioPiTx`, le mot de passe, le contrôle de
+  l'en-tête Host, les erreurs ;
+- liste de contrôle avant chaque release : installation neuve, mise à jour depuis la précédente, retour en arrière,
+  essai d'écoute sur chaque flux.
+Critère : une modification qui casse la compilation, un test ou l'API est vue avant d'être publiée.
+
+## 20. Sécurité pour la production
+
+- **mot de passe proposé à la première installation** (ou au premier affichage de la page), au lieu d'une page
+  ouverte par défaut ; la page explique le risque si l'on refuse ;
+- **intégrité des mises à jour** : somme de contrôle de l'archive publiée avec la release, vérifiée par le Pi avant
+  `install.sh` (aujourd'hui, seule la connexion HTTPS à GitHub protège) ;
+- revoir les dépendances (paquets Debian, modules Python des plugins : versions figées, failles connues) ;
+- relire l'audit du 2026-12-21 avec ce qui a été ajouté depuis (mises à jour, Bluetooth, seconde entrée, WLED) ;
+- page « Sécurité » du wiki : ce qui est exposé sur le réseau local, port par port.
+Critère : aucune action possible sans mot de passe quand l'utilisateur en a mis un, et mises à jour vérifiées.
+
+## 21. Essais par d'autres utilisateurs
+
+C'est le critère annoncé de la 1.0.
+- trouver quelques testeurs (forums Raspberry Pi, Volumio, Music Assistant, audio DIY), avec des Pi, des cartes et
+  des lecteurs différents ;
+- modèle d'issue « Retour d'essai » déjà prêt ; ajouter dans la page un bouton qui copie d'un clic le résumé (modèle de
+  Pi, système, carte, versions, santé des flux) ;
+- tenir une page « Problèmes connus » et corriger ce qui bloque ;
+- statistiques anonymes (chantier 15) si elles sont faites d'ici là.
+Critère : au moins 5 installations extérieures sur au moins 3 modèles de Pi, sans problème bloquant ouvert.
+
+## 22. Publication de la 1.0
+
+- décider du sort des fonctions expérimentales (11, 14) : finies, ou livrées marquées « expérimental » ;
+- **figer les interfaces** : API HTTP de la page (utilisée par l'appli) et SDK des plugins 1.x, avec la règle de
+  compatibilité (ce qui peut changer dans une 1.x, ce qui demande une 2.0) ;
+- **branches** : `main` = dernière version publiée, `dev` = travail en cours ; ramener `main` au niveau de la
+  release ;
+- **historique des versions** (CHANGELOG ou notes par release) à partir de la 1.0 ;
+- passage 0.9.x → 1.0 par la mise à jour de la page, essayé sur les deux Pi ;
+- relecture du wiki et du README (l'anglais du README à jour) ; captures d'écran actuelles ;
+- appli Companion 1.0 en même temps (versionName = numéro de la release), signée avec la même clé ;
+- annonce : notes de version, endroits où les testeurs ont été trouvés.
+Critère : release v1.0.0 publiée depuis `main`, installable neuve et par mise à jour depuis la 0.9.2.
+
