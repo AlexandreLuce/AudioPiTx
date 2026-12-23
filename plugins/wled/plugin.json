@@ -1,0 +1,33 @@
+{
+  "id": "wled",
+  "name": "WLED Audio Sync",
+  "version": "1.0.0",
+  "author": "AudioPiTx",
+  "description": "Fait réagir à la musique de l'entrée ligne les rubans LED pilotés par WLED (AudioReactive, en mode réception), sans micro sur les modules : envoie 50 fois par seconde le niveau, les 16 bandes du spectre, les battements et la fréquence dominante, au format « Audio Sync » v2 de WLED, en multicast ou vers les modules choisis.",
+  "exec": ["python3", "main.py"],
+  "apt": ["python3-numpy"],
+  "settings": [
+    {"key": "DEST", "label": "Destination", "type": "select", "default": "multicast",
+     "options": [["multicast", "Tous les modules en réception (multicast 239.0.0.1)"],
+                 ["targets", "Les modules listés ci-dessous seulement"]],
+     "help": "Multicast : comme un module WLED qui émet. Modules listés : envoi direct à chacun, plus sûr sur un Wi-Fi qui transmet mal le multicast"},
+    {"key": "TARGETS", "label": "Modules WLED (adresses IP ou noms)", "type": "text",
+     "help": "Séparés par des virgules, par exemple 192.168.1.11, wled-salon.local. Leur état (réception active ou non) est vérifié et affiché, même en multicast"},
+    {"key": "PORT", "label": "Port Audio Sync", "type": "number", "min": 1024, "max": 65535, "step": 1,
+     "default": 11988, "help": "Celui des modules : WLED → Config → Usermods → AudioReactive → Sync port"},
+    {"key": "AGC", "label": "Gain automatique", "type": "select", "default": "on",
+     "options": [["on", "Oui : les LED gardent la même vivacité quel que soit le volume"], ["off", "Non : gain fixe"]]},
+    {"key": "GAIN_DB", "label": "Gain (dB)", "type": "number", "min": -30, "max": 30, "step": 1, "default": 0,
+     "help": "Ajouté au gain automatique : plus haut, les LED s'allument davantage"},
+    {"key": "SQUELCH_DB", "label": "Seuil de bruit (dBFS)", "type": "number", "min": -90, "max": -20, "step": 1,
+     "default": -60, "help": "Sous ce niveau, rien n'est allumé : le souffle de l'entrée et les silences restent noirs"},
+    {"key": "SMOOTH", "label": "Lissage", "type": "select", "default": "normal",
+     "options": [["fast", "Rapide (nerveux)"], ["normal", "Normal"], ["slow", "Lent (fluide)"]],
+     "help": "Vitesse de retombée du niveau et des bandes ; la montée reste instantanée"}
+  ],
+  "actions": [
+    {"id": "pause", "label": "Suspendre l'envoi"},
+    {"id": "resume", "label": "Reprendre l'envoi"},
+    {"id": "check", "label": "Vérifier les modules"}
+  ]
+}

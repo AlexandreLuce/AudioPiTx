@@ -330,13 +330,29 @@ Faire réagir des rubans LED pilotés par WLED (version « Sound Reactive ») à
 sur les modules : le plugin envoie les données « Audio Sync » de WLED par UDP (multicast 239.0.0.1, port 11988 par
 défaut).
 
-À prévoir :
-- plugin qui lit le flux commun, calcule niveau, crête et spectre en 16 bandes (FFT, comme le plugin Analyse audio)
-  et envoie des paquets au format v2 environ 50 fois par seconde ;
-- réglages : gain, seuil de bruit, lissage, adresse (multicast ou modules choisis), port ; découverte des modules
-  WLED du réseau (mDNS) pour les afficher dans sa page ;
-- carte dans la console : marche / arrêt, modules vus, niveau envoyé ;
-- essai avec un vrai module WLED (ESP32) ; mesurer le décalage son / lumière et la charge sur Pi 2.
+Fait (plugin `wled` 1.0.0, 2026-12-23) : plugin simple, sans page ni carte dans la console (réglages, boutons et état
+dans sa carte de l'onglet Plugins), à la demande de l'utilisateur.
+- lit le flux commun après le gain et les égaliseurs, ramené à 44,1 ou 48 kHz, par blocs de 20 ms ; paquets v2 de
+  44 octets 50 fois par seconde : niveau brut et lissé, 16 bandes de WLED (43 Hz à 9,3 kHz, ramenées à l'octave : un
+  bruit rose donne 16 bandes égales), battement sur les graves, fréquence dominante et son amplitude ;
+- réglages : destination (multicast ou modules listés, IP ou noms `.local`), port, gain automatique (niveau fort
+  amené à −12 dB), gain, seuil de bruit, lissage ; boutons suspendre / reprendre / vérifier les modules ;
+- état : niveau et spectre envoyés, gain, battements, état de chaque module listé (`/json/info` : AudioReactive,
+  réception, données reçues), **autre émetteur Audio Sync** repéré sur le même port (les modules mélangeraient les
+  deux flux) ;
+- pas de découverte mDNS : les noms `wled-xxxx.local` se résolvent déjà sur le Pi (avahi), et le multicast touche
+  tous les modules sans les connaître ;
+- vérifié : calcul juste sur bruit rose et sinus (fréquence dominante à 1 Hz près) ; le module WLED-1M
+  (192.168.1.11, WLED 16.0.1, ESP32, 426 LED) passe en « UDP sound sync – receiving » avec nos seuls paquets en
+  envoi direct ; charge en service sur Pi 2 à 96 kHz **15 % d'un cœur** (au départ 28 %), 31 Mo ;
+- doc : page du wiki « Plugin WLED Audio Sync ».
+
+À savoir : 192.168.1.88 (Music Assistant / Home Assistant) émet lui aussi de l'Audio Sync vers 239.0.0.1:11988
+(environ 39 paquets/s quand il joue) ; le plugin le signale.
+
+Reste :
+- essai à l'œil avec de la musique et les LED allumées (effet sonore), et mesure du décalage son / lumière ;
+- installé sur le Pi 2 seulement (en service, envoi direct vers 192.168.1.11) ; à publier avec la prochaine version.
 
 ## 13. Surface MIDI compatible avec les principales surfaces de contrôle
 
