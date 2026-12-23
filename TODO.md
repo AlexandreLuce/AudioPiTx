@@ -18,10 +18,10 @@ fonction.
 - [x] **8. Stockage externe pour le plugin Enregistreur**
 - [x] **9. Moteur audio indépendant des protocoles**
 - [x] **10. Plugin écho et réverbération**
-- [ ] **11. Intégration d'un émetteur Bluetooth** (plugin expérimental fait, essai de 2 h fait ; reste le Pi 2 et d'autres appareils)
+- [ ] **11. Intégration d'un émetteur Bluetooth** (essai de 2 h fait ; à finir avant la 1.0 : connexion lancée par le Pi, Ethernet, d'autres appareils, Pi 2)
 - [x] **12. Plugin WLED Audio Sync**
 - [x] **13. Surface MIDI compatible avec les principales surfaces de contrôle**
-- [ ] **14. Second ADC en parallèle pour un deuxième flux** (expérimental)
+- [ ] **14. Second ADC en parallèle pour un deuxième flux** (expérimental, ne bloque pas la 1.0)
 - [ ] **15. Outil de collecte de statistiques anonymes**
 - [x] **16. Vérification automatique des mises à jour**
 
@@ -550,8 +550,8 @@ Ce qui manque :
   rien ne les lance à chaque modification ; la page web et l'API n'ont pas de test ;
 - **essais par d'autres** : aucun retour extérieur pour l'instant, alors que c'est le critère de la 1.0 ;
 - **branches** : `main` a 9 commits de retard sur `dev`, d'où partent les releases ;
-- **fonctions expérimentales** : émetteur Bluetooth (11) et seconde entrée (14) ; à décider : les finir avant la
-  1.0, ou les livrer marquées « expérimental » sans qu'elles bloquent la 1.0 ;
+- **fonctions expérimentales** : décision de l'utilisateur (2026-12-23) : l'**émetteur Bluetooth (11) est à finir
+  avant la 1.0** ; la **seconde entrée (14) reste expérimentale** et ne bloque pas la 1.0 ;
 - **statistiques anonymes** (15) : utiles pour savoir ce qui tourne chez les autres, à définir.
 
 ## 17. Installation neuve et matériel couvert
@@ -617,7 +617,7 @@ Critère : au moins 5 installations extérieures sur au moins 3 modèles de Pi, 
 
 ## 22. Publication de la 1.0
 
-- décider du sort des fonctions expérimentales (11, 14) : finies, ou livrées marquées « expérimental » ;
+- émetteur Bluetooth (11) fini et sorti de l'expérimental ; seconde entrée (14) livrée marquée « expérimental » ;
 - **figer les interfaces** : API HTTP de la page (utilisée par l'appli) et SDK des plugins 1.x, avec la règle de
   compatibilité (ce qui peut changer dans une 1.x, ce qui demande une 2.0) ;
 - **branches** : `main` = dernière version publiée, `dev` = travail en cours ; ramener `main` au niveau de la
