@@ -18,7 +18,7 @@ fonction.
 - [x] **8. Stockage externe pour le plugin Enregistreur**
 - [x] **9. Moteur audio indépendant des protocoles**
 - [x] **10. Plugin écho et réverbération**
-- [ ] **11. Intégration d'un émetteur Bluetooth** (essai de 2 h fait ; à finir avant la 1.0 : connexion lancée par le Pi, Ethernet, d'autres appareils, Pi 2)
+- [ ] **11. Intégration d'un émetteur Bluetooth** (essai de 2 h, connexion lancée par le Pi et choix du codec selon l'appareil faits ; à finir avant la 1.0 : Ethernet, d'autres appareils, Pi 2)
 - [x] **12. Plugin WLED Audio Sync**
 - [x] **13. Surface MIDI compatible avec les principales surfaces de contrôle**
 - [ ] **14. Second ADC en parallèle pour un deuxième flux** (expérimental, ne bloque pas la 1.0)
@@ -352,8 +352,20 @@ Fait (plugin « Émetteur Bluetooth » 0.1.0, expérimental, page web 2.28.0) :
   - côté Pi : ni débordement, ni trou, ni redémarrage ; plugin à 10 % d'un cœur, mémoire stable ;
   - la connexion lancée par le Pi échouait (« In Progress ») : elle a été lancée depuis le Volumio ; à regarder.
 
+Fait (plugin 0.1.1 puis 0.2.0, 2026-12-23, essayés sur le Pi 3 vers ce PC Windows 11 ; le Volumio .85 n'existe
+plus) :
+- 0.1.1 : connexion du seul profil son (ConnectProfile A2DP), busctl attend 60 s, « In Progress » : attente de la
+  connexion déjà en cours puis un nouvel essai ; essais : connexion lancée par le Pi en 2 s (son en 6 s), connexion
+  demandée pendant une reconnexion automatique « fait » en 3 s, liaison coupée hors du plugin reconnectée en 3 s ;
+- 0.2.0 (demande de l'utilisateur : choix des codecs selon le récepteur) : fréquences de chaque codec lues sur
+  l'appareil (GetCodecs), fréquence demandée à la connexion (SelectCodec, propriété Sampling) : celle du moteur si
+  l'appareil la prend, sinon la plus haute qui la divise exactement (96 -> 48 kHz, 88,2 -> 44,1) ; refusée : même
+  codec à la fréquence de l'appareil ; essai : liaison forcée en 44,1 kHz remise en 48 kHz en 6 s ;
+- tools/test_bt_connexion.py (10 cas) et tools/test_bt_codec.py (22 cas) ; réception sur un PC Windows par l'API
+  AudioPlaybackConnection (script PowerShell, hors dépôt).
+
 Reste :
-- connexion lancée par le Pi vers un Volumio : « In Progress » à chaque essai ;
+- un appareil aptX / aptX HD pour revoir le choix automatique avec la 0.2.0 (le Volumio .85 n'existe plus) ;
 - moins de pertes radio : essayer le Pi en Ethernet (Wi-Fi coupé) et d'autres distances ;
 - Pi 2 : la clé KY-BT100 essayée ne démarre pas (noyau 6.18) ; essayer une clé plus récente ;
 - AAC indisponible dans bluez-alsa de Debian ; LDAC proposé mais pas essayé (pas d'appareil).
