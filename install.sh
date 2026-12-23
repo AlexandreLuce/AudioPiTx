@@ -265,7 +265,7 @@ if [ "$HERE" = "$KEEP/previous" ]; then
 elif [ "$HERE" != "$KEEP/current" ]; then
     rm -rf "$KEEP/next"
     install -d "$KEEP/next"
-    tar -C "$HERE" --exclude=./.git --exclude=./docs --exclude=__pycache__ -cf - . | tar -C "$KEEP/next" -xf -
+    tar -C "$HERE" --exclude=./.git --exclude=./docs --exclude=__pycache__ -cf - . | tar -C "$KEEP/next" --no-same-owner -xf -
     rm -rf "$KEEP/previous"
     [ -d "$KEEP/current" ] && mv "$KEEP/current" "$KEEP/previous"
     mv "$KEEP/next" "$KEEP/current"
