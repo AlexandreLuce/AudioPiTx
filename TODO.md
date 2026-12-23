@@ -16,7 +16,7 @@ essayé par d'autres sur diverses configurations. D'ici là, les versions sont n
 - [x] **8. Stockage externe pour le plugin Enregistreur**
 - [x] **9. Moteur audio indépendant des protocoles**
 - [x] **10. Plugin écho et réverbération**
-- [ ] **11. Intégration d'un émetteur Bluetooth** (plugin expérimental fait, reste un essai de longue durée)
+- [ ] **11. Intégration d'un émetteur Bluetooth** (plugin expérimental fait, essai de 2 h fait ; reste le Pi 2 et d'autres appareils)
 - [x] **12. Plugin WLED Audio Sync**
 - [x] **13. Surface MIDI compatible avec les principales surfaces de contrôle**
 - [ ] **14. Second ADC en parallèle pour un deuxième flux** (expérimental)
@@ -330,9 +330,17 @@ Fait (plugin « Émetteur Bluetooth » 0.1.0, expérimental, page web 2.28.0) :
   - vers un PC Windows (SBC) : retard bout à bout de 0,51 à 0,53 s, 3 à 10 coupures en 150 s ;
   - charge de 12 % d'un cœur ; le Wi-Fi du Pi 3 souffre de l'envoi (même puce) ;
   - détails dans le wiki, page « Émetteur Bluetooth ».
+- essai de 2 h (2026-12-23), Pi 3 en Wi-Fi vers le Volumio en aptX HD, avec DLNA, WLED, écho, filtre, MIDI et une
+  écoute VBAN 96 kHz sur un PC en marche :
+  - une coupure de liaison, reconnectée seule en 3 s ;
+  - 9,7 s de son perdu par la radio (0,13 %) : 969 paquets de 10 ms en 228 sauts de 10 à 280 ms, réguliers sur les
+    2 h, sans lien avec la charge du Wi-Fi ;
+  - côté Pi : ni débordement, ni trou, ni redémarrage ; plugin à 10 % d'un cœur, mémoire stable ;
+  - la connexion lancée par le Pi échouait (« In Progress ») : elle a été lancée depuis le Volumio ; à regarder.
 
 Reste :
-- essai de plusieurs heures, avec les autres flux en marche ;
+- connexion lancée par le Pi vers un Volumio : « In Progress » à chaque essai ;
+- moins de pertes radio : essayer le Pi en Ethernet (Wi-Fi coupé) et d'autres distances ;
 - Pi 2 : la clé KY-BT100 essayée ne démarre pas (noyau 6.18) ; essayer une clé plus récente ;
 - AAC indisponible dans bluez-alsa de Debian ; LDAC proposé mais pas essayé (pas d'appareil).
 
