@@ -18,7 +18,7 @@ import audiopitx_systemd as systemd
 import audiopitx_wifi as wifi
 
 RELEASE = "0.9.2"   # version du projet (tags GitHub) ; VERSION est celle de la page web
-VERSION = "2.28.0"
+VERSION = "2.28.1"
 CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 # Fichiers de commande lus par des services root (émetteur, Wi-Fi) : dans un dossier où seul root écrit. Dans
 # /dev/shm, partagé avec les services sans droits (plugins, DLNA, Sendspin), ils pourraient être créés par eux.
@@ -1034,9 +1034,39 @@ def power_later(action):
 
 # ---------------------------------------------------------------- HTTP
 
+class Server(ThreadingHTTPServer):
+    """Au plus MAX_CONN connexions servies en même temps : au-delà, la nouvelle est fermée aussitôt (la page et le
+    son ne souffrent pas d'une avalanche de connexions ; chacune est de toute façon fermée après H.timeout muette)."""
+    daemon_threads = True
+    MAX_CONN = 200
+
+    def __init__(self, *a, **k):
+        self.slots = threading.BoundedSemaphore(self.MAX_CONN)
+        super().__init__(*a, **k)
+
+    def process_request(self, request, client_address):
+        if not self.slots.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except RuntimeError:                # plus de fil possible : connexion refusée, la page continue
+            self.slots.release()
+            self.shutdown_request(request)
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.slots.release()
+
+
 class H(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     disable_nagle_algorithm = True          # écoute et vumètres : chaque envoi part aussitôt
+    # Connexion muette (rien reçu, requête jamais finie, écoute qui ne lit plus) fermée après 30 s : sans ce délai,
+    # chacune gardait un fil pour toujours, et vers 250 connexions la page ne répondait plus (essais de robustesse)
+    timeout = 30
 
     def log_message(self, *a):
         pass
@@ -1046,6 +1076,8 @@ class H(BaseHTTPRequestHandler):
             super().handle()
         except (BrokenPipeError, ConnectionResetError):   # navigateur ou appli parti avant la réponse : sans suite
             pass
+        except TimeoutError:                # corps de requête jamais arrivé (délai « timeout ») : connexion fermée
+            self.close_connection = True
 
     def auth_ok(self):
         if not PASSWORD:
@@ -1282,7 +1314,7 @@ class H(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(min(max(length, 0), limit)) or b"{}")
             if not isinstance(body, dict):
                 raise ValueError
-        except ValueError:
+        except (ValueError, RecursionError):            # RecursionError : JSON imbriqué trop profond
             return self.send(400, {"error": "JSON invalide"})
 
         if self.path == "/api/config":
@@ -1591,6 +1623,10 @@ if __name__ == "__main__":
     signal.signal(signal.SIGTERM, lambda *a: sys.exit(0))   # arrêt du service : enregistre l'égaliseur
     os.makedirs(RUN, mode=0o755, exist_ok=True)
     ThreadingHTTPServer.daemon_threads = True
+    # Un fil par connexion : pile de 4 Mo au lieu de 8 Mo (sur un Pi 2, système 32 bits, l'espace d'adressage
+    # manquait vers 250 fils : « can't start new thread »). Pas moins : un JSON imbriqué 10 000 fois (limite de
+    # récursion de Python) faisait planter la page (SEGV) avec 512 Ko sur un Pi 2 et 1 Mo sur un Pi 3 (64 bits)
+    threading.stack_size(4 << 20)
 
     def sd_sampler():                       # relevé des écritures sur la carte toutes les 5 min, page ouverte ou non
         while True:
@@ -1619,7 +1655,7 @@ if __name__ == "__main__":
         wifi.ensure_conf()
     except Exception as e:
         print("Wi-Fi :", e, flush=True)
-    srv = ThreadingHTTPServer(("0.0.0.0", PORT), H)
+    srv = Server(("0.0.0.0", PORT), H)
     try:
         srv.serve_forever()
     finally:
