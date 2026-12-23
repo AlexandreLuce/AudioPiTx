@@ -21,6 +21,7 @@ essayé par d'autres sur diverses configurations. D'ici là, les versions sont n
 - [x] **13. Surface MIDI compatible avec les principales surfaces de contrôle**
 - [ ] **14. Second ADC en parallèle pour un deuxième flux** (expérimental)
 - [ ] **15. Outil de collecte de statistiques anonymes**
+- [ ] **16. Vérification automatique des mises à jour**
 
 ---
 
@@ -476,3 +477,18 @@ orienter les essais avant la 1.0 (voir l'objectif en tête de cette liste).
   envoyé ;
 - envoi et réception : identifiant aléatoire, révocable ; où les données arrivent et qui les lit ;
 - publication : synthèse des configurations vues (wiki ou page de mesures).
+
+## 16. Vérification automatique des mises à jour
+
+Ajouté à la demande de l'utilisateur (2026-12-23) : que le Pi signale lui-même qu'une nouvelle version d'AudioPiTx
+est publiée, au lieu d'aller voir sur GitHub.
+
+À définir :
+- source : dernière release du dépôt GitHub (numéro du projet, notes), comparée au `RELEASE` installé ; plugins du
+  catalogue en même temps ;
+- fréquence : une vérification par jour au plus, et un bouton « Vérifier maintenant » ; rien d'envoyé d'autre que la
+  requête elle-même ; désactivable ;
+- affichage : bandeau dans la page web et l'appli Android, avec les notes de version ;
+- installation : d'abord signaler seulement ; installer d'un clic ensuite (téléchargement de la release,
+  `install.sh`, réglages gardés, retour possible à la version d'avant), à essayer sur Pi 2 et Pi 3.
+
