@@ -59,7 +59,8 @@ fois, 13 fréquences de 21 Hz à 20 kHz à −6 dBFS, choisies hors des raies du
 (19 + 20 kHz) ; impulsions et musique sans réverbération pour l'écho et la réverbération. `recaler.py` recale une
 capture sur le fichier. Essayé sur de fausses captures à 96 kHz : la page du plugin Analyse audio lit la diaphonie à
 0,4 dB près de 82 Hz à 20 kHz, et la THD de 314 Hz à 8 kHz.
-Reste à le graver et à refaire le bilan WM8782 avec lui, pour comparer les deux cartes sur le même disque.
+Gravé, et bilan WM8782 refait avec lui (chantier 3) ; `regler_niveau.py` règle le niveau de la source et
+`analyser.py` fait tout le bilan d'une capture. Reste à mesurer la PCM1802 de la même façon.
 
 Livrable : une fiche de résultats avec la méthode, et les réglages conseillés.
 
@@ -68,22 +69,28 @@ Livrable : une fiche de résultats avec la méthode, et les réglages conseillé
 Mêmes mesures sur la carte WM8782, qui a son propre quartz, pour comparer les deux cartes dans les mêmes conditions
 (même source, même méthode).
 
-Fait (Pi 3, 96 kHz / 24 bits, lecteur CD Yamaha CD-S300, préampli Rotel pour régler le niveau, disque de signaux de
-test) : rapport complet dans le
+Fait (Pi 3, 96 kHz / 24 bits, lecteur CD Yamaha CD-S300, préampli Rotel pour régler le niveau), deux fois : avec un
+premier disque de 32 plages, puis avec le disque de test de 71 plages. Rapport complet dans le
 [wiki](https://github.com/AlexandreLuce/AudioPiTx/wiki/Bilan-WM8782).
 - Mesures sur la chaîne complète, lecteur et préampli compris :
   - réponse plate à 0,7 dB près de 20 Hz à 19 kHz ;
-  - THD de −90 dB à fort niveau, diaphonie de −88 dB à 1 kHz ;
+  - THD de −89 à −95 dB à fort niveau jusqu'à 1 kHz ; au-dessus, la 2ᵉ harmonique et la diaphonie montent
+    d'environ 6 dB par octave (−71 et −69 dB à 20 kHz) ;
+  - intermodulation SMPTE −78 dB, CCIF vers −100 dB ; gigue du J-test 50 à 67 ps crête ; aucun écho ;
   - pas de saturation, niveau réglé par le préampli ;
-  - limite principale : le bruit de fond du préampli (−84,8 dBFS RMS, 82 dB de dynamique).
-- Défaut trouvé : le Pi prend parfois la trame I2S avec un échantillon de décalage (voies inversées). L'émetteur
-  1.13 le reconnaît et le corrige.
-- Plugin Analyse audio 1.1.0 : sept défauts de mesure corrigés, dont la THD gonflée par le bruit, la trace du
-  palier précédent et une fausse alerte de ronflement.
+  - limite principale : le bruit de fond du préampli (−84,5 dBFS RMS, 81,5 dB de dynamique) ; la carte seule,
+    entrée court-circuitée, fait −94,0 dBFS RMS, soit 91 dB de dynamique (94,9 dB A, fiche technique : 100 dB A).
+- Défauts trouvés et corrigés :
+  - le Pi prend parfois la trame I2S avec un échantillon de décalage (voies inversées) : l'émetteur 1.13 le
+    reconnaît et le corrige ;
+  - le moteur 2.4 prenait la diaphonie d'un sinus de 20 kHz d'une seule voie pour une trame décalée : corrigé en 2.4.1 ;
+  - plugin Analyse audio 1.1.0 : sept défauts de mesure, dont la THD gonflée par le bruit, la trace du palier
+    précédent et une fausse alerte de ronflement ;
+  - `analyser.py` écartait de la THD les harmoniques qui tombent sur une raie parasite : il retire maintenant la
+    puissance de la raie.
 
-Reste, pour la comparaison avec la PCM1802 (chantier 2) : bruit de la carte seule, entrée court-circuitée (le préampli
-limite la mesure à 82 dB), et une mesure sans le préampli pour attribuer la polarité inversée et la légère compression
-aux très bas niveaux.
+Reste, pour la comparaison avec la PCM1802 (chantier 2) : une mesure sans le préampli pour attribuer la polarité
+inversée, la légère compression aux très bas niveaux et la 2ᵉ harmonique qui monte dans l'aigu.
 
 ## 4. Intégration du protocole Snapcast
 

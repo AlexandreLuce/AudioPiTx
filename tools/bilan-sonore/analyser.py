@@ -1,6 +1,7 @@
 """Analyse hors ligne d'une capture du disque de test (generer_bilan.py) : tout le bilan, plage par plage.
 
 Usage : python analyser.py CAPTURE.wav [--ref CAPTURE_BYPASS.wav] [--json RESULTATS.json]
+        python analyser.py --silence CAPTURE.wav [--json RESULTATS.json]
 CAPTURE.wav : WAV PCM 16, 24 ou 32 bits, de toute fréquence (capture_flux.py, puis flac -d). Il faut au moins un tour
 complet du disque, repères de début et de fin compris : sans repère de fin, l'écart d'horloge est pris nul.
 Recalage par recaler.py : position de chaque plage à l'échantillon près, écart d'horloge, ordre des voies.
@@ -14,10 +15,13 @@ Mesures, à chaque tour :
 - intermodulation SMPTE et CCIF, J-test (gigue), sinus long (horloge, pleurage), multiton (réponse, TD+N) ;
 - impulsions : polarité, échos (temps, niveau, voie) ; salves de bruit rose : traîne (RT60) par octave.
 Une valeur sous le bruit est donnée comme limite (« < »). Une harmonique ou une diaphonie qui tombe sur une raie
-présente au silence (ronflement, parasite) est signalée (« * ») ; une telle harmonique est retirée de la THD.
+présente au silence (ronflement, parasite) est signalée (« * ») : la puissance de la raie est retirée de la sienne
+(sans lien de phase, leurs puissances s'ajoutent). Valeur moins sûre, les parasites variant dans le temps.
 --ref : capture d'un tour en bypass. Donne la réponse du moteur seul (filtre, égaliseurs) : rapport des balayages,
 écart de niveau de chaque palier de fréquence ; la chaîne s'annule.
 --json : tous les résultats dans un fichier.
+--silence : capture sans le disque, entrée de la carte court-circuitée : bruit propre de la carte (mêmes mesures que
+le silence du disque : bruit, pondéré A, dynamique, continu, ronflement, raies, cohérence ; 2 s écartées au début).
 Il faut numpy et environ 2 Go de mémoire (le disque est recalculé) : sur le PC, pas sur le Pi.
 """
 import json, math, os, sys, wave
@@ -184,6 +188,16 @@ def refine(x, f, fs, it=3):
     return f
 
 
+def refine_long(x, f, fs):
+    """refine() sur des durées croissantes (1, 4, 16 s… puis tout) : sur un long signal, l'écart de phase entre ses
+    deux moitiés n'est sans ambiguïté que si f est déjà connue à 1 / durée près ; ici, ±1 Hz suffit au départ."""
+    n = int(fs)
+    while n < len(x):
+        f = refine(x[:n], f, fs, 2)
+        n *= 4
+    return refine(x, f, fs, 2)
+
+
 def psd(x, fs, df=3.0):
     """Densité spectrale (Welch, Hann, moitiés recouvertes), une face : somme × df = puissance moyenne."""
     nper = 1 << int(round(math.log2(fs / df)))
@@ -259,12 +273,14 @@ class Silence:
 
     def line(self, freqs, c, against):
         """Raie présente au silence près de ces fréquences (± 3 cases), au-dessus du fond et d'au moins 30 % de
-        l'amplitude mesurée (against) ? Par la densité : une raie du secteur qui dérive un peu est vue quand même."""
+        l'amplitude mesurée (against) ? Par la densité : une raie du secteur qui dérive un peu est vue quand même.
+        Renvoie, pour chaque fréquence, (signalée ?, puissance de la raie à retirer de la mesure : a²)."""
         fp, S = self.F[c]
         out = []
         for f, a in zip(freqs, against):
             p, pn = line_power(fp, S, f)
-            out.append(bool(p > 2 * pn and math.sqrt(2 * p) > 0.3 * a))
+            flag = bool(p > 2 * pn and math.sqrt(2 * p) > 0.3 * a)
+            out.append((flag, 2 * p if flag else 0.0))
         return out
 
     def report(self):
@@ -274,11 +290,14 @@ class Silence:
         best = None
         for m in (50, 60):
             sel = np.flatnonzero((fp > m - 0.6) & (fp < m + 0.6))
+            if not len(sel):                                        # silence trop court pour la résolution
+                continue
             k = int(sel[np.argmax(S0[sel])])
             if best is None or S0[k] > best[1]:
                 a, b, c = np.log(S0[k - 1:k + 2] + 1e-40)
-                best = (fp[k] + 0.5 * (a - c) / (a - 2 * b + c) * (fp[1] - fp[0]), S0[k])
-        fm = best[0]
+                d = a - 2 * b + c                                   # nul sur un silence numérique exact
+                best = (fp[k] + (0.5 * (a - c) / d * (fp[1] - fp[0]) if d < 0 else 0.0), S0[k])
+        fm = best[0] if best else 50.0
         out["mains_hz"] = fm
         for c in (0, 1):
             y = x[:, c]
@@ -299,9 +318,9 @@ class Silence:
                 if 0 < i < len(S) - 1:
                     a, b, cc = np.log(S[i - 1:i + 2])
                     fr += 0.5 * (a - cc) / (a - 2 * b + cc) * (fp[1] - fp[0])
-                fr = refine(y, fr, fs, 2)
-                aa, _ = fit(y, [fr], fs)
-                spurs.append((fr, db20(abs(aa[0])), min(abs(fr - k * fm) for k in range(1, 400)) < 1.0))
+                fr = refine_long(y, fr, fs)
+                p, _ = line_power(*self.F[c], fr)                   # par la densité : une raie qui erre compte entière
+                spurs.append((fr, db10(2 * p), min(abs(fr - k * fm) for k in range(1, 400)) < 1.0))
             out["ch"].append({"rms": db10(ms), "rms_a": db10(band_ms(y, fs, weight=a_weight)),
                               "rms_full": db10(band_ms(y, fs, 1.0, fs / 2)), "dc": db20(abs(float(y.mean()))),
                               "hum": hum, "spurs": spurs,
@@ -331,24 +350,26 @@ def sine(cap, lap, tr, sil):
     f0 = refine(x[:, driven[0]], lap.freq(f_file), fs)
     out = {"f": f_file, "f_meas": f0, "nominal": list(lv), "ch": [None, None]}
     for c in driven:
-        hs = [h for h in range(1, H_MAX + 1) if h * f0 < H_BAND * fs]
+        hs = [1] + [h for h in range(2, H_MAX + 1) if h * f0 < H_BAND * fs]          # le fondamental toujours
         amp, r = fit(x[:, c], [h * f0 for h in hs], fs)
         fp, S = psd(r, fs)
         n = len(r)
         A = np.abs(amp)
         An = np.array([noise_amp(fp, S, h * f0, n, fs) for h in hs])
-        flags = [False] + sil.line([h * f0 for h in hs[1:]], c, A[1:]) if len(hs) > 1 else [False]
+        sl = [(False, 0.0)] + sil.line([h * f0 for h in hs[1:]], c, A[1:])
+        flags = [f for f, _ in sl]
+        P = np.array([max(A[i] ** 2 - sl[i][1], 0.0) for i in range(len(hs))])   # moins la raie du silence
         A1 = A[0]
         harm = []
         for i, h in enumerate(hs[1:], 1):
-            v, below = limited(A[i] ** 2, An[i] ** 2, A1 ** 2)
+            v, below = limited(P[i], An[i] ** 2, A1 ** 2)
             harm.append({"h": h, "db": v, "below": below, "spur": flags[i]})
 
         def thd(lim_f):
-            idx = [i for i, h in enumerate(hs[1:], 1) if h * f0 <= lim_f and not flags[i]]
+            idx = [i for i, h in enumerate(hs[1:], 1) if h * f0 <= lim_f]
             if not idx:
                 return None, False
-            p = sum(A[i] ** 2 for i in idx)
+            p = sum(P[i] for i in idx)
             pn = sum(An[i] ** 2 for i in idx)
             return limited(p, pn, A1 ** 2)
         a1, r1 = fit(x[:, c], [f0], fs)
@@ -357,7 +378,7 @@ def sine(cap, lap, tr, sil):
         t20, t20_b = thd(20000.0)
         out["ch"][c] = {"level": db20(A1), "gain": db20(A1) - lv[c], "phase": float(np.angle(amp[0])),
                         "thd": t_all, "thd_below": t_all_b, "thd20": t20, "thd20_below": t20_b, "thdn": thdn,
-                        "harm": harm, "spur_excluded": [h["h"] for h in harm if h["spur"]]}
+                        "harm": harm, "spur_corrected": [h["h"] for h in harm if h["spur"]]}
     for c in (0, 1):
         if lv[c] is None:
             d = driven[0]
@@ -365,8 +386,8 @@ def sine(cap, lap, tr, sil):
             fp, S = psd(r, fs)
             an = noise_amp(fp, S, f0, len(r), fs)
             A1 = 10 ** (out["ch"][d]["level"] / 20)
-            v, below = limited(abs(a[0]) ** 2, an ** 2, A1 ** 2)
-            spur = sil.line([f0], c, [abs(a[0])])[0]
+            spur, ps = sil.line([f0], c, [abs(a[0])])[0]
+            v, below = limited(max(abs(a[0]) ** 2 - ps, 0.0), an ** 2, A1 ** 2)
             out["xt"] = {"from": SIDE[d], "to": SIDE[c], "db": v, "below": below, "spur": spur,
                          "phase_deg": math.degrees(float(np.angle(a[0]))) - math.degrees(out["ch"][d]["phase"])}
     if len(driven) == 2:
@@ -711,7 +732,7 @@ def analyse(cap, lap, trs):
     sil = Silence(xs, fs)
     res = {"lap": lap.info, "fs": fs, "silence": sil.report()}
     xe = segment(cap, lap, sil_tr[-1], 1.0, 0.5)
-    if xe is not None:
+    if xe is not None and len(xe) > 2 * fs:
         res["silence_end"] = Silence(xe, fs).report()
     res["tones"] = {}
     for t in trs:
@@ -738,20 +759,11 @@ def analyse(cap, lap, trs):
     return res
 
 
-def show(res, trs):
-    by = {t["n"]: t for t in trs}
-    li = res["lap"]
-    T = res["tones"]
+def show_silence(s, s_end=None):
     P = print
-    P(f"\n=== Tour commencé à {li['start_s']:.3f} s (repère du début), capture à {res['fs']} Hz")
-    P(f"écart d'horloge (repères) : " + (f"{li['clock_ppm']:+.2f} ppm" if li["ratio_measured"] else "non mesuré "
-      "(pas de repère de fin) : pris nul") + f" ; voies {li['order']} ; polarité G {li['polarity'][0]} D "
-      f"{li['polarity'][1]} ; droite − gauche : {li['lr_offset']:+.3f} trame(s)")
-    s = res["silence"]
-    P("\n-- Silence (plage 1)" + (" et fin" if "silence_end" in res else ""))
     for c in (0, 1):
         v = s["ch"][c]
-        e = res.get("silence_end", {}).get("ch", [None, None])[c]
+        e = s_end["ch"][c] if s_end else None
         P(f"  {SIDE[c]} : bruit {v['rms']:.1f} dBFS RMS (fin {e['rms']:.1f})" if e else f"  {SIDE[c]} : bruit "
           f"{v['rms']:.1f} dBFS RMS", end="")
         P(f", pondéré A {v['rms_a']:.1f}, toute la bande {v['rms_full']:.1f} ; dynamique {v['dr']:.1f} dB "
@@ -761,6 +773,19 @@ def show(res, trs):
         sp = [f"{f:.1f} Hz {a:.1f}" for f, a, mains in v["spurs"] if not mains][:8]
         P("      autres raies : " + (" ; ".join(sp) + " dBFS crête" if sp else "aucune"))
     P(f"  cohérence du bruit entre voies (2 à 20 kHz) : {s['coherence_2_20k']:.3f}")
+
+
+def show(res, trs):
+    by = {t["n"]: t for t in trs}
+    li = res["lap"]
+    T = res["tones"]
+    P = print
+    P(f"\n=== Tour commencé à {li['start_s']:.3f} s (repère du début), capture à {res['fs']} Hz")
+    P(f"écart d'horloge (repères) : " + (f"{li['clock_ppm']:+.2f} ppm" if li["ratio_measured"] else "non mesuré "
+      "(pas de repère de fin) : pris nul") + f" ; voies {li['order']} ; polarité G {li['polarity'][0]} D "
+      f"{li['polarity'][1]} ; droite − gauche : {li['lr_offset']:+.3f} trame(s)")
+    P("\n-- Silence (plage 1)" + (" et fin" if "silence_end" in res else ""))
+    show_silence(res["silence"], res.get("silence_end"))
 
     def lv(n, c):
         t = T.get(n)
@@ -799,8 +824,8 @@ def show(res, trs):
             continue
         a = [r["ch"][c] for c in (0, 1)]
         P(f"  {t['check'][1]:>9g} Hz  {a[0]['level'] - ref1[0]:+8.2f}   {a[1]['level'] - ref1[1]:+8.2f}   "
-          f"{fmt(a[0]['thd20'], a[0]['thd20_below'], bool(a[0]['spur_excluded'])):>8}  "
-          f"{fmt(a[1]['thd20'], a[1]['thd20_below'], bool(a[1]['spur_excluded'])):>8}")
+          f"{fmt(a[0]['thd20'], a[0]['thd20_below'], bool(a[0]['spur_corrected'])):>8}  "
+          f"{fmt(a[1]['thd20'], a[1]['thd20_below'], bool(a[1]['spur_corrected'])):>8}")
     P("\n-- THD et diaphonie selon la fréquence (une voie à la fois)")
     P("  fréquence | THD G (bande ADC / 20 kHz)  H2     H3   | diaphonie G→D | THD D (bande ADC / 20 kHz)  H2     H3   "
       "| diaphonie D→G")
@@ -820,7 +845,7 @@ def show(res, trs):
                 hh = {h["h"]: h for h in a["harm"]}
                 hs = [fmt(hh[k]["db"], hh[k]["below"], hh[k]["spur"]) if k in hh else "—" for k in (2, 3)]
                 x = r.get("xt")
-                row.append(f"{fmt(a['thd'], a['thd_below'], bool(a['spur_excluded'])):>8} / "
+                row.append(f"{fmt(a['thd'], a['thd_below'], bool(a['spur_corrected'])):>8} / "
                            f"{fmt(a['thd20'], a['thd20_below']):>8}  {hs[0]:>7} {hs[1]:>7} | "
                            f"{fmt(x['db'], x['below'], x['spur']):>11}")
             if any(row):
@@ -927,6 +952,22 @@ def main():
             i = args.index(k)
             opt[k] = args[i + 1]
             del args[i:i + 2]
+    if "--silence" in args:
+        args.remove("--silence")
+        if len(args) != 1:
+            sys.exit(__doc__)
+        cap = Capture(args[0])
+        x = cap.read(2 * cap.fs, cap.total - 2 * cap.fs)
+        if x is None or len(x) < 10 * cap.fs:
+            sys.exit(f"{args[0]} : au moins 12 s de capture")
+        r = Silence(x, cap.fs).report()
+        print(f"\n=== {args[0]} : {len(x) / cap.fs:.1f} s à {cap.fs} Hz, entrée court-circuitée")
+        show_silence(r)
+        if "--json" in opt:
+            with open(opt["--json"], "w", encoding="utf-8") as f:
+                json.dump(clean({"file": args[0], "kind": "silence", "fs": cap.fs, "silence": r}), f,
+                          ensure_ascii=False, indent=1)
+        return
     if len(args) != 1:
         sys.exit(__doc__)
     print("disque recalculé…", file=sys.stderr)
