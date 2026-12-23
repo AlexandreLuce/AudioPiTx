@@ -1,9 +1,13 @@
 """Émetteur Bluetooth (expérimental) : l'entrée ligne (après l'égaliseur) vers une enceinte, un casque ou un PC
 Bluetooth, en A2DP par bluez-alsa (codec aptX HD, aptX ou SBC selon l'appareil et le réglage « Codec »).
 
-Chaîne : flux commun du moteur (ap.Audio, 32 bits) -> ffmpeg (fréquence du codec, 44,1 ou 48 kHz ; 16 bits avec
-dither, ou 24 bits pour l'aptX HD) -> aplay -> bluez-alsa -> radio. BlueZ prend l'aptX quand l'appareil accepte aussi
-l'aptX HD : le plugin change alors le codec (bluez-alsa PCM1.SelectCodec). Le tampon d'aplay (réglage BUFFER_MS)
+Chaîne : flux commun du moteur (ap.Audio, 32 bits) -> ffmpeg (fréquence du codec ; 16 bits avec dither, ou
+24 bits pour l'aptX HD) -> aplay -> bluez-alsa -> radio.
+
+Choix selon l'appareil, une fois connecté (bluez-alsa PCM1.GetCodecs puis PCM1.SelectCodec) : le codec du réglage, ou
+en automatique le meilleur que l'appareil accepte (BlueZ prend l'aptX quand l'appareil accepte aussi l'aptX HD) ; et
+la fréquence de ce codec qui évite un rééchantillonnage fractionnaire : celle du moteur si l'appareil la prend, sinon
+la plus haute qui la divise exactement (96 kHz -> 48 kHz, 88,2 -> 44,1). Sinon, celle que l'appareil a choisie. Le tampon d'aplay (réglage BUFFER_MS)
 fixe l'essentiel du retard côté Pi ; si la lecture du flux commun prend plus de MAX_LAG_MS de retard (démarrage de la
 liaison, Pi chargé), elle saute au son en cours.
 
@@ -137,25 +141,52 @@ def bluealsa_pcm(mac):
 
 
 def pcm_codecs(path):
-    """Codecs que l'appareil accepte sur cette liaison (bluez-alsa PCM1.GetCodecs), ou []."""
+    """Codecs que l'appareil accepte sur cette liaison et leurs fréquences (bluez-alsa PCM1.GetCodecs) :
+    {codec: [fréquences en Hz]} (liste vide si bluez-alsa ne les donne pas), ou {}."""
     out, _ = busctl("--json=short", "call", "org.bluealsa", path, "org.bluealsa.PCM1", "GetCodecs")
     try:
-        return list(json.loads(out)["data"][0]) if out else []
-    except (ValueError, KeyError, IndexError, TypeError):
-        return []
+        caps = json.loads(out)["data"][0] if out else {}
+        return {c: sorted(int(r) for r in unv(v or {}).get("SupportedSampling") or []) for c, v in caps.items()}
+    except (ValueError, KeyError, IndexError, TypeError, AttributeError):
+        return {}
 
 
-def wanted_codec(pcm):
-    """Codec voulu pour cette liaison (réglage CODEC, ou le meilleur accepté par l'appareil), ou None."""
-    have = pcm.get("codecs") or []
+def pcm_rate(pcm):
+    """Fréquence de la liaison (bluez-alsa 4.3 : Sampling ; avant : Rate), ou 0."""
+    return int(pcm.get("Sampling") or pcm.get("Rate") or 0)
+
+
+def best_rate(rates, eng):
+    """Fréquence du codec à demander pour un moteur à `eng` Hz : la sienne si l'appareil la prend, sinon la plus haute
+    qui la divise exactement (96 kHz -> 48 kHz, 88,2 -> 44,1 : rééchantillonnage d'un rapport entier) ; None : pas
+    de préférence (fréquences ou moteur inconnus, aucune ne tombe juste), l'appareil garde la sienne."""
+    exact = [r for r in rates or [] if r > 0 and eng and eng % r == 0]
+    return max(exact) if exact else None
+
+
+def wanted(pcm, eng):
+    """(codec, fréquence ou None) voulus pour cette liaison, ou (None, None) : codec du réglage, ou en automatique le
+    meilleur accepté par l'appareil ; fréquence selon best_rate()."""
+    have = pcm.get("codecs") or {}
     if CODEC != "auto":
-        return CODEC if CODEC in have else None
-    return next((c for c in AUTO_ORDER if c in have), None)
+        codec = CODEC if CODEC in have else None
+    else:
+        codec = next((c for c in AUTO_ORDER if c in have), None)
+    return (codec, best_rate(have.get(codec), eng)) if codec else (None, None)
 
 
-def select_codec(path, codec):
-    """Change le codec de la liaison (bluez-alsa PCM1.SelectCodec) ; renvoie "" ou l'erreur."""
-    _, e = busctl("call", "org.bluealsa", path, "org.bluealsa.PCM1", "SelectCodec", "sa{sv}", codec, "0", timeout=20)
+def select_codec(path, codec, rate=None):
+    """Change le codec de la liaison, et sa fréquence si rate (bluez-alsa PCM1.SelectCodec) ; renvoie "" ou
+    l'erreur."""
+    props = ["1", "Sampling", "u", str(rate)] if rate else ["0"]
+    _, e = busctl("call", "org.bluealsa", path, "org.bluealsa.PCM1", "SelectCodec", "sa{sv}", codec, *props,
+                  timeout=20)
+    if e and rate:                                  # fréquence refusée : le codec quand même, à celle de l'appareil
+        _, e2 = busctl("call", "org.bluealsa", path, "org.bluealsa.PCM1", "SelectCodec", "sa{sv}", codec, "0",
+                       timeout=20)
+        if not e2:
+            ap.log(f"{codec_label(codec)} à {rate} Hz refusé ({explain(e)}) : fréquence choisie par l'appareil")
+            return ""
     return explain(e) if e else ""
 
 
@@ -620,20 +651,22 @@ def main():
                     codecs, codecs_for = pcm_codecs(pcm["path"]), target["Address"]
                 pcm["codecs"] = codecs
 
-        # codec : celui du réglage, ou le meilleur que l'appareil accepte (BlueZ prend aptX plutôt qu'aptX HD)
+        # codec et fréquence choisis selon l'appareil (voir en tête) ; chaque choix n'est essayé qu'une fois par
+        # connexion : un appareil qui le refuse garde le sien
         switching = False
         if pcm and not jobs.busy():
-            want = wanted_codec(pcm)
-            if want and want != pcm.get("Codec") and want not in tried:
-                tried.add(want)
+            eng = int((ap.level() or {}).get("rate") or sender.stats.get("eng_rate") or 0)
+            codec, rate = wanted(pcm, eng)
+            if codec and (codec != pcm.get("Codec") or rate and rate != pcm_rate(pcm)) and (codec, rate) not in tried:
+                tried.add((codec, rate))
                 switching = True
-                jobs.add(f"Codec {codec_label(want)}", lambda p=pcm["path"], c=want: select_codec(p, c))
+                jobs.add(f"Codec {codec_label(codec)}" + (f" {fr(rate / 1000, 1)} kHz" if rate else ""),
+                         lambda p=pcm["path"], c=codec, r=rate: select_codec(p, c, r))
         if switching or (jobs.busy() or "").startswith("Codec"):
             sender.set_want(None)                   # le PCM change de format : on le relit jusqu'à la fin
             t_pcm = 0
         else:
-            rate = int(pcm.get("Rate") or pcm.get("Sampling") or 44100) if pcm else None
-            sender.set_want((target["Address"], rate, pcm_bits(pcm)) if pcm else None)
+            sender.set_want((target["Address"], pcm_rate(pcm) or 44100, pcm_bits(pcm)) if pcm else None)
 
         publish(st, err, ad, target, connected, pcm, sender, jobs, wifi)
         ap.stopping.wait(1)
@@ -674,10 +707,12 @@ def publish(st, err, ad, target, connected, pcm, sender, jobs, wifi):
         delay = int(pcm.get("Delay") or 0) / 10
         codec = pcm.get("Codec", "SBC")
         items["Codec"] = (f"{codec_label(codec)}{' (' + SBC + ')' if codec == 'SBC' else ''} · "
-                          f"{fr(int(pcm.get('Rate') or pcm.get('Sampling') or 44100) / 1000, 1)} kHz / "
-                          f"{pcm_bits(pcm)} bits")
+                          f"{fr((pcm_rate(pcm) or 44100) / 1000, 1)} kHz / {pcm_bits(pcm)} bits")
         if pcm.get("codecs"):
-            items["Codecs de l'appareil"] = ", ".join(codec_label(c) for c in pcm["codecs"])
+            items["Codecs de l'appareil"] = ", ".join(
+                codec_label(c) + (f" ({' / '.join(fr(r / 1000, 1) for r in rs)} kHz)" if rs else "")
+                for c, rs in sorted(pcm["codecs"].items(), key=lambda kv: (kv[0] not in AUTO_ORDER,
+                                                                          (AUTO_ORDER + [kv[0]]).index(kv[0]))))
         if s["since"]:
             est = s["lag"] * 1000 + BUFFER_MS + delay
             items["Retard estimé"] = (f"≈ {fr(est)} ms (lecture {fr(s['lag'] * 1000)} ms, tampon {BUFFER_MS} ms, "

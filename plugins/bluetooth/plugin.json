@@ -1,7 +1,7 @@
 {
   "id": "bluetooth",
   "name": "Émetteur Bluetooth (expérimental)",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "author": "AudioPiTx",
   "description": "Envoie l'entrée ligne (après l'égaliseur) vers une enceinte, un casque ou un PC Bluetooth (A2DP : aptX HD, aptX ou SBC selon l'appareil) : recherche, appairage, reconnexion automatique. Expérimental : Bluetooth intégré du Pi 3 ou clé USB ; sur un Pi en Wi-Fi, le Bluetooth gêne les flux réseau (même puce, même bande des 2,4 GHz).",
   "exec": ["python3", "main.py"],
@@ -17,7 +17,7 @@
     {"key": "CODEC", "label": "Codec", "type": "select", "default": "auto",
      "options": [["auto", "Automatique : aptX HD, sinon aptX, sinon SBC"], ["aptX-HD", "aptX HD (48 kHz / 24 bits)"],
                  ["aptX", "aptX"], ["SBC", "SBC"], ["LDAC", "LDAC (non essayé)"]],
-     "help": "Le codec n'est changé que si l'appareil l'accepte (liste dans la carte, une fois connecté)"},
+     "help": "Choisi pour chaque appareil une fois connecté : ce codec s'il l'accepte (liste dans la carte), à la fréquence du moteur audio ou à sa moitié (96 kHz -> 48 kHz) pour éviter un rééchantillonnage fractionnaire"},
     {"key": "SBC_QUALITY", "label": "Qualité SBC", "type": "select", "default": "medium",
      "options": [["medium", "Moyenne (237 kbit/s) : moins de coupures"], ["high", "Haute (345 kbit/s)"],
                  ["low", "Basse (213 kbit/s)"]],
