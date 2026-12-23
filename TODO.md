@@ -86,8 +86,10 @@ chaîne CD-S300 → Rotel → PCM1802, 96 kHz / 24 bits :
 - ensuite : bilan complet (deux tours du disque, `capture_flux.py --tour 1700` vers flac sur la carte SD du Pi 2,
   `analyser.py` sur le PC), comparaison avec la WM8782, bruit de la carte seule entrée court-circuitée, et
   surveillance des « Trame I2S décalée » du journal (vues avec le moteur 2.4 avant la mise à jour) ;
-- outil : le disque n'a qu'une plage (impossible de répéter la plage 3), `regler_niveau.py` devrait reconnaître
-  tous les sinus du disque d'après leur fréquence et leurs voies (essai fait à la main avec le niveau gravé du plan).
+- outil : le disque gravé n'a qu'une plage (impossible de répéter la plage 3) ; fait : `regler_niveau.py` écoute le
+  flux du Pi et reconnaît tous les sinus du disque (fréquence, voies, phase), gain lu de 400 Hz à 5 kHz et réponse
+  de la chaîne ailleurs, en lisant le disque normalement ; essayé sur le fichier du disque (56 plages de sinus, gain
+  exact à 0,01 dB près, aucun faux sinus) et sur une capture de la PCM1802 ; 17 % d'un cœur sur Pi 2.
 
 Livrable : une fiche de résultats avec la méthode, et les réglages conseillés.
 
