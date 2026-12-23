@@ -402,12 +402,44 @@ retours (MPK mini Plus, Launchkey mk4, Launch Control XL 3, contrôleurs DJ).
 Ajouté à la demande de l'utilisateur : brancher un deuxième ADC à côté du premier pour capter une seconde source et
 la diffuser comme un deuxième flux, en parallèle du premier (deux entrées indépendantes sur un même Pi).
 
-À étudier :
-- branchement : le port I2S du Pi 2 / Pi 3 n'a qu'une ligne de données en entrée ; pistes possibles : ADC USB en
-  second, deux ADC sur la même horloge (le Pi esclave, voies réparties), ou carte à plusieurs entrées ;
-- moteur audio : un second flux commun, avec son gain, ses traitements et ses indicateurs, sans doubler la charge
-  là où ce n'est pas utile ;
-- diffusion : quels protocoles peuvent porter le second flux (deuxième flux VBAN, deuxième source Snapcast, second
-  lecteur DLNA, Sendspin…) et comment les choisir dans la page ;
-- page web et Companion : choix de l'entrée par flux, état des deux ADC ;
-- charge mesurée sur Pi 2 et Pi 3 avec les deux flux en marche.
+Choix (2026-12-23) :
+- **matériel** : pas encore choisi ; le logiciel accepte **toute seconde carte de capture ALSA**, carte son USB en
+  premier (« class compliant » : UCA202, UMC202HD…). Un second ADC I2S en parallèle est impossible sur Pi 2 / Pi 3 :
+  le contrôleur I2S n'a qu'une broche de données en entrée (GPIO20) et ne capte que 2 voies par trame ; un ADC TDM
+  à 4 voies remplacerait la carte actuelle, à n'étudier qu'après ;
+- **diffusion** : VBAN d'abord (second flux, autre nom, par exemple « Stream2 ») ; Snapcast (seconde source du même
+  serveur), DLNA (second élément du même serveur) et Sendspin (second lecteur) viendront après ;
+- **les deux flux restent indépendants** : chaque carte a son horloge, sa fréquence, son anneau ; rien ne les
+  synchronise (pas de flux à 4 voies).
+
+Ce qui existe déjà : le moteur prend déjà sa carte (`-d`), son anneau (`-B`), ses réglages d'égaliseur (`-e`, `-E`)
+et son fichier de niveaux (`-L`) en options ; `audiopitx-vban` prend son anneau (`-B`), les services Python et le SDK
+des plugins le leur (`AUDIOPITX_BUS`).
+
+Étapes :
+1. **Moteur 2.5** (`engine/audiopitx_engine.c`) :
+   - formats des cartes USB : ajouter `S24_3LE` (24 bits sur 3 octets, le plus courant en USB ; S32, S24 et S16 sont déjà lus) ;
+     carte mono acceptée (voie recopiée sur les deux) ;
+   - fichier témoin des indicateurs (`/run/audiopitx/bands`, en dur) en option ;
+   - option « sans recalage de trame » : la trame I2S décalée ne concerne que l'I2S ;
+   - garde-fou : l'horloge SCKI (GPIO4) réservée au premier moteur (`-k 0` imposé au second) ;
+   - essais dans `engine/test_dsp.c` (conversion S24_3LE, mono).
+2. **Services** : `audiopitx-engine2.service` (anneau `/run/audiopitx/audio2`, niveaux
+   `/dev/shm/audiopitx-level2`, réglages `/etc/default/audiopitx-source2`) et `audiopitx-vban2.service` (lit
+   `audio2`, mêmes protections que `audiopitx-vban`) ; second moteur **transparent** au départ : ni égaliseur ni
+   effets (attention : sans fichier de réglage, le paramétrique est « en service » à plat, donc calculé et pas au
+   bit près : fournir un réglage `EQ_ON=0`), seul le gain d'entrée ; `install.sh` les installe désactivés.
+3. **Page web** : carte « Entrée 2 (expérimental) » dans l'onglet Système : choix de la carte parmi les cartes de
+   capture vues (`/proc/asound`, sauf I2SADC), fréquences qu'elle accepte, marche / arrêt ; dans la console, vumètre
+   et état de l'entrée 2 ; réglages VBAN du second flux (cible, nom, format) ; `/api/status` avec une partie
+   `source2`.
+4. **Essais** sans carte USB : `snd-aloop` (carte virtuelle) sur le Pi 3, avec un son connu, contrôle au bit près
+   dans `audio2` et dans le flux VBAN ; puis avec une vraie carte USB, mesures de bruit et de distorsion par le
+   disque de bilan.
+5. **Charge** : mesures Pi 2 et Pi 3 avec les deux moteurs et les deux flux VBAN (`CPUUsageNSec`) ; sur Pi 2 / Pi 3,
+   le bus USB est partagé avec l'Ethernet (et le Wi-Fi du Pi 3 a déjà saturé lors de l'essai VBAN aller-retour) :
+   vérifier les pertes.
+6. **Doc** : page du wiki « Entrée 2 », Companion plus tard (lecture seule de l'état d'abord).
+
+Après : Snapcast, DLNA, Sendspin pour le second flux ; plugins (Enregistreur, Analyse) sur l'un ou l'autre flux ;
+égaliseurs et effets sur le second flux.
