@@ -15,10 +15,10 @@ essayé par d'autres sur diverses configurations. D'ici là, les versions sont n
 - [x] **7. Wiki de documentation**
 - [x] **8. Stockage externe pour le plugin Enregistreur**
 - [x] **9. Moteur audio indépendant des protocoles**
-- [ ] **10. Plugin écho et réverbération**
+- [x] **10. Plugin écho et réverbération**
 - [ ] **11. Intégration d'un émetteur Bluetooth**
-- [ ] **12. Plugin WLED Audio Sync**
-- [ ] **13. Surface MIDI compatible avec les principales surfaces de contrôle**
+- [x] **12. Plugin WLED Audio Sync**
+- [x] **13. Surface MIDI compatible avec les principales surfaces de contrôle**
 
 ---
 
@@ -361,9 +361,8 @@ dans sa carte de l'onglet Plugins), à la demande de l'utilisateur.
 multicast) ; un seul Pi par groupe de modules. Le module essayé, au Wi-Fi faible, a raté la première résolution
 d'adresse (ARP) du Pi 3.
 
-Reste :
-- installé sur le Pi 3 (en service, envoi direct vers 192.168.1.11) et le Pi 2 (désactivé) ; à publier avec la
-  prochaine version.
+Publié dans la 0.9.2 (release mise à jour le 2026-12-23). Installé sur le Pi 3 (en service, envoi direct vers
+192.168.1.11) et le Pi 2 (désactivé).
 
 ## 13. Surface MIDI compatible avec les principales surfaces de contrôle
 
