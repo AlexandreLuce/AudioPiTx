@@ -24,6 +24,7 @@ fonction.
 - [ ] **14. Second ADC en parallèle pour un deuxième flux** (expérimental, ne bloque pas la 1.0)
 - [x] **15. Outil de collecte de statistiques anonymes**
 - [x] **16. Vérification automatique des mises à jour**
+- [ ] **23. Plugin délai** (ajouté le 2026-12-23)
 
 Passage en production (1.0), évalué le 2026-12-23 :
 - [ ] **17. Installation neuve et matériel couvert**
@@ -667,3 +668,22 @@ Critère : au moins 5 installations extérieures sur au moins 3 modèles de Pi, 
 - annonce : notes de version, endroits où les testeurs ont été trouvés.
 Critère : release v1.0.0 publiée depuis `main`, installable neuve et par mise à jour depuis la dernière 0.9.x.
 
+## 23. Plugin délai
+
+Ajouté à la demande de l'utilisateur (2026-12-23) : un plugin qui retarde le son, pour l'aligner sur autre chose
+(image d'une TV ou d'un vidéoprojecteur, enceintes d'une autre pièce ou d'un autre système, flux arrivant à des
+moments différents selon le protocole).
+
+À définir :
+- où agit le retard : sur le flux commun (tous les flux et plugins retardés d'autant), ou flux par flux (VBAN,
+  Sendspin, DLNA, Snapcast, Bluetooth), puisque chaque lecteur a déjà son propre retard ;
+- plage et pas : de quelques millisecondes à plusieurs secondes, réglage fin (0,1 ms ou un échantillon) ;
+- réglage sans clic ni trou quand la valeur change (fondu, ou changement progressif) ; mémoire nécessaire à 96 kHz /
+  24 bits (environ 0,75 Mo par seconde de retard en stéréo) ;
+- aide au réglage : retards mesurés de chaque flux (wiki : Mesures, retards DLNA), réglage depuis la console, la
+  surface MIDI et l'appli Companion ;
+- différence avec ce qui existe : l'écho (plugin Écho et réverbération) mélange le son retardé au son direct ;
+  Snapcast règle déjà un retard par lecteur.
+
+Critère : un retard réglé pendant la lecture, sans clic, vérifié à l'échantillon près par une mesure (sinus ou
+impulsion enregistrés avant et après), charge mesurée sur Pi 2 et Pi 3.
