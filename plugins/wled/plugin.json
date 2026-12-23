@@ -1,7 +1,7 @@
 {
   "id": "wled",
   "name": "WLED Audio Sync",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "AudioPiTx",
   "description": "Fait réagir à la musique de l'entrée ligne les rubans LED pilotés par WLED (AudioReactive, en mode réception), sans micro sur les modules : envoie 50 fois par seconde le niveau, les 16 bandes du spectre, les battements et la fréquence dominante, au format « Audio Sync » v2 de WLED, en multicast ou vers les modules choisis.",
   "exec": ["python3", "main.py"],

@@ -31,6 +31,9 @@ FALL_S = {"fast": 0.06, "normal": 0.15, "slow": 0.4}.get(ap.setting("SMOOTH", "n
 
 GROUP = "239.0.0.1"             # groupe multicast d'Audio Sync (WLED)
 HEADER = b"00002\x00"           # paquet v2 ; le module vérifie l'en-tête et la taille (44 octets)
+# en-tête, pression sonore (virgule fixe 8.8), niveau brut, niveau lissé, battement, compteur de paquets (8 bits,
+# le module écarte les paquets en double ou en retard), 16 bandes, passages par zéro (non calculés, laissés
+# à 0), amplitude et fréquence de la raie dominante
 PACKET = struct.Struct("<6s2Bff2B16BHff")
 BLOCK_MS = 20                   # un paquet par bloc : 50 par seconde (WLED émet au plus toutes les 20 ms)
 WIN_S = 0.021                   # fenêtre de la FFT, comme WLED (512 points à 22 kHz)
@@ -163,9 +166,10 @@ class Sync:
         mag_db = 20 * math.log10(amp) - 3.01 + g if amp > 1e-10 else -150.0
         mag = 4.0 * self.to8(mag_db)                                # les effets de WLED le divisent par 4
 
-        self.cnt = (self.cnt + 1) & 0xFFFF
+        self.cnt = (self.cnt + 1) & 0xFF                            # comme un module WLED : 0 à 255, puis 0
         b8 = [int(v) for v in self.bands]
-        pkt = PACKET.pack(HEADER, 0, 0, raw, self.smth, peak, 0, *b8, self.cnt, mag, major)
+        pr = int(self.smth * 256)
+        pkt = PACKET.pack(HEADER, pr >> 8, pr & 0xFF, raw, self.smth, peak, self.cnt, *b8, 0, mag, major)
         return pkt, rms_db, b8, peak
 
 
@@ -227,8 +231,8 @@ def check(host):
     try:
         with urllib.request.urlopen(f"http://{host}/json/info", timeout=3) as r:
             info = json.loads(r.read())
-    except (OSError, ValueError) as e:
-        return host, None, f"injoignable ({getattr(e, 'reason', e)})"
+    except Exception as e:                  # réseau, HTTP ou JSON : le module ne répond pas comme un WLED
+        return host, None, f"injoignable ({getattr(e, 'reason', None) or e})"
     u = info.get("u") or {}
     name = f"{info.get('name', host)} ({info.get('ip') or host})"
     if "AudioReactive" not in u:
