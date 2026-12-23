@@ -19,6 +19,7 @@ essayé par d'autres sur diverses configurations. D'ici là, les versions sont n
 - [ ] **11. Intégration d'un émetteur Bluetooth** (plugin expérimental fait, reste un essai de longue durée)
 - [x] **12. Plugin WLED Audio Sync**
 - [x] **13. Surface MIDI compatible avec les principales surfaces de contrôle**
+- [ ] **14. Second ADC en parallèle pour un deuxième flux** (expérimental)
 
 ---
 
@@ -395,3 +396,18 @@ Fait (plugin MIDI 1.5.0) :
 
 Reste : essayer chaque profil avec le vrai contrôleur (seul le MPK mini mk2 l'a été) ; profils à ajouter selon les
 retours (MPK mini Plus, Launchkey mk4, Launch Control XL 3, contrôleurs DJ).
+
+## 14. Second ADC en parallèle pour un deuxième flux (expérimental)
+
+Ajouté à la demande de l'utilisateur : brancher un deuxième ADC à côté du premier pour capter une seconde source et
+la diffuser comme un deuxième flux, en parallèle du premier (deux entrées indépendantes sur un même Pi).
+
+À étudier :
+- branchement : le port I2S du Pi 2 / Pi 3 n'a qu'une ligne de données en entrée ; pistes possibles : ADC USB en
+  second, deux ADC sur la même horloge (le Pi esclave, voies réparties), ou carte à plusieurs entrées ;
+- moteur audio : un second flux commun, avec son gain, ses traitements et ses indicateurs, sans doubler la charge
+  là où ce n'est pas utile ;
+- diffusion : quels protocoles peuvent porter le second flux (deuxième flux VBAN, deuxième source Snapcast, second
+  lecteur DLNA, Sendspin…) et comment les choisir dans la page ;
+- page web et Companion : choix de l'entrée par flux, état des deux ADC ;
+- charge mesurée sur Pi 2 et Pi 3 avec les deux flux en marche.
