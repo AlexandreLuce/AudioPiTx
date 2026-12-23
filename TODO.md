@@ -510,6 +510,10 @@ Fait (page web 2.29.0, `web/audiopitx_update.py`) :
   manifeste : « à jour », sans erreur) ;
 - **release v0.9.2 republiée avec `release.json`** (tag sur cd25156) : le Pi 2 lit le manifeste de GitHub, « à jour ».
 
+- **Pi 3 (Wi-Fi) mis à jour** (page 2.29.0, moteur 2.5.0) : réglages identiques, santé « ok », sources gardées à
+  root ; vérification contre le vrai GitHub : « à jour », sans erreur. `install.sh` ne demande plus de redémarrer
+  que si la configuration de démarrage a changé.
+
 Reste :
 - bandeau dans l'appli Android (lire l'indice `update` de `/api/status`) ;
-- essai sur le Pi 3 (Wi-Fi) et d'une vraie mise à jour de bout en bout depuis GitHub.
+- une vraie mise à jour de bout en bout depuis GitHub, à la prochaine release qui change un composant.

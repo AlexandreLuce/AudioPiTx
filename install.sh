@@ -87,6 +87,9 @@ fi
 #    (i2s_clk_consumer) : celui du BCM2835 sur Pi 2 à 4, celui du RP1 sur Pi 5 ; broches GPIO 18 à 21 partout.
 BOOT=/boot/firmware; [ -d $BOOT/overlays ] || BOOT=/boot
 CFG=$BOOT/config.txt
+# empreinte de ce que lit le démarrage : un redémarrage n'est demandé que si elle change
+boot_sum() { cat $CFG $BOOT/overlays/i2s-adc-slave.dtbo $BOOT/overlays/i2s-adc-dual.dtbo 2>/dev/null | md5sum; }
+BOOT_AVANT=$(boot_sum)
 dtc -q -@ -I dts -O dtb -o $BOOT/overlays/i2s-adc-slave.dtbo i2s-adc-slave.dts
 # Pi 5 : deux cartes ADC (seconde entrée, expérimental) : overlay prêt, choisi par tools/entree2.sh
 if tr -d '\0' < /proc/device-tree/compatible 2>/dev/null | grep -q 'brcm,bcm2712'; then
@@ -103,6 +106,7 @@ add_cfg 'dtparam=i2s=on'
 grep -q '^dtoverlay=i2s-adc-dual$' $CFG || add_cfg 'dtoverlay=i2s-adc-slave'
 # désactive l'audio intégré (jack ; il n'existe pas sur Pi 5) : la carte I2S est seule utilisée
 sed -i 's/^dtparam=audio=on/#dtparam=audio=on/' $CFG
+[ "$(boot_sum)" = "$BOOT_AVANT" ] && REBOOT=0 || REBOOT=1
 
 # 4. Configuration (jamais écrasée)
 [ -f /etc/default/audiopitx-emitter ] || cp audiopitx-emitter.conf /etc/default/audiopitx-emitter
@@ -277,5 +281,9 @@ if [ -f /etc/default/audiopitx-wifi ]; then
     echo "Point d'accès Wi-Fi de secours : « $WIFI_AP_SSID », mot de passe « $WIFI_AP_PASSWORD » (page : http://10.42.0.1)."
     echo "Notez-les : le Pi l'ouvre s'il n'a plus de réseau (réglages : page web, onglet Système)."
 fi
-echo "OK. Première installation : redémarrez (sudo reboot)."
+if [ "$REBOOT" = 1 ]; then
+    echo "OK. Configuration de démarrage modifiée : redémarrez (sudo reboot)."
+else
+    echo "OK. Pas besoin de redémarrer."
+fi
 echo "Page web : http://$(hostname -I | cut -d' ' -f1)"
