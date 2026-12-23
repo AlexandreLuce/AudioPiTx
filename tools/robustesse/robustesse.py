@@ -17,7 +17,10 @@ Essais (tous sans coupure de courant ; aucun ne change un réglage, sauf « rede
   memoire      un programme prend toute la mémoire libre sauf 100 Mo pendant 60 s (dans une limite systemd)
   disque       256 Mo écrits sur la carte SD (avec fsync) puis relus
   reseau       réseau coupé 30 s (câble « débranché » ou Wi-Fi déconnecté), puis rétabli
-  reseau-long  Wi-Fi coupé jusqu'à l'ouverture du point d'accès de secours, puis retour seul au réseau connu
+  reseau-long  Wi-Fi coupé : le Pi retrouve-t-il seul son réseau, ou ouvre-t-il le point d'accès de secours ?
+  point-acces  réseaux Wi-Fi connus rendus introuvables (en mémoire seulement, rien n'est effacé) : ouverture du
+               point d'accès de secours, adresse, page, DNS et portail captif, essai raté des réseaux connus, puis
+               retour seul au réseau quand il « revient » (environ 15 min)
   endurance    DUREE_S (--duree, défaut 8 h) avec une page ouverte, un relevé par minute (--vban-port : compte
                aussi un flux VBAN reçu, envoyé par un autre Pi)
   redemarrage  (depuis un autre ordinateur) redémarrage propre par la page : temps de retour, réglages gardés
@@ -40,6 +43,7 @@ import re
 import signal
 import socket
 import statistics
+import struct
 import subprocess
 import sys
 import threading
@@ -816,6 +820,205 @@ def essai_reseau(veille, secs=30, long=False):
     return r
 
 
+def nm(*args, timeout=60):
+    try:
+        p = subprocess.run(["nmcli", *args], capture_output=True, text=True, timeout=timeout)
+        return p.returncode, p.stdout.strip(), p.stderr.strip()
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return 1, "", str(e)
+
+
+def dns_a(server, name, timeout=3):
+    """Adresse IPv4 que le serveur DNS donne pour name (requête faite à la main), ou None."""
+    q = struct.pack(">HHHHHH", 0x5A5A, 0x0100, 1, 0, 0, 0)
+    q += b"".join(bytes([len(x)]) + x.encode() for x in name.split(".")) + b"\0" + struct.pack(">HH", 1, 1)
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.settimeout(timeout)
+    try:
+        s.sendto(q, (server, 53))
+        d = s.recv(1500)
+    except OSError:
+        return None
+    finally:
+        s.close()
+    try:
+        i = len(q)                                        # la réponse recopie la question
+        for _ in range(struct.unpack(">H", d[6:8])[0]):
+            if d[i] & 0xC0 == 0xC0:
+                i += 2
+            else:
+                while d[i]:
+                    i += d[i] + 1
+                i += 1
+            typ, _cls, _ttl, n = struct.unpack(">HHIH", d[i:i + 10])
+            i += 10
+            if typ == 1 and n == 4:
+                return socket.inet_ntoa(d[i:i + 4])
+            i += n
+    except (IndexError, struct.error):
+        pass
+    return None
+
+
+def http_host(addr, host, path="/", timeout=5):
+    """(statut, Location) d'un GET vers addr avec l'en-tête Host donné (test du portail captif)."""
+    try:
+        c = http.client.HTTPConnection(addr, PORT, timeout=timeout)
+        c.request("GET", path, headers={"Host": host})
+        r = c.getresponse()
+        r.read()
+        c.close()
+        return r.status, r.getheader("Location")
+    except (OSError, http.client.HTTPException) as e:
+        return None, str(e)
+
+
+def wifi_state():
+    try:
+        return json.load(open("/run/audiopitx/wifi.json"))
+    except (OSError, ValueError):
+        return {}
+
+
+def wifi_journal(since):
+    """[(heure, message)] du service Wi-Fi depuis since (époque, s)."""
+    out = sh("journalctl", "-u", "audiopitx-wifi", "-o", "short-unix", "--no-pager", "--since", "@%d" % int(since))
+    res = []
+    for line in out.splitlines():
+        m = re.match(r"([0-9.]+) \S+ [^:]+: (.*)", line)
+        if m and "audiopitx-wifi.service" not in m.group(2):
+            res.append((float(m.group(1)), m.group(2)))
+    return res
+
+
+def ap_cycle(journal):
+    """(ouverture, fermeture pour l'essai des réseaux connus, réouverture) du point d'accès, lus dans l'ordre."""
+    opens = [t for t, msg in journal if msg.startswith("Point d'accès") and "ouvert" in msg]
+    closes = [t for t, msg in journal if "essai des réseaux connus" in msg]
+    t_open = opens[0] if opens else None
+    t_close = next((t for t in closes if t_open is not None and t > t_open), None)
+    t_reopen = next((t for t in opens if t_close is not None and t > t_close), None)
+    return t_open, t_close, t_reopen
+
+
+NET_FILES = "md5sum /etc/netplan/* $(ls /etc/NetworkManager/system-connections/* | grep -v audiopitx-ap) 2>/dev/null"
+
+
+def essai_point_acces(veille, fake="02:00:5e:00:00:01"):
+    """Box « disparue » : chaque réseau Wi-Fi connu est lié, en mémoire seulement (nmcli --temporary), à l'adresse
+    d'une borne qui n'existe pas. Rien n'est effacé ni écrit sur la carte. On note l'ouverture du point d'accès de
+    secours et ce qu'il offre (adresse, page, DNS et portail captif), son premier essai des réseaux connus (raté),
+    puis, la box « revenue », le retour seul au réseau connu au prochain essai (toutes les 5 min)."""
+    dev, gw = default_iface()
+    if not dev or not dev.startswith("wl"):
+        return {"erreur": "le Pi doit être en Wi-Fi"}
+    rc, out, _ = nm("-t", "-f", "UUID,TYPE", "connection", "show")
+    nets = []
+    for line in out.splitlines():
+        uuid, typ = line.split(":", 1)
+        if typ != "802-11-wireless":
+            continue
+        _, o, _ = nm("-g", "802-11-wireless.mode,802-11-wireless.bssid", "connection", "show", uuid)
+        mode, bssid = (o.split("\n") + ["", ""])[:2]
+        if mode != "ap":
+            nets.append((uuid, bssid.replace("\\", "")))
+    if not nets:
+        return {"erreur": "aucun réseau Wi-Fi connu"}
+    netplan0 = sh("sh", "-c", NET_FILES)          # profil du point d'accès exclu : le service le réécrit
+    active = sh("nmcli", "-t", "-g", "GENERAL.CONNECTION", "device", "show", dev).strip()
+
+    def restore():
+        for uuid, bssid in nets:
+            nm("connection", "modify", "--temporary", uuid, "802-11-wireless.bssid", bssid)
+    # filet de sécurité : réseaux remis et reconnexion forcée au bout de 25 min, même si cet essai s'interrompt
+    fix = "; ".join(f"nmcli connection modify --temporary {u} 802-11-wireless.bssid '{b}'" for u, b in nets)
+    net_unit = "robustesse-filet-%d" % os.getpid()                    # annulé à la fin de l'essai
+    sh("systemd-run", "--quiet", "--unit=" + net_unit, "--on-active=1500", "sh", "-c",
+       fix + f"; nmcli connection up {nets[0][0]}")
+    m = veille.mark()
+    r0 = restarts()
+    snap0 = settings_snapshot()
+    r = {"interface": dev, "reseaux_connus": len(nets), "delai_reglé_s": None}
+    try:
+        r["delai_reglé_s"] = int(re.search(r'WIFI_AP_DELAY="?(\d+)', open("/etc/default/audiopitx-wifi").read()).group(1))
+    except (OSError, AttributeError):
+        pass
+    log(f"point d'accès : réseaux connus rendus introuvables ({len(nets)})")
+    t0 = time.time()
+    for uuid, _ in nets:
+        nm("connection", "modify", "--temporary", uuid, "802-11-wireless.bssid", fake)
+    nm("connection", "down", active)
+    events = []
+    last = None
+    try:
+        # 1. ouverture du point d'accès
+        t_ap = None
+        while time.time() - t0 < 600:
+            st = wifi_state()
+            if st.get("mode") != last:
+                last = st.get("mode")
+                events.append((round(time.time() - t0, 1), last))
+            if last == "ap":
+                t_ap = time.time() - t0
+                break
+            time.sleep(1)
+        r["point_d_acces_apres_s"] = None if t_ap is None else round(t_ap, 1)
+        if t_ap is None:
+            return r
+        st = wifi_state()
+        r["raison"] = st.get("ap_reason")
+        time.sleep(5)
+        info = sh("iw", "dev", dev, "info")
+        r["iw"] = {k: (re.search(k + r" (\S+)", info) or [None, None])[1] for k in ("type", "ssid", "channel")}
+        r["adresse"] = bool(re.search(r"inet 10\.42\.0\.1/", sh("ip", "-4", "addr", "show", dev)))
+        r["page_sur_10.42.0.1"] = http_host("10.42.0.1", "10.42.0.1")[0]
+        r["dns_nom_quelconque"] = dns_a("10.42.0.1", "connectivitycheck.gstatic.com")
+        r["portail_captif"] = http_host("10.42.0.1", "connectivitycheck.gstatic.com", "/generate_204")
+        r["prochain_essai_annonce_s"] = st.get("next_retry_s")
+        # 2. premier essai des réseaux connus : ils restent introuvables, le point d'accès doit rouvrir. Pendant
+        # l'essai, le service ne publie pas son état : on suit son journal
+        t_open = t_close = t_reopen = None
+        while time.time() - t0 < t_ap + 420 and t_reopen is None:
+            t_open, t_close, t_reopen = ap_cycle(wifi_journal(t0))
+            time.sleep(2)
+        r["essai_1_apres_ouverture_s"] = None if None in (t_open, t_close) else round(t_close - t_open, 1)
+        r["essai_1_ferme_pendant_s"] = None if None in (t_close, t_reopen) else round(t_reopen - t_close, 1)
+        # 3. la box revient : retour seul au prochain essai
+        restore()
+        t_fix = time.time()
+        log("point d'accès : réseaux connus remis")
+        back = None
+        while time.time() - t_fix < 480:
+            mode = wifi_state().get("mode")
+            if mode != last:
+                last = mode
+                events.append((round(time.time() - t0, 1), last))
+            if mode == "client" and ping_ok(gw):
+                back = time.time() - t_fix
+                break
+            time.sleep(1)
+        r["retour_apres_remise_s"] = None if back is None else round(back, 1)
+        r["hors_reseau_total_s"] = None if back is None else round(time.time() - t0, 1)
+    finally:
+        restore()
+        time.sleep(5)                                    # état publié après l'essai des réseaux connus
+        if not ping_ok(gw):
+            nm("connection", "up", nets[0][0], timeout=90)
+        sh("systemctl", "stop", net_unit + ".timer")
+        r["etats"] = events
+    time.sleep(15)
+    r["reseaux_inchanges_sur_la_carte"] = sh("sh", "-c", NET_FILES) == netplan0
+    r["journal_wifi"] = [(round(t - t0, 1), msg) for t, msg in wifi_journal(t0)][-12:]
+    r["reglages_changes"] = snapshot_diff(snap0, settings_snapshot())
+    r1 = restarts()
+    r["services_redemarres"] = sorted(k for k in r1 if r1[k] > r0.get(k, 0))
+    r["services_arretes"] = sorted(set(r0) - set(active_units()))
+    s = veille.since(m)
+    s.pop("detail")
+    r["son"] = s
+    return r
+
+
 class VbanCount:
     """Compte un flux VBAN reçu (n° de trame de l'en-tête) : paquets, trous, désordre."""
 
@@ -1015,7 +1218,7 @@ def essai_redemarrage(host):
 # ---------------------------------------------------------------- principal
 
 ESSAIS = ["services", "rafale", "charge", "malforme", "inactives", "processeur", "memoire", "disque", "reseau",
-          "reseau-long", "endurance", "redemarrage"]
+          "reseau-long", "point-acces", "endurance", "redemarrage"]
 
 
 def main():
@@ -1048,7 +1251,7 @@ def main():
         fns = {"services": essai_services, "rafale": essai_rafale, "charge": essai_charge,
                "malforme": essai_malforme, "inactives": essai_inactives, "processeur": essai_processeur,
                "memoire": essai_memoire, "disque": essai_disque, "reseau": essai_reseau,
-               "reseau-long": lambda v: essai_reseau(v, long=True),
+               "reseau-long": lambda v: essai_reseau(v, long=True), "point-acces": essai_point_acces,
                "endurance": lambda v: essai_endurance(v, a.duree, a.sortie, a.vban_port)}
         for e in a.essais:
             try:
