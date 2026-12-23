@@ -924,14 +924,37 @@ def _install(kind, payload):
         shutil.rmtree(stage, ignore_errors=True)
 
 
-def start_install(kind, payload):
-    """kind : catalog (payload : id), url (adresse d'une archive ZIP ou d'un dépôt GitHub), zip (octets)."""
+def version_cmp(a, b):
+    """-1, 0 ou 1 (« 1.10.0 » > « 1.9.2 », 1.5 = 1.5.0) ; None si l'une ne commence pas par des chiffres."""
+    def key(s):
+        m = re.match(r"\s*v?(\d+(?:\.\d+)*)", str(s), re.I)
+        return m and [int(x) for x in m.group(1).split(".")]
+    x, y = key(a), key(b)
+    if not x or not y:
+        return None
+    n = max(len(x), len(y))
+    x, y = x + [0] * (n - len(x)), y + [0] * (n - len(y))
+    return (x > y) - (x < y)
+
+
+def start_install(kind, payload, downgrade=False):
+    """kind : catalog (payload : id), url (adresse d'une archive ZIP ou d'un dépôt GitHub), zip (octets).
+    Depuis le catalogue, revenir à une version plus ancienne que celle installée (envoyée par ZIP ou adresse)
+    demande downgrade=True : sinon un clic sur « Mettre à jour » pourrait défaire une mise à jour."""
     with LOCK:
         if JOB.get("state") == "running":
             raise RuntimeError("une installation est déjà en cours")
         if kind == "catalog" and (not isinstance(payload, str) or not ID_RX.match(payload)
                                   or not os.path.isfile(os.path.join(CATALOG, payload, "plugin.json"))):
             raise ValueError("plugin inconnu")
+        if kind == "catalog" and not downgrade and payload in installed_ids():
+            try:
+                new = manifest_cached(os.path.join(CATALOG, payload))["version"]
+                cur = load_manifest(os.path.join(ROOT, payload))["version"]
+            except (ValueError, OSError):
+                new = cur = None
+            if version_cmp(new, cur) == -1:
+                raise ValueError(f"la version installée ({cur}) est plus récente que celle du catalogue ({new})")
         if kind == "url" and (not isinstance(payload, str) or len(payload) > 500
                               or not re.match(r"^https?://[^\s\"'<>\\]+$", payload)):
             raise ValueError("adresse http:// ou https:// attendue")

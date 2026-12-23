@@ -18,7 +18,7 @@ import audiopitx_systemd as systemd
 import audiopitx_wifi as wifi
 
 RELEASE = "0.9.2"   # version du projet (tags GitHub) ; VERSION est celle de la page web
-VERSION = "2.27.0"
+VERSION = "2.27.1"
 CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 # Fichiers de commande lus par des services root (émetteur, Wi-Fi) : dans un dossier où seul root écrit. Dans
 # /dev/shm, partagé avec les services sans droits (plugins, DLNA, Sendspin), ils pourraient être créés par eux.
@@ -1562,7 +1562,7 @@ class H(BaseHTTPRequestHandler):
                 if body.get("url"):
                     plugins.start_install("url", str(body["url"]).strip())
                 else:
-                    plugins.start_install("catalog", pid)
+                    plugins.start_install("catalog", pid, downgrade=body.get("downgrade") is True)
                 return self.send(202, {"ok": True})
             if action in ("enable", "disable"):
                 plugins.set_enabled(pid, action == "enable")

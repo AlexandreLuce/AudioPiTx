@@ -59,6 +59,7 @@ h2{font-size:13px;text-transform:uppercase;letter-spacing:1.2px;color:var(--mute
 .btn.primary{border:0;color:#06231f;background:linear-gradient(135deg,var(--acc),var(--acc2))}
 .btn.danger{background:rgba(239,68,68,.15);color:#fca5a5;border-color:rgba(239,68,68,.35)}
 .btn.sm{padding:7px 12px;font-size:13px;border-radius:9px}
+.btn.ghost{background:transparent;color:var(--muted);font-weight:600}
 .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
 label{display:block;margin:12px 0 6px;font-size:13px;color:var(--muted);font-weight:600}
 input,select{width:100%;padding:11px 13px;border-radius:11px;border:1px solid var(--line);background:var(--in);color:var(--text);font:inherit;outline:none;transition:.2s}
@@ -3145,6 +3146,18 @@ function apiText(a) {
   return (a || []).length ? "Pilote " + a.map(x => n[x] || x).join(" et ") : "";
 }
 
+// « 1.10.0 » > « 1.9.2 » ; 1.5 = 1.5.0. Rend -1, 0, 1, ou null si l'une des deux ne commence pas par des chiffres.
+function verCmp(a, b) {
+  const n = s => { const m = /^\s*v?(\d+(?:\.\d+)*)/i.exec(String(s)); return m && m[1].split(".").map(Number); };
+  const x = n(a), y = n(b);
+  if (!x || !y) return null;
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    const d = (x[i] || 0) - (y[i] || 0);
+    if (d) return d < 0 ? -1 : 1;
+  }
+  return 0;
+}
+
 function plSig(p) { return JSON.stringify([p.version, p.name, p.description, p.settings, p.actions, p.error, p.venv, p.api, p.dsp, p.storage, p.hardware]); }
 
 function renderPl(d) {
@@ -3167,11 +3180,14 @@ function renderPl(d) {
   const running = d.job && d.job.state === "running";
   const inst = Object.fromEntries(d.plugins.map(p => [p.id, p.version]));
   const cat = d.catalog.map(c => {
-    const v = inst[c.id], same = v === c.version;
-    const lab = v === undefined ? "Installer" : same ? "Installé" : `Mettre à jour (${v} → ${c.version})`;
-    const apt = [(c.apt || []).length && `Installe aussi : ${c.apt.join(", ")}`, dspText(c.dsp), storageText(c.storage), hwText(c.hardware), apiText(c.api)].filter(Boolean).map(t => `<em>${esc(t)}</em>`).join("");
+    // installé par un ZIP ou une adresse, un plugin peut être plus récent que le catalogue : ne pas le proposer « à jour » vers l'arrière
+    const v = inst[c.id], cmp = v === undefined ? null : verCmp(c.version, v);
+    const same = v === c.version || cmp === 0, older = cmp !== null && cmp < 0;
+    const lab = v === undefined ? "Installer" : same ? "Installé" : older ? `Revenir à ${c.version}` : `Mettre à jour (${v} → ${c.version})`;
+    const apt = [older && `Installé : ${v} (catalogue ${c.version} plus ancien)`, (c.apt || []).length && `Installe aussi : ${c.apt.join(", ")}`, dspText(c.dsp), storageText(c.storage), hwText(c.hardware), apiText(c.api)].filter(Boolean).map(t => `<em>${esc(t)}</em>`).join("");
+    const conf = older ? ` data-down="${esc(v)}"` : "";
     return `<div class="cat"><span class="zi">${PL_ICON}</span><div class="cinfo"><b>${esc(c.name)}<small>${esc(c.version)}</small></b><span>${esc(c.description)}</span>${apt}</div>
-      <button class="btn sm" type="button" data-cat="${esc(c.id)}"${same || running ? " disabled" : ""}>${esc(lab)}</button></div>`;
+      <button class="btn sm${older ? " ghost" : ""}" type="button" data-cat="${esc(c.id)}"${conf}${same || running ? " disabled" : ""}>${esc(lab)}</button></div>`;
   }).join("") || '<p class="hint">Aucun plugin fourni (relancer install.sh).</p>';
   if ($("#plCat").dataset.html !== cat) { $("#plCat").innerHTML = cat; $("#plCat").dataset.html = cat; }
   $("#plUrlBtn").disabled = $("#plFile").disabled = running;
@@ -3226,7 +3242,14 @@ async function plInstall(body, what) {
   } catch (err) { toast("Installation refusée", err.message, "err"); }
   plPoll();
 }
-$("#plCat").onclick = e => { const b = e.target.closest("[data-cat]"); if (b) { b.disabled = true; plInstall({action: "install", id: b.dataset.cat}, b.closest(".cat").querySelector("b").firstChild.textContent); } };
+$("#plCat").onclick = e => {
+  const b = e.target.closest("[data-cat]");
+  if (!b) return;
+  const name = b.closest(".cat").querySelector("b").firstChild.textContent, down = b.dataset.down;
+  if (down && !confirm(`Revenir à ${name} ${b.closest(".cat").querySelector("b small").textContent} ? La version installée (${down}) est plus récente que celle du catalogue. Les réglages que l'ancienne version connaît sont gardés, les autres sont perdus.`)) return;
+  b.disabled = true;
+  plInstall({action: "install", id: b.dataset.cat, ...(down ? {downgrade: true} : {})}, name);
+};
 $("#plFile").onchange = () => { const f = $("#plFile").files[0]; $("#plFile").value = ""; if (f) plInstall(f, f.name); };
 $("#plUrlBtn").onclick = () => { const u = $("#plUrl").value.trim(); if (!u) return $("#plUrl").focus(); plInstall({action: "install", url: u}, u); };
 $("#plUrl").onkeydown = e => { if (e.key === "Enter") $("#plUrlBtn").click(); };
