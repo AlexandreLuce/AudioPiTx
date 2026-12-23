@@ -21,7 +21,7 @@ essayé par d'autres sur diverses configurations. D'ici là, les versions sont n
 - [x] **13. Surface MIDI compatible avec les principales surfaces de contrôle**
 - [ ] **14. Second ADC en parallèle pour un deuxième flux** (expérimental)
 - [ ] **15. Outil de collecte de statistiques anonymes**
-- [ ] **16. Vérification automatique des mises à jour**
+- [x] **16. Vérification automatique des mises à jour**
 
 ---
 
@@ -514,6 +514,9 @@ Fait (page web 2.29.0, `web/audiopitx_update.py`) :
   root ; vérification contre le vrai GitHub : « à jour », sans erreur. `install.sh` ne demande plus de redémarrer
   que si la configuration de démarrage a changé.
 
-Reste :
-- bandeau dans l'appli Android (lire l'indice `update` de `/api/status`) ;
-- une vraie mise à jour de bout en bout depuis GitHub, à la prochaine release qui change un composant.
+- **appli Android** (Companion build 14, release v0.9.2 rafraîchie) : bandeau en haut des onglets (indice `update` de
+  `/api/status`), carte « Mises à jour » dans Système (installer, suivre, revenir en arrière, vérifier, vérification
+  quotidienne) ; essayée sur l'émulateur avec un faux Pi (installation et retour simulés, page coupée 6 s) et avec le
+  Pi 3.
+
+À faire à la prochaine release qui change un composant : une vraie mise à jour de bout en bout depuis GitHub.
