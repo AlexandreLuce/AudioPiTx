@@ -33,6 +33,10 @@ Passage en production (1.0), évalué le 2026-12-23 :
 - [ ] **21. Essais par d'autres utilisateurs**
 - [ ] **22. Publication de la 1.0**
 
+Hors chantiers :
+- [ ] **Appli Companion en 0.9.3** : versionName = numéro de la release (0.9.3), nouveau build signé (versionCode
+  suivant), release v0.9.3 du dépôt Companion. Elle reste en 0.9.2 d'ici là : rien n'y change pour la 0.9.3.
+
 ---
 
 ## 1. Limiter l'usure de la carte SD
