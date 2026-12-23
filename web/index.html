@@ -7,7 +7,7 @@
 <title>AudioPiTx</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%232dd4bf'/%3E%3Cstop offset='1' stop-color='%2338bdf8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='url(%23g)'/%3E%3Cpath d='M7 16h3l2-6 4 13 3-10 2 3h4' fill='none' stroke='%2306231f' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <style>
-:root{--zwf:#38bdf8;--zbk:#c4b5fd;--zup:#4ade80;--zsrc:#fbbf24;--zvb:#2dd4bf;--zss:#a78bfa;--zdl:#f472b6;--zsc:#fb923c;--zpl:#60a5fa;--bg:#0a0f1c;--card:rgba(255,255,255,.045);--line:rgba(255,255,255,.09);--in:rgba(0,0,0,.25);--ink:#070b15;
+:root{--zwf:#38bdf8;--zbk:#c4b5fd;--zup:#4ade80;--zrp:#94a3b8;--zsrc:#fbbf24;--zvb:#2dd4bf;--zss:#a78bfa;--zdl:#f472b6;--zsc:#fb923c;--zpl:#60a5fa;--bg:#0a0f1c;--card:rgba(255,255,255,.045);--line:rgba(255,255,255,.09);--in:rgba(0,0,0,.25);--ink:#070b15;
   --text:#e8ecf4;--muted:#8a94a8;--faint:#5d677c;--acc:#2dd4bf;--acc2:#38bdf8;
   --ok:#22c55e;--lime:#84cc16;--warn:#eab308;--orange:#f97316;--bad:#ef4444;
   --mono:ui-monospace,"SF Mono","Cascadia Mono","Roboto Mono",Menlo,Consolas,monospace;color-scheme:dark}
@@ -323,6 +323,8 @@ button.wnet{width:100%;font:inherit;color:inherit;text-align:left;cursor:pointer
 #bkRep li{margin:3px 0}#bkRep li.warn{color:#fde047}#bkRep li.ok{color:#86efac}#bkRep li.info{color:var(--muted)}
 
 .upnotes{white-space:pre-wrap;max-height:260px;overflow:auto;font:12px/1.45 var(--mono);margin:8px 0 0}
+#rpText{width:100%;min-height:210px;resize:vertical;white-space:pre-wrap;overflow:auto;font:12px/1.45 var(--mono);margin:10px 0 0;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--in);color:inherit}
+a.btn{text-decoration:none;display:inline-flex;align-items:center}
 footer{text-align:center;color:var(--muted);font-size:12px;margin:28px 0 0}
 
 /* ---------- Dialogue, écran d'arrêt, notifications ---------- */
@@ -1067,6 +1069,24 @@ details.help>.hint{margin:10px 0 0;padding:12px 14px;border-radius:12px;backgrou
         </div>
         <label class="chk"><input type="checkbox" id="upAuto"> Vérifier chaque jour s'il y a une nouvelle version</label>
         <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>Comment ça marche</summary><p class="hint">Une fois par jour au plus (et quand vous cliquez sur <b>Vérifier maintenant</b>), le Pi demande à GitHub la dernière version publiée d'AudioPiTx et compare ses composants (page web, moteur audio, flux, plugins fournis) à ceux installés : une version republiée sous le même numéro est donc vue aussi. Rien d'autre n'est envoyé que cette demande. <b>Installer la mise à jour</b> télécharge la version, puis lance <code>install.sh</code> comme une mise à jour à la main : réglages gardés, flux coupés une à deux minutes, page rechargée à la fin. Les plugins installés se mettent ensuite à jour un par un, dans l'onglet Plugins. La version précédente reste sur le Pi : <b>Réinstaller la version précédente</b> y revient (et garde à son tour celle qu'on quitte).</p></details>
+      </div>
+    </section>
+
+    <section class="zone" id="zRep" style="--z:var(--zrp)">
+      <div class="zhead">
+        <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg></span>
+        <div class="ztit"><h2>Rapport <em>anonyme</em></h2><p>Votre configuration en quelques lignes, pour un retour d'essai ou un problème</p></div>
+        <button class="zfold" type="button" aria-expanded="true" title="Réduire ou déplier"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+      </div>
+      <div class="zbody">
+        <p class="hint">Le Pi n'envoie rien : le rapport s'affiche ici, en entier, et c'est vous qui le copiez ou le publiez. Il décrit le matériel, les versions, les flux et plugins en marche et la santé du Pi ; il ne contient ni nom, ni adresse, ni réseau Wi-Fi, ni mot de passe, ni réglage.</p>
+        <div class="actions" style="margin-top:10px">
+          <button class="btn sm" type="button" id="rpShow">Préparer le rapport</button>
+          <button class="btn sm" type="button" id="rpCopy" hidden>Copier</button>
+          <a class="btn primary" id="rpIssue" target="_blank" rel="noopener" hidden>Ouvrir un retour d'essai sur GitHub</a>
+        </div>
+        <textarea id="rpText" readonly hidden aria-label="Rapport anonyme"></textarea>
+        <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>À quoi il sert</summary><p class="hint">Avant la version 1.0, AudioPiTx doit être essayé sur d'autres Pi, d'autres cartes et d'autres lecteurs. <b>Ouvrir un retour d'essai sur GitHub</b> ouvre, dans votre navigateur, le formulaire « Retour d'essai » déjà rempli avec la version, le Pi, la carte et ce rapport : il reste à dire ce qui a marché ou pas, puis à l'envoyer (compte GitHub nécessaire). Vous pouvez aussi copier le rapport dans un message ou une issue « Problème ». Contenu : modèle du Pi, mémoire, système et noyau ; carte de capture (avec ou sans quartz), fréquence et format ; noms des cartes son ; versions d'AudioPiTx et de ses composants ; flux en marche et leur format ; plugins installés ; type de réseau (Wi-Fi ou Ethernet) ; durée depuis le démarrage, débordements de la capture, redémarrages du moteur, alertes d'alimentation, température.</p></details>
       </div>
     </section>
 
@@ -3530,6 +3550,34 @@ $("#upCheck").onclick = async () => {
   b.disabled = false; b.textContent = "Vérifier maintenant";
 };
 $("#upAuto").onchange = async e => {
+// ---------------------------------------------------------------- rapport anonyme (rien n'est envoyé par le Pi)
+$("#rpShow").onclick = async () => {
+  const b = $("#rpShow"); b.disabled = true; b.textContent = "Préparation…";
+  try {
+    const r = await api("/api/report");
+    const ta = $("#rpText");
+    ta.value = r.text; ta.hidden = false;
+    rpFit();
+    $("#rpIssue").href = r.issue_url; $("#rpIssue").hidden = false;
+    $("#rpCopy").hidden = false;
+    b.textContent = "Actualiser";
+  } catch (e) { toast("Rapport impossible", e.message, "err"); b.textContent = "Préparer le rapport"; }
+  b.disabled = false;
+};
+function rpFit() {                                     // tout le rapport visible (600 px au plus)
+  const ta = $("#rpText");
+  if (ta.hidden) return;
+  ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight + 4, 600) + "px";
+}
+addEventListener("resize", rpFit);
+$("#rpCopy").onclick = async () => {
+  const ta = $("#rpText");
+  ta.select();
+  let ok = false;
+  try { if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(ta.value); ok = true; } } catch (e) { ok = false; }
+  if (!ok) try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+  toast(ok ? "Rapport copié" : "Copie impossible", ok ? "" : "Sélectionnez le texte et copiez-le à la main.", ok ? "ok" : "err");
+};
   try { UPD = await api("/api/update", {action: "settings", enabled: e.target.checked}); upRender(); }
   catch (err) { toast("Réglage refusé", err.message, "err"); }
 };

@@ -13,13 +13,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import audiopitx_backup as backup
 import audiopitx_bus as bus
 import audiopitx_plugins as plugins
+import audiopitx_report as report
 import audiopitx_storage as storage
 import audiopitx_systemd as systemd
 import audiopitx_update as update
 import audiopitx_wifi as wifi
 
 RELEASE = "0.9.2"   # version du projet (tags GitHub) ; VERSION est celle de la page web
-VERSION = "2.29.0"
+VERSION = "2.30.0"
 CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 # Fichiers de commande lus par des services root (émetteur, Wi-Fi) : dans un dossier où seul root écrit. Dans
 # /dev/shm, partagé avec les services sans droits (plugins, DLNA, Sendspin), ils pourraient être créés par eux.
@@ -755,7 +756,8 @@ def host_info():
     if not _STATIC:
         osr = dict(re.findall(r'^(\w+)="?([^"\n]*)"?$', read_file("/etc/os-release"), re.M))
         _STATIC.update(model=read_file("/proc/device-tree/model").strip("\x00\n ") or "Raspberry Pi",
-                       os=osr.get("PRETTY_NAME", "Linux"), kernel=os.uname().release, hostname=os.uname().nodename)
+                       os=osr.get("PRETTY_NAME", "Linux"), kernel=os.uname().release, hostname=os.uname().nodename,
+                       machine=os.uname().machine)
     mem = dict(re.findall(r"^(\w+):\s+(\d+)", read_file("/proc/meminfo"), re.M))
     du = shutil.disk_usage("/")
     thr = re.search(r"0x([0-9a-fA-F]+)", cached("throttled", 10, lambda: run("vcgencmd", "get_throttled", timeout=3)))
@@ -1226,6 +1228,11 @@ class H(BaseHTTPRequestHandler):
             self.stream_level()
         elif path == "/api/listen":
             self.stream_audio(16 if query.get("bits") == "16" else 24)
+        elif path == "/api/report":
+            # rapport anonyme : construit à la demande, jamais envoyé par le Pi (la page le montre et le copie)
+            r = report.build(status(log=False), plugins.listing_for_plugins(), update.local_manifest())
+            txt = report.text(r)
+            self.send(200, {"data": r, "text": txt, "issue_url": report.issue_url(r, txt)})
         elif path == "/api/update":
             self.send(200, update.summary())
         elif path == "/api/plugins":

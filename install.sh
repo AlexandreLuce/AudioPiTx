@@ -158,7 +158,7 @@ fi
 #    standard ; serveur intégré : ports 1704, 1705 et 1780)
 install -d /opt/audiopitx-web /opt/audiopitx-dlna /opt/audiopitx-snapcast
 install -m 644 web/audiopitx_web.py web/audiopitx_plugins.py web/audiopitx_wifi.py web/audiopitx_backup.py \
-    web/audiopitx_storage.py web/audiopitx_hardware.py web/audiopitx_systemd.py web/audiopitx_update.py web/index.html \
+    web/audiopitx_storage.py web/audiopitx_hardware.py web/audiopitx_systemd.py web/audiopitx_update.py web/audiopitx_report.py web/index.html \
     engine/audiopitx_bus.py /opt/audiopitx-web/
 # Versions des composants installés (page web, moteur, flux, plugins fournis) : comparées à la dernière version
 # publiée par la vérification des mises à jour (onglet Système)

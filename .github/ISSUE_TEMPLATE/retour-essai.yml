@@ -30,6 +30,12 @@ body:
       placeholder: "PCM1802 sans quartz (carte violette), 96 kHz / 24 bits"
     validations:
       required: true
+  - type: textarea
+    id: rapport
+    attributes:
+      label: Rapport de la page (facultatif)
+      description: Onglet Système, zone « Rapport anonyme » ; rempli tout seul si vous venez de la page. Rien n'y est personnel (ni adresse, ni nom de réseau, ni réglage)
+      render: text
   - type: checkboxes
     id: flux
     attributes:

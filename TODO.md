@@ -496,6 +496,26 @@ orienter les essais avant la 1.0 (voir l'objectif en tête de cette liste).
 - envoi et réception : identifiant aléatoire, révocable ; où les données arrivent et qui les lit ;
 - publication : synthèse des configurations vues (wiki ou page de mesures).
 
+Décision de l'utilisateur (2026-12-23) : **sans serveur d'abord** ; l'envoi automatique pourra venir après.
+
+Fait (page web 2.30.0, `web/audiopitx_report.py`) :
+- zone **Rapport anonyme** dans l'onglet Système : rapport construit à la demande (`GET /api/report`), affiché en
+  entier, **Copier**, **Ouvrir un retour d'essai sur GitHub** (formulaire « Retour d'essai » pré-rempli : version,
+  Pi, carte, et le rapport dans un nouveau champ « Rapport de la page ») ; le Pi n'envoie rien ;
+- liste blanche : modèle de Pi, mémoire (taille du commerce), architecture, système, noyau ; carte de capture (avec
+  ou sans quartz), fréquence, format, trame I2S corrigée ; noms des cartes son (sans chemin USB) ; versions ; flux
+  en marche et leur format ; plugins installés et en marche ; type de réseau ; durée depuis le démarrage,
+  débordements, redémarrages du moteur, alertes d'alimentation, température ;
+- `tools/test_rapport.py` : faux Pi rempli de noms, d'adresses, de jetons et de mots de passe ; rien ne ressort,
+  ni dans le texte, ni dans le lien, ni dans les données ;
+- essayé par un relais local (page de la copie de travail, données du Pi 3) dans Edge, largeur PC et téléphone.
+
+Reste :
+- essai sur un Pi (le banc n'était pas libre) ;
+- le champ « Rapport » du formulaire GitHub n'existe qu'une fois `main` à jour (GitHub lit les formulaires sur la
+  branche par défaut) ; les autres champs pré-remplis marchent déjà ;
+- plus tard, si l'utilisateur le veut : envoi automatique (serveur à choisir), synthèse publiée ; appli Android.
+
 ## 16. Vérification automatique des mises à jour
 
 Ajouté à la demande de l'utilisateur (2026-12-23) : que le Pi signale lui-même qu'une nouvelle version d'AudioPiTx
