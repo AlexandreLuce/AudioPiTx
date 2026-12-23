@@ -3549,7 +3549,6 @@ $("#upCheck").onclick = async () => {
   catch (e) { toast("Vérification refusée", e.message, "err"); }
   b.disabled = false; b.textContent = "Vérifier maintenant";
 };
-$("#upAuto").onchange = async e => {
 // ---------------------------------------------------------------- rapport anonyme (rien n'est envoyé par le Pi)
 $("#rpShow").onclick = async () => {
   const b = $("#rpShow"); b.disabled = true; b.textContent = "Préparation…";
@@ -3578,6 +3577,7 @@ $("#rpCopy").onclick = async () => {
   if (!ok) try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
   toast(ok ? "Rapport copié" : "Copie impossible", ok ? "" : "Sélectionnez le texte et copiez-le à la main.", ok ? "ok" : "err");
 };
+$("#upAuto").onchange = async e => {
   try { UPD = await api("/api/update", {action: "settings", enabled: e.target.checked}); upRender(); }
   catch (err) { toast("Réglage refusé", err.message, "err"); }
 };
