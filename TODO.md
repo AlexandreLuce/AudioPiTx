@@ -416,6 +416,24 @@ Ce qui existe déjà : le moteur prend déjà sa carte (`-d`), son anneau (`-B`)
 et son fichier de niveaux (`-L`) en options ; `audiopitx-vban` prend son anneau (`-B`), les services Python et le SDK
 des plugins le leur (`AUDIOPITX_BUS`).
 
+**Raspberry Pi 5 avec deux PCM1802** (branche `dev`, 2026-12-23, demandé par l'utilisateur ; pas encore essayé,
+aucun Pi 5 au banc) : le RP1 a un contrôleur I2S esclave (I2S1) à 4 lignes de données (fiche RP1 : sdi[1] sur GPIO22,
+broche 15) et le pilote dwc-i2s capte 4 voies :
+- branchement : `docs/img/branchement-pi5-2-pcm1802.svg` : première carte en maître 256 fs (BCK, LRCK, DOUT sur
+  GPIO20), seconde en esclave (MD0 et MD1 à 0) sur les mêmes BCK et LRCK, DOUT sur GPIO22 ; une seule horloge SCKI
+  pour les deux, d'un oscillateur 24,576 MHz (le Pi 5 ne la fournit pas : `ADC_MCLK` ne marche que sur Pi 2 à 4) ;
+- overlay `i2s-adc-dual.dts` : I2S1 sur GPIO18, 19, 20 et 22, codec générique `dmic-codec` à 4 voies (celui de
+  `i2s-adc-slave`, adau7002, est limité à 2) ; même nom de carte (I2SADC) : en stéréo, elle marche comme avant ;
+- `/etc/alsa/conf.d/60-audiopitx-adc.conf` : carte partagée (dsnoop) entre les deux moteurs, `audiopitx_adc1`
+  (voies 0-1) et `audiopitx_adc2` (voies 2-3) ;
+- `audiopitx-engine2` et `audiopitx-vban2` (flux `audio2`, réglages `/etc/default/audiopitx-source2`, égaliseurs et
+  effets hors service par `/etc/default/audiopitx-eq2`), relancés avec le premier moteur (`PartOf`) ;
+- `sudo tools/entree2.sh activer` (Pi 5 : overlay, noms ALSA, services, puis redémarrage), `activer hw:CARD=…`
+  (carte USB), `desactiver`, `etat` ; GPIO22 refusé au récepteur infrarouge tant que l'overlay est chargé ;
+- moteur 2.5.0 : lecture S24_3LE (cartes USB), option `-F` (témoin des indicateurs de bandes).
+À vérifier sur un vrai Pi 5 : chargement de l'overlay (dmic-codec, pinctrl de GPIO22), ordre des voies dans la trame
+à 4 voies, recopie au bit près par dsnoop + route, trame décalée éventuelle du contrôleur DesignWare, charge.
+
 Étapes :
 1. **Moteur 2.5** (`engine/audiopitx_engine.c`) :
    - formats des cartes USB : ajouter `S24_3LE` (24 bits sur 3 octets, le plus courant en USB ; S32, S24 et S16 sont déjà lus) ;

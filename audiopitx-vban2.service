@@ -1,0 +1,37 @@
+[Unit]
+Description=AudioPiTx : flux VBAN de la seconde entrée (flux audio commun audio2 -> récepteur VBAN), expérimental
+After=network-online.target audiopitx-engine2.service
+Wants=network-online.target
+
+[Service]
+# VBAN2_IP, VBAN2_PORT, VBAN2_STREAM, VBAN2_CHANNELS, VBAN2_FORMAT (/etc/default/audiopitx-source2)
+EnvironmentFile=/etc/default/audiopitx-source2
+ExecStart=/usr/local/bin/audiopitx-vban -B /run/audiopitx/audio2 -S /run/audiopitx-vban2/status.json -i ${VBAN2_IP} -p ${VBAN2_PORT} -s ${VBAN2_STREAM} -n ${VBAN2_CHANNELS} -f ${VBAN2_FORMAT}
+# État : /run/audiopitx-vban2/status.json
+RuntimeDirectory=audiopitx-vban2
+RuntimeDirectoryMode=0755
+# Ne fait que lire le flux commun (/run/audiopitx/audio) et envoyer de l'UDP : utilisateur sans droits créé par
+# systemd, système en lecture seule, sans accès aux périphériques ni aux dossiers personnels
+DynamicUser=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+# Juste après le moteur : les paquets partent dès qu'une période est écrite, même si le Pi est chargé
+CPUSchedulingPolicy=fifo
+CPUSchedulingPriority=19
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

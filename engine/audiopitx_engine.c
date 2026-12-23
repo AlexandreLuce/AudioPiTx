@@ -70,7 +70,7 @@
 #include <arm_neon.h>                                /* indicateurs de bandes : 4 filtres par instruction */
 #endif
 
-#define VERSION          "2.4.1"
+#define VERSION          "2.5.0"
 
 static volatile sig_atomic_t running = 1;
 static void on_signal(int s) { (void)s; running = 0; }
@@ -1242,7 +1242,9 @@ static void fp_flush_denormals(void)
 static snd_pcm_t *open_capture(const char *dev, unsigned rate, unsigned bufsize, unsigned persize,
                                snd_pcm_format_t *fmt, snd_pcm_uframes_t *period, snd_pcm_uframes_t *buffer)
 {
-    static const snd_pcm_format_t fmts[] = { SND_PCM_FORMAT_S32_LE, SND_PCM_FORMAT_S24_LE, SND_PCM_FORMAT_S16_LE };
+    /* S24_3LE : 24 bits sur 3 octets, seul format 24 bits de la plupart des cartes son USB (seconde entrée) */
+    static const snd_pcm_format_t fmts[] = { SND_PCM_FORMAT_S32_LE, SND_PCM_FORMAT_S24_LE, SND_PCM_FORMAT_S24_3LE,
+                                             SND_PCM_FORMAT_S16_LE };
     snd_pcm_t *h;
     snd_pcm_hw_params_t *hw;
     snd_pcm_sw_params_t *sw;
@@ -1260,7 +1262,7 @@ static snd_pcm_t *open_capture(const char *dev, unsigned rate, unsigned bufsize,
         if (snd_pcm_hw_params_set_format(h, hw, fmts[i]) == 0)
             break;
     if (i == sizeof fmts / sizeof fmts[0]) {
-        logmsg("%s : aucun format S32/S24/S16 accepté", dev);
+        logmsg("%s : aucun format S32/S24/S24_3LE/S16 accepté", dev);
         goto fail;
     }
     *fmt = fmts[i];
@@ -1306,7 +1308,11 @@ static void to_s32(const void *raw, int32_t *dst, long samples, snd_pcm_format_t
         memcpy(dst, raw, samples * 4);
     else if (fmt == SND_PCM_FORMAT_S24_LE)
         for (i = 0; i < samples; i++) dst[i] = (int32_t)((uint32_t)((const int32_t *)raw)[i] << 8);
-    else
+    else if (fmt == SND_PCM_FORMAT_S24_3LE) {
+        const unsigned char *b = raw;
+        for (i = 0; i < samples; i++, b += 3)
+            dst[i] = (int32_t)((uint32_t)b[0] << 8 | (uint32_t)b[1] << 16 | (uint32_t)b[2] << 24);
+    } else
         for (i = 0; i < samples; i++) dst[i] = (int32_t)((uint32_t)(uint16_t)((const int16_t *)raw)[i] << 16);
 }
 
@@ -1769,6 +1775,7 @@ static void usage(void)
            "  -e FICHIER  réglage d'égaliseur en direct (" RUN_DIR "/eq)\n"
            "  -E FICHIER  réglage d'égaliseur enregistré (/etc/default/audiopitx-eq)\n"
            "  -L FICHIER  niveaux et compteurs, JSON (/dev/shm/audiopitx-level)\n"
+           "  -F FICHIER  témoin des indicateurs de bandes, rafraîchi par la page web (" BANDS_FLAG ")\n"
            "  -k auto|0|1 carte ADC : auto (défaut) = détectée ; 0 = à quartz (elle fournit ses horloges) ;\n"
            "              1 = sans quartz (PCM1802 en maître 256 fs) : horloge système SCKI = 256 x fréquence\n"
            "              fournie par le Pi sur GPIO4 (GPCLK0, broche 7) ; Pi 2, 3 et 4\n\n"
@@ -1780,6 +1787,7 @@ int main(int argc, char **argv)
 {
     const char *dev = "hw:CARD=I2SADC,DEV=0", *bus_path = BUS_PATH;
     const char *eq_live = RUN_DIR "/eq", *eq_saved = "/etc/default/audiopitx-eq", *lvl = "/dev/shm/audiopitx-level";
+    const char *bands_flag = BANDS_FLAG;
     unsigned rate = 48000, bufsize = 1024, persize = 0;
     int mclk = 2, adc = 0, verifying = 0, stall_logged = 0, c;
     struct sigaction sa;
@@ -1800,7 +1808,7 @@ int main(int argc, char **argv)
     setvbuf(stderr, NULL, _IOLBF, 0);
     fp_flush_denormals();
     /* i, p, s, n, f, M, G, V, l, b : options de l'ancien émetteur (VBAN), acceptées et sans effet */
-    while ((c = getopt(argc, argv, "d:r:x:P:B:e:E:L:k:i:p:s:n:f:M:G:V:l:b:h")) != -1) {
+    while ((c = getopt(argc, argv, "d:r:x:P:B:e:E:L:F:k:i:p:s:n:f:M:G:V:l:b:h")) != -1) {
         switch (c) {
         case 'd': dev = optarg; break;
         case 'r': rate = (unsigned)atoi(optarg); break;
@@ -1810,6 +1818,7 @@ int main(int argc, char **argv)
         case 'e': eq_live = optarg; break;
         case 'E': eq_saved = optarg; break;
         case 'L': lvl = optarg; break;
+        case 'F': bands_flag = optarg; break;
         case 'k': mclk = !strcmp(optarg, "0") ? 0 : !strcmp(optarg, "1") ? 1 : 2; break;   /* 2 : détection */
         case 'i': case 'p': case 's': case 'n': case 'f': case 'M': case 'G': case 'V': case 'l': case 'b': break;
         default: usage(); return 2;
@@ -1937,7 +1946,7 @@ int main(int argc, char **argv)
             write_levels(lvl, &meters, &dsp, &stats, rate, period, buffer, fmt);
             if (eq_poll(&watch, eq_live, eq_saved, rate, &eq, &stats.eq_src))
                 dsp.tgt = eq;
-            dsp.bands_on = bands_wanted(BANDS_FLAG);
+            dsp.bands_on = bands_wanted(bands_flag);
             continue;
         }
         got = w < 0 ? w : snd_pcm_readi(pcm, raw, period);
@@ -2001,7 +2010,7 @@ int main(int argc, char **argv)
             if (eq_poll(&watch, eq_live, eq_saved, rate, &eq, &stats.eq_src))
                 dsp.tgt = eq;
             if (scans % 5 == 0) {                    /* indicateurs demandés ? (toutes les 0,5 s) */
-                int on = bands_wanted(BANDS_FLAG);
+                int on = bands_wanted(bands_flag);
                 if (on && !dsp.bands_on)
                     memset(dsp.ms, 0, sizeof dsp.ms);
                 dsp.bands_on = on;

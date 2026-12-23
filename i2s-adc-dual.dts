@@ -1,0 +1,82 @@
+// Overlay pour DEUX cartes ADC I2S (ex. deux PCM1802) sur Raspberry Pi 5 : capture à 4 voies (expérimental).
+//
+// Le RP1 du Pi 5 a un contrôleur I2S esclave (I2S1, « i2s_clk_consumer ») à quatre lignes de données ; ses entrées
+// sdi[0] et sdi[1] sont sur GPIO20 (broche 38) et GPIO22 (broche 15), avec la même horloge BCK (GPIO18, broche 12) et
+// le même LRCK (GPIO19, broche 35). Voies de la carte ALSA : 0-1 = première carte (GPIO20), 2-3 = seconde (GPIO22).
+// Les deux cartes doivent partager les mêmes horloges : la première en maître, la seconde en esclave sur ses BCK et
+// LRCK, et une seule horloge système (SCKI) pour les deux (voir docs/img/branchement-pi5-2-pcm1802.svg).
+//
+// Même nom de carte que i2s-adc-slave (« I2S-ADC », ALSA : I2SADC) : ouverte en stéréo, elle ne lit que GPIO20, et
+// une installation à une seule carte marche comme avant. Les deux flux se lisent par /etc/alsa/conf.d/60-audiopitx-adc.conf
+// (audiopitx_adc1 et audiopitx_adc2 : la carte est partagée entre les deux moteurs audio).
+//
+// Codec générique « dmic-codec » (pilote sans registres, jusqu'à 8 voies) : celui de i2s-adc-slave (adau7002) est
+// limité à 2 voies. Même montage que l'overlay officiel ugreen-dabboard (codec maître des horloges).
+// Le contrôleur I2S maître (I2S0, celui de dtparam=i2s=on) est coupé : il se servirait des mêmes broches.
+// Compilation : dtc -@ -I dts -O dtb -o /boot/firmware/overlays/i2s-adc-dual.dtbo i2s-adc-dual.dts
+/dts-v1/;
+/plugin/;
+
+/ {
+    compatible = "brcm,bcm2712";
+
+    fragment@0 {
+        target = <&rp1_gpio>;
+        __overlay__ {
+            audiopitx_i2s1_2adc: audiopitx_i2s1_2adc {
+                function = "i2s1";
+                pins = "gpio18", "gpio19", "gpio20", "gpio22";
+                bias-disable;
+            };
+        };
+    };
+
+    fragment@1 {
+        target = <&i2s_clk_producer>;
+        __overlay__ { status = "disabled"; };
+    };
+
+    fragment@2 {
+        target = <&i2s_clk_consumer>;
+        __overlay__ {
+            pinctrl-names = "default";
+            pinctrl-0 = <&audiopitx_i2s1_2adc>;
+            status = "okay";
+        };
+    };
+
+    fragment@3 {
+        target-path = "/";
+        __overlay__ {
+            adc_codec: audiopitx-adc {
+                #sound-dai-cells = <0>;
+                compatible = "dmic-codec";
+                num-channels = <4>;
+                status = "okay";
+            };
+        };
+    };
+
+    fragment@4 {
+        target = <&sound>;
+        sound_overlay: __overlay__ {
+            compatible = "simple-audio-card";
+            simple-audio-card,name = "I2S-ADC";
+            simple-audio-card,format = "i2s";
+            simple-audio-card,bitclock-master = <&codec_dai>;
+            simple-audio-card,frame-master = <&codec_dai>;
+            status = "okay";
+
+            simple-audio-card,cpu {
+                sound-dai = <&i2s_clk_consumer>;
+            };
+            codec_dai: simple-audio-card,codec {
+                sound-dai = <&adc_codec>;
+            };
+        };
+    };
+
+    __overrides__ {
+        card-name = <&sound_overlay>,"simple-audio-card,name";
+    };
+};
