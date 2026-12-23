@@ -47,6 +47,9 @@ MAC_RX = re.compile(r"^[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}$")
 ANSI_RX = re.compile(r"\x1b\[[0-9;]*[A-Za-z]|\x01|\x02")
 ENV = dict(os.environ, HOME=ap.RUN_DIR, LC_ALL="C.UTF-8")
 RECONNECT_S = 30
+# Une connexion BlueZ peut durer plus que la page radio (5 s) : profils à négocier, appareil lent à répondre.
+# busctl attend plus longtemps que BlueZ, sinon BlueZ continue seul et la demande suivante répond « In Progress ».
+CONNECT_TIMEOUT_S = 60
 F_SETPIPE_SZ = 1031
 
 ERRORS = {"Transport endpoint is not connected": "le bus D-Bus refuse le plugin : page web d'AudioPiTx 2.28.0 ou "
@@ -60,6 +63,9 @@ ERRORS = {"Transport endpoint is not connected": "le bus D-Bus refuse le plugin 
           "page-timeout": "appareil injoignable (éteint, hors de portée ou déjà connecté ailleurs)",
           "AlreadyExists": "déjà appairé",
           "InProgress": "opération déjà en cours",
+          "In Progress": "opération déjà en cours",
+          "AlreadyConnected": "déjà connecté",
+          "Already Connected": "déjà connecté",
           "DoesNotExist": "appareil inconnu : le rechercher d'abord",
           "Blocked": "radio Bluetooth bloquée (rfkill) : désactiver puis réactiver le plugin",
           "NotReady": "adaptateur Bluetooth pas prêt",
@@ -190,6 +196,44 @@ def call(path, iface, method, *args, timeout=30):
     """Appel D-Bus vers BlueZ ; renvoie "" ou le message d'erreur expliqué."""
     _, e = busctl("call", "org.bluez", path, iface, method, *args, timeout=timeout)
     return explain(e) if e else ""
+
+
+def audio_up(dev):
+    """Appareil connecté ET liaison son ouverte (PCM A2DP de bluez-alsa) : lu directement, l'état de la boucle
+    principale peut dater de 5 s. Un appareil connecté pour un autre profil (télécommande…) ne compte pas."""
+    out, _ = busctl("get-property", "org.bluez", dev["path"], "org.bluez.Device1", "Connected")
+    return bool(out and out.split()[-1] == "true" and bluealsa_pcm(dev.get("Address", "")))
+
+
+def connect_audio(dev):
+    """Connecte la liaison son de l'appareil ; renvoie "" ou l'erreur expliquée.
+    - seulement le profil A2DP récepteur (ConnectProfile) quand l'appareil l'annonce : un Device1.Connect essaie
+      tous ses profils (source audio, télécommande…), ce qui peut durer longtemps ou échouer avec un appareil qui est
+      aussi une source, comme un autre Pi ou un Volumio ;
+    - « In Progress » (connexion déjà lancée par BlueZ, par l'appareil ou par un essai précédent) : on laisse
+      l'opération en cours finir (20 s au plus), puis on réessaie une fois ;
+    - liaison son déjà ouverte : rien à faire."""
+    path = dev["path"]
+    if audio_up(dev):
+        return ""
+    if A2DP_SINK in (dev.get("UUIDs") or []):
+        args = ("org.bluez.Device1", "ConnectProfile", "s", A2DP_SINK)
+    else:
+        args = ("org.bluez.Device1", "Connect")
+    err = ""
+    for _ in range(2):
+        _, e = busctl("call", "org.bluez", path, *args, timeout=CONNECT_TIMEOUT_S)
+        if not e or "AlreadyConnected" in e or "Already Connected" in e:
+            return ""
+        err = explain(e)
+        if "InProgress" not in e and "In Progress" not in e:
+            break
+        for _ in range(10):
+            if ap.stopping.wait(2):
+                return err
+            if audio_up(dev):
+                return ""
+    return "" if audio_up(dev) else err
 
 
 def adapter(st):
@@ -536,7 +580,7 @@ def main():
             elif cmd in ("connect", "disconnect", "forget") and not target:
                 jobs.last = f"« {DEVICE} » inconnu : « Rechercher », ou « Appairer et connecter »"
             elif cmd == "connect":
-                jobs.add("Connexion", lambda p=target["path"]: call(p, "org.bluez.Device1", "Connect", timeout=40))
+                jobs.add("Connexion", lambda d=dict(target): connect_audio(d))
             elif cmd == "disconnect":
                 sender.set_want(None)
                 jobs.add("Déconnexion", lambda p=target["path"]: call(p, "org.bluez.Device1", "Disconnect",
@@ -564,7 +608,7 @@ def main():
         if (AUTO and target and target.get("Paired") and not connected and ad and ad.get("Powered")
                 and not jobs.busy() and now - t_try > RECONNECT_S):
             t_try = now
-            jobs.add("Reconnexion", lambda p=target["path"]: call(p, "org.bluez.Device1", "Connect"), quiet=True)
+            jobs.add("Reconnexion", lambda d=dict(target): connect_audio(d), quiet=True)
 
         if not connected:
             pcm, pcm_for, codecs_for, tried = None, None, None, set()

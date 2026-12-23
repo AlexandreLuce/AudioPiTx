@@ -11,7 +11,7 @@
   "snapcast": "1.1.0",
   "sdk": "1.4.0",
   "plugin:analyzer": "1.2.0",
-  "plugin:bluetooth": "0.1.0",
+  "plugin:bluetooth": "0.1.1",
   "plugin:discord": "1.0.1",
   "plugin:echo": "1.0.0",
   "plugin:eq10": "1.1.0",
