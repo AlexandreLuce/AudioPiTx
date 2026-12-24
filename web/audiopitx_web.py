@@ -20,7 +20,7 @@ import audiopitx_update as update
 import audiopitx_wifi as wifi
 
 RELEASE = "0.9.3"   # version du projet (tags GitHub) ; VERSION est celle de la page web
-VERSION = "2.32.0"
+VERSION = "2.32.1"
 CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 # Fichiers de commande lus par des services root (émetteur, Wi-Fi) : dans un dossier où seul root écrit. Dans
 # /dev/shm, partagé avec les services sans droits (plugins, DLNA, Sendspin), ils pourraient être créés par eux.
@@ -496,11 +496,25 @@ def eq_clean(src):
     return out
 
 
+_EQ_READ = {}                               # réglage nettoyé du dernier fichier lu, tant qu'il ne change pas
+
+
 def read_eq():
+    """Réglage en cours (tmpfs), sinon enregistré, sinon par défaut ; nettoyé seulement quand le fichier change :
+    chaque réglage reçu (bouton tourné, MIDI) le relit, et le moteur l'applique dès qu'il est écrit."""
     for path in (EQ_LIVE, EQ_SAVED):
-        if os.path.exists(path):
-            kv = read_kv(path)
-            return eq_clean({k: kv[f] for k, (f, *_) in EQ.items() if f in kv})
+        try:
+            st = os.stat(path)
+        except OSError:
+            continue
+        key = (path, st.st_mtime_ns, st.st_size, st.st_ino)
+        hit = _EQ_READ.get("eq")
+        if hit and hit[0] == key:
+            return dict(hit[1])
+        kv = read_kv(path)
+        eq = eq_clean({k: kv[f] for k, (f, *_) in EQ.items() if f in kv})
+        _EQ_READ["eq"] = (key, dict(eq))
+        return eq
     return eq_clean({})
 
 
@@ -510,26 +524,38 @@ def eq_text(eq):
 
 
 class EqStore:
-    """Applique tout de suite (tmpfs, lu par le moteur audio en < 100 ms) et n'écrit sur la
+    """Applique tout de suite (tmpfs, lu par le moteur audio en moins de 5 ms) et n'écrit sur la
     carte SD que 2 s après le dernier changement : tourner un bouton ne l'use pas."""
+    DELAY = 2.0
+
     def __init__(self):
         self.lock = threading.Lock()
-        self.timer = None
+        self.cond = threading.Condition()
+        self.due = None                     # échéance de l'écriture sur la carte SD (time.monotonic), ou None
+        threading.Thread(target=self._writer, daemon=True, name="eq-store").start()
 
     def set(self, eq):
         with self.lock:
             write_atomic(EQ_LIVE, eq_text(eq))
-            if self.timer:
-                self.timer.cancel()
-            self.timer = threading.Timer(2.0, self.flush)
-            self.timer.daemon = True
-            self.timer.start()
+        with self.cond:                     # un seul fil pour l'écriture différée, pas un nouveau à chaque réglage
+            self.due = time.monotonic() + self.DELAY
+            self.cond.notify()
+
+    def _writer(self):
+        while True:
+            with self.cond:
+                while self.due is None or time.monotonic() < self.due:
+                    self.cond.wait(None if self.due is None else max(0.0, self.due - time.monotonic()))
+                self.due = None
+            try:
+                self.flush()
+            except Exception as e:          # carte SD pleine ou en lecture seule : le réglage reste appliqué
+                print("Égaliseur : enregistrement impossible :", e, flush=True)
 
     def flush(self):
+        with self.cond:
+            self.due = None
         with self.lock:
-            if self.timer:
-                self.timer.cancel()
-                self.timer = None
             if not os.path.exists(EQ_LIVE):
                 return
             txt = eq_text(read_eq())
