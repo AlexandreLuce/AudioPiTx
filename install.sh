@@ -183,7 +183,7 @@ install -m 644 plugins/sdk/audiopitx_plugin.py engine/audiopitx_bus.py /opt/audi
 rm -rf /opt/audiopitx-web/plugins
 install -d /opt/audiopitx-web/plugins
 for d in plugins/*/; do
-    [ -f "${d}plugin.json" ] && cp -r "${d%/}" /opt/audiopitx-web/plugins/
+    [ -f "${d}plugin.json" ] && cp -R "${d%/}" /opt/audiopitx-web/plugins/
 done
 find /opt/audiopitx-web/plugins -name __pycache__ -prune -exec rm -rf {} +
 chmod -R u=rwX,go=rX /opt/audiopitx-web/plugins
