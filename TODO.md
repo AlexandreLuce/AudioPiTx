@@ -9,7 +9,7 @@ Les chantiers 17 à 22 rassemblent ce qu'il manque pour passer en production ; i
 fonction.
 
 - [x] **1. Limiter l'usure de la carte SD**
-- [ ] **2. Analyse des performances audio : carte ADC PCM1802**
+- [x] **2. Analyse des performances audio : carte ADC PCM1802**
 - [x] **3. Analyse des performances audio : carte ADC WM8782**
 - [x] **4. Intégration du protocole Snapcast**
 - [x] **5. Plugin filtre résonant**
@@ -133,14 +133,13 @@ Second bilan le même jour, autre bloc d'alimentation du Pi 2 : bruit −72 dBFS
 187 Hz en baisse, 23,4 et 93 Hz inchangées : la boucle de masse reste. Gain +0,36 dB (la pleine échelle de la carte
 suit son 5 V) : le 0 dBFS du CD arrive à −0,4 dBFS.
 
-Reste (gestes de l'utilisateur, un à la fois, mesure après chacun) :
+Clos le 2026-12-24 : livrable publié dans le wiki, fiche « Bilan PCM1802 » (méthode, résultats, section « Réglages
+conseillés ») et section « Brancher la source » de « Branchement PCM1802 ». Les corrections sur le matériel n'ont pas
+été faites ni mesurées ; elles restent des conseils, à essayer un geste à la fois avec un bilan après chacun :
 - boucle de masse : fil de masse court entre l'entrée RCA et une broche GND du Pi ; Pi et lecteur sur la même
   multiprise ; sinon isolateur de masse ;
 - condensateurs de liaison de la carte : film 2,2 à 4,7 µF (photo de la carte pour les repérer) ;
-- niveau : 30 à 33 kΩ au lieu de 22 kΩ pour la marge habituelle (0 dBFS du CD → −2,5 dBFS) ; aujourd'hui −0,75 dBFS ;
-- puis refaire le bilan (même méthode).
-
-Livrable : une fiche de résultats avec la méthode, et les réglages conseillés.
+- niveau : 30 à 33 kΩ au lieu de 22 kΩ pour la marge habituelle (0 dBFS du CD → −2,5 dBFS) ; aujourd'hui −0,75 dBFS.
 
 ## 3. Analyse des performances audio : carte ADC WM8782
 
