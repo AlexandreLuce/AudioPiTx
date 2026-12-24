@@ -36,13 +36,13 @@ Passage en production (1.0), évalué le 2026-12-23 :
 - [ ] **17. Installation neuve et matériel couvert**
 - [ ] **18. Fiabilité dans la durée : plusieurs jours, coupures de courant, vraie mise à jour**
 - [x] **19. Contrôles automatiques (non-régression)**
-- [ ] **20. Sécurité pour la production** (en cours le 2026-12-24)
+- [x] **20. Sécurité pour la production** (fait le 2026-12-24, publié en 0.9.5 : première release signée)
 - [ ] **21. Essais par d'autres utilisateurs**
 - [ ] **22. Publication de la 1.0**
 - [ ] **30. Non-régression, suite : la page dans un navigateur, liens du wiki, contrat de l'API avec l'appli** (2026-12-24)
 
 Hors chantiers :
-- [x] **Appli Companion en 0.9.4** : build 17 signé, release v0.9.4 du dépôt Companion (2026-12-24).
+- [x] **Appli Companion en 0.9.5** : build 18 signé, release v0.9.5 du dépôt Companion (2026-12-24).
 
 ---
 
@@ -709,7 +709,7 @@ Constats de la relecture du 2026-12-24, à traiter dans ce chantier :
   (répondre 413 et fermer) ; `install.sh` compile dans des chemins fixes de `/tmp` (dossier de `mktemp -d`).
 Critère : aucune action possible sans mot de passe quand l'utilisateur en a mis un, et mises à jour vérifiées.
 
-Fait (2026-12-24, page 2.33.0, pas encore publié) :
+Fait (2026-12-24, page 2.33.0, publié en 0.9.5) :
 - **mot de passe** (`web/audiopitx_auth.py`) : fenêtre au premier affichage (*Protéger*, *Laisser la page ouverte*,
   *Plus tard*) avec le risque expliqué, zone « Mot de passe de la page » dans Système (choisir, changer, retirer) ;
   empreinte PBKDF2-SHA256 (100 000 tours : 0,33 s sur un Pi 3, une fois par session grâce à un cache) dans
@@ -749,8 +749,8 @@ Fait (2026-12-24, page 2.33.0, pas encore publié) :
 - essais : `verifier.sh` complet sur les deux Pi (228 essais du moteur), copie de travail installée sur le Pi 3 et le
   Pi 2, réglages identiques avant et après ; Pi 2 : moteur protégé avec la PCM1802 (horloge SCKI par `/dev/mem`)
   sans défaut, exposition `systemd-analyze` 9,6 → 5,9.
-Reste : publication (release signée par `tools/signer_release.sh`) ; appli Companion : texte d'aide du mot de passe
-(fait, à publier avec la prochaine release).
+- publié le 2026-12-24 : release v0.9.5, première signée (archive et signature jointes), appli Companion 0.9.5
+  (build 18 : texte d'aide du mot de passe).
 
 ## 21. Essais par d'autres utilisateurs
 
