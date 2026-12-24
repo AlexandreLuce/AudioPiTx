@@ -1071,12 +1071,15 @@ int main(void)
     e = GEQ0; e.geq[9] = 9;  CHECK("10 bandes : 16 kHz +9, mesure 16 kHz", run(e, 16000, 24, 2, NULL), 9, 0.1);
     e = GEQ0; for (i = 0; i < NG; i++) e.geq[i] = 3;
     CHECK("10 bandes toutes +3 : 1 kHz (bandes voisines cumulées)", run(e, 1000, 24, 2, NULL), 4.5, 1.5);
-    /* les deux égaliseurs, ensemble ou séparément : paramétrique B2 -9 à 1 kHz, graphique +6 à 1 kHz, gain général -2 */
+    /* les deux égaliseurs, ensemble ou séparément : paramétrique B2 -9 à 1 kHz, graphique +6 à 1 kHz, gain général -2
+     * (gain de sortie : appliqué dans tous les cas) */
     e = band(1, 0, -9, 1000, 1); e.geq_on = 1; e.geq[5] = 6; e.gain = -2;
     e.bypass = 0; e.geq_bypass = 0; CHECK("les deux actifs : -9 + 6 - 2", run(e, 1000, 24, 2, NULL), -5, 0.1);
-    e.bypass = 1; e.geq_bypass = 0; CHECK("paramétrique en bypass, 10 bandes actif : +6", run(e, 1000, 24, 2, NULL), 6, 0.1);
+    e.bypass = 1; e.geq_bypass = 0; CHECK("paramétrique en bypass, 10 bandes actif : +6 - 2", run(e, 1000, 24, 2, NULL), 4, 0.1);
     e.bypass = 0; e.geq_bypass = 1; CHECK("paramétrique actif, 10 bandes en bypass : -9 - 2", run(e, 1000, 24, 2, NULL), -11, 0.1);
-    e.bypass = 1; e.geq_bypass = 1; CHECK("les deux en bypass : 0", run(e, 1000, 24, 2, &ex), 0, 0.01);
+    e.bypass = 1; e.geq_bypass = 1; CHECK("les deux en bypass : gain général seul, -2", run(e, 1000, 24, 2, &ex), -2, 0.01);
+    TRUE("  les deux en bypass, gain général -2 : pas au bit près", !ex);
+    e.gain = 0;                     CHECK("les deux en bypass, gain général 0 : 0", run(e, 1000, 24, 2, &ex), 0, 0.01);
     TRUE("  les deux en bypass : identique au bit près", ex);
     e = GEQ0; e.bypass = 1;  run(e, 1000, 24, 2, &ex);
     TRUE("paramétrique en bypass, 10 bandes à plat : au bit près", ex);

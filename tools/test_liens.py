@@ -19,8 +19,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ARGS = sys.argv[1:]
 VERBOSE = "-v" in ARGS
 REPO = "AlexandreLuce/AudioPiTx"
-GH = re.compile(r"https://github\.com/" + REPO + r"(/wiki|/blob/main|/tree/main)(/[^\s\"'`)<>\]]*)?")
-RAW = re.compile(r"https://raw\.githubusercontent\.com/" + REPO + r"/main(/[^\s\"'`)<>\]]*)")
+GH = re.compile(r"https://github\.com/" + REPO + r"(/wiki|/blob/main|/tree/main)(/[^\s\"'`)<>\]…]*)?")
+RAW = re.compile(r"https://raw\.githubusercontent\.com/" + REPO + r"/main(/[^\s\"'`)<>\]…]*)")
 MD_LINK = re.compile(r"!?\[(?:[^\[\]]|\[[^\]]*\])*\]\(\s*<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\s*\)")
 HTML_LINK = re.compile(r"""(?:href|src)\s*=\s*["']([^"']+)["']""")
 SCANNED = (".md", ".html", ".py", ".json", ".kt", ".sh", ".txt", ".conf", ".service")
@@ -123,7 +123,7 @@ class Checker:
         self.fails.append(f"{where} : {link} : {why}")
 
     def wiki_page(self, where, link, page, frag):
-        if not self.wiki:
+        if not self.wiki or link.endswith("/"):         # …/wiki/ : exemple d'adresse (documentation), pas une page
             return
         page = urllib.parse.unquote(page).strip("/")
         if page in ("", "Home", "_pages"):
