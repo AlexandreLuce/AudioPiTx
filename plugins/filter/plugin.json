@@ -1,22 +1,26 @@
 {
   "id": "filter",
   "name": "Filtre résonant",
-  "version": "1.1.0",
+  "version": "2.0.0",
   "author": "AudioPiTx",
-  "description": "Ajoute à la console un filtre passe-bas, passe-haut ou passe-bande (12 ou 24 dB par octave), avec fréquence, résonance et gain réglables, appliqué au flux en direct après les égaliseurs, avec trois préréglages. Pilotable par la surface de contrôle MIDI, balayage « DJ » compris. Le traitement est fait par le moteur audio : il est en service tant que ce plugin est activé.",
+  "description": "Ajoute à la console deux filtres résonants en série (passe-bas, passe-haut ou passe-bande, 12 ou 24 dB par octave, fréquence, résonance, gain), chacun avec son bypass et son kill façon isolateur de DJ, et trois préréglages des deux filtres ensemble. Pilotable par la surface MIDI, balayage « DJ » compris. Le traitement est fait par le moteur audio, tant que ce plugin est activé.",
   "exec": ["python3", "main.py"],
   "dsp": ["filter"],
   "api": ["eq"],
   "actions": [
-    {"id": "bypass", "label": "Bypass (marche / arrêt)"},
-    {"id": "type", "label": "Type suivant (bas, haut, bande)"},
-    {"id": "reset", "label": "Réglages par défaut", "confirm": "Remettre le filtre à ses réglages par défaut (passe-bas 1 kHz, 12 dB, résonance 25 %, gain 0 dB, bypass) ?"},
+    {"id": "bypass", "label": "Filtre 1 : bypass"},
+    {"id": "kill", "label": "Filtre 1 : kill"},
+    {"id": "type", "label": "Filtre 1 : type suivant"},
+    {"id": "bypass2", "label": "Filtre 2 : bypass"},
+    {"id": "kill2", "label": "Filtre 2 : kill"},
+    {"id": "type2", "label": "Filtre 2 : type suivant"},
+    {"id": "reset", "label": "Réglages par défaut", "confirm": "Remettre les deux filtres à leurs réglages par défaut (filtre 1 passe-bas 1 kHz, filtre 2 passe-haut 150 Hz, 12 dB, résonance 25 %, gain 0 dB, bypass, sans kill) ?"},
     {"id": "preset1", "label": "Préréglage 1"},
     {"id": "preset2", "label": "Préréglage 2"},
     {"id": "preset3", "label": "Préréglage 3"},
-    {"id": "save1", "label": "Enregistrer dans 1", "confirm": "Remplacer le préréglage 1 par les réglages actuels du filtre ?"},
-    {"id": "save2", "label": "Enregistrer dans 2", "confirm": "Remplacer le préréglage 2 par les réglages actuels du filtre ?"},
-    {"id": "save3", "label": "Enregistrer dans 3", "confirm": "Remplacer le préréglage 3 par les réglages actuels du filtre ?"},
-    {"id": "factory", "label": "Préréglages d'usine", "confirm": "Remettre les trois préréglages d'usine (sourdine, téléphone, coupe-graves) ? Les préréglages enregistrés seront perdus."}
+    {"id": "save1", "label": "Enregistrer dans 1", "confirm": "Remplacer le préréglage 1 par les réglages actuels des deux filtres ?"},
+    {"id": "save2", "label": "Enregistrer dans 2", "confirm": "Remplacer le préréglage 2 par les réglages actuels des deux filtres ?"},
+    {"id": "save3", "label": "Enregistrer dans 3", "confirm": "Remplacer le préréglage 3 par les réglages actuels des deux filtres ?"},
+    {"id": "factory", "label": "Préréglages d'usine", "confirm": "Remettre les trois préréglages d'usine (sourdine, téléphone, fenêtre DJ) ? Les préréglages enregistrés seront perdus."}
   ]
 }
