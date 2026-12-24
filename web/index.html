@@ -37,7 +37,7 @@ button.pill{font:inherit;font-size:13px;cursor:pointer;transition:.2s}button.pil
 .pwr:hover{color:#fca5a5;border-color:rgba(239,68,68,.5);box-shadow:0 0 14px rgba(239,68,68,.25)}
 
 main{max-width:1080px;margin:0 auto;padding:0 16px 32px}
-.tabs{display:flex;gap:6px;margin:22px 0 18px;padding:5px;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow-x:auto}
+.tabs{display:flex;gap:6px;margin:22px 0 18px;padding:5px;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow-x:auto;scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}
 .tabs button{flex:1;min-width:max-content;border:0;background:none;color:var(--muted);font-weight:600;padding:10px 14px;border-radius:10px;cursor:pointer;transition:.2s}
 .tabs button:hover{color:var(--text)}.tabs button.on{background:rgba(255,255,255,.09);color:var(--text)}
 .tab{display:none}.tab.on{display:block;animation:fade .25s}
@@ -189,6 +189,7 @@ input:focus,select:focus{border-color:var(--acc);box-shadow:0 0 0 3px rgba(45,21
 .zi svg{width:17px;height:17px}
 .fnode b{display:block;font-size:13px;line-height:1.25}
 .fnode small{display:block;font:500 11px/1.35 var(--mono);color:var(--muted);white-space:nowrap}
+#fEqN{flex:0 1 auto;min-width:0}#fEq span{display:block;white-space:normal}
 .fnode .dot{margin-left:6px}
 .fnode.off{opacity:.55}.fnode.off b{color:var(--muted)}
 .farrow{position:relative;flex:1 0 24px;min-width:24px;height:2px;margin:0 6px;background:rgba(255,255,255,.2)}
@@ -366,25 +367,61 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
 .pkrow .glv{height:96px;margin-top:2px}
 .band.off .pkrow .glv,.eq.byp .band .glv{opacity:.7}
 .geq.byp .gb .kw{opacity:.45;filter:saturate(.3)}
-/* filtre résonant (plugin) : type, pente, courbe déplaçable et trois boutons */
+/* filtre résonant double (plugin) : courbe commune, un point par filtre, une section de réglages par filtre */
 .flt{--c:#f472b6}
-.flt .eqtools .seg{width:auto;max-width:none}
-.flt .eqtools .seg button{padding:5px 10px}
-.fltrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:center;margin-top:14px}
-#fltsvg{display:block;width:100%;height:auto;background:var(--ink);border:1px solid var(--line);border-radius:14px;touch-action:none;user-select:none;
+#fltsvg{display:block;width:100%;height:auto;margin-top:2px;background:var(--ink);border:1px solid var(--line);border-radius:14px;touch-action:none;user-select:none;
   -webkit-user-select:none;box-shadow:inset 0 2px 10px rgba(0,0,0,.6);cursor:crosshair}
 #fltsvg .gl{stroke:rgba(255,255,255,.055);stroke-width:1}
 #fltsvg .gl.z{stroke:rgba(255,255,255,.2)}
 #fltsvg text{fill:var(--faint);font:11px var(--mono)}
-#fltCurve{fill:none;stroke:var(--c);stroke-width:2.6;filter:drop-shadow(0 0 4px rgba(244,114,182,.55));transition:opacity .3s}
-#fltArea{fill:rgba(244,114,182,.09);transition:opacity .3s}
-#fltDot{fill:var(--c);stroke:var(--ink);stroke-width:2.5}
-.flt.byp #fltCurve,.flt.byp #fltArea,.flt.byp #fltDot{opacity:.25}
-.fltk{display:flex;gap:14px;align-items:flex-start}
-.flt.byp .fltk .kw{opacity:.45;filter:saturate(.3)}
-#fltInfo{margin-top:8px;color:var(--muted);font:500 12px/1.4 var(--mono)}
-#fltInfo.warn{color:#fde047}
-@media(max-width:900px){.fltrow{grid-template-columns:1fr}.fltk{justify-content:center}}
+#fltCurve{fill:none;stroke:#f5f3ff;stroke-width:2.6;filter:drop-shadow(0 0 4px rgba(244,114,182,.5));transition:opacity .3s}
+#fltArea{fill:rgba(244,114,182,.08);transition:opacity .3s}
+#fltsvg .fone{fill:none;stroke-width:1.4;stroke-dasharray:4 4;opacity:.75}
+#fltsvg .fone[data-fc="1"]{stroke:#f472b6}#fltsvg .fone[data-fc="2"]{stroke:#22d3ee}
+.fdot circle{stroke:var(--ink);stroke-width:2.5;cursor:grab}
+.fdot text{fill:var(--ink);font:800 12px system-ui,sans-serif;pointer-events:none}
+.fdot line{stroke-width:1.2;stroke-dasharray:2 3}
+.fdot[data-fd="1"] circle{fill:#f472b6}.fdot[data-fd="1"] line{stroke:#f472b6}
+.fdot[data-fd="2"] circle{fill:#22d3ee}.fdot[data-fd="2"] line{stroke:#22d3ee}
+.fdot.off{opacity:.35}.fdot.kill circle{stroke:var(--bad);stroke-width:3.5}
+.flt.byp #fltCurve,.flt.byp #fltArea{opacity:.25}
+.fltu{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}
+.fu{border:1px solid var(--line);border-top:3px solid var(--fc);border-radius:14px;padding:10px 12px 12px;background:rgba(255,255,255,.015);min-width:0}
+.fuh{display:flex;align-items:center;gap:8px 10px;flex-wrap:wrap}
+.fuh .sw{margin-left:auto;font-size:13px}
+.fuh .seg{width:auto;max-width:none}.fuh .seg button{padding:5px 9px}
+.fun{display:grid;place-items:center;width:24px;height:24px;border-radius:7px;background:var(--fc);color:var(--ink);font:800 13px/1 system-ui,sans-serif;flex:none}
+.fuk{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px}
+.fuk .fkill{width:64px;max-width:none;align-self:stretch;margin:4px 0;letter-spacing:.14em}
+.fu.off .fuk .kw{opacity:.45;filter:saturate(.3)}.fu.off .fkill{opacity:.5}
+#fltInfo{margin-top:8px;color:#fde047;font:500 12px/1.4 var(--mono)}
+@media(max-width:1100px){.fltu{grid-template-columns:1fr}}
+/* sirène dub (plugin) : pad à tenir, maintien, oscillateur et modulation */
+.sir{--c:#fb7185}.sir .hpre{--c:#fb7185}
+.sirlive{margin-left:10px;padding:2px 8px;border-radius:999px;font:700 10px/1.6 var(--mono);letter-spacing:.08em;color:#fff;
+  background:var(--c);box-shadow:0 0 12px rgba(251,113,133,.6);vertical-align:middle}
+.sirrow{display:grid;grid-template-columns:auto minmax(0,1fr);gap:18px;align-items:center}
+.sirplay{display:flex;flex-direction:column;align-items:center;gap:12px}
+.sirpad{width:132px;height:132px;border-radius:50%;border:2px solid rgba(251,113,133,.55);cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none;
+  background:radial-gradient(circle at 50% 35%,#3a1d27,#170c11 70%);color:#fecdd3;font:800 14px/1 system-ui,sans-serif;letter-spacing:.2em;
+  box-shadow:inset 0 2px 12px rgba(0,0,0,.7),0 0 0 6px rgba(251,113,133,.06);transition:background .08s,box-shadow .08s}
+.sirpad:hover{border-color:var(--c)}
+.sirpad[aria-pressed="true"]{background:radial-gradient(circle at 50% 35%,#ffe4e6,#fb7185 55%,#be123c);color:#4c0519;
+  box-shadow:0 0 34px rgba(251,113,133,.75),0 0 0 6px rgba(251,113,133,.18)}
+.sirk{display:flex;flex-direction:column;gap:10px;min-width:0}
+.sirsel{display:flex;align-items:center;gap:10px}
+.sirsel .klab{width:96px;flex:none;letter-spacing:.08em}
+.seg.wav{width:auto;max-width:none}.seg.wav button{padding:4px 10px;display:grid;place-items:center}
+.seg.wav svg{width:24px;height:12px}
+.sirknobs{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start}
+@media(max-width:700px){.sirrow{grid-template-columns:1fr}.sirsel .klab{width:auto}}
+/* bouton « réglages par défaut », le même sur toutes les cartes : deux appuis (le premier arme) */
+.rst{display:inline-grid;place-items:center;width:32px;height:32px;padding:0;border-radius:9px;border:1px solid var(--line);
+  background:rgba(255,255,255,.05);color:var(--muted);cursor:pointer;transition:.15s;flex:none}
+.rst svg{width:16px;height:16px}
+.rst:hover{color:var(--text);background:rgba(255,255,255,.1)}
+.rst.arm{color:#1b1300;background:var(--warn);border-color:var(--warn);box-shadow:0 0 12px rgba(234,179,8,.5);animation:rstarm 1s ease-in-out infinite}
+@keyframes rstarm{50%{box-shadow:0 0 2px rgba(234,179,8,.2)}}
 /* écho et réverbération (plugin) : réponse dans le temps, une section de boutons par effet */
 .fx{--c:#a78bfa}
 .fxlive{margin-left:10px;padding:2px 8px;border-radius:999px;font:600 10px/1.6 var(--mono);letter-spacing:.06em;color:#c4b5fd;
@@ -438,6 +475,22 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
 #fxInfo{margin-top:8px;color:var(--muted);font:500 12px/1.4 var(--mono)}
 #fxInfo.warn{color:#fde047}
 @media(max-width:900px){.fxrow{grid-template-columns:1fr}}
+/* délai analogique (plugin) : répétitions dans le temps, son direct et répétitions selon le mélange */
+.dly{--c:#fbbf24}.dly .hpre{--c:#fbbf24}
+#dlysvg{display:block;width:100%;height:auto;margin-top:14px;background:var(--ink);border:1px solid var(--line);border-radius:14px;
+  box-shadow:inset 0 2px 10px rgba(0,0,0,.6)}
+#dlysvg .gl{stroke:rgba(255,255,255,.055);stroke-width:1}
+#dlysvg .gl.z{stroke:rgba(255,255,255,.2)}
+#dlysvg text{fill:var(--faint);font:11px var(--mono)}
+#dlyTaps line{stroke-width:3;stroke-linecap:round;stroke:#fbbf24;transition:opacity .3s}
+#dlyTaps line.d{stroke:rgba(255,255,255,.35)}#dlyTaps line.h{stroke:#f97316}
+.dly.byp #dlyTaps{opacity:.25}
+.dlyk{display:flex;gap:12px;flex-wrap:wrap;justify-content:space-around;align-items:flex-start;margin-top:14px;transition:opacity .3s,filter .3s}
+.dly.byp .dlyk .kw{opacity:.45;filter:saturate(.3)}
+.dly .eqtools .seg{width:auto;max-width:none}.dly .eqtools .seg button{padding:5px 10px}
+#dlyTap[aria-pressed="true"]{background:var(--c);color:var(--ink)}
+#dlyInfo{margin-top:8px;color:var(--muted);font:500 12px/1.4 var(--mono)}
+#dlyInfo.warn{color:#fde047}
 /* enregistreur (plugin) : une ligne au-dessus des niveaux, tant qu'il est en marche */
 .card.rec{padding:12px 20px}.rec .chead{margin:0;gap:10px 16px}
 .recst{display:flex;align-items:center;gap:8px 16px;flex:1 1 320px;min-width:0}
@@ -531,9 +584,6 @@ details.help>.hint{margin:10px 0 0;padding:12px 14px;border-radius:12px;backgrou
 .zt.soff+.grid{display:none}
 .zt.soff small::after{content:" · Régler ›";color:var(--acc);font-weight:600}
 .zt.soff:hover small::after{text-decoration:underline}
-#fltDot{fill:rgba(244,114,182,.2);stroke:var(--c);stroke-width:2.5;filter:drop-shadow(0 0 5px rgba(244,114,182,.6))}
-#fltGuide{stroke:var(--c);stroke-width:1.4;stroke-dasharray:3 4;opacity:.65}
-.flt.byp #fltGuide{opacity:.2}
 @media(max-width:520px){.tabs{top:4px}.tabs button{gap:6px;font-size:13px}.tabs button svg{width:15px;height:15px}.brand small{max-width:60vw}}
 </style>
 </head>
@@ -596,7 +646,7 @@ details.help>.hint{margin:10px 0 0;padding:12px 14px;border-radius:12px;backgrou
 
     <div class="card dsphint" id="dspHint" hidden>
       <p>Aucun traitement du son dans la console : l'égaliseur paramétrique, l'égaliseur 10 bandes et le filtre résonant
-        sont des plugins, comme l'écho et la réverbération. Ajoutez-les depuis l'onglet <a href="#" data-go="t-plugins">Plugins</a>.</p>
+        sont des plugins, comme la sirène dub, le délai analogique, l'écho et la réverbération. Ajoutez-les depuis l'onglet <a href="#" data-go="t-plugins">Plugins</a>.</p>
     </div>
 
     <div class="card eq" id="eqCard" style="display:none">
@@ -604,7 +654,7 @@ details.help>.hint{margin:10px 0 0;padding:12px 14px;border-radius:12px;backgrou
         <h2>Égaliseur paramétrique<span class="byptag">BYPASS</span></h2>
         <div class="eqtools">
           <div class="hpre" role="group" data-pre="peq" aria-label="Préréglages de l'égaliseur paramétrique"><button type="button" data-preset="1">1</button><button type="button" data-preset="2">2</button><button type="button" data-preset="3">3</button><button type="button" class="prerec" aria-pressed="false" title="Enregistrer : appuyer sur Rec, puis sur le numéro où ranger les réglages en cours (Rec de nouveau, ou Échap : annuler)"><i></i>Rec</button></div>
-          <button class="btn sm" type="button" id="eqFlat" title="Remet les quatre bandes et le gain de sortie à 0 dB, sans kill ni bypass (fréquences, Q et formes conservées)">Remise à zéro</button>
+          <button class="rst" type="button" data-rst="peq" title="Réglages par défaut : quatre bandes et gain de sortie à 0 dB, kills et bypass des bandes retirés ; fréquences, Q, formes et bypass de la carte conservés (deux appuis : le premier arme, le second remet)" aria-label="Réglages par défaut : quatre bandes et gain de sortie à 0 dB, kills et bypass des bandes retirés ; fréquences, Q, formes et bypass de la carte conservés (deux appuis : le premier arme, le second remet)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5"/><path d="M3.5 3.5v5h5"/></svg></button>
           <button class="sw" type="button" role="switch" aria-checked="false" id="bypass"><i></i>Bypass</button>
         </div>
       </div>
@@ -626,7 +676,7 @@ details.help>.hint{margin:10px 0 0;padding:12px 14px;border-radius:12px;backgrou
         <h2>Égaliseur 10 bandes<span class="byptag">BYPASS</span></h2>
         <div class="eqtools">
           <div class="hpre" role="group" data-pre="eq10" aria-label="Préréglages de l'égaliseur 10 bandes"><button type="button" data-preset="1">1</button><button type="button" data-preset="2">2</button><button type="button" data-preset="3">3</button><button type="button" class="prerec" aria-pressed="false" title="Enregistrer : appuyer sur Rec, puis sur le numéro où ranger les réglages en cours (Rec de nouveau, ou Échap : annuler)"><i></i>Rec</button></div>
-          <button class="btn sm" type="button" id="geqFlat" title="Remet les dix bandes à 0 dB">À plat</button>
+          <button class="rst" type="button" data-rst="eq10" title="Réglages par défaut : dix bandes à 0 dB ; bypass conservé (deux appuis : le premier arme, le second remet)" aria-label="Réglages par défaut : dix bandes à 0 dB ; bypass conservé (deux appuis : le premier arme, le second remet)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5"/><path d="M3.5 3.5v5h5"/></svg></button>
           <button class="sw" type="button" role="switch" aria-checked="false" id="geqBypass"><i></i>Bypass</button>
         </div>
       </div>
@@ -637,26 +687,83 @@ details.help>.hint{margin:10px 0 0;padding:12px 14px;border-radius:12px;backgrou
       <div class="chead">
         <h2>Filtre résonant<span class="byptag">BYPASS</span></h2>
         <div class="eqtools">
-          <div class="seg" role="group" aria-label="Type de filtre"><button type="button" data-ftype="0">Passe-bas</button><button type="button" data-ftype="1">Passe-haut</button><button type="button" data-ftype="2">Passe-bande</button></div>
-          <div class="seg" role="group" aria-label="Pente du filtre" title="Pente au-delà de la coupure, par octave"><button type="button" data-fslope="0">12 dB</button><button type="button" data-fslope="1">24 dB</button></div>
-          <div class="hpre" role="group" data-pre="filter" aria-label="Préréglages du filtre résonant"><button type="button" data-preset="1">1</button><button type="button" data-preset="2">2</button><button type="button" data-preset="3">3</button><button type="button" class="prerec" aria-pressed="false" title="Enregistrer : appuyer sur Rec, puis sur le numéro où ranger les réglages en cours (Rec de nouveau, ou Échap : annuler)"><i></i>Rec</button></div>
-          <button class="sw" type="button" role="switch" aria-checked="true" id="fltBypass"><i></i>Bypass</button>
+          <div class="hpre" role="group" data-pre="filter" aria-label="Préréglages des deux filtres"><button type="button" data-preset="1">1</button><button type="button" data-preset="2">2</button><button type="button" data-preset="3">3</button><button type="button" class="prerec" aria-pressed="false" title="Enregistrer : appuyer sur Rec, puis sur le numéro où ranger les réglages en cours (Rec de nouveau, ou Échap : annuler)"><i></i>Rec</button></div>
+          <button class="rst" type="button" data-rst="filter" title="Réglages par défaut : types, pentes, fréquences, résonances et gains des deux filtres, kills relâchés ; bypass conservés (deux appuis : le premier arme, le second remet)" aria-label="Réglages par défaut : types, pentes, fréquences, résonances et gains des deux filtres, kills relâchés ; bypass conservés (deux appuis : le premier arme, le second remet)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5"/><path d="M3.5 3.5v5h5"/></svg></button>
         </div>
       </div>
-      <div class="fltrow">
-        <svg id="fltsvg" viewBox="0 0 640 200" aria-label="Courbe de réponse du filtre : glisser pour régler la fréquence (horizontalement) et la résonance (verticalement)">
-          <g id="fltGrid"></g><path id="fltArea"/><path id="fltCurve"/><line id="fltGuide"/><circle id="fltDot" r="8"/>
-        </svg>
-        <div class="fltk"><div data-k="flt_freq"></div><div data-k="flt_res"></div><div data-k="flt_gain"></div></div>
+      <svg id="fltsvg" viewBox="0 0 640 200" aria-label="Réponse des deux filtres : glisser un point pour régler la fréquence (horizontalement) et la résonance (verticalement) de son filtre">
+        <g id="fltGrid"></g><path id="fltArea"/><path class="fone" data-fc="1"/><path class="fone" data-fc="2"/><path id="fltCurve"/>
+        <g class="fdot" data-fd="1"><line/><circle r="11"/><text dominant-baseline="central" text-anchor="middle">1</text></g>
+        <g class="fdot" data-fd="2"><line/><circle r="11"/><text dominant-baseline="central" text-anchor="middle">2</text></g>
+      </svg>
+      <div class="fltu">
+        <section class="fu" data-fu="1" style="--fc:#f472b6">
+          <div class="fuh"><b class="fun">1</b>
+            <div class="seg" role="group" aria-label="Type du filtre 1"><button type="button" data-ftype="0" title="Passe-bas : garde les graves">Bas</button><button type="button" data-ftype="1" title="Passe-haut : garde les aigus">Haut</button><button type="button" data-ftype="2" title="Passe-bande : garde une bande autour de la fréquence">Bande</button></div>
+            <div class="seg sl" role="group" aria-label="Pente du filtre 1" title="Pente au-delà de la coupure, par octave"><button type="button" data-fslope="0">12 dB</button><button type="button" data-fslope="1">24 dB</button></div>
+            <button class="sw" type="button" role="switch" aria-checked="true" data-fbyp="1" title="Filtre 1 hors du son (réglages conservés)"><i></i>Bypass</button>
+          </div>
+          <div class="fuk"><div data-k="flt_freq"></div><div data-k="flt_res"></div><div data-k="flt_gain"></div>
+            <button class="kill fkill" type="button" data-fkill="1" aria-pressed="false" title="Kill : retire la bande que le filtre 1 laisse passer (passe-bas → graves coupées, passe-haut → aigus coupés, passe-bande → bande coupée). Appui bref : enclenché jusqu'au prochain appui ; appui long : le temps de l'appui">Kill</button></div>
+        </section>
+        <section class="fu" data-fu="2" style="--fc:#22d3ee">
+          <div class="fuh"><b class="fun">2</b>
+            <div class="seg" role="group" aria-label="Type du filtre 2"><button type="button" data-ftype="0" title="Passe-bas : garde les graves">Bas</button><button type="button" data-ftype="1" title="Passe-haut : garde les aigus">Haut</button><button type="button" data-ftype="2" title="Passe-bande : garde une bande autour de la fréquence">Bande</button></div>
+            <div class="seg sl" role="group" aria-label="Pente du filtre 2" title="Pente au-delà de la coupure, par octave"><button type="button" data-fslope="0">12 dB</button><button type="button" data-fslope="1">24 dB</button></div>
+            <button class="sw" type="button" role="switch" aria-checked="true" data-fbyp="2" title="Filtre 2 hors du son (réglages conservés)"><i></i>Bypass</button>
+          </div>
+          <div class="fuk"><div data-k="flt2_freq"></div><div data-k="flt2_res"></div><div data-k="flt2_gain"></div>
+            <button class="kill fkill" type="button" data-fkill="2" aria-pressed="false" title="Kill : retire la bande que le filtre 2 laisse passer (passe-bas → graves coupées, passe-haut → aigus coupés, passe-bande → bande coupée). Appui bref : enclenché jusqu'au prochain appui ; appui long : le temps de l'appui">Kill</button></div>
+        </section>
       </div>
-      <div id="fltInfo"></div>
+      <div id="fltInfo" hidden></div>
+    </div>
+
+    <div class="card eq sir" id="sirCard" style="display:none">
+      <div class="chead">
+        <h2>Sirène dub<span class="sirlive" id="sirLive" hidden>SONNE</span></h2>
+        <div class="eqtools">
+          <div class="hpre" role="group" data-pre="siren" aria-label="Préréglages de la sirène"><button type="button" data-preset="1">1</button><button type="button" data-preset="2">2</button><button type="button" data-preset="3">3</button><button type="button" class="prerec" aria-pressed="false" title="Enregistrer : appuyer sur Rec, puis sur le numéro où ranger les réglages en cours (Rec de nouveau, ou Échap : annuler)"><i></i>Rec</button></div>
+          <button class="rst" type="button" data-rst="siren" title="Réglages par défaut : carré 600 Hz, modulation triangle 4 Hz ± 5 demi-tons, glissé −12, attaque 5 ms, relâchement 600 ms, tonalité 6 kHz, −18 dBFS (deux appuis : le premier arme, le second remet)" aria-label="Réglages par défaut : carré 600 Hz, modulation triangle 4 Hz ± 5 demi-tons, glissé −12, attaque 5 ms, relâchement 600 ms, tonalité 6 kHz, −18 dBFS (deux appuis : le premier arme, le second remet)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5"/><path d="M3.5 3.5v5h5"/></svg></button>
+        </div>
+      </div>
+      <div class="sirrow">
+        <div class="sirplay">
+          <button class="sirpad" type="button" id="sirPad" aria-pressed="false" title="Tenir pour faire sonner la sirène (clavier : Espace) ; relâcher : elle glisse et s'éteint">SIRÈNE</button>
+          <button class="sw go" type="button" role="switch" aria-checked="false" id="sirHold" title="Sirène maintenue jusqu'au prochain appui (10 min au plus)"><i></i>Maintenir</button>
+        </div>
+        <div class="sirk">
+          <div class="sirsel"><span class="klab">OSCILLATEUR</span><div class="seg wav" role="group" aria-label="Forme de l'oscillateur"><button type="button" data-swave="0" title="Sinus" aria-label="Sinus"><svg viewBox="0 0 24 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 6c2.5-6 5-6 7.5 0s5 6 7.5 0 5-6 7.5 0"/></svg></button><button type="button" data-swave="1" title="Triangle" aria-label="Triangle"><svg viewBox="0 0 24 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 9 6.5 2l5.5 7 5.5-7 5.5 7"/></svg></button><button type="button" data-swave="2" title="Carré" aria-label="Carré"><svg viewBox="0 0 24 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 9V3h6v6h6V3h6v6h4"/></svg></button><button type="button" data-swave="3" title="Dent de scie" aria-label="Dent de scie"><svg viewBox="0 0 24 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 9 9 3v6l8-6v6l6-4.5"/></svg></button></div></div>
+          <div class="sirknobs"><div data-k="sir_pitch"></div><div data-k="sir_level"></div><div data-k="sir_tone"></div></div>
+          <div class="sirsel"><span class="klab">MODULATION</span><div class="seg wav" role="group" aria-label="Forme de la modulation"><button type="button" data-slfo="0" title="Modulation : Sinus" aria-label="Modulation : Sinus"><svg viewBox="0 0 24 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 6c2.5-6 5-6 7.5 0s5 6 7.5 0 5-6 7.5 0"/></svg></button><button type="button" data-slfo="1" title="Modulation : Triangle" aria-label="Modulation : Triangle"><svg viewBox="0 0 24 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 9 6.5 2l5.5 7 5.5-7 5.5 7"/></svg></button><button type="button" data-slfo="2" title="Modulation : Carré (deux notes)" aria-label="Modulation : Carré (deux notes)"><svg viewBox="0 0 24 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 9V3h6v6h6V3h6v6h4"/></svg></button><button type="button" data-slfo="3" title="Modulation : Rampe montante" aria-label="Modulation : Rampe montante"><svg viewBox="0 0 24 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 9 9 3v6l8-6v6l6-4.5"/></svg></button><button type="button" data-slfo="4" title="Modulation : Rampe descendante" aria-label="Modulation : Rampe descendante"><svg viewBox="0 0 24 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 3l8 6V3l8 6V3l6 4.5"/></svg></button></div></div>
+          <div class="sirknobs"><div data-k="sir_rate"></div><div data-k="sir_depth"></div><div data-k="sir_attack"></div><div data-k="sir_release"></div><div data-k="sir_sweep"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card eq dly" id="dlyCard" style="display:none">
+      <div class="chead">
+        <h2>Délai analogique<span class="byptag">BYPASS</span><span class="fxlive" id="dlyLive" hidden title="Le bypass coupe l'envoi : les répétitions déjà là s'éteignent d'elles-mêmes">TRAÎNE</span></h2>
+        <div class="eqtools">
+          <div class="seg" role="group" aria-label="Type de délai" title="Bande : pleurage et saturation douce de la bande. BBD : puce à transfert de charges, répétitions plus sombres (d'autant plus que le temps est long), modulation façon chorus"><button type="button" data-dmode="0">Bande</button><button type="button" data-dmode="1">BBD</button></div>
+          <button class="btn sm" type="button" id="dlyTap" aria-pressed="false" title="Taper au rythme de la musique (deux fois ou plus) : le temps du délai suit">Tap</button>
+          <div class="hpre" role="group" data-pre="delay" aria-label="Préréglages du délai analogique"><button type="button" data-preset="1">1</button><button type="button" data-preset="2">2</button><button type="button" data-preset="3">3</button><button type="button" class="prerec" aria-pressed="false" title="Enregistrer : appuyer sur Rec, puis sur le numéro où ranger les réglages en cours (Rec de nouveau, ou Échap : annuler)"><i></i>Rec</button></div>
+          <button class="rst" type="button" data-rst="delay" title="Réglages par défaut : bande, 350 ms, répétitions 35 %, mélange 30 %, tonalité, coupe-bas, saturation et modulation ; bypass conservé (deux appuis : le premier arme, le second remet)" aria-label="Réglages par défaut : bande, 350 ms, répétitions 35 %, mélange 30 %, tonalité, coupe-bas, saturation et modulation ; bypass conservé (deux appuis : le premier arme, le second remet)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5"/><path d="M3.5 3.5v5h5"/></svg></button>
+          <button class="sw" type="button" role="switch" aria-checked="true" id="dlyBypass"><i></i>Bypass</button>
+        </div>
+      </div>
+      <svg id="dlysvg" viewBox="0 0 640 150" aria-label="Répétitions dans le temps : son direct puis répétitions, selon le mélange et les répétitions">
+        <g id="dlyGrid"></g><g id="dlyTaps"></g>
+      </svg>
+      <div class="dlyk"><div data-k="dly_mix"></div><div data-k="dly_time"></div><div data-k="dly_fb"></div><div data-k="dly_tone"></div><div data-k="dly_low"></div><div data-k="dly_drive"></div><div data-k="dly_mod"></div></div>
+      <div id="dlyInfo"></div>
     </div>
 
     <div class="card eq fx" id="fxCard" style="display:none">
       <div class="chead">
         <h2>Écho et réverbération<span class="byptag">BYPASS</span><span class="fxlive" id="fxLive" hidden title="Le bypass coupe les envois : les répétitions et la traîne déjà là s'éteignent d'elles-mêmes">TRAÎNE</span></h2>
         <div class="eqtools">
-          <button class="btn sm" type="button" id="fxReset" title="Remet l'écho et la réverbération à leurs réglages par défaut (bypass conservé)">Par défaut</button>
+          <button class="rst" type="button" data-rst="echo" title="Réglages par défaut : écho et réverbération ; bypass conservé (deux appuis : le premier arme, le second remet)" aria-label="Réglages par défaut : écho et réverbération ; bypass conservé (deux appuis : le premier arme, le second remet)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5"/><path d="M3.5 3.5v5h5"/></svg></button>
           <button class="sw" type="button" role="switch" aria-checked="true" id="fxBypass"><i></i>Bypass</button>
         </div>
       </div>
@@ -771,7 +878,7 @@ details.help>.hint{margin:10px 0 0;padding:12px 14px;border-radius:12px;backgrou
     <nav class="flow" aria-label="Chaîne audio : cliquer pour aller aux réglages">
       <button class="fnode" type="button" data-go="zSrc" style="--z:var(--zsrc)"><span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3 12h1M7 8v8M11 4v16M15 7v10M19 10v4"/></svg></span><span><b>Entrée ligne</b><small id="fSrc">—</small></span></button>
       <span class="farrow"></span>
-      <button class="fnode" type="button" data-go="eq" id="fEqN"><span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 21v-6M5 11V3M12 21v-8M12 9V3M19 21v-4M19 13V3M2 15h6M9 9h6M16 17h6"/></svg></span><span><b>Égaliseur</b><small id="fEq">—</small></span></button>
+      <button class="fnode" type="button" data-go="eq" id="fEqN"><span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 21v-6M5 11V3M12 21v-8M12 9V3M19 21v-4M19 13V3M2 15h6M9 9h6M16 17h6"/></svg></span><span><b>Traitements</b><small id="fEq">—</small></span></button>
       <span class="farrow"></span>
       <div class="fsplit">
         <button class="fnode" type="button" data-go="zVban" id="fVbN" style="--z:var(--zvb)"><span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19.1 4.9a10 10 0 0 1 0 14.2M4.9 19.1a10 10 0 0 1 0-14.2"/></svg></span><span><b>VBAN</b><small id="fVb">—</small></span><i class="dot"></i></button>
@@ -1000,6 +1107,7 @@ details.help>.hint{margin:10px 0 0;padding:12px 14px;border-radius:12px;backgrou
         <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8.8a15 15 0 0 1 20 0"/><path d="M5 12.6a10 10 0 0 1 14 0"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><circle cx="12" cy="20" r=".9" fill="currentColor"/></svg></span>
         <div class="ztit"><h2><em>Wi-Fi</em></h2><p>Réseaux, connexion et point d'accès de secours</p></div>
         <span class="b bmut" id="zWfB">—</span>
+        <button class="sw go" type="button" role="switch" aria-checked="true" id="wfEn" title="Allumer ou couper le Wi-Fi du Pi (s'il est sa seule connexion : coupé pour un temps seulement, il revient seul)"><i></i><span>Marche</span></button>
         <button class="zfold" type="button" aria-expanded="true" title="Réduire ou déplier"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
       </div>
       <div class="zbody">
@@ -1237,8 +1345,8 @@ document.addEventListener("click", e => {                  // clic sur l'en-têt
 /* ---------- Console : cartes déplaçables (poignée dans la marge gauche, ou flèches haut et bas sur elle), cartes
    des traitements du son repliables (clic sur le titre) ; ordre et cartes repliées retenus dans ce navigateur ---------- */
 const CON = $("#t-console"), CON_KEY = "audiopitx-console";
-const CON_IDS = ["recCard", "lvCard", "eqCard", "geqCard", "fltCard", "fxCard"];   // ordre par défaut
-const CON_FOLD = ["eqCard", "geqCard", "fltCard", "fxCard"];                      // plus hautes que l'enregistreur
+const CON_IDS = ["recCard", "lvCard", "eqCard", "geqCard", "fltCard", "sirCard", "dlyCard", "fxCard"];   // ordre par défaut
+const CON_FOLD = ["eqCard", "geqCard", "fltCard", "sirCard", "dlyCard", "fxCard"];                   // plus hautes que l'enregistreur
 const CON_ST = {order: [], folded: []};
 try {
   const j = JSON.parse(localStorage.getItem(CON_KEY) || "{}");
@@ -1408,6 +1516,8 @@ function onLevel(d) {
     $("#lvlInfo").textContent = `crête · RMS en dBFS · ${(LV.rate / 1000).toLocaleString("fr-FR")} kHz`;
     if (LV.rate !== FS) { FS = LV.rate; drawCurve(); if (EQ.flt_on) drawFlt(); }
     fxLive();
+    dlyLive();
+    sirLive();
     syncEq(LV.eq);
   }
   bpRender();
@@ -1425,6 +1535,8 @@ function bpRender() {
   if (EQ.eq_on && !EQ.bypass) why.push("égaliseur paramétrique en service");
   if (geqOn()) why.push("égaliseur 10 bandes en service");
   if (fltOn()) why.push("filtre résonant en service");
+  if (dlyOn()) why.push("délai analogique en service");
+  else if (dlyTrail()) why.push("répétitions du délai en cours");
   if (fxOn()) why.push("écho ou réverbération en service");
   else if (fxTrail()) why.push("traîne de l'écho ou de la réverbération en cours");
   el.title = on
@@ -1485,14 +1597,23 @@ const GEQ_COL = ["#fbbf24", "#f59e0b", "#a3e635", "#4ade80", "#2dd4bf", "#22d3ee
 EQDEF.geq_on = 0;                           // plugin « Égaliseur 10 bandes » activé (jamais envoyé par la page)
 EQDEF.geq_bypass = 0;
 GEQ.forEach((f, i) => EQDEF[`geq_${i + 1}`] = 0);
-Object.assign(EQDEF, {flt_on: 0, flt_bypass: 1, flt_type: 0, flt_slope: 0, flt_freq: 1000, flt_res: 25, flt_gain: 0});   // filtre résonant (plugin)
+Object.assign(EQDEF, {flt_on: 0, flt_bypass: 1, flt_type: 0, flt_slope: 0, flt_freq: 1000, flt_res: 25, flt_gain: 0, flt_kill: 0,
+  flt2_bypass: 1, flt2_type: 1, flt2_slope: 0, flt2_freq: 150, flt2_res: 25, flt2_gain: 0, flt2_kill: 0});   // filtre résonant double (plugin)
 Object.assign(EQDEF, {fx_on: 0, fx_bypass: 1, echo_level: 20, echo_time: 350, echo_fb: 30, echo_tone: 6000, echo_ping: 0,
   rev_level: 25, rev_size: 60, rev_time: 2, rev_damp: 40, rev_pre: 20});       // écho et réverbération (plugin)
-const isFlag = k => ["eq_on", "bypass", "geq_bypass", "geq_on", "flt_on", "flt_bypass", "flt_slope", "fx_on", "fx_bypass", "echo_ping"].includes(k)
+Object.assign(EQDEF, {dly_on: 0, dly_bypass: 1, dly_mode: 0, dly_time: 350, dly_fb: 35, dly_mix: 30, dly_tone: 4500,
+  dly_low: 80, dly_drive: 20, dly_mod: 20});                                   // délai analogique (plugin)
+Object.assign(EQDEF, {sir_on: 0, sir_wave: 2, sir_pitch: 600, sir_lfo: 1, sir_rate: 4, sir_depth: 5, sir_sweep: -12,
+  sir_attack: 5, sir_release: 600, sir_tone: 6000, sir_level: -18});           // sirène dub (plugin)
+const isFlag = k => ["eq_on", "bypass", "geq_bypass", "geq_on", "flt_on", "flt_bypass", "flt_slope", "flt2_bypass", "flt2_slope", "fx_on", "fx_bypass",
+  "echo_ping", "dly_on", "dly_bypass", "sir_on"].includes(k)
   || /_(kill|byp|shelf)$/.test(k);
-const fltOn = () => !!EQ.flt_on && !EQ.flt_bypass;            // le filtre agit sur le son
+const FU = [{n: 1, p: "flt_"}, {n: 2, p: "flt2_"}];           // les deux filtres résonants
+const fltOn = () => !!EQ.flt_on && (!EQ.flt_bypass || !EQ.flt2_bypass);   // un filtre agit sur le son
 const fxOn = () => !!EQ.fx_on && !EQ.fx_bypass && (EQ.echo_level > 0 || EQ.rev_level > 0);   // un effet reçoit du son
 const fxTrail = () => !!EQ.fx_on && !!LV && Array.isArray(LV.fx) && !!(LV.fx[0] || LV.fx[1]);   // moteur 2.3 : effet en calcul
+const dlyOn = () => !!EQ.dly_on && !EQ.dly_bypass && EQ.dly_mix > 0;     // le délai agit sur le son
+const dlyTrail = () => !!EQ.dly_on && !!LV && !!LV.dly;                       // moteur 2.6 : délai en calcul
 const geqOn = () => !!EQ.geq_on && !EQ.geq_bypass && GEQ.some((f, i) => EQ[`geq_${i + 1}`]);   // agit réellement sur le son
 let EQ = {...EQDEF}, FS = 96000, eqTouched = -1e9, dragging = false;
 
@@ -1698,7 +1819,6 @@ BANDS.forEach(b => PLV.push(mkLv($(`#band-${b.i} .glv`))));
     GLV.push(mkLv(el));
   });
   $("#geqBypass").onclick = () => eqChange({geq_bypass: EQ.geq_bypass ? 0 : 1});
-  $("#geqFlat").onclick = () => { const z = {}; GEQ.forEach((f, i) => z[`geq_${i + 1}`] = 0); eqChange(z); };
 })();
 /* ---------- Filtre résonant : mêmes formules que audiopitx-engine (réponse d'un filtre à variables d'état
  * trapézoïdal = celle des filtres du « Audio EQ Cookbook ») ---------- */
@@ -1712,13 +1832,22 @@ function fltCoef(type, fs, f, q) {
   const b = type === 0 ? [(1 - c) / 2, 1 - c, (1 - c) / 2] : type === 1 ? [(1 + c) / 2, -(1 + c), (1 + c) / 2] : [al, 0, -al];
   return [b[0] / a0, b[1] / a0, b[2] / a0, -2 * c / a0, (1 - al) / a0];
 }
-function fltDb(f) {                                   // réponse du filtre réglé à la fréquence f (dB, gain compris)
-  const w = 2 * Math.PI * Math.min(f, FS * 0.499) / FS;
-  return fltQ(EQ.flt_type, EQ.flt_slope, EQ.flt_res).reduce((s, q) => s + magDb(fltCoef(EQ.flt_type, FS, EQ.flt_freq, q), w), 0) + EQ.flt_gain;
+function fuDb(u, f) {                                 // réponse d'un filtre à la fréquence f (dB, gain et kill compris)
+  const p = u.p, t = EQ[p + "type"], sl = EQ[p + "slope"], fc = EQ[p + "freq"], w = 2 * Math.PI * Math.min(f, FS * 0.499) / FS;
+  if (EQ[p + "bypass"]) return 0;
+  if (!EQ[p + "kill"]) return fltQ(t, sl, EQ[p + "res"]).reduce((s, q) => s + magDb(fltCoef(t, FS, fc, q), w), 0) + EQ[p + "gain"];
+  if (t === 2) {                                      // kill du passe-bande : réjecteur de même largeur
+    const q = fltQ(2, 0, EQ[p + "res"])[0], ww = 2 * Math.PI * Math.min(fc, FS * 0.45) / FS, c = Math.cos(ww), a0 = 1 + Math.sin(ww) / (2 * q);
+    return magDb([1 / a0, -2 * c / a0, 1 / a0, -2 * c / a0, (1 - Math.sin(ww) / (2 * q)) / a0], w) + EQ[p + "gain"];
+  }
+  const kt = t === 0 ? 1 : 0;                         // passe-bas -> passe-haut, et l'inverse (Butterworth)
+  return fltQ(kt, sl, 0).reduce((s, q) => s + magDb(fltCoef(kt, FS, fc, q), w), 0) + EQ[p + "gain"];
 }
+const fltDb = f => fuDb(FU[0], f) + fuDb(FU[1], f);
 const FW = 640, FH = 200, FDB0 = -36, FDB1 = 24;
 const ffx = f => PL + Math.log(f / FMIN) / Math.log(FMAX / FMIN) * (FW - PL - PR);
 const ffy = db => PT + (FDB1 - clamp(db, FDB0, FDB1)) / (FDB1 - FDB0) * (FH - PT - PB);
+const fdy = r => FH - PB - r / 100 * (FH - PT - PB);  // résonance -> hauteur du point
 (function buildFlt() {
   let g = "";
   for (const f of [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000]) {
@@ -1730,57 +1859,98 @@ const ffy = db => PT + (FDB1 - clamp(db, FDB0, FDB1)) / (FDB1 - FDB0) * (FH - PT
     g += `<line class="gl${d ? "" : " z"}" x1="${PL}" x2="${FW - PR}" y1="${y}" y2="${y}"/><text x="${PL - 6}" y="${y}" text-anchor="end" dominant-baseline="central">${d > 0 ? "+" + d : d}</text>`;
   }
   $("#fltGrid").innerHTML = g;
-  const box = $("#fltCard");
-  const mk = (key, o) => KN[key] = Knob($(`[data-k="${key}"]`, box), {...o, def: EQDEF[key], change: v => eqChange({[key]: v})});
-  mk("flt_freq", {label: "Fréquence", aria: "Fréquence du filtre", min: 20, max: 20000, log: true, snap: snapHz, fmt: fmtHz});
-  mk("flt_res", {label: "Résonance", aria: "Résonance du filtre", min: 0, max: 100, step: 1, small: true, fmt: v => [String(Math.round(v)), "%"]});
-  mk("flt_gain", {label: "Gain", aria: "Gain du filtre", min: -24, max: 12, step: 0.5, bip: true, small: true, fmt: fmtDb});
-  $("#fltBypass").onclick = () => eqChange({flt_bypass: EQ.flt_bypass ? 0 : 1});
-  for (const el of $$("[data-ftype]", box)) el.onclick = () => eqChange({flt_type: +el.dataset.ftype});
-  for (const el of $$("[data-fslope]", box)) el.onclick = () => eqChange({flt_slope: +el.dataset.fslope});
-  // glisser sur la courbe : fréquence à l'horizontale, résonance à la verticale (haut = 100 %)
+  for (const u of FU) {
+    const box = $(`.fu[data-fu="${u.n}"]`), p = u.p;
+    const mk = (key, o) => KN[key] = Knob($(`[data-k="${key}"]`, box), {...o, def: EQDEF[key], change: v => eqChange({[key]: v})});
+    mk(p + "freq", {label: "Fréquence", aria: `Fréquence du filtre ${u.n}`, min: 20, max: 20000, log: true, snap: snapHz, fmt: fmtHz});
+    mk(p + "res", {label: "Résonance", aria: `Résonance du filtre ${u.n}`, min: 0, max: 100, step: 1, small: true, fmt: v => [String(Math.round(v)), "%"]});
+    mk(p + "gain", {label: "Gain", aria: `Gain du filtre ${u.n}`, min: -24, max: 12, step: 0.5, bip: true, small: true, fmt: fmtDb});
+    $("[data-fbyp]", box).onclick = () => eqChange({[p + "bypass"]: EQ[p + "bypass"] ? 0 : 1});
+    for (const el of $$("[data-ftype]", box)) el.onclick = () => eqChange({[p + "type"]: +el.dataset.ftype});
+    for (const el of $$("[data-fslope]", box)) el.onclick = () => eqChange({[p + "slope"]: +el.dataset.fslope});
+    momentary($("[data-fkill]", box), p + "kill");
+  }
+  // glisser un point : fréquence à l'horizontale, résonance à la verticale (haut = 100 %) ; appui hors des points :
+  // le plus proche vient se placer sous le doigt
   const svg = $("#fltsvg");
-  const at = e => { const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; return p.matrixTransform(svg.getScreenCTM().inverse()); };
+  const at = e => { const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; return pt.matrixTransform(svg.getScreenCTM().inverse()); };
+  let cur = null;
   const set = e => {
-    const p = at(e), f = snapHz(clamp(FMIN * Math.pow(FMAX / FMIN, (p.x - PL) / (FW - PL - PR)), 20, 20000));
-    const r = Math.round(clamp((FH - PB - p.y) / (FH - PT - PB) * 100, 0, 100));
-    if (f !== EQ.flt_freq || r !== EQ.flt_res) eqChange({flt_freq: f, flt_res: r});
+    const pt = at(e), p = cur.p, f = snapHz(clamp(FMIN * Math.pow(FMAX / FMIN, (pt.x - PL) / (FW - PL - PR)), 20, 20000));
+    const r = Math.round(clamp((FH - PB - pt.y) / (FH - PT - PB) * 100, 0, 100));
+    if (f !== EQ[p + "freq"] || r !== EQ[p + "res"]) eqChange({[p + "freq"]: f, [p + "res"]: r});
   };
-  svg.addEventListener("pointerdown", e => { svg.setPointerCapture(e.pointerId); dragging = true; e.preventDefault(); set(e); });
-  svg.addEventListener("pointermove", e => { if (svg.hasPointerCapture(e.pointerId)) set(e); });
-  const end = () => { dragging = false; };
+  svg.addEventListener("pointerdown", e => {
+    const pt = at(e), d = u => Math.hypot(ffx(Math.min(EQ[u.p + "freq"], FS * 0.45)) - pt.x, fdy(EQ[u.p + "res"]) - pt.y)
+      + (EQ[u.p + "bypass"] ? 40 : 0);                // à distance égale, le filtre en service
+    cur = d(FU[0]) <= d(FU[1]) ? FU[0] : FU[1];
+    svg.setPointerCapture(e.pointerId); dragging = true; e.preventDefault(); set(e);
+  });
+  svg.addEventListener("pointermove", e => { if (cur && svg.hasPointerCapture(e.pointerId)) set(e); });
+  const end = () => { dragging = false; cur = null; };
   svg.addEventListener("pointerup", end);
   svg.addEventListener("pointercancel", end);
 })();
+// Interrupteur de direct (kill) : appui bref = enclenché jusqu'au prochain appui ; appui long (≥ 0,3 s) = le temps de
+// l'appui seulement
+function momentary(btn, key) {
+  let t0 = 0, was = 0;
+  btn.addEventListener("pointerdown", e => {
+    if (e.button) return;
+    btn.setPointerCapture(e.pointerId);
+    t0 = performance.now(); was = EQ[key] ? 1 : 0;
+    if (!was) eqChange({[key]: 1});
+    e.preventDefault();
+  });
+  const up = () => {
+    if (!t0) return;
+    const long = performance.now() - t0 >= 300;
+    t0 = 0;
+    if (was || long) eqChange({[key]: 0});           // relâché : appui long, ou appui sur un kill déjà enclenché
+  };
+  btn.addEventListener("pointerup", up);
+  btn.addEventListener("pointercancel", up);
+  btn.addEventListener("keydown", e => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); eqChange({[key]: EQ[key] ? 0 : 1}); } });
+}
 function drawFlt() {
-  const N = 200, pts = [];
+  const N = 200, pts = [], one = [[], []];
   let peak = -99;
   for (let i = 0; i <= N; i++) {
-    const f = FMIN * Math.pow(FMAX / FMIN, i / N), d = fltDb(f);
-    peak = Math.max(peak, d);
-    pts.push(ffx(f).toFixed(1) + " " + ffy(d).toFixed(1));
+    const f = FMIN * Math.pow(FMAX / FMIN, i / N), a = fuDb(FU[0], f), b = fuDb(FU[1], f), x = ffx(f).toFixed(1);
+    peak = Math.max(peak, a + b);
+    pts.push(x + " " + ffy(a + b).toFixed(1));
+    one[0].push(x + " " + ffy(a).toFixed(1)); one[1].push(x + " " + ffy(b).toFixed(1));
   }
   $("#fltCurve").setAttribute("d", "M" + pts.join("L"));
   $("#fltArea").setAttribute("d", `M${PL} ${ffy(FDB0)}L${pts.join("L")}L${FW - PR} ${ffy(FDB0)}Z`);
-  const dot = $("#fltDot"), f = Math.min(EQ.flt_freq, FS * 0.45);
-  dot.setAttribute("cx", ffx(f).toFixed(1));
-  dot.setAttribute("cy", (FH - PB - EQ.flt_res / 100 * (FH - PT - PB)).toFixed(1));
-  // poignée (fréquence, résonance) reliée à la courbe à sa fréquence
-  const gx = dot.getAttribute("cx"), guide = $("#fltGuide");
-  for (const [k, v] of [["x1", gx], ["x2", gx], ["y1", ffy(fltDb(f)).toFixed(1)], ["y2", dot.getAttribute("cy")]]) guide.setAttribute(k, v);
-  const info = $("#fltInfo"), max = peak;
-  const q = fltQ(EQ.flt_type, EQ.flt_slope, EQ.flt_res);
-  info.textContent = `${FLT_T[EQ.flt_type]} ${fmtHz(EQ.flt_freq).join(" ")}, ${EQ.flt_slope ? 24 : 12} dB par octave, Q ${q[q.length - 1].toLocaleString("fr-FR", {maximumFractionDigits: 2})}`
-    + ` · gain maximal ${max > 0 ? "+" : ""}${nf(max, 1)} dB` + (max > 6 ? " : baisser le gain si la sortie sature" : "");
-  info.classList.toggle("warn", max > 6);
+  const both = !EQ.flt_bypass && !EQ.flt2_bypass;     // courbe de chaque filtre : seulement s'ils agissent tous les deux
+  FU.forEach((u, i) => {
+    const c = $(`#fltsvg [data-fc="${u.n}"]`);
+    c.setAttribute("d", both ? "M" + one[i].join("L") : "");
+    const g = $(`#fltsvg [data-fd="${u.n}"]`), f = Math.min(EQ[u.p + "freq"], FS * 0.45), x = ffx(f).toFixed(1), y = fdy(EQ[u.p + "res"]).toFixed(1);
+    $("circle", g).setAttribute("cx", x); $("circle", g).setAttribute("cy", y);
+    $("text", g).setAttribute("x", x); $("text", g).setAttribute("y", y);
+    const l = $("line", g), yc = ffy(fuDb(u, f) + fuDb(FU[1 - i], f)).toFixed(1);
+    for (const [k, v] of [["x1", x], ["x2", x], ["y1", yc], ["y2", y]]) l.setAttribute(k, v);
+    g.classList.toggle("off", !!EQ[u.p + "bypass"]);
+    g.classList.toggle("kill", !!EQ[u.p + "kill"] && !EQ[u.p + "bypass"]);
+  });
+  const info = $("#fltInfo");                         // seulement l'alerte utile en direct
+  info.hidden = !(peak > 6 && fltOn());
+  info.textContent = `Gain maximal ${peak > 0 ? "+" : ""}${nf(peak, 1)} dB : baisser le gain si la sortie sature`;
 }
 function renderFlt() {
   const c = $("#fltCard");
   c.style.display = EQ.flt_on ? "" : "none";
-  c.classList.toggle("byp", !!EQ.flt_bypass);
-  $("#fltBypass").setAttribute("aria-checked", !!EQ.flt_bypass);
-  for (const b of $$("[data-ftype]", c)) b.setAttribute("aria-pressed", +b.dataset.ftype === EQ.flt_type);
-  for (const b of $$("[data-fslope]", c)) b.setAttribute("aria-pressed", +b.dataset.fslope === (EQ.flt_slope ? 1 : 0));
+  c.classList.toggle("byp", !!EQ.flt_bypass && !!EQ.flt2_bypass);
+  for (const u of FU) {
+    const box = $(`.fu[data-fu="${u.n}"]`), p = u.p;
+    box.classList.toggle("off", !!EQ[p + "bypass"]);
+    $("[data-fbyp]", box).setAttribute("aria-checked", !!EQ[p + "bypass"]);
+    $("[data-fkill]", box).setAttribute("aria-pressed", !!EQ[p + "kill"]);
+    for (const b of $$("[data-ftype]", box)) b.setAttribute("aria-pressed", +b.dataset.ftype === EQ[p + "type"]);
+    for (const b of $$("[data-fslope]", box)) b.setAttribute("aria-pressed", +b.dataset.fslope === (EQ[p + "slope"] ? 1 : 0));
+  }
   if (EQ.flt_on) drawFlt();
 }
 
@@ -1815,7 +1985,6 @@ let fxSpan = 0;
   mk("rev_damp", {label: "Amortis.", aria: "Amortissement des aigus", min: 0, max: 100, step: 1, small: true, fmt: fmtPct});
   mk("rev_pre", {label: "Pré-délai", aria: "Pré-délai de la réverbération", min: 0, max: 250, step: 1, small: true, fmt: v => [String(Math.round(v)), "ms"]});
   $("#fxBypass").onclick = () => eqChange({fx_bypass: EQ.fx_bypass ? 0 : 1});
-  $("#fxReset").onclick = () => { const z = {}; for (const k in EQDEF) if (/^(echo|rev)_/.test(k)) z[k] = EQDEF[k]; eqChange(z); };
   for (const el of $$("[data-eping]", box)) el.onclick = () => eqChange({echo_ping: +el.dataset.eping});
   let taps = [];                                         // tap tempo : moyenne des derniers intervalles
   $("#fxTap").onclick = () => {
@@ -1871,11 +2040,11 @@ function drawFx() {
     $("#fxRev").setAttribute("d", "");
     $("#fxRevHf").setAttribute("d", "");
   }
-  const bpm = Math.round(60000 / EQ.echo_time), parts = [];
-  parts.push(EQ.echo_level > 0 ? `Écho ${fmtMs(EQ.echo_time).join(" ")} (${bpm} BPM à la noire), ${n} répétition${n > 1 ? "s" : ""} au-dessus de −60 dB${EQ.echo_ping ? ", ping-pong" : ""}` : "Écho éteint (niveau 0 %)");
-  parts.push(EQ.rev_level > 0 ? `réverbération ${fmtS(EQ.rev_time).join(" ")}${EQ.rev_damp > 0 ? ` (aigus ${fmtS(Math.max(hf, 0.05)).join(" ")}, pointillés)` : ""}, pré-délai ${Math.round(EQ.rev_pre)} ms` : "réverbération éteinte (niveau 0 %)");
+  // en direct : le tempo de l'écho (pour le caler sur la musique) et les alertes ; le reste se lit sur le graphique
   const hot = EQ.echo_fb >= 85 && EQ.echo_level > 0;
-  $("#fxInfo").textContent = parts.join(" · ") + (hot ? " · répétitions très longues : la sortie peut saturer" : "");
+  const ebpm = Math.round(60000 / EQ.echo_time), eb = EQ.echo_level > 0 && ebpm >= 30 && ebpm <= 300;
+  $("#fxInfo").textContent = (eb ? `Écho ${ebpm} BPM` : "")
+    + (hot ? `${eb ? " · " : ""}répétitions très longues : la sortie peut saturer` : "");
   $("#fxInfo").classList.toggle("warn", hot);
 }
 // Préréglages : gardés par chaque plugin (écho et réverbération : 5 ; égaliseurs et filtre : 3), état publié, lu avec
@@ -1945,6 +2114,154 @@ function renderFx() {
   if (EQ.fx_on) drawFx();
 }
 
+/* ---------- Délai analogique : son direct et répétitions selon le mélange (cos / sin), répétitions au-dessus de −60 dB ---------- */
+const DLY_M = ["Bande", "BBD"];
+let DW = 640, DH = 150, dlySpan = 0;
+new ResizeObserver(() => {
+  const w = Math.round($("#dlysvg").clientWidth);
+  if (!w || w === DW) return;
+  DW = w;
+  DH = clamp(Math.round(w * 0.2), 130, 180);
+  $("#dlysvg").setAttribute("viewBox", `0 0 ${DW} ${DH}`);
+  dlySpan = 0;
+  drawDly();
+}).observe($("#dlysvg"));
+(function buildDly() {
+  const box = $("#dlyCard");
+  const mk = (key, o) => KN[key] = Knob($(`[data-k="${key}"]`, box), {...o, def: EQDEF[key], change: v => eqChange({[key]: v})});
+  mk("dly_mix", {label: "Mélange", aria: "Mélange : 0 % son direct seul, 50 % les deux à part égale, 100 % répétitions seules", min: 0, max: 100, step: 1, fmt: fmtPct});
+  mk("dly_time", {label: "Temps", aria: "Temps du délai", min: 10, max: 2000, log: true, small: true, fmt: fmtMs,
+    snap: v => { const s = v < 100 ? 1 : v < 1000 ? 5 : 10; return Math.round(v / s) * s; }});
+  mk("dly_fb", {label: "Répétitions", aria: "Répétitions (contre-réaction) : au-delà de 100 %, auto-oscillation tenue par la saturation", min: 0, max: 110, step: 1, small: true, fmt: fmtPct});
+  mk("dly_tone", {label: "Tonalité", aria: "Tonalité des répétitions (passe-bas)", min: 500, max: 20000, log: true, snap: snapHz, small: true, fmt: fmtHz});
+  mk("dly_low", {label: "Coupe-bas", aria: "Coupe-bas des répétitions (passe-haut)", min: 20, max: 1000, log: true, snap: snapHz, small: true, fmt: fmtHz});
+  mk("dly_drive", {label: "Saturation", aria: "Saturation des répétitions", min: 0, max: 100, step: 1, small: true, fmt: fmtPct});
+  mk("dly_mod", {label: "Modulation", aria: "Modulation du temps (pleurage de la bande, chorus du BBD)", min: 0, max: 100, step: 1, small: true, fmt: fmtPct});
+  $("#dlyBypass").onclick = () => eqChange({dly_bypass: EQ.dly_bypass ? 0 : 1});
+  for (const el of $$("[data-dmode]", box)) el.onclick = () => eqChange({dly_mode: +el.dataset.dmode});
+  let taps = [];                                         // tap tempo : moyenne des derniers intervalles
+  $("#dlyTap").onclick = () => {
+    const t = performance.now(), b = $("#dlyTap");
+    if (taps.length && t - taps[taps.length - 1] > 2500) taps = [];
+    taps.push(t);
+    if (taps.length > 6) taps.shift();
+    b.setAttribute("aria-pressed", "true");
+    setTimeout(() => b.setAttribute("aria-pressed", "false"), 90);
+    if (taps.length >= 2) eqChange({dly_time: clamp(Math.round((taps[taps.length - 1] - taps[0]) / (taps.length - 1)), 10, 2000)});
+  };
+})();
+function drawDly() {
+  const T = EQ.dly_time / 1000, fb = EQ.dly_fb / 100, a = EQ.dly_mix * Math.PI / 200;
+  const dry = Math.cos(a), wet = Math.sin(a), held = fb >= 1;
+  const lead = wet > 1e-6 ? 20 * Math.log10(wet) : -Infinity;
+  const n = lead < XDB ? 0 : held ? Infinity : fb <= 0 ? 1 : Math.min(200, 1 + Math.floor((lead - XDB) / (-20 * Math.log10(fb))));
+  const need = Math.max(held ? Math.min(8 * T, 8) : n * T, 0.3);
+  const span = [0.5, 1, 2, 3, 5, 8, 12, 20].find(v => v >= need * 1.05) || 20;
+  const tx = t => XL + t / span * (DW - XL - XR), dy = db => XT + Math.max(XDB, Math.min(0, db)) / XDB * (DH - XT - XB);
+  if (span !== dlySpan) {
+    dlySpan = span;
+    let g = "";
+    const step = span <= 1 ? 0.1 : span <= 3 ? 0.5 : span <= 8 ? 1 : 2;
+    for (let t = 0; t <= span + 1e-9; t += step) {
+      const x = tx(t).toFixed(1), lab = t.toLocaleString("fr-FR", {maximumFractionDigits: 1}) + (t ? "" : " s");
+      g += `<line class="gl" x1="${x}" x2="${x}" y1="${XT}" y2="${DH - XB}"/><text x="${x}" y="${DH - 6}" text-anchor="${t ? t >= span - 1e-9 ? "end" : "middle" : "start"}">${lab}</text>`;
+    }
+    for (const d of [0, -20, -40, -60]) {
+      const y = dy(d).toFixed(1);
+      g += `<line class="gl${d ? "" : " z"}" x1="${XL}" x2="${DW - XR}" y1="${y}" y2="${y}"/><text x="${XL - 6}" y="${y}" text-anchor="end" dominant-baseline="central">${d}</text>`;
+    }
+    $("#dlyGrid").innerHTML = g;
+  }
+  const y0 = dy(XDB).toFixed(1);
+  let taps = dry > 1e-6 ? `<line class="d" x1="${tx(0).toFixed(1)}" x2="${tx(0).toFixed(1)}" y1="${y0}" y2="${dy(20 * Math.log10(dry)).toFixed(1)}"><title>Son direct</title></line>` : "";
+  for (let k = 1; k <= n && k * T <= span; k++) {
+    const db = lead + (held ? 0 : (k - 1) * 20 * Math.log10(Math.max(fb, 1e-9))), x = tx(k * T).toFixed(1);
+    taps += `<line${held ? ' class="h"' : ""} x1="${x}" x2="${x}" y1="${y0}" y2="${dy(db).toFixed(1)}"/>`;
+  }
+  $("#dlyTaps").innerHTML = taps;
+  // en direct : le tempo (pour le caler sur la musique) et les alertes ; le reste se lit sur le graphique et les boutons
+  const bbd = !!EQ.dly_mode, bw = 819.2 / T, bpm = Math.round(60000 / EQ.dly_time);
+  const parts = bpm >= 30 && bpm <= 300 ? [`${bpm} BPM`] : [];   // BBD : 4096 étages
+  if (bbd && bw < EQ.dly_tone) parts.push(`aigus limités à ${fmtHz(snapHz(bw)).join(" ")} par le temps`);
+  if (held && EQ.dly_mix > 0) parts.push("auto-oscillation : les répétitions ne s'éteignent plus");
+  $("#dlyInfo").textContent = parts.join(" · ");
+  $("#dlyInfo").classList.toggle("warn", held && EQ.dly_mix > 0);
+}
+function dlyLive() {                                     // répétitions qui s'éteignent après le bypass (relevé du moteur 2.6)
+  const el = $("#dlyLive");
+  if (el) el.hidden = !(EQ.dly_on && EQ.dly_bypass && dlyTrail());
+}
+function renderDly() {
+  const c = $("#dlyCard");
+  c.style.display = EQ.dly_on ? "" : "none";
+  c.classList.toggle("byp", !!EQ.dly_bypass);
+  $("#dlyBypass").setAttribute("aria-checked", !!EQ.dly_bypass);
+  for (const b of $$("[data-dmode]", c)) b.setAttribute("aria-pressed", +b.dataset.dmode === (EQ.dly_mode ? 1 : 0));
+  dlyLive();
+  if (EQ.dly_on) drawDly();
+}
+
+/* ---------- Sirène dub : pad à tenir (renouvelé chaque seconde : le Pi la relâche seul si la page disparaît),
+ * maintien, réglages ---------- */
+const SIR = {held: false, latch: false, t: 0, lt: -1e9, busy: Promise.resolve()};   // lt : dernier geste ici
+const fmtSt = v => [(v > 0 ? "+" : v < 0 ? "−" : "") + nf(Math.abs(v), Math.abs(v) < 10 && v % 1 ? 1 : 0), "dt"];
+function sirSend(body) {                                 // dans l'ordre d'appui, jamais deux à la fois
+  SIR.busy = SIR.busy.then(() => api("/api/siren", body)).then(r => { if (r) { SIR.latch = r.mode === "latch"; sirLive(); } },
+    e => toast("Sirène", e.message, "err"));
+  return SIR.busy;
+}
+function sirPress(on) {
+  if (on === SIR.held) return;
+  SIR.held = on;
+  SIR.lt = performance.now();
+  clearInterval(SIR.t);
+  if (on) {
+    SIR.latch = false;
+    sirSend({gate: 1, mode: "hold"});
+    SIR.t = setInterval(() => SIR.held && sirSend({gate: 1, mode: "hold"}), 1000);
+  } else sirSend({gate: 0});
+  sirLive();
+}
+(function buildSir() {
+  const box = $("#sirCard");
+  const mk = (key, o) => KN[key] = Knob($(`[data-k="${key}"]`, box), {...o, def: EQDEF[key], change: v => eqChange({[key]: v})});
+  mk("sir_pitch", {label: "Hauteur", aria: "Hauteur de la sirène", min: 30, max: 5000, log: true, snap: snapHz, fmt: fmtHz});
+  mk("sir_level", {label: "Niveau", aria: "Niveau de la sirène (crête, dBFS)", min: -60, max: -3, step: 0.5, small: true, fmt: fmtDb});
+  mk("sir_tone", {label: "Tonalité", aria: "Tonalité de la sirène (passe-bas)", min: 200, max: 20000, log: true, snap: snapHz, small: true, fmt: fmtHz});
+  mk("sir_rate", {label: "Vitesse", aria: "Vitesse de la modulation", min: 0.05, max: 40, log: true, small: true,
+    snap: v => v < 1 ? Math.round(v * 100) / 100 : v < 10 ? Math.round(v * 10) / 10 : Math.round(v), fmt: v => [nf(v, v < 1 ? 2 : v < 10 ? 1 : 0), "Hz"]});
+  mk("sir_depth", {label: "Profondeur", aria: "Profondeur de la modulation, en demi-tons de part et d'autre de la hauteur", min: 0, max: 24, step: 0.5, small: true, fmt: v => ["±" + nf(v, v % 1 ? 1 : 0), "dt"]});
+  mk("sir_attack", {label: "Attaque", aria: "Attaque", min: 1, max: 2000, log: true, small: true, snap: v => Math.round(v), fmt: fmtMs});
+  mk("sir_release", {label: "Relâchement", aria: "Relâchement (−60 dB au bout de ce temps)", min: 5, max: 8000, log: true, small: true,
+    snap: v => v < 100 ? Math.round(v) : Math.round(v / 10) * 10, fmt: fmtMs});
+  mk("sir_sweep", {label: "Glissé", aria: "Glissé de hauteur pendant le relâchement, en demi-tons", min: -36, max: 36, step: 1, bip: true, small: true, fmt: fmtSt});
+  for (const el of $$("[data-swave]", box)) el.onclick = () => eqChange({sir_wave: +el.dataset.swave});
+  for (const el of $$("[data-slfo]", box)) el.onclick = () => eqChange({sir_lfo: +el.dataset.slfo});
+  const pad = $("#sirPad");
+  pad.addEventListener("pointerdown", e => { if (e.button) return; pad.setPointerCapture(e.pointerId); e.preventDefault(); sirPress(true); });
+  for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) pad.addEventListener(ev, () => sirPress(false));
+  pad.addEventListener("keydown", e => { if ((e.key === " " || e.key === "Enter") && !e.repeat) { e.preventDefault(); sirPress(true); } });
+  pad.addEventListener("keyup", e => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); sirPress(false); } });
+  pad.addEventListener("blur", () => sirPress(false));
+  $("#sirHold").onclick = () => { SIR.latch = !SIR.latch; SIR.lt = performance.now(); sirLive(); sirSend(SIR.latch ? {gate: 1, mode: "latch"} : {gate: 0}); };
+})();
+function sirLive() {                                     // sirène qui sonne : relevé du moteur 2.7 (ou appui en cours)
+  const e = LV && LV.eq, gate = !!e && !!e.sir_gate, calm = performance.now() - SIR.lt > 1000;
+  // déclenchée ailleurs (appli, surface MIDI, autre page) : vue comme maintenue ; arrêtée ailleurs : plus maintenue
+  if (calm && !SIR.held && e && "sir_gate" in e) SIR.latch = gate;
+  $("#sirPad").setAttribute("aria-pressed", SIR.held || SIR.latch || (calm && gate));
+  $("#sirLive").hidden = !(SIR.held || SIR.latch || gate || (!!e && !!e.sir_act));
+  $("#sirHold").setAttribute("aria-checked", SIR.latch);
+}
+function renderSir() {
+  const c = $("#sirCard");
+  c.style.display = EQ.sir_on ? "" : "none";
+  for (const b of $$("[data-swave]", c)) b.setAttribute("aria-pressed", +b.dataset.swave === EQ.sir_wave);
+  for (const b of $$("[data-slfo]", c)) b.setAttribute("aria-pressed", +b.dataset.slfo === EQ.sir_lfo);
+  if (!EQ.sir_on && SIR.held) sirPress(false);
+  sirLive();
+}
+
 // indicateurs : niveau RMS de chaque bande en sortie (relevé de l'émetteur 1.11 ou plus), retombée douce
 function drawLv(list, b, t) {
   list.forEach((g, i) => {
@@ -1977,9 +2294,9 @@ function renderEq() {
     for (const s of $$("[data-shape]", card)) s.setAttribute("aria-pressed", +s.dataset.v === (isShelf(b) ? 1 : 0));
     if (kill && !byp) kills++;
   }
-  const pOn = !!EQ.eq_on, byp = !!EQ.bypass, gOn = geqOn() || fltOn() || fxOn();
+  const pOn = !!EQ.eq_on, byp = !!EQ.bypass, gOn = geqOn() || fltOn() || fxOn() || dlyOn();
   $("#eqCard").style.display = pOn ? "" : "none";
-  $("#dspHint").hidden = pOn || !!EQ.geq_on || !!EQ.flt_on || !!EQ.fx_on;
+  $("#dspHint").hidden = pOn || !!EQ.geq_on || !!EQ.flt_on || !!EQ.fx_on || !!EQ.dly_on || !!EQ.sir_on;
   $("#eqCard").classList.toggle("byp", byp);
   $("#bypass").setAttribute("aria-checked", byp);
   $("#geqCard").style.display = EQ.geq_on ? "" : "none";
@@ -1987,16 +2304,25 @@ function renderEq() {
   $("#geqBypass").setAttribute("aria-checked", !!EQ.geq_bypass);
   const off = (!pOn || byp) && !gOn;
   const active = BANDS.filter(b => !EQ[b.p + "byp"]).length;
-  const ig = EQ.in_gain ? ` · entrée ${EQ.in_gain > 0 ? "+" : ""}${nf(EQ.in_gain, 1)} dB` : "";
-  const geqT = (!EQ.geq_on ? "" : EQ.geq_bypass ? " · 10 bandes en bypass" : geqOn() ? " · 10 bandes actif" : "")
-    + (!EQ.flt_on ? "" : EQ.flt_bypass ? " · filtre en bypass" : ` · ${FLT_T[EQ.flt_type].toLowerCase()} ${fmtHz(EQ.flt_freq).join(" ")}`)
-    + (!EQ.fx_on ? "" : EQ.fx_bypass ? " · effets en bypass" : [EQ.echo_level > 0 && ` · écho ${fmtMs(EQ.echo_time).join(" ")}`,
-        EQ.rev_level > 0 && ` · réverbération ${fmtS(EQ.rev_time).join(" ")}`].filter(Boolean).join("") || " · effets à 0 %");
-  const peqT = !pOn ? "" : byp ? " · paramétrique en bypass" : ` · ${active} bande${active > 1 ? "s" : ""} active${active > 1 ? "s" : ""}${kills ? ` · ${kills} kill` : ""} · sortie ${EQ.gain > 0 ? "+" : ""}${nf(EQ.gain, 1)} dB`;
-  $("#fEq").textContent = (peqT + geqT + ig).slice(3) || "aucun traitement";
+  // chaîne audio de « Flux & réglages » : un traitement par ligne (jamais d'ascenseur dans la carte)
+  const L = [], hz = f => fmtHz(f).join(" "), sdb = v => `${v > 0 ? "+" : v < 0 ? "−" : ""}${nf(Math.abs(v), 1)} dB`;
+  if (EQ.in_gain) L.push(`Entrée ${sdb(EQ.in_gain)}`);
+  if (pOn) L.push(byp ? "Paramétrique en bypass" : `Paramétrique : ${active} bande${active > 1 ? "s" : ""}${kills ? ` · ${kills} kill` : ""}${EQ.gain ? ` · sortie ${sdb(EQ.gain)}` : ""}`);
+  if (EQ.geq_on) L.push(EQ.geq_bypass ? "10 bandes en bypass" : geqOn() ? "10 bandes" : "10 bandes à plat");
+  if (EQ.flt_on) {
+    const fu = FU.filter(u => !EQ[u.p + "bypass"]).map(u => `${u.n} ${FLT_T[EQ[u.p + "type"]].toLowerCase()} ${hz(EQ[u.p + "freq"])}${EQ[u.p + "kill"] ? " kill" : ""}`);
+    L.push(fu.length ? `Filtre ${fu.join(" · ")}` : "Filtres en bypass");
+  }
+  if (EQ.sir_on) L.push("Sirène dub");
+  if (EQ.dly_on) L.push(EQ.dly_bypass ? "Délai en bypass" : `Délai ${EQ.dly_mode ? "BBD" : "bande"} ${fmtMs(EQ.dly_time).join(" ")}`);
+  if (EQ.fx_on) L.push(EQ.fx_bypass ? "Effets en bypass" : [EQ.echo_level > 0 && `Écho ${fmtMs(EQ.echo_time).join(" ")}`,
+    EQ.rev_level > 0 && `Réverb ${fmtS(EQ.rev_time).join(" ")}`].filter(Boolean).join(" · ") || "Effets à 0 %");
+  $("#fEq").innerHTML = (L.length ? L : ["Aucun traitement"]).map(t => `<span>${esc(t)}</span>`).join("");
   $("#fEqN").style.setProperty("--z", off ? "var(--warn)" : "var(--acc2)");
   drawCurve();
   renderFlt();
+  renderDly();
+  renderSir();
   renderFx();
   eqKnown = true;
   connectLevel();                                        // plugin d'égaliseur activé ou arrêté : indicateurs ou non
@@ -2044,11 +2370,26 @@ function syncEq(e) {
 }
 
 $("#bypass").onclick = () => eqChange({bypass: EQ.bypass ? 0 : 1});
-$("#eqFlat").onclick = () => {
-  const z = {gain: 0};
-  for (const b of BANDS) Object.assign(z, {[b.p + "gain"]: 0, [b.p + "kill"]: 0, [b.p + "byp"]: 0});
-  eqChange(z);
+// Réglages par défaut, le même bouton sur chaque carte : un premier appui l'arme (3 s), le second remet ; jamais le
+// bypass de la carte ni les préréglages
+const RST = {
+  peq: () => { const z = {gain: 0}; for (const b of BANDS) Object.assign(z, {[b.p + "gain"]: 0, [b.p + "kill"]: 0, [b.p + "byp"]: 0}); return z; },
+  eq10: () => Object.fromEntries(GEQ.map((f, i) => [`geq_${i + 1}`, 0])),
+  filter: () => Object.fromEntries(Object.keys(EQDEF).filter(k => /^flt2?_/.test(k) && !/_(on|bypass)$/.test(k)).map(k => [k, EQDEF[k]])),
+  delay: () => Object.fromEntries(Object.keys(EQDEF).filter(k => /^dly_/.test(k) && !/_(on|bypass)$/.test(k)).map(k => [k, EQDEF[k]])),
+  echo: () => Object.fromEntries(Object.keys(EQDEF).filter(k => /^(echo|rev)_/.test(k)).map(k => [k, EQDEF[k]])),
+  siren: () => Object.fromEntries(Object.keys(EQDEF).filter(k => /^sir_/.test(k) && k !== "sir_on").map(k => [k, EQDEF[k]])),
 };
+for (const b of $$("[data-rst]")) {
+  let t = 0;
+  const disarm = () => { clearTimeout(t); t = 0; b.classList.remove("arm"); };
+  b.onclick = () => {
+    if (!t) { b.classList.add("arm"); t = setTimeout(disarm, 3000); return; }
+    disarm();
+    eqChange(RST[b.dataset.rst]());
+  };
+  b.addEventListener("blur", disarm);
+}
 
 // pastilles déplaçables sur la courbe
 (function handles() {
@@ -3174,8 +3515,10 @@ function dspText(d) {                                      // traitement de l'é
   d = d || [];
   return [d.includes("peq") ? "Ajoute l'égaliseur paramétrique à la console" : "",
           d.includes("geq10") ? "Ajoute l'égaliseur 10 bandes à la console" : "",
-          d.includes("filter") ? "Ajoute le filtre résonant à la console" : "",
-          d.includes("echo") ? "Ajoute l'écho et la réverbération à la console" : ""].filter(Boolean).join(" ; ");
+          d.includes("filter") ? "Ajoute le filtre résonant double à la console" : "",
+          d.includes("siren") ? "Ajoute la sirène dub à la console" : "",
+          d.includes("echo") ? "Ajoute l'écho et la réverbération à la console" : "",
+          d.includes("delay") ? "Ajoute le délai analogique à la console" : ""].filter(Boolean).join(" ; ");
 }
 function storageText(st) {                                 // supports où le plugin écrit en plus de son dossier
   return (st || []).includes("usb") ? "Écrit sur la clé USB (dossier AudioPiTx)" : "";
@@ -3356,7 +3699,7 @@ function recRender(r) {
 async function recPoll() {
   clearTimeout(recT);
   if (!recOn || document.hidden) return;
-  try { const c = await api("/api/console"); recRender(c.recorder); ["echo", "peq", "eq10", "filter"].forEach(k => presetRender(k, c[k])); } catch (_) {}
+  try { const c = await api("/api/console"); recRender(c.recorder); ["echo", "peq", "eq10", "filter", "delay", "siren"].forEach(k => presetRender(k, c[k])); } catch (_) {}
   if (recOn && !document.hidden) recT = setTimeout(recPoll, $("#recCard").hidden ? 3000 : 1000);
 }
 async function recCmd(c, what) {
@@ -3380,9 +3723,11 @@ function wfRender(w) {
   const z = $("#zWifi");
   z.hidden = !w.available;
   if (!w.available) return;
-  const wd = w.watchdog || {}, ap = w.ap || {};
+  const wd = w.watchdog || {}, ap = w.ap || {}, rd = w.radio || {on: true, wanted: true};
   const b = $("#zWfB");
-  if (w.ap_active) { b.className = "b bwarn"; b.textContent = "Point d'accès ouvert"; }
+  if (!wfBusy) { $("#wfEn").setAttribute("aria-checked", !!rd.wanted); $("#wfEn span").textContent = rd.wanted ? "Marche" : "Arrêt"; }
+  if (!rd.wanted) { b.className = "b bwarn"; b.textContent = rd.off_left_s ? `Coupé, revient dans ${dur(rd.off_left_s)}` : "Coupé"; }
+  else if (w.ap_active) { b.className = "b bwarn"; b.textContent = "Point d'accès ouvert"; }
   else if (w.ssid) { b.className = "b bok"; b.textContent = w.ssid; }
   else if (w.ethernet) { b.className = "b bmut"; b.textContent = "Ethernet seul"; }
   else { b.className = "b bbad"; b.textContent = "Hors réseau"; }
@@ -3429,6 +3774,28 @@ function wfRender(w) {
   if (document.activeElement !== sel) sel.value = w.country || "";
   $$(".hn").forEach(e => e.textContent = location.hostname.endsWith(".local") ? location.hostname.slice(0, -6) : (WF.hostname || "audiopitx"));
 }
+let wfBusy = false;
+$("#wfEn").onclick = async e => {
+  e.stopPropagation();                                   // dans l'en-tête : ne replie pas la zone
+  const btn = $("#wfEn"), on = btn.getAttribute("aria-checked") !== "true", eth = !!WF?.ethernet;
+  let body = {action: "radio", on: on ? 1 : 0};
+  if (!on && !eth) {                                     // seule connexion : coupé pour un temps seulement
+    const m = prompt("Le Wi-Fi est la seule connexion du Pi : cette page sera injoignable pendant la coupure.\n"
+      + "Couper le Wi-Fi pendant combien de minutes (1 à 60) ? Il revient seul ensuite.", "5");
+    if (m === null) return;
+    const n = Math.round(+m);
+    if (!(n >= 1 && n <= 60)) { toast("Wi-Fi", "Durée : 1 à 60 minutes", "err"); return; }
+    body.minutes = n;
+  } else if (!on && !confirm("Couper le Wi-Fi ? Le Pi reste joignable par l'Ethernet ; le point d'accès de secours ne s'ouvrira pas.")) return;
+  wfBusy = true; btn.disabled = true;
+  btn.setAttribute("aria-checked", on); $("#wfEn span").textContent = on ? "Marche" : "Arrêt";
+  try {
+    await api("/api/wifi", body);
+    toast(on ? "Wi-Fi rallumé" : "Wi-Fi coupé", on ? "Connexion aux réseaux connus en cours." : body.minutes ? `Il revient seul dans ${body.minutes} min.` : "Rallumer depuis cette carte.", "ok");
+  } catch (err) { toast("Wi-Fi : refusé", err.message, "err"); }
+  wfBusy = false; btn.disabled = false;
+  setTimeout(wfPoll, 1500);
+};
 async function wfPoll() {
   clearTimeout(wfT);
   try { wfRender(await api("/api/wifi")); } catch (_) {}

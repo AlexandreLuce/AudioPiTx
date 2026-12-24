@@ -20,7 +20,7 @@ import audiopitx_update as update
 import audiopitx_wifi as wifi
 
 RELEASE = "0.9.3"   # version du projet (tags GitHub) ; VERSION est celle de la page web
-VERSION = "2.30.2"
+VERSION = "2.32.0"
 CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 # Fichiers de commande lus par des services root (émetteur, Wi-Fi) : dans un dossier où seul root écrit. Dans
 # /dev/shm, partagé avec les services sans droits (plugins, DLNA, Sendspin), ils pourraient être créés par eux.
@@ -136,6 +136,17 @@ EQ["flt_freq"] = ("FLT_FREQ", 20, 20000, 1000.0)
 EQ["flt_res"] = ("FLT_RES", 0, 100, 25.0)
 EQ["flt_gain"] = ("FLT_GAIN", -24, 12, 0.0)
 EQ_FLAGS |= {"flt_on", "flt_bypass", "flt_slope"}
+# Filtre 2, en série après le filtre 1 (plugin « Filtre résonant » 2.0) : mêmes réglages ; kill de chaque filtre (la
+# bande qu'il laisse passer est retirée : passe-bas -> passe-haut, passe-haut -> passe-bas, passe-bande -> réjecteur)
+EQ["flt_kill"] = ("FLT_KILL", 0, 1, 0)
+EQ["flt2_bypass"] = ("FLT2_BYPASS", 0, 1, 1)
+EQ["flt2_type"] = ("FLT2_TYPE", 0, 2, 1)
+EQ["flt2_slope"] = ("FLT2_SLOPE", 0, 1, 0)
+EQ["flt2_freq"] = ("FLT2_FREQ", 20, 20000, 150.0)
+EQ["flt2_res"] = ("FLT2_RES", 0, 100, 25.0)
+EQ["flt2_gain"] = ("FLT2_GAIN", -24, 12, 0.0)
+EQ["flt2_kill"] = ("FLT2_KILL", 0, 1, 0)
+EQ_FLAGS |= {"flt_kill", "flt2_bypass", "flt2_slope", "flt2_kill"}
 # Égaliseur paramétrique (bypass, gain, b1_ à b4_) : en service tant que le plugin « Égaliseur paramétrique » est activé
 EQ["eq_on"] = ("EQ_ON", 0, 1, 0)            # plugin activé : écrit par la page seule
 EQ_FLAGS |= {"eq_on"}
@@ -155,14 +166,46 @@ EQ["rev_time"] = ("REV_TIME", 0.2, 10, 2.0)
 EQ["rev_damp"] = ("REV_DAMP", 0, 100, 40.0)
 EQ["rev_pre"] = ("REV_PRE", 0, 250, 20.0)
 EQ_FLAGS |= {"fx_on", "fx_bypass", "echo_ping"}
-EQ_INTS = {"flt_type"}                      # valeurs entières (choix)
-EQ_SERVER = {"eq_on", "geq_on", "flt_on", "fx_on"}   # jamais pris d'une requête ni d'une sauvegarde
+# Délai analogique (plugin « Délai analogique »), avant l'écho : bande (0) ou BBD (1), temps (ms), répétitions (%, au-delà
+# de 100 : auto-oscillation tenue par la saturation), mélange (%, 0 = son direct seul, 100 = répétitions seules),
+# tonalité et coupe-bas des répétitions (Hz), saturation et modulation (%) ; en bypass par défaut
+EQ["dly_on"] = ("DLY_ON", 0, 1, 0)          # plugin activé : écrit par la page seule
+EQ["dly_bypass"] = ("DLY_BYPASS", 0, 1, 1)
+EQ["dly_mode"] = ("DLY_MODE", 0, 1, 0)
+EQ["dly_time"] = ("DLY_TIME", 10, 2000, 350.0)
+EQ["dly_fb"] = ("DLY_FB", 0, 110, 35.0)
+EQ["dly_mix"] = ("DLY_MIX", 0, 100, 30.0)
+EQ["dly_tone"] = ("DLY_TONE", 500, 20000, 4500.0)
+EQ["dly_low"] = ("DLY_LOW", 20, 1000, 80.0)
+EQ["dly_drive"] = ("DLY_DRIVE", 0, 100, 20.0)
+EQ["dly_mod"] = ("DLY_MOD", 0, 100, 20.0)
+EQ_FLAGS |= {"dly_on", "dly_bypass"}
+# Sirène dub (plugin « Sirène dub »), après les filtres, avant le délai : oscillateur (0 sinus, 1 triangle, 2 carré,
+# 3 dent de scie), hauteur (Hz), modulation (0 sinus, 1 triangle, 2 carré, 3 rampe montante, 4 descendante ; vitesse
+# en Hz, profondeur en demi-tons), glissé pendant le relâchement (demi-tons), attaque et relâchement (ms), tonalité
+# (Hz), niveau (dBFS). Le déclenchement passe par /api/siren, jamais par ce fichier
+EQ["sir_on"] = ("SIR_ON", 0, 1, 0)          # plugin activé : écrit par la page seule
+EQ["sir_wave"] = ("SIR_WAVE", 0, 3, 2)
+EQ["sir_pitch"] = ("SIR_PITCH", 30, 5000, 600.0)
+EQ["sir_lfo"] = ("SIR_LFO", 0, 4, 1)
+EQ["sir_rate"] = ("SIR_RATE", 0.05, 40, 4.0)
+EQ["sir_depth"] = ("SIR_DEPTH", 0, 24, 5.0)
+EQ["sir_sweep"] = ("SIR_SWEEP", -36, 36, -12.0)
+EQ["sir_attack"] = ("SIR_ATTACK", 1, 2000, 5.0)
+EQ["sir_release"] = ("SIR_RELEASE", 5, 8000, 600.0)
+EQ["sir_tone"] = ("SIR_TONE", 200, 20000, 6000.0)
+EQ["sir_level"] = ("SIR_LEVEL", -60, -3, -18.0)
+EQ_FLAGS |= {"sir_on"}
+EQ_INTS = {"flt_type", "flt2_type", "dly_mode", "sir_wave", "sir_lfo"}   # valeurs entières (choix)
+EQ_SERVER = {"eq_on", "geq_on", "flt_on", "fx_on", "dly_on", "sir_on"}   # jamais pris d'une requête ni d'une sauvegarde
 # Traitements du moteur mis en service par un plugin (« dsp » de plugin.json) : clé d'activation, et réglages remis
 # à leur valeur par défaut quand plus aucun plugin installé ne le déclare
 DSP_KEYS = {"peq": ("eq_on", ["bypass", "gain"] + [k for k in EQ if re.match(r"b\d_", k)]),
             "geq10": ("geq_on", [k for k in EQ if k.startswith("geq_") and k != "geq_on"]),
-            "filter": ("flt_on", [k for k in EQ if k.startswith("flt_") and k != "flt_on"]),
-            "echo": ("fx_on", ["fx_bypass"] + [k for k in EQ if k.startswith(("echo_", "rev_"))])}
+            "filter": ("flt_on", [k for k in EQ if k.startswith(("flt_", "flt2_")) and k != "flt_on"]),
+            "echo": ("fx_on", ["fx_bypass"] + [k for k in EQ if k.startswith(("echo_", "rev_"))]),
+            "delay": ("dly_on", [k for k in EQ if k.startswith("dly_") and k != "dly_on"]),
+            "siren": ("sir_on", [k for k in EQ if k.startswith("sir_") and k != "sir_on"])}
 
 
 def host_allowed(host):
@@ -500,7 +543,7 @@ EQ_LOCK = threading.Lock()                  # lecture + modification + écriture
 
 def dsp_sync():
     """L'égaliseur paramétrique (« dsp » : peq), l'égaliseur 10 bandes (geq10), le filtre résonant (filter) et l'écho
-    avec la réverbération (echo) sont en service tant qu'un plugin qui les déclare est activé ; plugin désinstallé :
+    avec la réverbération (echo) et le délai analogique (delay) sont en service tant qu'un plugin qui les déclare est activé ; plugin désinstallé :
     leurs réglages repartent par défaut (bandes à 0 dB, filtre et effets en bypass), comme ceux de tout plugin."""
     with EQ_LOCK:
         eq = read_eq()
@@ -513,6 +556,48 @@ def dsp_sync():
         if new != eq:
             EQSTORE.set(eq_clean(new))
             EQSTORE.flush()
+        if not new.get("sir_on"):
+            SIREN.set(0)
+
+
+class Siren:
+    """Déclenchement de la sirène dub (plugin « Sirène dub ») : fichier RUN/siren lu par le moteur à chaque période,
+    jamais enregistré. « Tenue » : la sirène sonne tant que le client renouvelle sa demande (au plus HOLD_S s sans
+    nouvelle : client disparu, elle se relâche seule) ; « maintenue » : jusqu'à l'arrêt, LATCH_S s au plus."""
+    HOLD_S = 2.5
+    LATCH_S = 600
+    PATH = os.path.join(RUN, "siren")
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.mode, self.until = None, 0.0
+
+    def _write(self, txt):
+        write_atomic(self.PATH, txt)
+
+    def state(self):
+        with self.lock:
+            if self.mode and time.monotonic() >= self.until:
+                self.mode = None
+            return {"gate": bool(self.mode), "mode": self.mode,
+                    "left": round(max(0.0, self.until - time.monotonic()), 1) if self.mode else 0}
+
+    def set(self, gate, mode="hold"):
+        with self.lock:
+            if not gate:
+                self.mode, self.until = None, 0.0
+                self._write("0\n")
+            else:
+                self.mode = "latch" if mode == "latch" else "hold"
+                self.until = time.monotonic() + (self.LATCH_S if self.mode == "latch" else self.HOLD_S)
+                self._write(f"1 {int(self.until * 1e9)}\n")
+        return self.state()
+
+    def toggle(self):
+        return self.set(0) if self.state()["gate"] else self.set(1, "latch")
+
+
+SIREN = Siren()
 
 
 def peq_migrate():
@@ -1157,6 +1242,7 @@ class H(BaseHTTPRequestHandler):
 
     # Ce qu'un plugin peut faire avec son jeton (champ « api » de son plugin.json) : méthode, chemin -> droit
     PLUGIN_API = {("GET", "/api/eq"): "eq", ("POST", "/api/eq"): "eq",
+                  ("GET", "/api/siren"): "eq", ("POST", "/api/siren"): "eq",
                   ("GET", "/api/plugins"): "plugins", ("POST", "/api/plugins"): "plugins",
                   ("GET", "/api/storage"): "storage", ("POST", "/api/storage"): "storage"}
 
@@ -1224,6 +1310,8 @@ class H(BaseHTTPRequestHandler):
             self.send(200, read_conf())
         elif path == "/api/eq":
             self.send(200, read_eq())
+        elif path == "/api/siren":
+            self.send(200, SIREN.state())
         elif path == "/api/level":
             self.stream_level()
         elif path == "/api/listen":
@@ -1241,7 +1329,7 @@ class H(BaseHTTPRequestHandler):
             except Exception as e:
                 self.send(500, {"error": str(e)})
         elif path == "/api/console":              # plugins qui ont une carte dans la console, s'ils sont en marche
-            self.send(200, {k: plugins.running(k) for k in ("recorder", "echo", "peq", "eq10", "filter")})
+            self.send(200, {k: plugins.running(k) for k in ("recorder", "echo", "peq", "eq10", "filter", "delay", "siren")})
         elif path == "/api/storage":              # clé ou disque USB des plugins (Enregistreur)
             self.send(200, storage.info())
         elif path == "/api/plugins/log":
@@ -1381,6 +1469,19 @@ class H(BaseHTTPRequestHandler):
             if vban:
                 run("systemctl", "try-restart", VB_SERVICE)
             return self.send(200, {"ok": True, "restarted": [u for u, f in ((SERVICE, engine), (VB_SERVICE, vban)) if f]})
+
+        if self.path == "/api/siren":
+            # {"gate": 1, "mode": "hold"} (renouvelé chaque seconde tant que le bouton est tenu), {"gate": 1, "mode":
+            # "latch"} (maintenue), {"gate": 0}, ou {"toggle": 1} (pad MIDI, raccourci)
+            if not read_eq().get("sir_on"):
+                SIREN.set(0)
+                return self.send(409, {"error": "plugin « Sirène dub » non activé"})
+            if body.get("toggle"):
+                return self.send(200, SIREN.toggle())
+            gate = body.get("gate")
+            if gate not in (0, 1, True, False):
+                return self.send(400, {"error": "gate : 0 ou 1"})
+            return self.send(200, SIREN.set(int(gate), body.get("mode", "hold")))
 
         if self.path == "/api/eq":
             with EQ_LOCK:                   # page, appli et plugins à la fois : aucun changement perdu
@@ -1625,6 +1726,12 @@ class H(BaseHTTPRequestHandler):
                 wifi.write_conf(c)
                 wifi.request("reload")
                 return self.send(200, {"ok": True})
+            if action == "radio":                  # Wi-Fi allumé ou coupé (minutes : coupé pour un temps)
+                on = body.get("on")
+                if on not in (0, 1, True, False):
+                    return self.send(400, {"error": "on : 0 ou 1"})
+                wifi.set_radio(bool(on), int(body.get("minutes") or 0))
+                return self.send(202, {"ok": True})
             if action in ("ap_up", "ap_down", "retry"):
                 wifi.request(action)
                 return self.send(202, {"ok": True})

@@ -16,6 +16,7 @@ CONF = os.environ.get("AUDIOPITX_WIFI_CONF", "/etc/default/audiopitx-wifi")
 RUN = os.environ.get("AUDIOPITX_RUN", "/run/audiopitx")      # seul root y écrit (pas /dev/shm, partagé)
 STATE = os.path.join(RUN, "wifi.json")           # état publié par le service (lu par la page web)
 CMD = os.path.join(RUN, "wifi-cmd")              # demandes de la page web au service
+OFF_UNTIL = os.path.join(RUN, "wifi-off-until")  # Wi-Fi coupé pour un temps (CLOCK_MONOTONIC, s) : jamais enregistré
 AP_CON = "audiopitx-ap"                          # profil NetworkManager du point d'accès
 NET_PREFIX = "audiopitx-wifi-"                   # profils des réseaux ajoutés par la page
 AP_ADDR = "10.42.0.1"
@@ -135,8 +136,11 @@ def read_conf():
             kv = _parse()
         except OSError:
             pass
-    d = {"WIFI_AP_ENABLED": "1", "WIFI_AP_SSID": "AudioPiTx", "WIFI_AP_PASSWORD": "", "WIFI_AP_DELAY": "120"}
+    d = {"WIFI_AP_ENABLED": "1", "WIFI_AP_SSID": "AudioPiTx", "WIFI_AP_PASSWORD": "", "WIFI_AP_DELAY": "120",
+         "WIFI_ENABLED": "1"}
     out = {k: kv.get(k) or d[k] for k in d}
+    if out["WIFI_ENABLED"] not in ("0", "1"):
+        out["WIFI_ENABLED"] = "1"
     if out["WIFI_AP_DELAY"] not in [str(x) for x in DELAYS]:
         out["WIFI_AP_DELAY"] = "120"
     return out
@@ -144,7 +148,8 @@ def read_conf():
 
 def write_conf(c):
     lines = ["# Point d'accès Wi-Fi de secours d'AudioPiTx (modifié par la page web)\n"]
-    lines += [f"{k}={_esc(str(c[k]))}\n" for k in ("WIFI_AP_ENABLED", "WIFI_AP_SSID", "WIFI_AP_PASSWORD", "WIFI_AP_DELAY")]
+    lines += [f"{k}={_esc(str(c.get(k, '1')))}\n" for k in ("WIFI_ENABLED", "WIFI_AP_ENABLED", "WIFI_AP_SSID", "WIFI_AP_PASSWORD",
+                                                         "WIFI_AP_DELAY")]
     write_atomic(CONF, "".join(lines), 0o600)                  # mot de passe : root seul
 
 
@@ -222,6 +227,53 @@ def device_states():
         if len(f) >= 4 and f[1] in ("ethernet", "wifi"):
             res[f[0]] = (f[1], f[2], f[3])
     return res
+
+
+def radio_on():
+    rc, out, _ = nmcli("radio", "wifi", timeout=8)
+    return rc != 0 or out.strip() != "disabled"          # nmcli muet : supposé allumé (rien n'est coupé à tort)
+
+
+def off_until():
+    """Fin d'une coupure pour un temps (CLOCK_MONOTONIC, s), ou 0."""
+    try:
+        with open(OFF_UNTIL) as f:
+            t = float(f.read().strip() or 0)
+        return t if t > time.monotonic() else 0.0
+    except (OSError, ValueError):
+        return 0.0
+
+
+def radio_wanted(conf=None):
+    """Wi-Fi voulu allumé : réglage enregistré, sauf coupure pour un temps en cours."""
+    return (conf or read_conf())["WIFI_ENABLED"] == "1" and not off_until()
+
+
+def set_radio(on, minutes=0):
+    """Wi-Fi allumé ou coupé depuis la page. Coupé alors que c'est la seule connexion du Pi : seulement pour un temps
+    (1 à 60 min, retour automatique), sinon la page deviendrait injoignable jusqu'à un accès au Pi. Appliqué par le
+    service de surveillance, qui pilote seul la radio et le point d'accès."""
+    c = read_conf()
+    if on:
+        c["WIFI_ENABLED"] = "1"
+        write_conf(c)
+        try:
+            os.unlink(OFF_UNTIL)
+        except OSError:
+            pass
+    else:
+        eth = any(t == "ethernet" and st.startswith("connected") for t, st, con in device_states().values())
+        if minutes:
+            if not 1 <= int(minutes) <= 60:
+                raise ValueError("durée : 1 à 60 minutes")
+            write_atomic(OFF_UNTIL, f"{time.monotonic() + int(minutes) * 60:.1f}\n")
+        elif not eth:
+            raise RuntimeError("le Wi-Fi est la seule connexion du Pi : le couper pour un temps seulement "
+                               "(il revient seul), ou brancher l'Ethernet")
+        else:
+            c["WIFI_ENABLED"] = "0"
+            write_conf(c)
+    request("radio")
 
 
 def online(states=None):
@@ -312,6 +364,10 @@ def status():
     typ, st, con = states.get(dev, ("wifi", "unavailable", ""))
     info = {"available": True, "device": dev, "state": st, "connection": con, "hostname": os.uname().nodename,
             "ap_active": con == AP_CON and st.startswith("connected")}
+    c = read_conf()
+    until = off_until()
+    info["radio"] = {"on": radio_on(), "wanted": radio_wanted(c), "saved": c["WIFI_ENABLED"] == "1",
+                     "off_left_s": round(until - time.monotonic()) if until else 0}
     if st.startswith("connected") and con != AP_CON:
         rc, out, _ = nmcli("-t", "-f", "IN-USE,SSID,SIGNAL,CHAN,FREQ", "device", "wifi", "list", "ifname", dev,
                            "--rescan", "no", timeout=10)
@@ -327,7 +383,6 @@ def status():
     info["known"] = known_networks()
     info["country"] = country()
     info["countries"] = COUNTRIES
-    c = read_conf()
     info["ap"] = {"enabled": c["WIFI_AP_ENABLED"] == "1", "ssid": c["WIFI_AP_SSID"],
                   "password": c["WIFI_AP_PASSWORD"], "delay": int(c["WIFI_AP_DELAY"]), "address": AP_ADDR,
                   "delays": DELAYS}
@@ -462,7 +517,7 @@ def set_country(code):
 
 
 def request(cmd):
-    """Demande au service de surveillance : ap_up, ap_down, retry, hold, release, reload."""
+    """Demande au service de surveillance : ap_up, ap_down, retry, hold, release, reload, radio."""
     write_atomic(CMD, cmd + "\n")
 
 
@@ -564,10 +619,17 @@ class Watchdog:
                 ap_profile(read_conf(), dev)
             except RuntimeError as e:
                 self.msg = str(e)
+        conf = read_conf()
+        want = radio_wanted(conf)
+        if want != radio_on():                             # Wi-Fi coupé ou rallumé depuis la page
+            if not want and self.ap_since:
+                self.ap_down("Wi-Fi coupé")
+            nmcli("radio", "wifi", "on" if want else "off", timeout=15)
+            log("Wi-Fi " + ("rallumé" if want else "coupé" + (" pour un temps" if off_until() else "")))
+            self.offline_since = None if online() else time.monotonic()
         states = device_states()
         clients = ap_clients(dev) if self.ap_since else 0
-        conf = read_conf()
-        if self.hold:
+        if self.hold or not want:                          # coupé exprès : pas de point d'accès de secours
             pass
         elif self.ap_since:
             if online(states) and self.ap_reason == "secours":
