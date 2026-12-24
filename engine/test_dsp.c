@@ -136,14 +136,14 @@ static double lr_run(int kind, int slip, int secs, int *after, int *switches)
     }
     lr_init(&z, fs);
     for (n = 0; n + per <= total; n += per) {
-        int s = slip == 1 || (slip == 2 && n < 45L * fs);
+        int s = slip == 1 || (slip == 2 && n < 45L * (long)fs);
         for (i = 0; i < per; i++) {                  /* décalée : (droite n, gauche n+1) */
             buf[2 * i] = s ? R[n + i] : L[n + i];
             buf[2 * i + 1] = s ? L[n + i + 1] : R[n + i];
         }
         lr_process(&z, buf, per);
         if (z.fix && fix_at < 0) fix_at = n;
-        if (slip == 0 || (slip == 1 && fix_at >= 0 && n > fix_at + fs / 10))
+        if (slip == 0 || (slip == 1 && fix_at >= 0 && n > fix_at + (long)fs / 10))
             for (i = 0; i < per; i++)
                 if (buf[2 * i] != L[n + i] || buf[2 * i + 1] != R[n + i]) ok = 0;
     }
