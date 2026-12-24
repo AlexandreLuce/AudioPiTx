@@ -1,6 +1,7 @@
 """Surface de contrôle MIDI : un contrôleur USB (Akai MPK mini, APC mini, Launch Control XL, nanoKONTROL2,
-X-Touch Mini, surfaces Mackie Control…) règle les égaliseurs, le filtre, l'écho et la réverbération, rappelle leurs
-préréglages et pilote l'enregistreur (démarrer / arrêter, automatique, nouveau fichier) s'il est installé.
+X-Touch Mini, surfaces Mackie Control…) règle les égaliseurs, les deux filtres résonants (et leurs kills), le délai
+analogique, l'écho et la réverbération, joue la sirène dub (pad tenu ou maintenu), rappelle les préréglages et pilote
+l'enregistreur (démarrer / arrêter, automatique, nouveau fichier) s'il est installé.
 
 Le MIDI est lu directement sur le périphérique ALSA brut (/dev/snd/midiC*D*, groupe audio), sans bibliothèque.
 Chaque commande du contrôleur (CC d'un bouton rotatif absolu ou relatif, CC 14 bits, note d'un pad, pitch bend,
@@ -37,7 +38,8 @@ def _f(fid, group, label, kind, **kw):
 # Préréglages gardés par un plugin de traitement (actions presetN / saveN) : un pad par numéro et un « Rec » par plugin.
 # Préfixe des identifiants -> (plugin, nom pour les messages, nombre de préréglages)
 PRESETS = {"peq": ("peq", "Égaliseur paramétrique", 3), "geq": ("eq10", "Égaliseur 10 bandes", 3),
-           "flt": ("filter", "Filtre résonant", 3), "fx": ("echo", "Écho et réverbération", 5)}
+           "flt": ("filter", "Filtre résonant", 3), "fx": ("echo", "Écho et réverbération", 5),
+           "dly": ("delay", "Délai analogique", 3), "sir": ("siren", "Sirène dub", 3)}
 
 
 def _presets(pfx, group, what=""):
@@ -83,7 +85,42 @@ _f("flt_dj", FLT_G, "Balayage DJ : passe-bas à gauche, filtre neutre au milieu,
 _f("flt_bypass", FLT_G, "Bypass du filtre (marche / arrêt)", "toggle", key="flt_bypass")
 _f("flt_type", FLT_G, "Type suivant (passe-bas, passe-haut, passe-bande)", "button")
 _f("flt_slope", FLT_G, "Pente 24 dB par octave (marche / arrêt ; arrêt : 12 dB)", "toggle", key="flt_slope")
+_f("flt_kill", FLT_G, "Kill du filtre 1 (retire la bande qu'il laisse passer)", "toggle", key="flt_kill")
+_f("flt2_freq", FLT_G, "Filtre 2 : fréquence", "knob", key="flt2_freq", lo=20.0, hi=20000.0, log=True, unit="Hz")
+_f("flt2_res", FLT_G, "Filtre 2 : résonance", "knob", key="flt2_res", lo=0.0, hi=100.0, step=1.0, unit="%")
+_f("flt2_gain", FLT_G, "Filtre 2 : gain", "knob", key="flt2_gain", lo=-24.0, hi=12.0, step=0.5, unit="dB")
+_f("flt2_bypass", FLT_G, "Filtre 2 : bypass (marche / arrêt)", "toggle", key="flt2_bypass")
+_f("flt2_type", FLT_G, "Filtre 2 : type suivant", "button")
+_f("flt2_slope", FLT_G, "Filtre 2 : pente 24 dB (marche / arrêt)", "toggle", key="flt2_slope")
+_f("flt2_kill", FLT_G, "Kill du filtre 2 (retire la bande qu'il laisse passer)", "toggle", key="flt2_kill")
 _presets("flt", FLT_G)
+SIR_G = "Sirène dub (plugin)"
+SIR_WAVES = ("sinus", "triangle", "carré", "dent de scie")
+SIR_LFOS = ("sinus", "triangle", "carré", "rampe montante", "rampe descendante")
+_f("sir_play", SIR_G, "Sirène : sonne tant que la commande est tenue", "button")
+_f("sir_latch", SIR_G, "Sirène maintenue (marche / arrêt)", "button")
+_f("sir_pitch", SIR_G, "Sirène : hauteur", "knob", key="sir_pitch", lo=30.0, hi=5000.0, log=True, unit="Hz")
+_f("sir_rate", SIR_G, "Sirène : vitesse de la modulation", "knob", key="sir_rate", lo=0.05, hi=40.0, log=True, unit="Hz")
+_f("sir_depth", SIR_G, "Sirène : profondeur de la modulation", "knob", key="sir_depth", lo=0.0, hi=24.0, step=0.5, unit="dt")
+_f("sir_sweep", SIR_G, "Sirène : glissé au relâchement", "knob", key="sir_sweep", lo=-36.0, hi=36.0, step=1.0, unit="dt")
+_f("sir_release", SIR_G, "Sirène : relâchement", "knob", key="sir_release", lo=5.0, hi=8000.0, log=True, unit="ms")
+_f("sir_tone", SIR_G, "Sirène : tonalité", "knob", key="sir_tone", lo=200.0, hi=20000.0, log=True, unit="Hz")
+_f("sir_level", SIR_G, "Sirène : niveau", "knob", key="sir_level", lo=-60.0, hi=-3.0, step=0.5, unit="dB")
+_f("sir_wave", SIR_G, "Sirène : forme suivante (sinus, triangle, carré, dent de scie)", "button")
+_f("sir_lfo", SIR_G, "Sirène : modulation suivante", "button")
+_presets("sir", SIR_G)
+DLY_G = "Délai analogique (plugin)"
+_f("dly_bypass", DLY_G, "Bypass du délai (marche / arrêt ; les répétitions s'éteignent d'elles-mêmes)", "toggle", key="dly_bypass")
+_f("dly_mix", DLY_G, "Délai : mélange (0 % son direct seul, 100 % répétitions seules)", "knob", key="dly_mix", lo=0.0, hi=100.0, step=1.0, unit="%")
+_f("dly_time", DLY_G, "Délai : temps", "knob", key="dly_time", lo=10.0, hi=2000.0, log=True, unit="ms")
+_f("dly_fb", DLY_G, "Délai : répétitions (au-delà de 100 % : auto-oscillation)", "knob", key="dly_fb", lo=0.0, hi=110.0, step=1.0, unit="%")
+_f("dly_tone", DLY_G, "Délai : tonalité", "knob", key="dly_tone", lo=500.0, hi=20000.0, log=True, unit="Hz")
+_f("dly_low", DLY_G, "Délai : coupe-bas", "knob", key="dly_low", lo=20.0, hi=1000.0, log=True, unit="Hz")
+_f("dly_drive", DLY_G, "Délai : saturation", "knob", key="dly_drive", lo=0.0, hi=100.0, step=1.0, unit="%")
+_f("dly_mod", DLY_G, "Délai : modulation", "knob", key="dly_mod", lo=0.0, hi=100.0, step=1.0, unit="%")
+_f("dly_mode", DLY_G, "Délai : BBD (marche ; arrêt : bande)", "toggle", key="dly_mode")
+_f("dly_tap", DLY_G, "Délai : tap tempo (taper au rythme, deux fois ou plus)", "button")
+_presets("dly", DLY_G)
 FX_G = "Écho et réverbération (plugin)"
 _f("fx_bypass", FX_G, "Bypass de l'écho et de la réverbération (marche / arrêt ; la traîne s'éteint d'elle-même)", "toggle", key="fx_bypass")
 _f("echo_level", FX_G, "Écho : niveau (envoi)", "knob", key="echo_level", lo=0.0, hi=100.0, step=1.0, unit="%")
@@ -113,11 +150,22 @@ SHORT.update({"fx_bypass": "Bypass effets", "echo_level": "Écho : niveau", "ech
               "rev_level": "Réverb : niveau", "rev_size": "Réverb : taille", "rev_time": "Réverb : durée",
               "rev_damp": "Réverb : amortis.", "rev_pre": "Réverb : pré-délai", "fx_rec": "Effets : Rec préréglage"})
 SHORT.update({f"fx_preset{_n}": f"Effets : préréglage {_n}" for _n in range(1, 6)})
-for _p, _s in (("peq", "Égaliseur"), ("geq", "10 bandes"), ("flt", "Filtre")):
+for _p, _s in (("peq", "Égaliseur"), ("geq", "10 bandes"), ("flt", "Filtre"), ("dly", "Délai"), ("sir", "Sirène")):
     SHORT.update({f"{_p}_preset{_n}": f"{_s} : préréglage {_n}" for _n in range(1, 4)})
     SHORT[f"{_p}_rec"] = f"{_s} : Rec préréglage"
 SHORT.update({"flt_freq": "Filtre : fréquence", "flt_res": "Filtre : résonance", "flt_gain": "Filtre : gain",
               "flt_dj": "Filtre DJ", "flt_bypass": "Bypass filtre", "flt_type": "Filtre : type", "flt_slope": "Filtre 24 dB"})
+SHORT.update({"dly_bypass": "Bypass délai", "dly_mix": "Délai : mélange", "dly_time": "Délai : temps",
+              "dly_fb": "Délai : répétitions", "dly_tone": "Délai : tonalité", "dly_low": "Délai : coupe-bas",
+              "dly_drive": "Délai : saturation", "dly_mod": "Délai : modulation", "dly_mode": "Délai BBD",
+              "dly_tap": "Délai : tap tempo"})
+SHORT.update({"flt_kill": "Kill filtre 1", "flt2_freq": "Filtre 2 : fréquence", "flt2_res": "Filtre 2 : résonance",
+              "flt2_gain": "Filtre 2 : gain", "flt2_bypass": "Bypass filtre 2", "flt2_type": "Filtre 2 : type",
+              "flt2_slope": "Filtre 2 : 24 dB", "flt2_kill": "Kill filtre 2", "sir_play": "Sirène (tenir)",
+              "sir_latch": "Sirène maintenue", "sir_pitch": "Sirène : hauteur", "sir_rate": "Sirène : vitesse",
+              "sir_depth": "Sirène : profondeur", "sir_sweep": "Sirène : glissé", "sir_release": "Sirène : relâchement",
+              "sir_tone": "Sirène : tonalité", "sir_level": "Sirène : niveau", "sir_wave": "Sirène : forme",
+              "sir_lfo": "Sirène : modulation"})
 # Balayage DJ : zone neutre au milieu (filtre en bypass) ; passe-bas de 20 kHz à 60 Hz vers la gauche, passe-haut de
 # 20 Hz à 10 kHz vers la droite (le moteur passe d'un type à l'autre par un fondu, sans clic)
 DJ_DEAD = 0.03
@@ -131,7 +179,10 @@ for _n, _b in enumerate(BANDS, 1):
 ABBR = {"in_gain": "Entree", "gain": "Gain", "sel_gain": "Sel dB", "sel_freq": "Sel Hz", "sel_q": "Sel Q",
         "flt_freq": "Flt Hz", "flt_res": "Reso", "flt_gain": "Flt dB", "flt_dj": "DJ", "echo_level": "Echo",
         "echo_time": "Temps", "echo_fb": "Repet", "echo_tone": "Tonal", "rev_level": "Reverb", "rev_size": "Taille",
-        "rev_time": "Duree", "rev_damp": "Amorti", "rev_pre": "PreDel"}
+        "rev_time": "Duree", "rev_damp": "Amorti", "rev_pre": "PreDel", "dly_mix": "DlyMix", "dly_time": "DlyTps",
+        "dly_fb": "DlyRep", "dly_tone": "DlyTon", "dly_low": "DlyBas", "dly_drive": "DlySat", "dly_mod": "DlyMod",
+        "flt2_freq": "F2 Hz", "flt2_res": "F2 Res", "flt2_gain": "F2 dB", "sir_pitch": "SirHz", "sir_rate": "SirVit",
+        "sir_depth": "SirPrf", "sir_sweep": "SirGli", "sir_release": "SirRel", "sir_tone": "SirTon", "sir_level": "SirNiv"}
 ABBR.update({f"b{_n}_{_k}": f"B{_n} {_u}" for _n in range(1, 5) for _k, _u in (("gain", "dB"), ("freq", "Hz"), ("q", "Q"))})
 ABBR.update({f"geq_{_n}": "G" + _name.replace(" Hz", "").replace(" kHz", "k").replace(",", ".")
              for _n, _name in enumerate(GEQ_NAMES, 1)})
@@ -621,16 +672,16 @@ def press(fn):
         ARM.clear()
         threading.Thread(target=fx_preset, args=(fn, f["pre"], f["fxp"], save), daemon=True).start()
         return
-    if fn == "echo_tap":
-        t = time.monotonic()
-        if FXP["taps"] and t - FXP["taps"][-1] > 2.5:
-            FXP["taps"].clear()
-        FXP["taps"].append(t)
-        if len(FXP["taps"]) >= 2:
-            iv = (FXP["taps"][-1] - FXP["taps"][0]) / (len(FXP["taps"]) - 1) * 1000
+    if fn in ("echo_tap", "dly_tap"):
+        t, key, taps = time.monotonic(), fn.replace("_tap", "_time"), FXP[fn]
+        if taps and t - taps[-1] > 2.5:
+            taps.clear()
+        taps.append(t)
+        if len(taps) >= 2:
+            iv = (taps[-1] - taps[0]) / (len(taps) - 1) * 1000
             v = min(2000, max(10, round(iv)))
-            eq_set({"echo_time": v})
-            note(fn, f"{fmt_value('echo_time', v)} ({round(60000 / v)} BPM)")
+            eq_set({key: v})
+            note(fn, f"{fmt_value(key, v)} ({round(60000 / v)} BPM)")
         else:
             note(fn, "encore une fois…")
         return
@@ -642,10 +693,19 @@ def press(fn):
         eq_set({f"geq_{n}": 0 for n in range(1, len(GEQ) + 1)})
         note(fn, "10 bandes à 0 dB")
         return
-    if fn == "flt_type":
-        t = (int(eq_now().get("flt_type") or 0) + 1) % 3
-        eq_set({"flt_type": t})
+    if fn in ("flt_type", "flt2_type"):
+        t = (int(eq_now().get(fn) or 0) + 1) % 3
+        eq_set({fn: t})
         note(fn, FLT_TYPES[t])
+        return
+    if fn in ("sir_wave", "sir_lfo"):
+        names = SIR_WAVES if fn == "sir_wave" else SIR_LFOS
+        t = (int(eq_now().get(fn) or 0) + 1) % len(names)
+        eq_set({fn: t})
+        note(fn, names[t])
+        return
+    if fn == "sir_latch":
+        threading.Thread(target=siren, args=({"toggle": 1},), daemon=True).start()
         return
     if fn == "flat":
         eq_set({f"b{n}_{k}": 0 for n in range(1, 5) for k in ("gain", "kill", "byp")})
@@ -661,6 +721,9 @@ def button(m, fn, pressed):
     """Pad ou bouton : appui (pressed True) ou relâchement. En mode « suit la commande », une fonction marche / arrêt
     est en marche tant que la commande est enfoncée (ou que l'interrupteur du contrôleur est sur marche)."""
     f = FUNCS[fn]
+    if fn == "sir_play":                                 # sirène : sonne tant que le pad est tenu
+        siren_hold(pressed)
+        return
     if f["kind"] == "toggle" and m.get("btn") == "follow":
         key = f["key"] if "key" in f else f"b{S['sel']}_{f['part']}"
         v = 1 if pressed else 0
@@ -681,8 +744,44 @@ def note(fn, text, key=None):
     S["last"] = (time.time(), f"{lab} : {text}")
 
 
+# ------------------------------------------------------------------ sirène dub (autre plugin)
+SIREN = {"held": False, "gate": False, "t": 0.0}
+
+
+def siren(body):
+    try:
+        r = ap.api("POST", "/api/siren", body)
+        SIREN["gate"] = bool(r.get("gate"))
+        if "toggle" in body:
+            S["last"] = (time.time(), "Sirène " + ("maintenue" if SIREN["gate"] else "arrêtée"))
+    except ap.ApiError as e:
+        S["last"] = (time.time(), f"Sirène refusée : {e} (plugin « Sirène dub » installé et activé ?)")
+
+
+def siren_hold(on):
+    """Pad tenu : déclenchement renouvelé chaque seconde (sirene_keeper) ; le Pi la relâche seul 2,5 s après le dernier
+    renouvellement si ce plugin s'arrête."""
+    if on == SIREN["held"]:
+        return
+    SIREN["held"] = on
+    threading.Thread(target=siren, args=({"gate": 1, "mode": "hold"} if on else {"gate": 0},), daemon=True).start()
+
+
+def siren_keeper():
+    n = 0
+    while not ap.stopping.wait(1.0):
+        n += 1
+        if SIREN["held"]:
+            siren({"gate": 1, "mode": "hold"})
+        elif n % 2 == 0 and any(m["fn"] == "sir_latch" for m in entry()["mapping"]):   # voyant du maintien
+            try:
+                SIREN["gate"] = bool(ap.api("GET", "/api/siren").get("gate"))
+            except ap.ApiError:
+                pass
+
+
 # ------------------------------------------------------------------ préréglages (égaliseurs, filtre, écho)
-FXP = {"taps": deque(maxlen=6)}                         # tap tempo de l'écho
+FXP = {"echo_tap": deque(maxlen=6), "dly_tap": deque(maxlen=6)}   # tap tempo de l'écho et du délai
 ARM = {}                                                 # préfixe armé par « Rec » -> fin du délai de choix
 
 
@@ -695,7 +794,7 @@ def fx_preset(fn, pfx, n, save):
         ap.log(f"{name} : préréglage {n} {'enregistré' if save else 'rappelé'}")
     except ap.ApiError as e:
         S["last"] = (time.time(), f"{name} : préréglage {n} refusé : {e} (plugin installé, en marche"
-                     + (", version 1.1.0 ou plus récente ?)" if pfx != "fx" else " ?)"))
+                     + (", version 1.1.0 ou plus récente ?)" if pfx not in ("fx", "dly") else " ?)"))
 
 
 # ------------------------------------------------------------------ enregistreur (autre plugin)
@@ -1182,6 +1281,10 @@ def fn_state(fn, e):
         return bool(e.get(f["key"] if "key" in f else f"b{S['sel']}_{f['part']}"))
     if "sel" in f:
         return S["sel"] == f["sel"]
+    if fn == "sir_play":
+        return SIREN["held"]
+    if fn == "sir_latch":
+        return bool(e.get("sir_gate")) if "sir_gate" in e else SIREN["gate"]
     if fn == "rec_toggle":
         return bool(REC["active"] and REC["data"].get("recording"))
     if fn == "rec_auto":
@@ -1209,7 +1312,9 @@ def fn_color(fn):
         return APC_COLORS["yellow"]
     if fn in ("flat", "geq_flat"):
         return APC_COLORS["white"]
-    return APC_COLORS["purple"] if fn.startswith(("flt_", "echo_")) else APC_COLORS["green"]
+    if fn in ("sir_play", "sir_latch"):
+        return APC_COLORS["red"]
+    return APC_COLORS["purple"] if fn.startswith(("flt_", "flt2_", "echo_", "dly_", "sir_")) else APC_COLORS["green"]
 
 
 def centred(fn):
@@ -1633,6 +1738,7 @@ def main():
            f"{profile()['name']} ({len(entry()['mapping'])} commandes associées), page sur le port {WEB_PORT}")
     threading.Thread(target=MIDI.run, daemon=True).start()
     threading.Thread(target=eq_flusher, daemon=True).start()
+    threading.Thread(target=siren_keeper, daemon=True).start()
     threading.Thread(target=feedback_loop, daemon=True).start()
     threading.Thread(target=serve, daemon=True).start()
     while not ap.stopping.wait(2):
