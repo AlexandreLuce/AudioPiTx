@@ -1,15 +1,15 @@
 {
   "id": "peq",
   "name": "Égaliseur paramétrique",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "author": "AudioPiTx",
-  "description": "Ajoute à la console l'égaliseur paramétrique 4 bandes (graves et aigus en plateau ou en cloche, médiums en cloche ; gain, fréquence, largeur, kill et bypass par bande) et le gain de sortie, avec un indicateur de niveau par bande et trois préréglages. Le traitement est fait par le moteur audio : il est en service tant que ce plugin est activé. Désactivé, ses réglages sont gardés ; désinstallé, ils repartent à zéro.",
+  "description": "Ajoute à la console l'égaliseur paramétrique 4 bandes (graves et aigus en plateau ou en cloche, médiums en cloche ; gain, fréquence, largeur, kill et bypass par bande), avec un indicateur de niveau par bande et trois préréglages. Le traitement est fait par le moteur audio : il est en service tant que ce plugin est activé. Désactivé, ses réglages sont gardés ; désinstallé, ils repartent à zéro.",
   "exec": ["python3", "main.py"],
   "dsp": ["peq"],
   "api": ["eq"],
   "actions": [
     {"id": "bypass", "label": "Bypass (marche / arrêt)"},
-    {"id": "flat", "label": "Remise à zéro", "confirm": "Remettre les quatre bandes et le gain de sortie à 0 dB, sans kill ni bypass (fréquences, largeurs et formes gardées) ?"},
+    {"id": "flat", "label": "Remise à zéro", "confirm": "Remettre les quatre bandes à 0 dB, sans kill ni bypass (fréquences, largeurs et formes gardées) ?"},
     {"id": "preset1", "label": "Préréglage 1"},
     {"id": "preset2", "label": "Préréglage 2"},
     {"id": "preset3", "label": "Préréglage 3"},

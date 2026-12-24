@@ -10,21 +10,21 @@ import audiopitx_plugin as ap
 NAMES = ("Graves", "Bas-médium", "Haut-médium", "Aigus")
 SHORT = ("graves", "bas-médium", "haut-médium", "aigus")
 SHELF = (1, 4)                                           # bandes qui peuvent être en plateau
-# Un préréglage garde tout l'égaliseur sauf son bypass : gain de sortie, et pour chaque bande forme, gain,
-# fréquence, largeur, kill et bypass de bande
-KEYS = ("gain",) + tuple(f"b{i}_{k}" for i in range(1, 5)
-                         for k in (("shelf",) if i in SHELF else ()) + ("gain", "freq", "q", "kill", "byp"))
-FLAT = {"gain": 0.0,
-        "b1_shelf": 1, "b1_gain": 0.0, "b1_freq": 100.0, "b1_q": 0.71, "b1_kill": 0, "b1_byp": 0,
+# Un préréglage garde tout l'égaliseur sauf son bypass : pour chaque bande forme, gain, fréquence, largeur, kill et
+# bypass de bande. Le gain général n'en fait plus partie (1.2.0) : c'est le gain de sortie de la carte Niveaux,
+# appliqué par le moteur avec ou sans égaliseur ; un ancien préréglage qui le contient le garde sans le rappeler.
+KEYS = tuple(f"b{i}_{k}" for i in range(1, 5)
+             for k in (("shelf",) if i in SHELF else ()) + ("gain", "freq", "q", "kill", "byp"))
+FLAT = {"b1_shelf": 1, "b1_gain": 0.0, "b1_freq": 100.0, "b1_q": 0.71, "b1_kill": 0, "b1_byp": 0,
         "b2_gain": 0.0, "b2_freq": 400.0, "b2_q": 1.0, "b2_kill": 0, "b2_byp": 0,
         "b3_gain": 0.0, "b3_freq": 2500.0, "b3_q": 1.0, "b3_kill": 0, "b3_byp": 0,
         "b4_shelf": 1, "b4_gain": 0.0, "b4_freq": 8000.0, "b4_q": 0.71, "b4_kill": 0, "b4_byp": 0}
 NP = 3
 # Préréglages d'usine : remplacés par « Rec » puis un numéro
 FACTORY = [
-    ("Loudness", dict(FLAT, gain=-3, b1_gain=5, b1_freq=90, b4_gain=4, b4_freq=9000)),
+    ("Loudness", dict(FLAT, b1_gain=5, b1_freq=90, b4_gain=4, b4_freq=9000)),
     ("Voix", dict(FLAT, b1_gain=-4, b1_freq=120, b2_gain=-2, b2_freq=300, b2_q=1.2, b3_gain=3, b3_q=0.9, b4_gain=1)),
-    ("Chaleur", dict(FLAT, gain=-1, b1_gain=3, b1_freq=150, b2_gain=1.5, b2_freq=350, b2_q=0.8, b3_gain=-1.5,
+    ("Chaleur", dict(FLAT, b1_gain=3, b1_freq=150, b2_gain=1.5, b2_freq=350, b2_q=0.8, b3_gain=-1.5,
                      b3_freq=3000, b4_gain=-2, b4_freq=7000)),
 ]
 FILE = os.path.join(ap.STATE_DIR, "presets.json")
@@ -50,8 +50,6 @@ def describe(v):
             parts.append(f"{name} kill")
         elif abs(v.get(p + "gain", 0)) >= 0.05:
             parts.append(f"{name} {db(v[p + 'gain'])} à {hz(v.get(p + 'freq', 0))}")
-    if abs(v.get("gain", 0)) >= 0.05:
-        parts.append(f"sortie {db(v['gain'])}")
     return ", ".join(parts) or "à plat"
 
 
@@ -106,7 +104,7 @@ def show(eq, presets):
     for i, p in enumerate(presets, 1):                   # le statut n'admet que des valeurs simples
         data[f"p{i}"], data[f"p{i}d"] = p["name"], describe(p["values"])
     ap.status("En bypass" if eq.get("bypass") else "En service", True, data=data,
-              Bandes=" · ".join(bands) or "toutes en bypass", Sortie=db(eq.get("gain", 0)),
+              Bandes=" · ".join(bands) or "toutes en bypass",
               Préréglage=f"{cur} ({presets[cur - 1]['name']})" if cur else "aucun (réglage modifié)")
 
 
@@ -121,7 +119,7 @@ def main():
                 ap.log("Bypass " + ("activé" if eq.get("bypass") else "désactivé"))
                 last = 0
             elif act == "flat":
-                z = {"gain": 0}
+                z = {}
                 for i in range(1, 5):
                     z.update({f"b{i}_gain": 0, f"b{i}_kill": 0, f"b{i}_byp": 0})
                 ap.set_eq(**z)

@@ -1018,11 +1018,21 @@ int main(void)
     CHECK("B4 cloche -> plateau en cours de lecture, 16 kHz", run2(e, &l, 16000, 24, 2, NULL, &fin), run(l, 16000, 24, 2, NULL), 0.02);
 
     e = EQ_DEFAULT; e.gain = -6;   CHECK("gain général -6, mesure 1 kHz", run(e, 1000, 24, 2, NULL), -6, 0.05);
-    e = EQ_DEFAULT; e.gain = -6; e.b[0].gain = 12; e.b[1].kill = 1; e.bypass = 1;
+    e = EQ_DEFAULT; e.b[0].gain = 12; e.b[1].kill = 1; e.bypass = 1;
     CHECK("bypass (réglages extrêmes et kill ignorés)", run(e, 40, 24, 2, &ex), 0, 0.01);
     TRUE("bypass 24 bits identique au bit près", ex);
     run(e, 1000, 16, 2, &ex);
     TRUE("bypass 16 bits identique au bit près", ex);
+    /* gain général = gain de sortie (moteur 2.8) : appliqué en bypass, et le paramétrique désactivé */
+    e.gain = -6;                   CHECK("gain général -6, paramétrique en bypass", run(e, 40, 24, 2, &ex), -6, 0.05);
+    TRUE("  gain général en bypass : pas une copie au bit près", !ex);
+    e = EQ_DEFAULT; e.eq_on = 0; e.gain = 4;
+    CHECK("gain général +4, paramétrique désactivé", run(e, 1000, 24, 2, NULL), 4, 0.05);
+    e.gain = 0; run(e, 1000, 24, 2, &ex);
+    TRUE("  gain général à 0 dB, rien en service : au bit près", ex);
+    e = EQ_DEFAULT; e.eq_on = 0; e.gain = -3; l = e; l.gain = 6;
+    CHECK("gain général changé en cours de lecture (-3 -> +6)", run2(e, &l, 1000, 24, 2, NULL, &fin), 6, 0.05);
+    TRUE("  aucune valeur non finie pendant la transition", fin);
     e = EQ_DEFAULT; e.gain = 3;    CHECK("mono 16 bits, gain +3", run(e, 1000, 16, 1, NULL), 3, 0.05);
 
     e = EQ_DEFAULT; e.in_gain = 6; CHECK("gain d'entrée +6, mesure 1 kHz", run(e, 1000, 24, 2, NULL), 6, 0.05);

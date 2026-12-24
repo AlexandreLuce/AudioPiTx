@@ -51,7 +51,7 @@ def _presets(pfx, group, what=""):
 
 
 _f("in_gain", "Niveaux", "Gain d'entrée", "knob", key="in_gain", lo=-24.0, hi=12.0, step=0.5, unit="dB")
-_f("gain", "Niveaux", "Gain général (sortie de l'égaliseur)", "knob", key="gain", lo=-24.0, hi=12.0, step=0.5, unit="dB")
+_f("gain", "Niveaux", "Gain général (sortie, en fin de chaîne)", "knob", key="gain", lo=-24.0, hi=12.0, step=0.5, unit="dB")
 _f("bypass", "Niveaux", "Égaliseur en bypass (marche / arrêt)", "toggle", key="bypass")
 _f("flat", "Niveaux", "Égaliseur à plat : 4 bandes à 0 dB, sans kill ni bande hors service", "button")
 _presets("peq", "Niveaux", "Égaliseur paramétrique : ")

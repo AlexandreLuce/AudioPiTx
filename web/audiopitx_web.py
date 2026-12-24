@@ -21,7 +21,7 @@ import audiopitx_update as update
 import audiopitx_wifi as wifi
 
 RELEASE = "0.9.5"   # version du projet (tags GitHub) ; VERSION est celle de la page web
-VERSION = "2.33.0"
+VERSION = "2.34.0"
 CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 # Fichiers de commande lus par des services root (émetteur, Wi-Fi) : dans un dossier où seul root écrit. Dans
 # /dev/shm, partagé avec les services sans droits (plugins, DLNA, Sendspin), ils pourraient être créés par eux.
@@ -203,7 +203,7 @@ EQ_INTS = {"flt_type", "flt2_type", "dly_mode", "sir_wave", "sir_lfo"}   # valeu
 EQ_SERVER = {"eq_on", "geq_on", "flt_on", "fx_on", "dly_on", "sir_on"}   # jamais pris d'une requête ni d'une sauvegarde
 # Traitements du moteur mis en service par un plugin (« dsp » de plugin.json) : clé d'activation, et réglages remis
 # à leur valeur par défaut quand plus aucun plugin installé ne le déclare
-DSP_KEYS = {"peq": ("eq_on", ["bypass", "gain"] + [k for k in EQ if re.match(r"b\d_", k)]),
+DSP_KEYS = {"peq": ("eq_on", ["bypass"] + [k for k in EQ if re.match(r"b\d_", k)]),   # gain : gain de sortie, à part
             "geq10": ("geq_on", [k for k in EQ if k.startswith("geq_") and k != "geq_on"]),
             "filter": ("flt_on", [k for k in EQ if k.startswith(("flt_", "flt2_")) and k != "flt_on"]),
             "echo": ("fx_on", ["fx_bypass"] + [k for k in EQ if k.startswith(("echo_", "rev_"))]),

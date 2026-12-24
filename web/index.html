@@ -71,6 +71,7 @@ input:focus,select:focus{border-color:var(--acc);box-shadow:0 0 0 3px rgba(45,21
 .meters{display:grid;grid-template-columns:1fr 1fr;gap:6px 34px}
 .lvrow{display:flex;align-items:center;gap:26px}.lvrow .meters{flex:1;min-width:0}
 .ingain{--c:#f472b6;flex:none;align-self:stretch;display:flex;align-items:center;padding-right:24px;border-right:1px solid var(--line)}
+.ingain.outgain{--c:#c4b5fd;padding:0 0 0 24px;border-right:0;border-left:1px solid var(--line)}
 .mgroup h3{display:flex;align-items:baseline;justify-content:space-between;margin:0 0 6px;font:600 11px/1.4 system-ui,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
 .mgroup h3 small{font:500 11px var(--mono);letter-spacing:0;text-transform:none;color:var(--faint)}
 .meter{display:grid;grid-template-columns:14px 1fr 118px;align-items:center;gap:10px;margin:8px 0}
@@ -135,14 +136,13 @@ input:focus,select:focus{border-color:var(--acc);box-shadow:0 0 0 3px rgba(45,21
 #eqsvg .bc{fill:none;stroke-width:1.3;opacity:.5;transition:opacity .3s}
 .eq.byp #eqsvg .bc{opacity:.12}
 .eq.byp #curve,.eq.byp #area{opacity:.25}
-.bands{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-top:16px}
+.bands{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:16px}
 .band{--c:var(--acc);display:flex;flex-direction:column;align-items:center;gap:10px;padding:14px 8px 12px;border-radius:16px;
   background:linear-gradient(180deg,rgba(255,255,255,.035),rgba(0,0,0,.18));border:1px solid var(--line);border-top:2px solid var(--c);transition:opacity .3s,filter .3s}
 .band h3{margin:0;font:700 11px/1 system-ui,sans-serif;letter-spacing:.07em;text-transform:uppercase;color:var(--c);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .band h3 b{display:inline-grid;place-items:center;width:16px;height:16px;margin-right:6px;border-radius:5px;background:var(--c);color:#0a0f1c;font-size:10px;letter-spacing:0}
 .eq.byp .band{opacity:.5;filter:saturate(.3)}
 .bhead{display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;min-height:22px}
-.band.out .bhead{justify-content:center}
 .kn{display:flex;flex-direction:column;align-items:center;gap:10px;transition:opacity .3s,filter .3s}
 .band.off .kn{opacity:.35;filter:saturate(.2)}
 .band.killed{border-top-color:var(--bad);box-shadow:inset 0 2px 18px -8px rgba(239,68,68,.6)}
@@ -530,7 +530,7 @@ h2.ctog:hover{color:var(--text)}
 #t-console>.card.drag{z-index:5;background:#151c2b;border-color:color-mix(in srgb,var(--acc) 45%,var(--line));box-shadow:0 18px 44px -14px rgba(0,0,0,.85)}
 #t-console>.card.drag .grip{color:var(--acc)}
 body.grabbing,body.grabbing *{cursor:grabbing!important}
-@media(max-width:1000px){.bands{grid-template-columns:repeat(4,minmax(0,1fr))}.band.out{grid-column:1/-1}.geqb{grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media(max-width:1000px){.geqb{grid-template-columns:repeat(5,minmax(0,1fr))}}
 @media(max-width:900px){.g3{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:640px){.bands{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){.meters{grid-template-columns:1fr}
@@ -550,6 +550,7 @@ body.grabbing,body.grabbing *{cursor:grabbing!important}
   .metric{padding:14px}.metric .v{font-size:24px}.metric .d{font-size:12px}
   .meter,.scale{grid-template-columns:14px 1fr 92px}.mv small{display:none}.scale span.n{display:none}
   .lvrow{flex-direction:column;align-items:stretch;gap:12px}.ingain{justify-content:center;padding:0 0 12px;border-right:0;border-bottom:1px solid var(--line)}
+  .ingain.outgain{order:3;padding:12px 0 0;border-left:0;border-bottom:0;border-top:1px solid var(--line)}
   .knob{width:84px;height:84px}.knob.sm{width:50px;height:50px}.row2{grid-template-columns:1fr}
   .zhead{padding:13px 14px}.zbody{padding:4px 14px 16px}.zones{grid-template-columns:1fr}.zstats{grid-template-columns:1fr 1fr}
   .scgrid{grid-template-columns:1fr 1fr}.rlat{margin-left:0}
@@ -639,7 +640,7 @@ details.help>.hint{margin:10px 0 0;padding:12px 14px;border-radius:12px;backgrou
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 14v-2a9 9 0 0 1 18 0v2"/><path d="M21 15a2 2 0 0 1-2 2h-1v-6h1a2 2 0 0 1 2 2zM3 15a2 2 0 0 0 2 2h1v-6H5a2 2 0 0 0-2 2z"/></svg><span>Écouter</span></button>
         </div>
       </div>
-      <div class="lvrow"><div class="ingain" data-k="in_gain"></div><div class="meters" id="meters"></div></div>
+      <div class="lvrow"><div class="ingain" data-k="in_gain"></div><div class="meters" id="meters"></div><div class="ingain outgain" data-k="gain"></div></div>
       <div id="lsInfo" hidden></div>
       <div id="vuErr"></div>
     </div>
@@ -654,7 +655,7 @@ details.help>.hint{margin:10px 0 0;padding:12px 14px;border-radius:12px;backgrou
         <h2>Égaliseur paramétrique<span class="byptag">BYPASS</span></h2>
         <div class="eqtools">
           <div class="hpre" role="group" data-pre="peq" aria-label="Préréglages de l'égaliseur paramétrique"><button type="button" data-preset="1">1</button><button type="button" data-preset="2">2</button><button type="button" data-preset="3">3</button><button type="button" class="prerec" aria-pressed="false" title="Enregistrer : appuyer sur Rec, puis sur le numéro où ranger les réglages en cours (Rec de nouveau, ou Échap : annuler)"><i></i>Rec</button></div>
-          <button class="rst" type="button" data-rst="peq" title="Réglages par défaut : quatre bandes et gain de sortie à 0 dB, kills et bypass des bandes retirés ; fréquences, Q, formes et bypass de la carte conservés (deux appuis : le premier arme, le second remet)" aria-label="Réglages par défaut : quatre bandes et gain de sortie à 0 dB, kills et bypass des bandes retirés ; fréquences, Q, formes et bypass de la carte conservés (deux appuis : le premier arme, le second remet)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5"/><path d="M3.5 3.5v5h5"/></svg></button>
+          <button class="rst" type="button" data-rst="peq" title="Réglages par défaut : quatre bandes à 0 dB, kills et bypass des bandes retirés ; fréquences, Q, formes et bypass de la carte conservés (deux appuis : le premier arme, le second remet)" aria-label="Réglages par défaut : quatre bandes à 0 dB, kills et bypass des bandes retirés ; fréquences, Q, formes et bypass de la carte conservés (deux appuis : le premier arme, le second remet)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5"/><path d="M3.5 3.5v5h5"/></svg></button>
           <button class="sw" type="button" role="switch" aria-checked="false" id="bypass"><i></i>Bypass</button>
         </div>
       </div>
@@ -1818,8 +1819,7 @@ const KN = {};
                : `<div class="seg"><span>Cloche</span></div>`}
       <div class="kn"><div class="pkrow"><div data-k="${b.p}gain"></div><div class="glv" title="Niveau du son en sortie autour de cette bande"><i class="gm"></i><i class="gh"></i></div></div><div class="sub-k"><div data-k="${b.p}freq"></div><div data-k="${b.p}q"></div></div></div>
       <button class="kill" type="button" data-kill="${b.i}" aria-pressed="false" title="Coupe la bande (−40 dB) ; ses réglages sont conservés">Kill</button>
-    </div>`).join("") +
-    `<div class="band out" style="--c:#c4b5fd"><div class="bhead"><h3>Sortie</h3></div><div class="kn"><div data-k="gain"></div></div></div>`;
+    </div>`).join("");
   const mk = (key, o) => KN[key] = Knob($(`[data-k="${key}"]`, box), {...o, def: EQDEF[key], change: v => eqChange({[key]: v})});
   for (const b of BANDS) {
     mk(b.p + "gain", {label: "Gain", aria: `Gain bande ${b.i}`, min: -12, max: 12, step: 0.5, bip: true, fmt: fmtDb});
@@ -1827,9 +1827,11 @@ const KN = {};
     mk(b.p + "q", {label: "Q", aria: `Largeur Q bande ${b.i}`, min: 0.3, max: 5, log: true, snap: snapQ, small: true,
       fmt: v => [v.toLocaleString("fr-FR", {minimumFractionDigits: 2, maximumFractionDigits: 2}), ""]});
   }
-  mk("gain", {label: "Gain général", min: -24, max: 12, step: 0.5, bip: true, fmt: fmtDb});
   KN.in_gain = Knob($('[data-k="in_gain"]'), {label: "Gain d'entrée", min: -24, max: 12, step: 0.5, bip: true, fmt: fmtDb,
     def: 0, small: true, change: v => eqChange({in_gain: v})});
+  // gain de sortie, en fin de chaîne (moteur 2.8) : avec ou sans égaliseur, en face du gain d'entrée
+  KN.gain = Knob($('[data-k="gain"]'), {label: "Gain général", min: -24, max: 12, step: 0.5, bip: true, fmt: fmtDb,
+    def: 0, small: true, change: v => eqChange({gain: v})});
   for (const el of $$("[data-byp]", box)) el.onclick = () => { const k = `b${el.dataset.byp}_byp`; eqChange({[k]: EQ[k] ? 0 : 1}); };
   for (const el of $$("[data-kill]", box)) el.onclick = () => { const k = `b${el.dataset.kill}_kill`; eqChange({[k]: EQ[k] ? 0 : 1}); };
   for (const el of $$("[data-shape]", box)) el.onclick = () => eqChange({[`b${el.dataset.shape}_shelf`]: +el.dataset.v});
@@ -2338,7 +2340,7 @@ function renderEq() {
   // chaîne audio de « Flux & réglages » : un traitement par ligne (jamais d'ascenseur dans la carte)
   const L = [], hz = f => fmtHz(f).join(" "), sdb = v => `${v > 0 ? "+" : v < 0 ? "−" : ""}${nf(Math.abs(v), 1)} dB`;
   if (EQ.in_gain) L.push(`Entrée ${sdb(EQ.in_gain)}`);
-  if (pOn) L.push(byp ? "Paramétrique en bypass" : `Paramétrique : ${active} bande${active > 1 ? "s" : ""}${kills ? ` · ${kills} kill` : ""}${EQ.gain ? ` · sortie ${sdb(EQ.gain)}` : ""}`);
+  if (pOn) L.push(byp ? "Paramétrique en bypass" : `Paramétrique : ${active} bande${active > 1 ? "s" : ""}${kills ? ` · ${kills} kill` : ""}`);
   if (EQ.geq_on) L.push(EQ.geq_bypass ? "10 bandes en bypass" : geqOn() ? "10 bandes" : "10 bandes à plat");
   if (EQ.flt_on) {
     const fu = FU.filter(u => !EQ[u.p + "bypass"]).map(u => `${u.n} ${FLT_T[EQ[u.p + "type"]].toLowerCase()} ${hz(EQ[u.p + "freq"])}${EQ[u.p + "kill"] ? " kill" : ""}`);
@@ -2348,6 +2350,7 @@ function renderEq() {
   if (EQ.dly_on) L.push(EQ.dly_bypass ? "Délai en bypass" : `Délai ${EQ.dly_mode ? "BBD" : "bande"} ${fmtMs(EQ.dly_time).join(" ")}`);
   if (EQ.fx_on) L.push(EQ.fx_bypass ? "Effets en bypass" : [EQ.echo_level > 0 && `Écho ${fmtMs(EQ.echo_time).join(" ")}`,
     EQ.rev_level > 0 && `Réverb ${fmtS(EQ.rev_time).join(" ")}`].filter(Boolean).join(" · ") || "Effets à 0 %");
+  if (EQ.gain) L.push(`Sortie ${sdb(EQ.gain)}`);                 // gain général : en fin de chaîne
   $("#fEq").innerHTML = (L.length ? L : ["Aucun traitement"]).map(t => `<span>${esc(t)}</span>`).join("");
   $("#fEqN").style.setProperty("--z", off ? "var(--warn)" : "var(--acc2)");
   drawCurve();
@@ -2404,7 +2407,7 @@ $("#bypass").onclick = () => eqChange({bypass: EQ.bypass ? 0 : 1});
 // Réglages par défaut, le même bouton sur chaque carte : un premier appui l'arme (3 s), le second remet ; jamais le
 // bypass de la carte ni les préréglages
 const RST = {
-  peq: () => { const z = {gain: 0}; for (const b of BANDS) Object.assign(z, {[b.p + "gain"]: 0, [b.p + "kill"]: 0, [b.p + "byp"]: 0}); return z; },
+  peq: () => { const z = {}; for (const b of BANDS) Object.assign(z, {[b.p + "gain"]: 0, [b.p + "kill"]: 0, [b.p + "byp"]: 0}); return z; },
   eq10: () => Object.fromEntries(GEQ.map((f, i) => [`geq_${i + 1}`, 0])),
   filter: () => Object.fromEntries(Object.keys(EQDEF).filter(k => /^flt2?_/.test(k) && !/_(on|bypass)$/.test(k)).map(k => [k, EQDEF[k]])),
   delay: () => Object.fromEntries(Object.keys(EQDEF).filter(k => /^dly_/.test(k) && !/_(on|bypass)$/.test(k)).map(k => [k, EQDEF[k]])),

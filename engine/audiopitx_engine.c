@@ -1,9 +1,9 @@
 /*
  * audiopitx-engine : moteur audio d'AudioPiTx (Raspberry Pi + ADC I2S), indépendant des protocoles.
  *
- *   ADC (ALSA, S32) -> trame I2S recalée -> gain d'entrée -> égaliseur paramétrique 4 bandes + gain général
- *                   (plugin, ou bypass) -> égaliseur graphique 10 bandes (plugin, ou bypass) -> filtre résonant
- *                   (plugin, ou bypass) -> écho puis réverbération (plugin, ou bypass) -> flux audio commun
+ *   ADC (ALSA, S32) -> trame I2S recalée -> gain d'entrée -> égaliseur paramétrique 4 bandes (plugin, ou bypass)
+ *                   -> égaliseur graphique 10 bandes (plugin, ou bypass) -> filtres résonants, sirène, délai, écho
+ *                   puis réverbération (plugins, ou bypass) -> gain général (sortie) -> flux audio commun
  *
  * Le flux commun (audiobus.h) est un anneau en mémoire partagée, /run/audiopitx/audio : stéréo, 24 bits utiles
  * dans des entiers 32 bits, horodaté. Le moteur l'écrit une seule fois ; VBAN (audiopitx-vban), Sendspin, DLNA,
@@ -13,6 +13,9 @@
  * - Gain d'entrée (-24 à +12 dB) : appliqué avant les vumètres d'entrée et l'égaliseur, même en bypass ; il
  *   rattrape une source trop faible (les cartes ADC n'ont pas de réglage de gain). Le voyant de saturation de
  *   l'entrée s'allume si la carte sature, ou si le gain fait dépasser la pleine échelle.
+ * - Gain général (-24 à +12 dB, EQ_GAIN) : gain de sortie, appliqué en fin de chaîne, après tous les traitements et
+ *   avant les vumètres de sortie, avec ou sans égaliseur, même en bypass. Jusqu'au moteur 2.7, il faisait partie de
+ *   l'égaliseur paramétrique (sans effet plugin désactivé ou en bypass).
  * - Égaliseur paramétrique en service tant que le plugin « Égaliseur paramétrique » est activé (EQ_ON, écrit par la
  *   page web ; clé absente : en service, comme avant qu'il soit un plugin).
  * - Chaque bande : gain, fréquence, largeur (Q), « kill » (bande coupée à -40 dB) et bypass
@@ -37,7 +40,7 @@
  *   (NEON sur les Pi 2 et suivants).
  * - Égaliseur paramétrique en bypass depuis plus de 10 s : plus calculé ; à son retour, ses filtres tournent
  *   0,1 s à blanc avant le fondu, pour repartir sans transitoire.
- * - Égaliseurs, filtre, écho et réverbération en bypass (traîne finie), gain d'entrée nul : les 24 bits de la carte
+ * - Égaliseurs, filtre, écho et réverbération en bypass (traîne finie), gains d'entrée et de sortie nuls : les 24 bits de la carte
  *   passent tels quels, au bit près (« bitperfect » à 1 dans le relevé des niveaux). Sinon, le résultat (calculé en
  *   double) est arrondi à 24 bits.
  * - Trame I2S décalée d'un échantillon par le contrôleur du Pi (voies inversées, droite en avance) : reconnue sur
@@ -73,7 +76,7 @@
 #include <arm_neon.h>                                /* indicateurs de bandes : 4 filtres par instruction */
 #endif
 
-#define VERSION          "2.7.4"
+#define VERSION          "2.8.0"
 
 static volatile sig_atomic_t running = 1;
 static void on_signal(int s) { (void)s; running = 0; }
@@ -1714,7 +1717,7 @@ static void process_block(dsp_t *d, meters_t *m, const int32_t *in, int n, int32
     }
 
     g0 = d->gain_lin;
-    g1 = pow(10.0, d->cur.gain / 20.0);
+    g1 = d->cur.gain == 0.0 ? 1.0 : pow(10.0, d->cur.gain / 20.0);
     i0 = d->in_lin;
     i1 = d->cur.in_gain == 0.0 ? 1.0 : pow(10.0, d->cur.in_gain / 20.0);
     m0 = d->mix;                                     /* fondu enchaîné bypass ~20 ms */
@@ -1736,9 +1739,10 @@ static void process_block(dsp_t *d, meters_t *m, const int32_t *in, int n, int32
     /* filtres : en service ou en fondu ; sirène : déclenchée ou qui s'éteint */
     fla = d->fu[0].mix != 0.0 || d->fu[1].mix != 0.0 || (d->tgt.flt_on && (!d->tgt.flt_bypass || !d->tgt.flt2_bypass));
     sra = d->sir.act || (d->sir.gate && d->tgt.sir_on);
-    /* égaliseurs, filtres et effets en bypass (ou le graphique à plat), gain d'entrée nul, sirène muette : copie au
-     * bit près */
-    exact = m0 == 0.0 && m1 == 0.0 && gn == 0 && i0 == 1.0 && i1 == 1.0 && !fla && !fxa && !dla && !sra;
+    /* égaliseurs, filtres et effets en bypass (ou le graphique à plat), gains d'entrée et de sortie nuls, sirène
+     * muette : copie au bit près */
+    exact = m0 == 0.0 && m1 == 0.0 && gn == 0 && i0 == 1.0 && i1 == 1.0 && g0 == 1.0 && g1 == 1.0 && !fla && !fxa
+            && !dla && !sra;
 
     /* 1. gain d'entrée et vumètres d'entrée ; xb : signal sec, yb : copie filtrée par le paramétrique.
      * Les filtres tournent aussi en bypass : leur état reste chaud pour le retour. */
@@ -1754,7 +1758,7 @@ static void process_block(dsp_t *d, meters_t *m, const int32_t *in, int n, int32
             yb[ch][i] = x + 1e-18;                   /* évite les nombres dénormalisés */
         }
     }
-    /* 2. égaliseur paramétrique et gain général, fondu avec le signal sec (bypass). Ses filtres tournent aussi en
+    /* 2. égaliseur paramétrique, fondu avec le signal sec (bypass). Ses filtres tournent aussi en
      *    bypass pendant PEQ_COOL s : leur état reste chaud pour un retour sans transitoire ; au-delà (et plugin
      *    désactivé, fondu fini), plus calculés, ils repartent de zéro */
     if (pwant || m0 != 0.0 || m1 != 0.0)
@@ -1774,15 +1778,11 @@ static void process_block(dsp_t *d, meters_t *m, const int32_t *in, int n, int32
     if (m0 == 0.0 && m1 == 0.0)                      /* bypass : le son sec */
         for (ch = 0; ch < 2; ch++)
             memcpy(yb[ch], xb[ch], n * sizeof(double));
-    else if (m0 == 1.0 && m1 == 1.0 && g0 == g1)     /* en service, réglage stable */
-        for (ch = 0; ch < 2; ch++)
-            for (i = 0; i < n; i++)
-                yb[ch][i] *= g1;
-    else
+    else if (m0 != 1.0 || m1 != 1.0)                 /* fondu (bypass basculé) ; en service : yb tel quel */
         for (ch = 0; ch < 2; ch++)
             for (i = 0; i < n; i++) {
-                double t = (i + 1) * rn, g = g0 + (g1 - g0) * t, mx = m0 + (m1 - m0) * t, x = xb[ch][i];
-                yb[ch][i] = x + (yb[ch][i] * g - x) * mx;
+                double mx = m0 + (m1 - m0) * ((i + 1) * rn), x = xb[ch][i];
+                yb[ch][i] = x + (yb[ch][i] - x) * mx;
             }
     /* 3. égaliseur graphique (bandes à 0 dB sautées), fondu de même avec son bypass */
     if (gn) {
@@ -1815,6 +1815,17 @@ static void process_block(dsp_t *d, meters_t *m, const int32_t *in, int n, int32
     if (fxa) {
         echo_block(d, yb, n);
         rev_block(d, yb, n);
+    }
+    /* 3 quater. gain général (sortie), lissé sur le bloc quand il change ; 0 dB : rien à calculer */
+    if (g0 != 1.0 || g1 != 1.0) {
+        if (g0 == g1)
+            for (ch = 0; ch < 2; ch++)
+                for (i = 0; i < n; i++)
+                    yb[ch][i] *= g1;
+        else
+            for (ch = 0; ch < 2; ch++)
+                for (i = 0; i < n; i++)
+                    yb[ch][i] *= g0 + (g1 - g0) * ((i + 1) * rn);
     }
     /* 4. niveau de chaque bande de la sortie (indicateurs), seulement si une page les affiche */
     if (d->bands_on) {
