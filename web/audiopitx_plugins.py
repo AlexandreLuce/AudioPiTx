@@ -160,8 +160,9 @@ def token_lookup(tok):
         _TOKENS.clear()
         _TOKENS.update(found)
         _TOKENS_T[0] = time.time()
+    tok = tok.encode("utf-8", "surrogateescape")    # en octets : compare_digest refuse un texte non ASCII
     for t, v in _TOKENS.items():
-        if hmac.compare_digest(t, tok):
+        if hmac.compare_digest(t.encode("utf-8", "surrogateescape"), tok):
             return v
     return None
 
