@@ -32,12 +32,15 @@ fois avec Snapcast, dans le navigateur, sur le téléphone, dans un salon Discor
 - 🎚️ **Haute résolution sans compromis** : jusqu'à 96 kHz / 24 bits, transmis sans conversion ; traitements en
   bypass, le son est **identique au bit près** à ce que fournit la carte, et le voyant **BitPerfect** le confirme.
 - 📈 **Mesuré** : avec une WM8782, réponse plate à 0,7 dB près de 20 Hz à 19 kHz, THD de −90 dB, diaphonie de −88 dB,
-  aucun paquet perdu ([bilan sonore](https://github.com/AlexandreLuce/AudioPiTx/wiki/Bilan-WM8782)).
+  aucun paquet perdu ([bilan sonore](https://github.com/AlexandreLuce/AudioPiTx/wiki/Bilan-WM8782)) ; avec une PCM1802,
+  THD de −92 à −99 dB de 1 à 4 kHz et gigue de 5 à 9 ps ([bilan sonore](https://github.com/AlexandreLuce/AudioPiTx/wiki/Bilan-PCM1802)).
 - 🎛️ **Le son en main** : gain d'entrée et vumètres, puis, en plugins, égaliseur paramétrique 4 bandes (kill et
-  bypass par bande), égaliseur graphique 10 bandes et **filtre résonant** (passe-bas, passe-haut, passe-bande,
-  12 ou 24 dB, jusqu'à +21,6 dB de résonance), chacun avec trois préréglages et Rec, **écho et réverbération** (tap tempo, ping-pong, cinq préréglages,
-  traîne qui s'éteint d'elle-même au bypass) ; tout se règle en direct, sans clic, depuis le navigateur, le
-  téléphone ou un **contrôleur MIDI** (balayage de filtre « DJ » sur un seul bouton).
+  bypass par bande), égaliseur graphique 10 bandes et **deux filtres résonants** en série (passe-bas, passe-haut,
+  passe-bande, 12 ou 24 dB, jusqu'à +21,6 dB de résonance, un **kill** chacun), chacun avec trois préréglages et Rec,
+  **délai analogique** à bande ou à BBD (tap tempo, répétitions jusqu'à l'auto-oscillation), **écho et réverbération**
+  (ping-pong, cinq préréglages, traîne qui s'éteint d'elle-même au bypass) et une **sirène dub** jouable au pad, qui
+  part dans les répétitions ; tout se règle en direct, sans clic, depuis le navigateur, le téléphone ou un
+  **contrôleur MIDI** (balayage de filtre « DJ » sur un seul bouton).
 - 🩺 **L'état des flux d'un coup d'œil** : en tête de la page, une pastille par flux, la **santé** des flux (incidents
   de la dernière minute) et la **qualité de la connexion** du Pi (signal Wi-Fi, temps de réponse de la box).
 - 🧩 **Extensible** : enregistreur FLAC (sur la carte SD ou une clé USB), analyse audio (spectre, rapport signal/bruit, distorsion, ronflement,
@@ -121,9 +124,9 @@ Toute la documentation est dans le **[wiki](https://github.com/AlexandreLuce/Aud
 | **Démarrer**  | [Démarrage rapide](https://github.com/AlexandreLuce/AudioPiTx/wiki/Démarrage-rapide) · [Matériel](https://github.com/AlexandreLuce/AudioPiTx/wiki/Matériel) (Pi, cartes ADC, comparatif) · [Branchement WM8782](https://github.com/AlexandreLuce/AudioPiTx/wiki/Branchement-WM8782) · [Branchement PCM1802](https://github.com/AlexandreLuce/AudioPiTx/wiki/Branchement-PCM1802) · [Branchement infrarouge](https://github.com/AlexandreLuce/AudioPiTx/wiki/Branchement-infrarouge) · [Installation et mise à jour](https://github.com/AlexandreLuce/AudioPiTx/wiki/Installation-et-mise-à-jour) |
 | **Utiliser**  | [Page web](https://github.com/AlexandreLuce/AudioPiTx/wiki/Page-web) (console, écoute, onglets) · [Wi-Fi](https://github.com/AlexandreLuce/AudioPiTx/wiki/WiFi) (point d'accès de secours) · [Sauvegarde et entretien](https://github.com/AlexandreLuce/AudioPiTx/wiki/Sauvegarde-et-entretien) (carte SD) · [Sécurité](https://github.com/AlexandreLuce/AudioPiTx/wiki/Sécurité) · [Appli Android](https://github.com/AlexandreLuce/AudioPiTx/wiki/Appli-Android) |
 | **Flux**      | [VBAN](https://github.com/AlexandreLuce/AudioPiTx/wiki/Flux-VBAN) et [Sendspin](https://github.com/AlexandreLuce/AudioPiTx/wiki/Flux-Sendspin) (Music Assistant) · [DLNA](https://github.com/AlexandreLuce/AudioPiTx/wiki/Flux-DLNA) (formats, retards, lecteurs testés) · [Snapcast](https://github.com/AlexandreLuce/AudioPiTx/wiki/Flux-Snapcast) (multipièce synchronisé) |
-| **Plugins**   | [Présentation](https://github.com/AlexandreLuce/AudioPiTx/wiki/Plugins) · [Alerte de signal](https://github.com/AlexandreLuce/AudioPiTx/wiki/Plugin-Alerte-de-signal) · [Enregistreur](https://github.com/AlexandreLuce/AudioPiTx/wiki/Plugin-Enregistreur) · [Analyse audio](https://github.com/AlexandreLuce/AudioPiTx/wiki/Plugin-Analyse-audio) · [Égaliseur paramétrique](https://github.com/AlexandreLuce/AudioPiTx/wiki/Égaliseur) · [Égaliseur 10 bandes](https://github.com/AlexandreLuce/AudioPiTx/wiki/Plugin-Égaliseur-10-bandes) · [Filtre résonant](https://github.com/AlexandreLuce/AudioPiTx/wiki/Plugin-Filtre-résonant) · [Écho et réverbération](https://github.com/AlexandreLuce/AudioPiTx/wiki/Plugin-Écho-et-réverbération) · [Surface de contrôle MIDI](https://github.com/AlexandreLuce/AudioPiTx/wiki/Plugin-Surface-de-contrôle-MIDI) · [Télécommande infrarouge](https://github.com/AlexandreLuce/AudioPiTx/wiki/Plugin-Télécommande-infrarouge) · [Discord](https://github.com/AlexandreLuce/AudioPiTx/wiki/Plugin-Discord) · [WLED Audio Sync](https://github.com/AlexandreLuce/AudioPiTx/wiki/Plugin-WLED-Audio-Sync) · [Émetteur Bluetooth](https://github.com/AlexandreLuce/AudioPiTx/wiki/Plugin-Émetteur-Bluetooth) · [Accès à distance ZeroTier](https://github.com/AlexandreLuce/AudioPiTx/wiki/Plugin-Accès-à-distance-ZeroTier) · [Écrire un plugin](https://github.com/AlexandreLuce/AudioPiTx/wiki/Écrire-un-plugin) |
+| **Plugins**   | [Présentation](https://github.com/AlexandreLuce/AudioPiTx/wiki/Plugins) · [Alerte de signal](https://github.com/AlexandreLuce/AudioPiTx/wiki/Plugin-Alerte-de-signal) · [Enregistreur](https://github.com/AlexandreLuce/AudioPiTx/wiki/Plugin-Enregistreur) · [Analyse audio](https://github.com/AlexandreLuce/AudioPiTx/wiki/Plugin-Analyse-audio) · [Égaliseur paramétrique](https://github.com/AlexandreLuce/AudioPiTx/wiki/Égaliseur) · [Égaliseur 10 bandes](https://github.com/AlexandreLuce/AudioPiTx/wiki/Plugin-Égaliseur-10-bandes) · [Filtre résonant](https://github.com/AlexandreLuce/AudioPiTx/wiki/Plugin-Filtre-résonant) · [Délai analogique](https://github.com/AlexandreLuce/AudioPiTx/wiki/Plugin-Délai-analogique) · [Écho et réverbération](https://github.com/AlexandreLuce/AudioPiTx/wiki/Plugin-Écho-et-réverbération) · [Sirène dub](https://github.com/AlexandreLuce/AudioPiTx/wiki/Plugin-Sirène-dub) · [Surface de contrôle MIDI](https://github.com/AlexandreLuce/AudioPiTx/wiki/Plugin-Surface-de-contrôle-MIDI) · [Télécommande infrarouge](https://github.com/AlexandreLuce/AudioPiTx/wiki/Plugin-Télécommande-infrarouge) · [Discord](https://github.com/AlexandreLuce/AudioPiTx/wiki/Plugin-Discord) · [WLED Audio Sync](https://github.com/AlexandreLuce/AudioPiTx/wiki/Plugin-WLED-Audio-Sync) · [Émetteur Bluetooth](https://github.com/AlexandreLuce/AudioPiTx/wiki/Plugin-Émetteur-Bluetooth) · [Accès à distance ZeroTier](https://github.com/AlexandreLuce/AudioPiTx/wiki/Plugin-Accès-à-distance-ZeroTier) · [Écrire un plugin](https://github.com/AlexandreLuce/AudioPiTx/wiki/Écrire-un-plugin) |
 | **Aide**      | [Dépannage](https://github.com/AlexandreLuce/AudioPiTx/wiki/Dépannage) · [Questions fréquentes](https://github.com/AlexandreLuce/AudioPiTx/wiki/Questions-fréquentes) · [Glossaire](https://github.com/AlexandreLuce/AudioPiTx/wiki/Glossaire) |
-| **Projet**    | [Mesures](https://github.com/AlexandreLuce/AudioPiTx/wiki/Mesures) · [Fonctionnement interne](https://github.com/AlexandreLuce/AudioPiTx/wiki/Fonctionnement-interne) (services, API) · [Participer](https://github.com/AlexandreLuce/AudioPiTx/wiki/Participer) · [Feuille de route](TODO.md) |
+| **Projet**    | [Mesures](https://github.com/AlexandreLuce/AudioPiTx/wiki/Mesures) (bilans [WM8782](https://github.com/AlexandreLuce/AudioPiTx/wiki/Bilan-WM8782) et [PCM1802](https://github.com/AlexandreLuce/AudioPiTx/wiki/Bilan-PCM1802)) · [Fonctionnement interne](https://github.com/AlexandreLuce/AudioPiTx/wiki/Fonctionnement-interne) (services, API) · [Participer](https://github.com/AlexandreLuce/AudioPiTx/wiki/Participer) · [Feuille de route](TODO.md) |
 
 ## Matériel compatible
 
@@ -150,7 +153,8 @@ DLNA/UPnP player. It streams the analog input at up to **96 kHz / 24-bit**, bit-
   from the web page).
 
 Audio goes through an **input gain** and, as plugins, a 4-band **parametric equalizer**, a **10-band graphic
-equalizer** and a **resonant filter** (low-pass, high-pass, band-pass, 12 or 24 dB/octave, MIDI "DJ" sweep); a
+equalizer**, two **resonant filters** in series (low-pass, high-pass, band-pass, 12 or 24 dB/octave, each with a kill,
+MIDI "DJ" sweep), a tape or BBD **analog delay**, **echo and reverb** and a playable **dub siren**; a
 **BitPerfect** indicator lights up when the output is bit-identical to the ADC. A built-in web interface (in French) shows level meters, lets you **listen in the browser**, turns each
 stream on and off, manages Wi-Fi with a **fallback access point**, backs up the configuration and installs sandboxed
 **plugins**: WAV/FLAC recorder, audio analyzer (SNR, THD, FFT, mains hum, crosstalk), Home Assistant webhook, WLED Audio Sync for LED strips, Discord
@@ -161,7 +165,8 @@ private ZeroTier network, or your own. An Android app,
 phone. The emitter is written in C (about 15 % of one Raspberry Pi 2 core); `install.sh` sets up everything on
 Raspberry Pi OS Lite trixie, 32 or 64-bit. Measured with a WM8782 board: flat within 0.7 dB from 20 Hz to 19 kHz,
 −90 dB THD, −88 dB crosstalk ([audio report](https://github.com/AlexandreLuce/AudioPiTx/wiki/Bilan-WM8782), in
-French). Documentation (in French): see the [wiki](https://github.com/AlexandreLuce/AudioPiTx/wiki).
+French); with a PCM1802 board: −92 to −99 dB THD from 1 to 4 kHz, 5 to 9 ps of jitter
+([audio report](https://github.com/AlexandreLuce/AudioPiTx/wiki/Bilan-PCM1802)). Documentation (in French): see the [wiki](https://github.com/AlexandreLuce/AudioPiTx/wiki).
 
 **Status: 0.9 (pre-release).** It runs daily on the test Pis but has not yet been tried on enough setups to be
 called production-ready; reports from other Pi models, ADC boards and players are welcome
