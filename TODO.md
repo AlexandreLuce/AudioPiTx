@@ -35,7 +35,7 @@ fonction.
 Passage en production (1.0), évalué le 2026-12-23 :
 - [ ] **17. Installation neuve et matériel couvert**
 - [ ] **18. Fiabilité dans la durée : plusieurs jours, coupures de courant, vraie mise à jour**
-- [ ] **19. Contrôles automatiques (non-régression)**
+- [x] **19. Contrôles automatiques (non-régression)**
 - [ ] **20. Sécurité pour la production**
 - [ ] **21. Essais par d'autres utilisateurs**
 - [ ] **22. Publication de la 1.0**
@@ -663,7 +663,8 @@ Critère : 7 jours sans défaut, 10 coupures de courant sans perte de réglage n
   essai d'écoute sur chaque flux.
 Critère : une modification qui casse la compilation, un test ou l'API est vue avant d'être publiée.
 
-**Fait le 2026-12-24** (en attente de la première exécution sur GitHub) :
+**Fait le 2026-12-24**, vert sur GitHub du premier coup (moteur : environ 2 min par cible sous QEMU ; page web et
+Python : 18 s ; appli : 2 min) :
 - `tools/verifier.sh` : toutes les étapes (`c`, `python`, `api`, `plugins`, `shell`, `release`), les mêmes sur GitHub
   et sur un Pi ; essayé sur le Pi 2 (armhf NEON, 253 s) et le Pi 3 (arm64, 147 s), tout est bon ;
 - `.github/workflows/controles.yml` : Debian trixie ; moteur, flux VBAN, overlays et tests du traitement en armhf NEON,
@@ -677,7 +678,7 @@ Critère : une modification qui casse la compilation, un test ou l'API est vue a
 - appli Companion : `.github/workflows/compilation.yml` (JDK 17, `assembleDebug`, APK gardé 7 jours) ;
 - liste de contrôle avant chaque release : wiki, page Participer, « Publier une version ».
 
-Reste : voir les deux workflows passer sur GitHub ; tests unitaires de l'appli (aucun pour l'instant).
+Plus tard : tests unitaires de l'appli (aucun pour l'instant).
 
 ## 20. Sécurité pour la production
 
