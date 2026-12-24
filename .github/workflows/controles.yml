@@ -1,0 +1,80 @@
+# Contrôles automatiques (chantier 19) : une modification qui casse la compilation, un test ou l'API est vue avant
+# d'être publiée. Les étapes sont celles de tools/verifier.sh, qu'on peut aussi lancer sur un Pi.
+name: Contrôles
+
+on:
+  push:
+    branches: [main, dev]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: controles-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pi:
+    # Debian trixie, comme Raspberry Pi OS : compilateur croisé, bibliothèques ALSA de l'architecture visée, et les
+    # tests du traitement lancés sous QEMU (NEON compris)
+    name: Moteur ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: armhf NEON (Pi 2, 3, Zero 2 en 32 bits)
+            arch: armhf
+            triplet: arm-linux-gnueabihf
+            qemu: qemu-arm
+            flags: -march=armv7-a -mfpu=neon-vfpv4
+          - name: armhf sans NEON
+            arch: armhf
+            triplet: arm-linux-gnueabihf
+            qemu: qemu-arm
+            flags: ""
+          - name: arm64 (Pi 3, 4, 5 en 64 bits)
+            arch: arm64
+            triplet: aarch64-linux-gnu
+            qemu: qemu-aarch64
+            flags: ""
+    steps:
+      - name: Outils
+        run: |
+          dpkg --add-architecture ${{ matrix.arch }}
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends ca-certificates git gcc-${{ matrix.triplet }} \
+            libc6-dev:${{ matrix.arch }} libasound2-dev:${{ matrix.arch }} qemu-user device-tree-compiler
+      - uses: actions/checkout@v4
+      - name: Compilation (avertissements bloquants), overlays, test_dsp et test_bus
+        env:
+          CC: ${{ matrix.triplet }}-gcc
+          CPU_FLAGS: ${{ matrix.flags }}
+          RUN: ${{ matrix.qemu }} -L /
+        run: sh tools/verifier.sh c
+
+  page:
+    name: Page web, Python, plugins, scripts
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    timeout-minutes: 15
+    steps:
+      - name: Outils
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends ca-certificates git python3 shellcheck
+          useradd -m controle
+      - uses: actions/checkout@v4
+      # Sans droits root : la page essayée ne doit rien pouvoir changer au système (tools/test_api.py le vérifie)
+      - name: Python, API de la page, plugin.json, shellcheck, release.json
+        env:
+          RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: |
+          chown -R controle "$GITHUB_WORKSPACE"
+          runuser -u controle -- git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          runuser -u controle -- env RELEASE_TAG="$RELEASE_TAG" sh tools/verifier.sh python api plugins shell release
