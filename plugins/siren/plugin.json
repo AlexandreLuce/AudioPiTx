@@ -1,0 +1,22 @@
+{
+  "id": "siren",
+  "name": "Sirène dub",
+  "version": "1.0.0",
+  "author": "AudioPiTx",
+  "description": "Ajoute à la console une sirène dub jouable en direct : oscillateur (sinus, triangle, carré, dent de scie), hauteur, modulation à cinq formes, glissé au relâchement, attaque, tonalité, niveau, déclenchement tenu ou maintenu et trois préréglages. Elle part dans le délai et l'écho, comme sur une table dub. Pilotable par la surface MIDI. Générée par le moteur audio, tant que ce plugin est activé ; jamais sans un geste.",
+  "exec": ["python3", "main.py"],
+  "dsp": ["siren"],
+  "api": ["eq"],
+  "actions": [
+    {"id": "trigger", "label": "Déclencher / arrêter (maintenue)"},
+    {"id": "stop", "label": "Arrêter"},
+    {"id": "reset", "label": "Réglages par défaut", "confirm": "Remettre la sirène à ses réglages par défaut (carré 600 Hz, modulation triangle 4 Hz ± 5 demi-tons, glissé -12, -18 dBFS) ?"},
+    {"id": "preset1", "label": "Préréglage 1"},
+    {"id": "preset2", "label": "Préréglage 2"},
+    {"id": "preset3", "label": "Préréglage 3"},
+    {"id": "save1", "label": "Enregistrer dans 1", "confirm": "Remplacer le préréglage 1 par les réglages actuels de la sirène ?"},
+    {"id": "save2", "label": "Enregistrer dans 2", "confirm": "Remplacer le préréglage 2 par les réglages actuels de la sirène ?"},
+    {"id": "save3", "label": "Enregistrer dans 3", "confirm": "Remplacer le préréglage 3 par les réglages actuels de la sirène ?"},
+    {"id": "factory", "label": "Préréglages d'usine", "confirm": "Remettre les trois préréglages d'usine (sirène classique, alerte, laser) ? Les préréglages enregistrés seront perdus."}
+  ]
+}
