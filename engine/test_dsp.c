@@ -1307,7 +1307,7 @@ int main(void)
         TRUE("conversion mono (moyenne, sans débordement)", bus_to_pcm(s32, 2, 1, 16, o) == 4 && o[0] == 0 && o[1] == 0
              && o[2] == 0xFF && o[3] == 0x7F);
     }
-    {   /* cartes son USB (seconde entrée) : 24 bits sur 3 octets, petit-boutiste, signe porté par le 3e octet */
+    {   /* cartes son USB : 24 bits sur 3 octets, petit-boutiste, signe porté par le 3e octet */
         const uint8_t in[12] = { 0x56, 0x34, 0x12, 0xBA, 0xDC, 0xFE, 0xFF, 0xFF, 0x7F, 0x00, 0x00, 0x80 };
         int32_t got[4];
         to_s32(in, got, 4, SND_PCM_FORMAT_S24_3LE);

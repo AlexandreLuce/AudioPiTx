@@ -48,10 +48,9 @@ for s in $STEPS; do
     $CC -O2 -Wall -Werror $CPU_FLAGS -o "$OUT/test_dsp" engine/test_dsp.c -lasound -lm || bad "test_dsp (compilation)"
     # shellcheck disable=SC2086
     $CC -O2 -Wall -Werror $CPU_FLAGS -o "$OUT/test_bus" engine/test_bus.c || bad "test_bus (compilation)"
-    if command -v dtc >/dev/null; then              # overlays de la carte ADC, comme install.sh
-      for d in i2s-adc-slave i2s-adc-dual; do
-        dtc -q -@ -I dts -O dtb -o "$OUT/$d.dtbo" "$d.dts" && echo "overlay $d : OK" || bad "overlay $d"
-      done
+    if command -v dtc >/dev/null; then              # overlay de la carte ADC, comme install.sh
+      dtc -q -@ -I dts -O dtb -o "$OUT/i2s-adc-slave.dtbo" i2s-adc-slave.dts && echo "overlay i2s-adc-slave : OK" \
+        || bad "overlay i2s-adc-slave"
     else
       echo "dtc absent : overlays non compilés (sudo apt install device-tree-compiler)"
     fi

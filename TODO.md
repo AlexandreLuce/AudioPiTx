@@ -4,7 +4,7 @@ Cette liste est le fil conducteur du projet. Les chantiers sont dans l'ordre pr�
 chantier est publié dans une version.
 
 Objectif : la **version 1.0**, prête pour la production, quand cette liste sera terminée et que le projet aura été
-essayé par d'autres sur diverses configurations. D'ici là, les versions sont numérotées 0.9.x (0.9.4 en cours).
+essayé par d'autres sur diverses configurations. D'ici là, les versions sont numérotées 0.9.x (0.9.5 publiée).
 Les chantiers 17 à 22 rassemblent ce qu'il manque pour passer en production ; ils ne demandent pas de nouvelle
 fonction.
 
@@ -21,7 +21,6 @@ fonction.
 - [ ] **11. Intégration d'un émetteur Bluetooth** (essai de 2 h, connexion lancée par le Pi et choix du codec selon l'appareil faits ; à finir avant la 1.0 : Ethernet, d'autres appareils, Pi 2)
 - [x] **12. Plugin WLED Audio Sync**
 - [x] **13. Surface MIDI compatible avec les principales surfaces de contrôle**
-- [ ] **14. Second ADC en parallèle pour un deuxième flux** (expérimental, ne bloque pas la 1.0)
 - [x] **15. Outil de collecte de statistiques anonymes**
 - [x] **16. Vérification automatique des mises à jour**
 - [x] **23. Plugin délai analogique** (ajouté le 2026-12-23 ; fait, essayé sur le Pi 3, charge mesurée sur le Pi 2, publié en 0.9.4)
@@ -464,71 +463,6 @@ Fait (plugin MIDI 1.5.0) :
 Reste : essayer chaque profil avec le vrai contrôleur (seul le MPK mini mk2 l'a été) ; profils à ajouter selon les
 retours (MPK mini Plus, Launchkey mk4, Launch Control XL 3, contrôleurs DJ).
 
-## 14. Second ADC en parallèle pour un deuxième flux (expérimental)
-
-Ajouté à la demande de l'utilisateur : brancher un deuxième ADC à côté du premier pour capter une seconde source et
-la diffuser comme un deuxième flux, en parallèle du premier (deux entrées indépendantes sur un même Pi).
-
-Choix (2026-12-23) :
-- **matériel** : pas encore choisi ; le logiciel accepte **toute seconde carte de capture ALSA**, carte son USB en
-  premier (« class compliant » : UCA202, UMC202HD…). Un second ADC I2S en parallèle est impossible sur Pi 2 / Pi 3 :
-  le contrôleur I2S n'a qu'une broche de données en entrée (GPIO20) et ne capte que 2 voies par trame ; un ADC TDM
-  à 4 voies remplacerait la carte actuelle, à n'étudier qu'après ;
-- **diffusion** : VBAN d'abord (second flux, autre nom, par exemple « Stream2 ») ; Snapcast (seconde source du même
-  serveur), DLNA (second élément du même serveur) et Sendspin (second lecteur) viendront après ;
-- **les deux flux restent indépendants** : chaque carte a son horloge, sa fréquence, son anneau ; rien ne les
-  synchronise (pas de flux à 4 voies).
-
-Ce qui existe déjà : le moteur prend déjà sa carte (`-d`), son anneau (`-B`), ses réglages d'égaliseur (`-e`, `-E`)
-et son fichier de niveaux (`-L`) en options ; `audiopitx-vban` prend son anneau (`-B`), les services Python et le SDK
-des plugins le leur (`AUDIOPITX_BUS`).
-
-**Raspberry Pi 5 avec deux PCM1802** (branche `dev`, 2026-12-23, demandé par l'utilisateur ; pas encore essayé,
-aucun Pi 5 au banc) : le RP1 a un contrôleur I2S esclave (I2S1) à 4 lignes de données (fiche RP1 : sdi[1] sur GPIO22,
-broche 15) et le pilote dwc-i2s capte 4 voies :
-- branchement : `docs/img/branchement-pi5-2-pcm1802.svg` : première carte en maître 256 fs (BCK, LRCK, DOUT sur
-  GPIO20), seconde en esclave (MD0 et MD1 à 0) sur les mêmes BCK et LRCK, DOUT sur GPIO22 ; une seule horloge SCKI
-  pour les deux, d'un oscillateur 24,576 MHz (le Pi 5 ne la fournit pas : `ADC_MCLK` ne marche que sur Pi 2 à 4) ;
-- overlay `i2s-adc-dual.dts` : I2S1 sur GPIO18, 19, 20 et 22, codec générique `dmic-codec` à 4 voies (celui de
-  `i2s-adc-slave`, adau7002, est limité à 2) ; même nom de carte (I2SADC) : en stéréo, elle marche comme avant ;
-- `/etc/alsa/conf.d/60-audiopitx-adc.conf` : carte partagée (dsnoop) entre les deux moteurs, `audiopitx_adc1`
-  (voies 0-1) et `audiopitx_adc2` (voies 2-3) ;
-- `audiopitx-engine2` et `audiopitx-vban2` (flux `audio2`, réglages `/etc/default/audiopitx-source2`, égaliseurs et
-  effets hors service par `/etc/default/audiopitx-eq2`), relancés avec le premier moteur (`PartOf`) ;
-- `sudo tools/entree2.sh activer` (Pi 5 : overlay, noms ALSA, services, puis redémarrage), `activer hw:CARD=…`
-  (carte USB), `desactiver`, `etat` ; GPIO22 refusé au récepteur infrarouge tant que l'overlay est chargé ;
-- moteur 2.5.0 : lecture S24_3LE (cartes USB), option `-F` (témoin des indicateurs de bandes).
-À vérifier sur un vrai Pi 5 : chargement de l'overlay (dmic-codec, pinctrl de GPIO22), ordre des voies dans la trame
-à 4 voies, recopie au bit près par dsnoop + route, trame décalée éventuelle du contrôleur DesignWare, charge.
-
-Étapes :
-1. **Moteur 2.5** (`engine/audiopitx_engine.c`) :
-   - formats des cartes USB : ajouter `S24_3LE` (24 bits sur 3 octets, le plus courant en USB ; S32, S24 et S16 sont déjà lus) ;
-     carte mono acceptée (voie recopiée sur les deux) ;
-   - fichier témoin des indicateurs (`/run/audiopitx/bands`, en dur) en option ;
-   - option « sans recalage de trame » : la trame I2S décalée ne concerne que l'I2S ;
-   - garde-fou : l'horloge SCKI (GPIO4) réservée au premier moteur (`-k 0` imposé au second) ;
-   - essais dans `engine/test_dsp.c` (conversion S24_3LE, mono).
-2. **Services** : `audiopitx-engine2.service` (anneau `/run/audiopitx/audio2`, niveaux
-   `/dev/shm/audiopitx-level2`, réglages `/etc/default/audiopitx-source2`) et `audiopitx-vban2.service` (lit
-   `audio2`, mêmes protections que `audiopitx-vban`) ; second moteur **transparent** au départ : ni égaliseur ni
-   effets (attention : sans fichier de réglage, le paramétrique est « en service » à plat, donc calculé et pas au
-   bit près : fournir un réglage `EQ_ON=0`), seul le gain d'entrée ; `install.sh` les installe désactivés.
-3. **Page web** : carte « Entrée 2 (expérimental) » dans l'onglet Système : choix de la carte parmi les cartes de
-   capture vues (`/proc/asound`, sauf I2SADC), fréquences qu'elle accepte, marche / arrêt ; dans la console, vumètre
-   et état de l'entrée 2 ; réglages VBAN du second flux (cible, nom, format) ; `/api/status` avec une partie
-   `source2`.
-4. **Essais** sans carte USB : `snd-aloop` (carte virtuelle) sur le Pi 3, avec un son connu, contrôle au bit près
-   dans `audio2` et dans le flux VBAN ; puis avec une vraie carte USB, mesures de bruit et de distorsion par le
-   disque de bilan.
-5. **Charge** : mesures Pi 2 et Pi 3 avec les deux moteurs et les deux flux VBAN (`CPUUsageNSec`) ; sur Pi 2 / Pi 3,
-   le bus USB est partagé avec l'Ethernet (et le Wi-Fi du Pi 3 a déjà saturé lors de l'essai VBAN aller-retour) :
-   vérifier les pertes.
-6. **Doc** : page du wiki « Entrée 2 », Companion plus tard (lecture seule de l'état d'abord).
-
-Après : Snapcast, DLNA, Sendspin pour le second flux ; plugins (Enregistreur, Analyse) sur l'un ou l'autre flux ;
-égaliseurs et effets sur le second flux.
-
 ## 15. Outil de collecte de statistiques anonymes
 
 Ajouté à la demande de l'utilisateur (2026-12-23) : savoir sur quelles configurations AudioPiTx tourne, pour
@@ -618,9 +552,11 @@ Ce qui manque :
 - **non-régression** : des tests existent (`engine/test_dsp.c`, `engine/test_bus.c`, outils de robustesse) mais
   rien ne les lance à chaque modification ; la page web et l'API n'ont pas de test ;
 - **essais par d'autres** : aucun retour extérieur pour l'instant, alors que c'est le critère de la 1.0 ;
-- **branches** : `main` a 9 commits de retard sur `dev`, d'où partent les releases ;
+- **branches** : `main` a 9 commits de retard sur `dev`, d'où partent les releases (depuis : tout se fait sur
+  `main`, `dev` supprimée le 2026-12-24) ;
 - **fonctions expérimentales** : décision de l'utilisateur (2026-12-23) : l'**émetteur Bluetooth (11) est à finir
-  avant la 1.0** ; la **seconde entrée (14) reste expérimentale** et ne bloque pas la 1.0 ;
+  avant la 1.0** ; la **seconde entrée (14) reste expérimentale** et ne bloque pas la 1.0 (chantier 14 abandonné
+  le 2026-12-24, son code retiré) ;
 - **statistiques anonymes** (15) : utiles pour savoir ce qui tourne chez les autres, à définir.
 
 ## 17. Installation neuve et matériel couvert
@@ -767,11 +703,10 @@ Critère : au moins 5 installations extérieures sur au moins 3 modèles de Pi, 
 
 ## 22. Publication de la 1.0
 
-- émetteur Bluetooth (11) fini et sorti de l'expérimental ; seconde entrée (14) livrée marquée « expérimental » ;
+- émetteur Bluetooth (11) fini et sorti de l'expérimental ;
 - **figer les interfaces** : API HTTP de la page (utilisée par l'appli) et SDK des plugins 1.x, avec la règle de
   compatibilité (ce qui peut changer dans une 1.x, ce qui demande une 2.0) ;
-- **branches** : `main` = dernière version publiée, `dev` = travail en cours ; ramener `main` au niveau de la
-  release ;
+- **branches** : tout se fait sur `main` (branche `dev` supprimée le 2026-12-24) ; la release part de `main` ;
 - **historique des versions** (CHANGELOG ou notes par release) à partir de la 1.0 ;
 - passage 0.9.x → 1.0 par la mise à jour de la page, essayé sur les deux Pi ;
 - relecture du wiki et du README (l'anglais du README à jour) ; captures d'écran actuelles ;

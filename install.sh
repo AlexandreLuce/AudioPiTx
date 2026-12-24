@@ -90,13 +90,12 @@ fi
 BOOT=/boot/firmware; [ -d $BOOT/overlays ] || BOOT=/boot
 CFG=$BOOT/config.txt
 # empreinte de ce que lit le démarrage : un redémarrage n'est demandé que si elle change
-boot_sum() { cat $CFG $BOOT/overlays/i2s-adc-slave.dtbo $BOOT/overlays/i2s-adc-dual.dtbo 2>/dev/null | md5sum; }
+boot_sum() { cat $CFG $BOOT/overlays/i2s-adc-slave.dtbo 2>/dev/null | md5sum; }
 BOOT_AVANT=$(boot_sum)
 dtc -q -@ -I dts -O dtb -o $BOOT/overlays/i2s-adc-slave.dtbo i2s-adc-slave.dts
-# Pi 5 : deux cartes ADC (seconde entrée, expérimental) : overlay prêt, choisi par tools/entree2.sh
-if tr -d '\0' < /proc/device-tree/compatible 2>/dev/null | grep -q 'brcm,bcm2712'; then
-    dtc -q -@ -I dts -O dtb -o $BOOT/overlays/i2s-adc-dual.dtbo i2s-adc-dual.dts
-fi
+# 0.9.6 : seconde entrée (deux cartes ADC sur Pi 5, overlay i2s-adc-dual) abandonnée : retour à i2s-adc-slave
+sed -i 's/^dtoverlay=i2s-adc-dual$/dtoverlay=i2s-adc-slave/' $CFG
+rm -f $BOOT/overlays/i2s-adc-dual.dtbo
 # Ligne ajoutée dans une section [all] : placée après [pi4], [cm5]… elle ne vaudrait que pour ce modèle
 add_cfg() {
     grep -Eq "^$1(,|\$)" $CFG && return 0
@@ -104,8 +103,7 @@ add_cfg() {
     echo "$1" >> $CFG
 }
 add_cfg 'dtparam=i2s=on'
-# i2s-adc-dual (deux cartes sur Pi 5, choisi par tools/entree2.sh) remplace i2s-adc-slave : jamais les deux
-grep -q '^dtoverlay=i2s-adc-dual$' $CFG || add_cfg 'dtoverlay=i2s-adc-slave'
+add_cfg 'dtoverlay=i2s-adc-slave'
 # désactive l'audio intégré (jack ; il n'existe pas sur Pi 5) : la carte I2S est seule utilisée
 sed -i 's/^dtparam=audio=on/#dtparam=audio=on/' $CFG
 [ "$(boot_sum)" = "$BOOT_AVANT" ] && REBOOT=0 || REBOOT=1
@@ -128,12 +126,13 @@ fi
 [ -f /etc/default/audiopitx-sendspin ] || cp audiopitx-sendspin.conf /etc/default/audiopitx-sendspin
 [ -f /etc/default/audiopitx-dlna ] || cp audiopitx-dlna.conf /etc/default/audiopitx-dlna
 [ -f /etc/default/audiopitx-snapcast ] || cp audiopitx-snapcast.conf /etc/default/audiopitx-snapcast
-# Seconde entrée (expérimental) : carte de capture, flux VBAN ; égaliseurs et effets hors service
-[ -f /etc/default/audiopitx-source2 ] || cp audiopitx-source2.conf /etc/default/audiopitx-source2
-[ -f /etc/default/audiopitx-eq2 ] || cp audiopitx-eq2.conf /etc/default/audiopitx-eq2
-# Carte I2S à 4 voies du Pi 5 (deux cartes ADC) partagée entre les deux moteurs : audiopitx_adc1 et audiopitx_adc2
-install -d /etc/alsa/conf.d
-install -m 644 audiopitx-adc.alsa.conf /etc/alsa/conf.d/60-audiopitx-adc.conf
+# 0.9.6 : seconde entrée abandonnée : services, réglages et noms ALSA retirés ; la carte est relue directement
+systemctl disable --now audiopitx-vban2 audiopitx-engine2 2>/dev/null || true
+rm -f /etc/systemd/system/audiopitx-engine2.service /etc/systemd/system/audiopitx-vban2.service \
+      /etc/default/audiopitx-source2 /etc/default/audiopitx-eq2 /etc/alsa/conf.d/60-audiopitx-adc.conf
+rm -rf /run/audiopitx-vban2
+rm -f /run/audiopitx/audio2 /run/audiopitx/eq2 /run/audiopitx/bands2 /dev/shm/audiopitx-level2
+sed -i 's/^VBAN_DEVICE=audiopitx_adc1$/VBAN_DEVICE=hw:CARD=I2SADC,DEV=0/' /etc/default/audiopitx-emitter
 sed -i 's/^SENDSPIN_NAME=Transmetteur VBAN$/SENDSPIN_NAME=AudioPiTx/' /etc/default/audiopitx-sendspin   # ancien nom par défaut
 
 # 5. Ancienne version (vban_emitter + dsnoop) : la carte est maintenant lue directement
@@ -190,8 +189,7 @@ done
 find /opt/audiopitx-web/plugins -name __pycache__ -prune -exec rm -rf {} +
 chmod -R u=rwX,go=rX /opt/audiopitx-web/plugins
 cp audiopitx-engine.service audiopitx-vban.service audiopitx-web.service audiopitx-sendspin.service \
-   audiopitx-dlna.service audiopitx-snapcast.service audiopitx-wifi.service \
-   audiopitx-engine2.service audiopitx-vban2.service /etc/systemd/system/
+   audiopitx-dlna.service audiopitx-snapcast.service audiopitx-wifi.service /etc/systemd/system/
 # Mot de passe de la page réglé à l'ancienne (variable AUDIOPITX_WEB_PASSWORD de `systemctl edit`, lisible par tous) :
 # repris sous forme d'empreinte (/etc/default/audiopitx-web-auth, root seul), ligne retirée du service
 python3 /opt/audiopitx-web/audiopitx_auth.py --migrate-dropins /etc/systemd/system/audiopitx-web.service.d
@@ -201,11 +199,6 @@ systemctl stop audiopitx-sendspin 2>/dev/null || true
 rm -f /dev/shm/audiopitx-sendspin.json /dev/shm/audiopitx-monitor-sendspin /dev/shm/audiopitx-sendspin-cmd
 systemctl enable audiopitx-engine audiopitx-web
 systemctl restart audiopitx-engine audiopitx-web
-# Seconde entrée : jamais activée ici (sudo tools/entree2.sh activer) ; déjà activée, elle a été relancée avec le
-# moteur (PartOf) et son flux VBAN rouvre seul le nouveau flux commun
-if systemctl is-enabled -q audiopitx-engine2 2>/dev/null; then
-    systemctl start audiopitx-engine2 audiopitx-vban2
-fi
 # VBAN : actif sauf s'il a été arrêté (page web, onglet Flux & réglages : VBAN_ENABLED=0)
 if grep -q '^VBAN_ENABLED=0' /etc/default/audiopitx-emitter; then
     systemctl disable --now audiopitx-vban 2>/dev/null || true

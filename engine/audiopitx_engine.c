@@ -1898,7 +1898,7 @@ static void fp_flush_denormals(void)
 static snd_pcm_t *open_capture(const char *dev, unsigned rate, unsigned bufsize, unsigned persize,
                                snd_pcm_format_t *fmt, snd_pcm_uframes_t *period, snd_pcm_uframes_t *buffer)
 {
-    /* S24_3LE : 24 bits sur 3 octets, seul format 24 bits de la plupart des cartes son USB (seconde entrée) */
+    /* S24_3LE : 24 bits sur 3 octets, seul format 24 bits de la plupart des cartes son USB */
     static const snd_pcm_format_t fmts[] = { SND_PCM_FORMAT_S32_LE, SND_PCM_FORMAT_S24_LE, SND_PCM_FORMAT_S24_3LE,
                                              SND_PCM_FORMAT_S16_LE };
     snd_pcm_t *h;

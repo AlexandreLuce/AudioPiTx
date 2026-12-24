@@ -8,8 +8,7 @@ Plugin désactivé ou désinstallé : bloc retiré, overlays déchargés s'ils a
 démarrage, ils restent jusqu'au prochain (le plugin arrêté ne s'en sert plus).
 
 Seul le matériel ci-dessous est accepté, sur des broches fixées ici : un plugin ne choisit ni l'overlay, ni ses
-paramètres, ni une broche du son (GPIO18 à 21 : I2S ; GPIO4 : horloge SCKI de la PCM1802 ; GPIO22 : données de la
-seconde carte ADC sur Pi 5, overlay i2s-adc-dual).
+paramètres, ni une broche du son (GPIO18 à 21 : I2S ; GPIO4 : horloge SCKI de la PCM1802).
 
 - ir-tx : émetteur infrarouge sur GPIO12 (broche 32).
   Pi 2, 3 et 4 : pwm-ir-tx ; la porteuse vient du PWM matériel, et les fronts sont posés par un minuteur du noyau.
@@ -81,12 +80,6 @@ def is_pi5():
         return False
 
 
-def sound_pins():
-    """Broches prises par le son en plus de GPIO18 à 21 : GPIO22 tant que l'overlay i2s-adc-dual (deux cartes ADC sur
-    Pi 5) est chargé ; son nœud « audiopitx-adc » est alors dans l'arbre des périphériques."""
-    return {22} if os.path.isdir(os.path.join(DT, "audiopitx-adc")) else set()
-
-
 def overlays_for(hw, conf):
     """Overlays d'un plugin activé : [(nom, ((paramètre, valeur), …))]. hw : son champ « hardware » vérifié,
     conf : ses réglages."""
@@ -96,7 +89,7 @@ def overlays_for(hw, conf):
                    else ("pwm-ir-tx", (("gpio_pin", str(TX_PIN)), ("func", "4"))))
     if "ir-rx" in hw:
         v = str(conf.get(hw["ir-rx"].get("pin") or "", "")).strip()
-        if v.isdigit() and int(v) in RX_PINS and int(v) not in sound_pins():
+        if v.isdigit() and int(v) in RX_PINS:
             out.append(("gpio-ir", (("gpio_pin", v), ("rc-map-name", "rc-empty"))))
     return out
 
