@@ -1,0 +1,22 @@
+{
+  "id": "delay",
+  "name": "Délai analogique",
+  "version": "1.0.0",
+  "author": "AudioPiTx",
+  "description": "Ajoute à la console un délai de studio façon analogique : écho à bande (pleurage, saturation douce) ou à BBD (répétitions plus sombres, chorus), avec temps, répétitions jusqu'à l'auto-oscillation, mélange du son direct et des répétitions, tonalité, coupe-bas, saturation et modulation, tap tempo et trois préréglages. Pilotable par la surface MIDI. Le traitement est fait par le moteur audio, tant que ce plugin est activé.",
+  "exec": ["python3", "main.py"],
+  "dsp": ["delay"],
+  "api": ["eq"],
+  "actions": [
+    {"id": "bypass", "label": "Bypass (marche / arrêt)"},
+    {"id": "mode", "label": "Bande ou BBD"},
+    {"id": "reset", "label": "Réglages par défaut", "confirm": "Remettre le délai à ses réglages par défaut (bande, 350 ms, répétitions 35 %, mélange 30 %, bypass) ?"},
+    {"id": "preset1", "label": "Préréglage 1"},
+    {"id": "preset2", "label": "Préréglage 2"},
+    {"id": "preset3", "label": "Préréglage 3"},
+    {"id": "save1", "label": "Enregistrer dans 1", "confirm": "Remplacer le préréglage 1 par les réglages actuels du délai ?"},
+    {"id": "save2", "label": "Enregistrer dans 2", "confirm": "Remplacer le préréglage 2 par les réglages actuels du délai ?"},
+    {"id": "save3", "label": "Enregistrer dans 3", "confirm": "Remplacer le préréglage 3 par les réglages actuels du délai ?"},
+    {"id": "factory", "label": "Préréglages d'usine", "confirm": "Remettre les trois préréglages d'usine (écho à bande, slapback, ambiance BBD) ? Les préréglages enregistrés seront perdus."}
+  ]
+}
