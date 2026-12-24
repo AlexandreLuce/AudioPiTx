@@ -9,11 +9,12 @@ l'ADC. Avec le plan (PLAN.tsv de generer_bilan.py) : l'heure de chaque plage dan
 WAV PCM 16, 24 ou 32 bits, de toute fréquence (ex. capture_flux.py : 96 kHz, 32 bits). Lu par morceaux : une capture
 de 20 min tient dans quelques dizaines de Mo de mémoire, sur le Pi comme sur un PC. Il faut numpy.
 """
-import os, sys, wave
+import os, sys
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import generer_bilan as gb  # noqa: E402
+from wavio import open_wav  # noqa: E402
 
 # Place des repères dans le fichier, en trames à 44,1 kHz (generer_bilan.py : repère du début à 22 s, après le
 # silence ; celui de la fin à 810,4025 s, avant le dernier silence).
@@ -26,7 +27,7 @@ THRESH = 0.35                        # corrélation normalisée minimale
 
 def read_chunks(path, secs):
     """(trame de départ, bloc float (n, 2)) ; recouvrement de 1,5 s entre blocs."""
-    with wave.open(path, "rb") as w:
+    with open_wav(path) as w:
         fs, ch, sw, total = w.getframerate(), w.getnchannels(), w.getsampwidth(), w.getnframes()
         step, over = int(secs * fs), int(1.5 * fs)
         pos, carry = 0, None

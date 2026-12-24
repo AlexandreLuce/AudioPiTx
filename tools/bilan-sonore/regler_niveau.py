@@ -25,11 +25,12 @@ bruit, balayages et sons à deux raies (intermodulation, multiton) ne sont pas p
 Lit le flux d'écoute du Pi (/api/listen, comme capture_flux.py) : 4,6 Mbit/s en 96 kHz / 24 bits stéréo ; sur un
 Wi-Fi faible, le lancer sur le Pi lui-même (ADRESSE 127.0.0.1). Python 3 seul, sans module à installer.
 """
-import math, operator, os, re, sys, time, urllib.request, wave
+import math, operator, os, re, sys, time, urllib.request
 from array import array
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from capture_flux import RATES  # noqa: E402
+from wavio import open_wav  # noqa: E402
 
 TOL = 0.2          # dB : écart à la cible jugé bon
 BAND = (400.0, 5000.0)   # Hz : sinus qui donnent le gain (réponse plate) ; hors bande : réponse de la chaîne
@@ -229,7 +230,7 @@ def from_pi(host):
 
 
 def from_wav(path):
-    with wave.open(path) as w:
+    with open_wav(path) as w:
         rate, ch, sw = w.getframerate(), w.getnchannels(), w.getsampwidth()
         if sw not in (2, 3):
             sys.exit(f"{path} : WAV 16 ou 24 bits attendu")

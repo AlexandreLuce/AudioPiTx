@@ -24,12 +24,13 @@ présente au silence (ronflement, parasite) est signalée (« * ») : la puissan
 le silence du disque : bruit, pondéré A, dynamique, continu, ronflement, raies, cohérence ; 2 s écartées au début).
 Il faut numpy et environ 2 Go de mémoire (le disque est recalculé) : sur le PC, pas sur le Pi.
 """
-import json, math, os, sys, wave
+import json, math, os, sys
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import generer_bilan as gb  # noqa: E402
 import recaler as rc  # noqa: E402
+from wavio import open_wav  # noqa: E402
 
 SR = gb.SR
 LEAD, TAIL = 1.0, 0.5            # marge au début et à la fin de chaque plage (fondus, recalage)
@@ -68,7 +69,7 @@ def decode(raw, sw):
 class Capture:
     def __init__(self, path):
         self.path = path
-        with wave.open(path, "rb") as w:
+        with open_wav(path) as w:
             self.fs, self.ch, self.sw, self.total = w.getframerate(), w.getnchannels(), w.getsampwidth(), w.getnframes()
         self.swap = False
 
@@ -77,7 +78,7 @@ class Capture:
         start, n = int(round(start)), int(n)
         if start < 0 or n <= 0 or start + n > self.total:
             return None
-        with wave.open(self.path, "rb") as w:
+        with open_wav(self.path) as w:
             w.setpos(start)
             x = decode(w.readframes(n), self.sw).reshape(-1, self.ch)[:, :2]
         return x[:, ::-1].copy() if self.swap else x
