@@ -73,7 +73,7 @@
 #include <arm_neon.h>                                /* indicateurs de bandes : 4 filtres par instruction */
 #endif
 
-#define VERSION          "2.7.2"
+#define VERSION          "2.7.3"
 
 static volatile sig_atomic_t running = 1;
 static void on_signal(int s) { (void)s; running = 0; }
@@ -2432,6 +2432,23 @@ static void mclk_off(void)
     mclk_running = 0;
 }
 
+/* SCKI laissée en marche par un moteur tué (kill -9, plantage) : GPIO4 en GPCLK0 (ALT0), horloge en marche avec
+ * le réglage d'AudioPiTx (source PLLD, MASH 1). Sans cela, la détection suivante voit arriver des échantillons
+ * « sans SCKI » et prend la PCM1802 pour une carte à quartz, puis n'arrête plus cette horloge orpheline. Une autre
+ * fonction de GPIO4 (1-Wire, entrée…) n'a pas cette signature : elle n'est pas touchée. Renvoie 1 si arrêtée. */
+static int mclk_reclaim(void)
+{
+    uint32_t ctl;
+    if (!cm_regs || mclk_running || ((gpio_regs[0] >> 12) & 7u) != 4u)
+        return 0;
+    ctl = cm_regs[CM_GP0CTL];
+    if (!(ctl & CM_ENAB) || (ctl & 0xfu) != CM_SRC_PLLD || (ctl & (3u << 9)) != CM_MASH1)
+        return 0;
+    mclk_running = 1;                                /* reprise en main, puis arrêt comme à la fin normale */
+    mclk_off();
+    return 1;
+}
+
 /* Démarre SCKI sur GPIO4 (ordre du BCM2835 : arrêt, diviseur, source et MASH, puis mise en marche). */
 static int mclk_on(void)
 {
@@ -2579,7 +2596,11 @@ int main(int argc, char **argv)
                 return 1;
             }
             mclk = 0;
-        } else if (mclk == 1) {
+        } else if (mclk_reclaim()) {
+            logmsg("Horloge SCKI laissée en marche par un arrêt brutal du moteur : arrêtée avant la détection");
+            usleep(50000);                           /* la carte cesse d'envoyer avant que la capture démarre */
+        }
+        if (mclk == 1) {
             if (mclk_on() < 0) {
                 bus_close(&bus);
                 return 1;
