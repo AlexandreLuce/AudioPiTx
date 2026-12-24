@@ -70,7 +70,7 @@
 #include <arm_neon.h>                                /* indicateurs de bandes : 4 filtres par instruction */
 #endif
 
-#define VERSION          "2.7.0"
+#define VERSION          "2.7.1"
 
 static volatile sig_atomic_t running = 1;
 static void on_signal(int s) { (void)s; running = 0; }
@@ -973,6 +973,35 @@ static inline double dl_read4(const dline_t *l, double d)
     return f == 0.0 ? x0 : ((c3 * f + c2) * f + c1) * f + x0;
 }
 
+/* Même lecture en simple précision (boucle du délai) : les échantillons de la ligne sont déjà en float. */
+static inline float dl_tapf(const dline_t *l, uint32_t i)
+{
+    return i <= l->filled ? l->buf[(l->w - i) & l->mask] : 0.0f;
+}
+
+static inline float dl_read4f(const dline_t *l, double d)
+{
+    uint32_t i = (uint32_t)d, j = (l->w - i - 2) & l->mask;
+    float f = (float)(d - i), xm, x0, x1, x2;
+    if (i + 2 <= l->filled && j + 3 <= l->mask) {   /* cas courant : quatre échantillons à la suite, sans tour */
+        const float *p = l->buf + j;
+        x2 = p[0]; x1 = p[1]; x0 = p[2]; xm = p[3];
+    } else {
+        xm = dl_tapf(l, i - 1); x0 = dl_tapf(l, i); x1 = dl_tapf(l, i + 1); x2 = dl_tapf(l, i + 2);
+    }
+    float c1 = 0.5f * (x1 - xm), c2 = xm - 2.5f * x0 + 2.0f * x1 - 0.5f * x2, c3 = 0.5f * (x2 - xm) + 1.5f * (x0 - x1);
+    return f == 0.0f ? x0 : ((c3 * f + c2) * f + c1) * f + x0;
+}
+
+static inline float softf(float x)
+{
+    float x2;
+    if (x >= 3.0f) return 1.0f;
+    if (x <= -3.0f) return -1.0f;
+    x2 = x * x;
+    return x * (27.0f + x2) / (27.0f + 9.0f * x2);
+}
+
 /* Tangente hyperbolique approchée (Padé), bornée à ±1 et sans cassure à ±3 ; écart avec tanh < 0,025. */
 static inline double soft(double x)
 {
@@ -1335,7 +1364,7 @@ static void dly_block(dsp_t *d, double (*y)[BLOCK], int n)
     const double fade = FX_SUB / (0.020 * fs);
     const double dt = clampd(t->dly_time * fs / 1000.0, 2.0, x->dmax - DLY_MOD_MS * fs / 1000.0 - 2.0);
     const int want = dly_want(t), mode = t->dly_mode;
-    double peak = 0.0;
+    float peak = 0.0f;
     int s0, i, c;
 
     if (!x->act) {
@@ -1396,31 +1425,65 @@ static void dly_block(dsp_t *d, double (*y)[BLOCK], int n)
         fc = fmin(fc, fs * 0.45);
         lc[0] = svf_coef(fs, fc, two ? 0.5411961 : M_SQRT1_2);
         lc[1] = svf_coef(fs, fc, 1.3065630);
-        for (i = 0; i < len; i++) {
-            const double u = (i + 1) * inv, es = e0 + (e1 - e0) * u, ws = w0 + (w1 - w0) * u, rs = r0 + (r1 - r0) * u;
-            const double dd = d0 == d1 ? d0 : d0 + (d1 - d0) * u;
+        {
+            /* boucle en simple précision : sur le Cortex-A7 du Pi 2, le calcul en double n'est pas pipeliné et
+             * coûtait deux fois plus ; position de lecture et mélange de sortie restent en double */
+            const float ffb = (float)fb, fg = (float)g, fbias = (float)bias, fz0 = (float)z0, fnz = (float)nz;
+            const float fgl = (float)gl;
+            float hs[2] = { (float)x->hs[0], (float)x->hs[1] }, s1[2][2], s2[2][2], qa1[2], qa2[2], qa3[2];
             for (c = 0; c < 2; c++) {
-                const double xin = y[c][s0 + i];
-                double r = dl_read4(&x->l[c], clampd(dd + m0[c] + (mt[c] - m0[c]) * u, 2.0, x->dmax));
-                double v = es * xin + fb * r, lo, lp;
                 int st;
-                lo = (v - x->hs[c]) * gl;            /* coupe-bas : passe-haut trapézoïdal à un pôle */
-                lp = lo + x->hs[c];
-                x->hs[c] = lp + lo;
-                v -= lp;
-                for (st = 0; st <= two; st++) {      /* passe-bas : un étage (bande), deux (BBD) */
-                    svs_t *s = &x->ls[c][st];
-                    const svf_t *q = &lc[two ? st : 0];
-                    double v3 = v - s->s2, v1 = q->a1 * s->s1 + q->a2 * v3, v2 = s->s2 + q->a2 * s->s1 + q->a3 * v3;
-                    s->s1 = 2 * v1 - s->s1;
-                    s->s2 = 2 * v2 - s->s2;
-                    v = v2;
+                for (st = 0; st < 2; st++) {
+                    s1[c][st] = (float)x->ls[c][st].s1;
+                    s2[c][st] = (float)x->ls[c][st].s2;
                 }
-                v = (soft(g * (v + bias)) - z0) * nz;  /* saturation douce, pente 1 au repos */
-                dl_write(&x->l[c], v + 1e-18);
-                y[c][s0 + i] = rs * xin + ws * r;
-                if (fabs(r) > peak)
-                    peak = fabs(r);
+                qa1[c] = (float)lc[c].a1; qa2[c] = (float)lc[c].a2; qa3[c] = (float)lc[c].a3;   /* étage c */
+            }
+            /* rampes linéaires sur la tranche, avancées pas à pas (position de lecture en double) */
+            const double dws = (w1 - w0) * inv, drs = (r1 - r0) * inv;
+            const float des = (float)((e1 - e0) * inv);
+            double ws = w0, rs = r0, pos[2], dpos[2];
+            float es = (float)e0;
+            for (c = 0; c < 2; c++) {
+                pos[c] = d0 + m0[c];
+                dpos[c] = (d1 - d0 + mt[c] - m0[c]) * inv;
+            }
+            for (i = 0; i < len; i++) {
+                ws += dws; rs += drs; es += des;
+                for (c = 0; c < 2; c++) {
+                    const double xin = y[c][s0 + i];
+                    const float r = dl_read4f(&x->l[c], clampd(pos[c] += dpos[c], 2.0, x->dmax));
+                    float v = es * (float)xin + ffb * r, lo, lp;
+                    int st;
+                    lo = (v - hs[c]) * fgl;              /* coupe-bas : passe-haut trapézoïdal à un pôle */
+                    lp = lo + hs[c];
+                    hs[c] = lp + lo;
+                    v -= lp;
+                    for (st = 0; st <= two; st++) {      /* passe-bas : un étage (bande), deux (BBD) */
+                        const int q = two ? st : 0;
+                        float v3 = v - s2[c][st], v1 = qa1[q] * s1[c][st] + qa2[q] * v3;
+                        float v2 = s2[c][st] + qa2[q] * s1[c][st] + qa3[q] * v3;
+                        s1[c][st] = 2.0f * v1 - s1[c][st];
+                        s2[c][st] = 2.0f * v2 - s2[c][st];
+                        v = v2;
+                    }
+                    v = (softf(fg * (v + fbias)) - fz0) * fnz;   /* saturation douce, pente 1 au repos */
+                    x->l[c].buf[x->l[c].w & x->l[c].mask] = v + 1e-18f;
+                    x->l[c].w++;
+                    if (x->l[c].filled <= x->l[c].mask)
+                        x->l[c].filled++;
+                    y[c][s0 + i] = rs * xin + ws * r;
+                    if (fabsf(r) > peak)
+                        peak = fabsf(r);
+                }
+            }
+            for (c = 0; c < 2; c++) {
+                int st;
+                x->hs[c] = hs[c];
+                for (st = 0; st < 2; st++) {
+                    x->ls[c][st].s1 = s1[c][st];
+                    x->ls[c][st].s2 = s2[c][st];
+                }
             }
         }
     }
