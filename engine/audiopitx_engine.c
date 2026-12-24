@@ -19,7 +19,7 @@
  *   (bande neutre), réglages conservés. Bandes 1 et 4 : plateau ou cloche ; 2 et 3 : cloche.
  * - Lit la carte directement (sans dsnoop ni conversion) par périodes entières : le
  *   processus dort entre deux périodes au lieu de tourner en boucle.
- * - Réglages de l'égaliseur relus à chaud (fichier surveillé toutes les 100 ms), avec
+ * - Réglages de l'égaliseur relus à chaud (fichier surveillé toutes les 5 ms), avec
  *   transitions lissées : pas de clic quand on tourne un bouton ou que l'on bascule le bypass.
  * - Égaliseur graphique 10 bandes (31 Hz à 16 kHz, une par octave, ±12 dB), en service tant que le plugin
  *   « Égaliseur 10 bandes » est activé (GEQ_ON, écrit par la page web), avec son propre bypass : les deux
@@ -61,6 +61,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#ifndef MCL_ONFAULT
+#define MCL_ONFAULT 4                                /* Linux 4.4 et plus */
+#endif
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
@@ -70,7 +73,7 @@
 #include <arm_neon.h>                                /* indicateurs de bandes : 4 filtres par instruction */
 #endif
 
-#define VERSION          "2.7.1"
+#define VERSION          "2.7.2"
 
 static volatile sig_atomic_t running = 1;
 static void on_signal(int s) { (void)s; running = 0; }
@@ -2508,7 +2511,7 @@ int main(int argc, char **argv)
     eqwatch_t watch;
     bus_t bus;
     eq_t eq;
-    long since_eq = 0, level_every, eq_every, scans = 0;
+    long since_eq = 0, since_bands = 0, level_every, eq_every, bands_every;
 
     setvbuf(stderr, NULL, _IOLBF, 0);
     fp_flush_denormals();
@@ -2545,6 +2548,15 @@ int main(int argc, char **argv)
     sigaction(SIGTERM, &sa, NULL);
     sigaction(SIGINT, &sa, NULL);
     signal(SIGPIPE, SIG_IGN);
+
+    /* Mémoire verrouillée : un gros fichier écrit sur la carte SD (enregistrement, décodage) chasse du cache le code
+     * du moteur, qui attend ensuite la carte SD occupée plus longtemps que le tampon de capture (débordement vu sur
+     * un Pi 2). MCL_ONFAULT : chaque page n'est verrouillée qu'une fois touchée, les lignes de délai et d'écho
+     * restent sans place tant qu'elles ne servent pas. Seulement pour root (le service) : ailleurs, la limite de
+     * mémoire verrouillée (8 Mo) ferait échouer les allocations suivantes. */
+    if (geteuid() == 0 && mlockall(MCL_CURRENT | MCL_FUTURE | MCL_ONFAULT) < 0)
+        logmsg("Mémoire du moteur non verrouillée (%s) : une écriture lourde sur la carte SD peut faire déborder la capture",
+               strerror(errno));
 
     /* Flux commun : créé dès le démarrage, « pas d'horloge » tant que la carte ne fournit rien */
     if (!strncmp(bus_path, RUN_DIR "/", sizeof RUN_DIR))
@@ -2596,7 +2608,9 @@ int main(int argc, char **argv)
         logmsg("Mémoire insuffisante : écho et réverbération indisponibles");
     memset(&meters, 0, sizeof meters);
     level_every = rate / 20;                         /* niveaux : 20 fois par seconde */
-    eq_every = rate / 10;                            /* réglages : relus toutes les 100 ms */
+    eq_every = rate / 200;                           /* réglages : regardés toutes les 5 ms (un stat() sur tmpfs),
+                                                      * relus seulement quand le fichier change */
+    bands_every = rate / 2;                          /* indicateurs de bandes demandés ? toutes les 0,5 s */
 
     lr_init(&lrz, rate);
     lrz.sim = getenv("AUDIOPITX_TEST_SLIP") && !strcmp(getenv("AUDIOPITX_TEST_SLIP"), "1");
@@ -2716,13 +2730,14 @@ int main(int argc, char **argv)
             since_eq = 0;
             if (eq_poll(&watch, eq_live, eq_saved, rate, &eq, &stats.eq_src))
                 dsp.tgt = eq;
-            if (scans % 5 == 0) {                    /* indicateurs demandés ? (toutes les 0,5 s) */
-                int on = bands_wanted(bands_flag);
-                if (on && !dsp.bands_on)
-                    memset(dsp.ms, 0, sizeof dsp.ms);
-                dsp.bands_on = on;
-            }
-            scans++;
+        }
+        since_bands += got;
+        if (since_bands >= bands_every) {
+            int on = bands_wanted(bands_flag);
+            since_bands = 0;
+            if (on && !dsp.bands_on)
+                memset(dsp.ms, 0, sizeof dsp.ms);
+            dsp.bands_on = on;
         }
     }
 
