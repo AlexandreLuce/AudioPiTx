@@ -1,10 +1,13 @@
 """Enregistre le flux d'AudioPiTx (copie d'écoute /api/listen, après le gain et les égaliseurs) dans un fichier WAV,
 au bit près, et note chaque paquet perdu. Sert au bilan sonore : la capture s'analyse ensuite hors ligne.
 
-Usage : python3 capture_flux.py [--tour] DUREE_S SORTIE.wav [ADRESSE]
+Usage : python3 capture_flux.py [--tour] [--seuil DB] DUREE_S SORTIE.wav [ADRESSE]
   --tour : attend le passage d'un tour du disque de test au suivant (au moins 16 s de silence, sous −76 dBFS RMS sur
     les deux voies), puis enregistre DUREE_S à partir du début de ce silence. 860 s pour un tour complet, avec ses
     deux repères et ses deux silences ; 1 700 s pour deux. Sans --tour, la capture part tout de suite.
+  --seuil DB : silence sous DB dBFS RMS au lieu de −76, pour une chaîne dont le bruit de fond est plus haut (un
+    ronflement, une boucle de masse). Sans --seuil, au bout de 900 s sans silence (plus qu'un tour), le seuil passe
+    3 dB au-dessus du plus bas niveau vu : celui du silence entre deux tours ; le journal le dit.
   ADRESSE : le Pi (défaut 127.0.0.1, la capture tourne sur le Pi lui-même : rien ne se perd sur le Wi-Fi).
   SORTIE « - » : PCM brut sur la sortie standard (ex. vers « flac » quand /tmp est trop petit pour un WAV).
 Journal sur la sortie d'erreur : format, une ligne toutes les 10 s, chaque trou (paquets perdus), bilan final.
@@ -36,6 +39,7 @@ def wav_header(rate, ch, bits, frames):
 
 
 TOUR_DB, TOUR_S, BLOCK_S = -76.0, 16.0, 0.1
+TOUR_WAIT_S, TOUR_UP_DB, TOUR_MAX_DB = 900.0, 3.0, -60.0   # seuil relevé après un tour sans silence, au plus −60
 
 
 def power(p, ch, bits, step=8):
@@ -53,8 +57,9 @@ def power(p, ch, bits, step=8):
 class LapWait:
     """Attente du silence entre deux tours ; garde ce silence en mémoire pour l'écrire en tête de la capture."""
 
-    def __init__(self, rate, ch, bits):
+    def __init__(self, rate, ch, bits, thr=None):
         self.rate, self.ch, self.bits = rate, ch, bits
+        self.thr, self.auto, self.t0 = TOUR_DB if thr is None else thr, thr is None, time.time()
         self.pre, self.blk, self.blk_n, self.blk_e = [], [], 0, 0.0
         self.run, self.lost, self.last, self.mini, self.t_log = 0.0, 0, -200.0, 0.0, time.time()
 
@@ -67,7 +72,12 @@ class LapWait:
             return None
         db = 10 * math.log10(self.blk_e / self.blk_n + 1e-30)
         self.last, self.mini = db, min(self.mini, db)
-        if db < TOUR_DB:
+        if self.auto and time.time() - self.t0 >= TOUR_WAIT_S and self.mini >= self.thr:
+            self.auto = False                            # un tour passé sans silence : bruit de fond plus haut
+            self.thr = min(TOUR_MAX_DB, round(self.mini + TOUR_UP_DB, 1))
+            log(f"aucun silence sous {TOUR_DB:g} dBFS RMS en {TOUR_WAIT_S:g} s (bruit de fond plus haut) : "
+                f"seuil relevé à {self.thr:g} dBFS RMS")
+        if db < self.thr:
             self.pre += self.blk
             self.run += self.blk_n / self.rate
         else:
@@ -78,7 +88,7 @@ class LapWait:
             log(f"attente du passage au tour suivant : {self.last:.1f} dBFS RMS (minimum vu {self.mini:.1f}), "
                 f"silence depuis {self.run:.1f} s")
         if self.run >= TOUR_S:
-            log(f"silence de {self.run:.1f} s sous {TOUR_DB:g} dBFS RMS : capture à partir de son début")
+            log(f"silence de {self.run:.1f} s sous {self.thr:g} dBFS RMS : capture à partir de son début")
             return b"".join(self.pre)
         return None
 
@@ -87,6 +97,14 @@ def main():
     args = sys.argv[1:]
     lap = "--tour" in args
     args = [a for a in args if a != "--tour"]
+    thr = None
+    if "--seuil" in args:
+        i = args.index("--seuil")
+        try:
+            thr = float(args[i + 1])
+        except (IndexError, ValueError):
+            sys.exit(__doc__)
+        del args[i:i + 2]
     if len(args) < 2:
         sys.exit(__doc__)
     dur, path = float(args[0]), args[1]
@@ -125,7 +143,7 @@ def main():
                 if out is not sys.stdout.buffer:
                     out.write(wav_header(*fmt, 0))
                 if lap:
-                    wait = LapWait(*fmt)
+                    wait = LapWait(*fmt, thr)
             elif f != fmt:
                 sys.exit(f"le format a changé en cours de capture : {f}")
             seq = struct.unpack_from("<I", buf, o + 24)[0]
