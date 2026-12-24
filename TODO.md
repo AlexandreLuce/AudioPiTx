@@ -115,6 +115,27 @@ chaîne CD-S300 → Rotel → PCM1802, 96 kHz / 24 bits :
   de la chaîne ailleurs, en lisant le disque normalement ; essayé sur le fichier du disque (56 plages de sinus, gain
   exact à 0,01 dB près, aucun faux sinus) et sur une capture de la PCM1802 ; 17 % d'un cœur sur Pi 2.
 
+Fait (2026-12-24) : bilan complet, Pi 2 (page 2.32.0, moteur 2.7.1), CD-S300 **en direct** (22 kΩ en série, sans
+Rotel), deux tours, 0 paquet perdu, aucune « Trame I2S décalée » ; fiche « Bilan PCM1802 » du wiki, figure
+`docs/img/bilan-pcm1802.png`, capture et résultats gardés avec le fichier du disque de test
+(`AudioPiTx-disque/bilans/2026-12-24-pi2-pcm1802-direct`). La puce est excellente de 500 Hz à 20 kHz (THD −92 à −99
+dB de 1 à 4 kHz, −83 dB à 20 kHz, −146 dB/Hz, gigue 5 à 9 ps : l'horloge sans quartz convient). Trois défauts, hors
+de la puce :
+- boucle de masse par le câble RCA (−71 dBFS RMS, raies à 23,44 Hz × n = 96 000 / 4 096 et 375 Hz = 96 000 / 256,
+  qui suivent les réveils du Pi ; période 512 : la raie passe à 187,5 Hz) ; câble débranché : −99,6 dBFS RMS ;
+- grave : −6,7 dB et THD −46 dB à 20 Hz (H3, H5, H7) : condensateurs de liaison de la carte, sans doute céramiques
+  et petits ; la résistance en série abaisse la coupure (avec le Rotel : −12,5 dB à 20 Hz) ;
+- diaphonie capacitive, 6 dB par octave : −76 dB à 1 kHz, −49 dB à 20 kHz.
+Outils corrigés au passage : `capture_flux.py --seuil` (et seuil relevé seul après 900 s), WAV « extensible » de
+`flac -d` lu par `analyser.py`, `recaler.py`, `regler_niveau.py --wav` (`wavio.py`).
+
+Reste (gestes de l'utilisateur, un à la fois, mesure après chacun) :
+- boucle de masse : Pi et lecteur sur la même multiprise ; sinon fil de masse court entre l'entrée RCA et une broche
+  GND du Pi ; sinon isolateur de masse ;
+- condensateurs de liaison de la carte : film 2,2 à 4,7 µF (photo de la carte pour les repérer) ;
+- niveau : 30 à 33 kΩ au lieu de 22 kΩ pour la marge habituelle (0 dBFS du CD → −2,5 dBFS) ; aujourd'hui −0,75 dBFS ;
+- puis refaire le bilan (même méthode).
+
 Livrable : une fiche de résultats avec la méthode, et les réglages conseillés.
 
 ## 3. Analyse des performances audio : carte ADC WM8782
