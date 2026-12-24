@@ -24,7 +24,13 @@ fonction.
 - [ ] **14. Second ADC en parallèle pour un deuxième flux** (expérimental, ne bloque pas la 1.0)
 - [x] **15. Outil de collecte de statistiques anonymes**
 - [x] **16. Vérification automatique des mises à jour**
-- [ ] **23. Plugin délai** (ajouté le 2026-12-23)
+- [ ] **23. Plugin délai analogique** (ajouté le 2026-12-23 ; fait, essayé sur le Pi 3, à publier ; reste la charge sur le Pi 2)
+- [ ] **24. Chaîne audio de « Flux & réglages » : détails des traitements sur plusieurs lignes** (ajouté le 2026-12-24 ; fait, à publier)
+- [ ] **25. Remise à zéro, par défaut, à plat : un même bouton (icône) sur toutes les cartes des plugins** (2026-12-24 ; fait, à publier)
+- [ ] **26. Interrupteur Wi-Fi marche / arrêt sur sa carte de l'onglet Système** (2026-12-24 ; fait, à publier)
+- [ ] **27. Plugin sirène dub** (2026-12-24 ; fait, à publier ; reste la charge sur le Pi 2)
+- [ ] **28. Filtre résonant double, avec un kill par filtre** (2026-12-24 ; fait, à publier ; reste la charge sur le Pi 2)
+- [ ] **29. Interfaces épurées pour le direct** (2026-12-24, règle pour toutes les cartes ; appliquée, à publier)
 
 Passage en production (1.0), évalué le 2026-12-23 :
 - [ ] **17. Installation neuve et matériel couvert**
@@ -668,22 +674,124 @@ Critère : au moins 5 installations extérieures sur au moins 3 modèles de Pi, 
 - annonce : notes de version, endroits où les testeurs ont été trouvés.
 Critère : release v1.0.0 publiée depuis `main`, installable neuve et par mise à jour depuis la dernière 0.9.x.
 
-## 23. Plugin délai
+## 23. Plugin délai analogique
 
-Ajouté à la demande de l'utilisateur (2026-12-23) : un plugin qui retarde le son, pour l'aligner sur autre chose
-(image d'une TV ou d'un vidéoprojecteur, enceintes d'une autre pièce ou d'un autre système, flux arrivant à des
-moments différents selon le protocole).
+Demandé par l'utilisateur (2026-12-23) : un délai de studio façon analogique, avec un mélange réglable entre le son
+direct et les répétitions (et non un retard d'alignement).
 
-À définir :
-- où agit le retard : sur le flux commun (tous les flux et plugins retardés d'autant), ou flux par flux (VBAN,
-  Sendspin, DLNA, Snapcast, Bluetooth), puisque chaque lecteur a déjà son propre retard ;
-- plage et pas : de quelques millisecondes à plusieurs secondes, réglage fin (0,1 ms ou un échantillon) ;
-- réglage sans clic ni trou quand la valeur change (fondu, ou changement progressif) ; mémoire nécessaire à 96 kHz /
-  24 bits (environ 0,75 Mo par seconde de retard en stéréo) ;
-- aide au réglage : retards mesurés de chaque flux (wiki : Mesures, retards DLNA), réglage depuis la console, la
-  surface MIDI et l'appli Companion ;
-- différence avec ce qui existe : l'écho (plugin Écho et réverbération) mélange le son retardé au son direct ;
-  Snapcast règle déjà un retard par lecteur.
+Fait (moteur 2.6.0, page 2.31.0, plugin « Délai analogique » 1.0.0) :
+- deux caractères : **bande** (pleurage lent, scintillement, dérive aléatoire, saturation douce asymétrique, passe-bas
+  12 dB) et **BBD** (puce à 4 096 étages : passe-bas 24 dB d'autant plus bas que le temps est long, chorus en
+  triangle, voie droite décalée d'un quart de tour) ;
+- réglages : mélange (0 % son direct seul, 50 % les deux à −3 dB, 100 % répétitions seules, loi à puissance
+  constante), temps 10 ms à 2 s (glissé sans saut, comme une bande), répétitions 0 à 110 % (au-delà de 100 %,
+  auto-oscillation tenue par la saturation), tonalité, coupe-bas, saturation, modulation ;
+- console : carte avec répétitions dans le temps, bande / BBD, tap tempo, préréglages 1-2-3 + Rec, bypass (les
+  répétitions s'éteignent d'elles-mêmes, voyant TRAÎNE) ; BitPerfect gardé en bypass ;
+- tests du moteur (`DLY_ONLY=1 ./test_dsp`) : retard à l'échantillon, mélange, répétitions, filtres, modulation,
+  bornes, auto-oscillation bornée, réglages tournés au hasard ; charge 6,7 % (bande) et 7,0 % (BBD) d'un cœur du
+  Pi 3 à 96 kHz, calcul seul.
 
-Critère : un retard réglé pendant la lecture, sans clic, vérifié à l'échantillon près par une mesure (sinus ou
-impulsion enregistrés avant et après), charge mesurée sur Pi 2 et Pi 3.
+Fait ensuite (2026-12-24) :
+- en service sur le Pi 3 (moteur 2.7.0, page 2.32.0) : réglé en direct par l'utilisateur (BBD 20 ms, répétitions
+  110 %), charge réelle du moteur 14,0 % d'un cœur avec le délai en marche ;
+- surface MIDI 1.6.0 : groupe Délai analogique (7 boutons rotatifs, bypass, BBD, tap tempo, préréglages, Rec) ;
+- appli Companion (build 16) : carte Délai analogique (bande / BBD, tap tempo, répétitions dans le temps, alertes ;
+  tonalité, coupe-bas, saturation et modulation dans « Couleur des répétitions ») ;
+- page du wiki « Délai analogique ».
+
+Reste : charge mesurée sur le Pi 2 quand il sera rallumé.
+
+Critère : délai réglé pendant la lecture sans clic ni saut, bypass au bit près, charge mesurée sur Pi 2 et Pi 3.
+
+## 24. Chaîne audio de « Flux & réglages » : détails sur plusieurs lignes
+
+Demandé par l'utilisateur (2026-12-24) : dans la chaîne audio en haut de l'onglet « Flux & réglages », les détails
+du nœud Égaliseur (paramétrique, 10 bandes, filtre, délai, effets, gain d'entrée) tiennent sur une seule ligne :
+avec plusieurs plugins, la carte de la chaîne prend un ascenseur horizontal.
+- un traitement par ligne, retour à la ligne plutôt qu'ascenseur, à toutes les largeurs d'écran (téléphone,
+  tablette 1024 px, PC).
+
+Critère : aucun ascenseur dans la carte de la chaîne, tous les plugins de traitement en marche.
+
+Fait (page 2.32.0) : nœud « Traitements », une ligne par traitement ; vérifié sur le Pi 3 à 1280, 1024, 768 et
+412 px de large (largeur du contenu = largeur de la carte), sans erreur JavaScript. La barre des onglets, qui défile
+sur un téléphone, n'affiche plus d'ascenseur non plus.
+
+## 25. Remise à zéro, par défaut, à plat : un même bouton sur toutes les cartes
+
+Demandé par l'utilisateur (2026-12-24) : les cartes des plugins ont chacune leur bouton texte (« Remise à zéro »
+pour le paramétrique, « À plat » pour le 10 bandes, « Par défaut » pour les effets, rien pour le filtre et le délai).
+- une même icône, à la même place dans l'en-tête de chaque carte, avec l'explication au survol ;
+- ce qu'elle remet est dit au survol (bandes à 0 dB, réglages par défaut…) ; jamais le bypass ni les préréglages ;
+- même chose dans l'appli Companion.
+
+Fait (page 2.32.0, Companion build 16) : icône ↺ dans l'en-tête des cartes paramétrique, 10 bandes, filtre, sirène,
+délai, écho ; deux appuis (le premier arme le bouton 3 s, en jaune) ; ce qu'elle remet est dit au survol (et à
+TalkBack dans l'appli). Essayé sur l'émulateur avec le Pi 3 (un appui : rien ; deux : réglages remis).
+
+## 26. Interrupteur Wi-Fi sur sa carte de l'onglet Système
+
+Demandé par l'utilisateur (2026-12-24) : couper ou rallumer le Wi-Fi depuis la carte Wi-Fi de l'onglet Système.
+- refus de couper le Wi-Fi quand c'est la seule connexion du Pi (sinon la page devient injoignable), ou
+  confirmation explicite avec retour automatique ;
+- le point d'accès de secours ne doit pas se lancer parce que le Wi-Fi est coupé volontairement ;
+- état gardé après un redémarrage.
+
+Fait (page 2.32.0) : interrupteur dans l'en-tête de la zone Wi-Fi ; Ethernet branché : coupé pour de bon
+(`WIFI_ENABLED=0` dans `/etc/default/audiopitx-wifi`) après confirmation ; Wi-Fi seule connexion : refus, sauf pour
+1 à 60 min (`/run/audiopitx/wifi-off-until`, retour automatique) ; le service de surveillance pilote seul la radio et
+n'ouvre pas le point d'accès quand le Wi-Fi est coupé exprès. Essais sur le Pi 3 (qui a maintenant aussi l'Ethernet,
+192.168.1.32) : coupure d'une minute, retour et reconnexion à 70 s ; coupure pour de bon puis rallumage : réseau en
+5 s. Refus « Wi-Fi seule connexion » vérifié par un test unitaire (pas de Pi sans Ethernet sous la main).
+
+## 27. Plugin sirène dub
+
+Demandé par l'utilisateur (2026-12-24) : une sirène dub complète et ergonomique, jouable en direct.
+- générateur dans le moteur audio, mélangé au son avant le délai et l'écho (la sirène part dans les répétitions,
+  comme sur une table de mixage dub) ;
+- oscillateur (sinus, triangle, carré, dent de scie), hauteur, modulation (LFO à plusieurs formes, vitesse,
+  profondeur), glissé de hauteur, enveloppe, niveau ; déclenchement momentané (tant qu'on appuie) ou maintenu ;
+- préréglages de sirènes classiques ; pilotage par la surface MIDI (pads) ;
+- jamais de son sans geste de l'utilisateur ; niveau borné, fondu à l'arrêt (aucun clic).
+
+Fait (moteur 2.7.0, page 2.32.0, plugin « Sirène dub » 1.0.0, MIDI 1.6.0, Companion build 16) : oscillateur à bande
+limitée (PolyBLEP), modulation à 5 formes, glissé au relâchement, attaque, relâchement (−60 dB au temps réglé),
+tonalité, niveau −60 à −3 dBFS ; pad tenu (renouvelé chaque seconde, relâchée par le Pi 2,5 s après le dernier
+renouvellement) ou maintenu (10 min au plus) ; `GET/POST /api/siren` ; préréglages Sirène classique, Alerte, Laser.
+Tests du moteur OK (muette au bit près, crête, hauteur, extinction, glissé, modulation, borne). Essais sur le Pi 3 par
+le flux d'écoute (aucun lecteur actif) : son 0,1 s après l'appui, relâchée seule page fermée ; pad de l'appli tenu 4 s
+(renouvellements vus sur le Pi), Maintenir, arrêt depuis ailleurs suivi par l'appli ; action du plugin. Charge
++1,9 % d'un cœur du Pi 3 quand elle sonne.
+
+Reste : charge sur le Pi 2.
+
+## 28. Filtre résonant double, avec un kill par filtre
+
+Demandé par l'utilisateur (2026-12-24) : le filtre résonant devient deux filtres résonants complets, chacun avec
+son kill, intuitifs et ergonomiques.
+- deux filtres en série, chacun avec type, pente, fréquence, résonance, gain, bypass et kill (coupe la bande que
+  le filtre laisse passer : façon isolateur de DJ, sans clic) ;
+- une courbe commune où l'on glisse l'un ou l'autre point ; préréglages des deux filtres ensemble ;
+- réglages du filtre actuel repris à la mise à jour (filtre 1) ; MIDI et appli Companion suivent.
+
+Fait (moteur 2.7.0, page 2.32.0, plugin « Filtre résonant » 2.0.0, MIDI 1.6.0, Companion build 16) : deux filtres en
+série, kill = filtre complémentaire (passe-bas ↔ passe-haut Butterworth, passe-bande → réjecteur de même Q), préchauffé
+6 ms puis fondu de 12 ms ; appui bref = enclenché, appui long = momentané (page et appli) ; courbe commune, points
+glissés ; préréglages des deux filtres (Sourdine, Téléphone, Fenêtre DJ), anciens préréglages repris pour le filtre 1.
+Tests du moteur OK (kills sans clic, kill en bypass au bit près, série, bornes). En vrai sur le Pi 3 (sinus 1 kHz) :
+passe-bas 250 Hz −24,1 dB, avec kill 0,0 dB ; passe-bande avec kill −84,5 dB. Charge Pi 3 : +2,4 % les deux en 24 dB ;
+pendant un kill tenu, seul le complément est calculé (+0,7 %).
+
+Reste : charge sur le Pi 2.
+
+## 29. Interfaces épurées pour le direct
+
+Demandé par l'utilisateur (2026-12-24), règle pour toutes les cartes : en direct, ne montrer que ce qui sert à
+jouer. Les explications vont au survol ou dans le wiki, pas dans la carte ; une valeur n'est affichée qu'une fois ;
+pas de texte d'état qui répète ce que montrent les voyants.
+
+Appliqué (page 2.32.0, Companion build 16) : filtre (seule l'alerte de gain > 6 dB), délai et écho (tempo et
+alertes seulement), chaîne « Traitements » ; dans l'appli, réglages secondaires de la sirène et du délai repliés
+(« Son, modulation et enveloppe », « Couleur des répétitions »), lignes d'explication retirées des cartes 10 bandes et
+écho. À garder pour toute nouvelle carte.
