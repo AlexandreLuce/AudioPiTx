@@ -38,10 +38,13 @@ Passage en production (1.0), évalué le 2026-12-23 :
 - [x] **20. Sécurité pour la production** (fait le 2026-12-24, publié en 0.9.5 : première release signée)
 - [ ] **21. Essais par d'autres utilisateurs**
 - [ ] **22. Publication de la 1.0**
-- [ ] **30. Non-régression, suite : la page dans un navigateur, liens du wiki, contrat de l'API avec l'appli** (2026-12-24)
+- [ ] **30. Non-régression, suite : la page dans un navigateur, liens du wiki, contrat de l'API avec l'appli** (2026-12-24 ; fait, vert sur GitHub, à publier dans la prochaine version)
 
 Hors chantiers :
 - [x] **Appli Companion en 0.9.5** : build 18 signé, release v0.9.5 du dépôt Companion (2026-12-24).
+- [ ] **Gain général déplacé dans la carte Niveaux** (2026-12-24, demande de l'utilisateur) : gain de sortie appliqué en
+  fin de chaîne, avec ou sans égaliseur (moteur 2.8.0, page 2.34.0, Égaliseur paramétrique 1.2.0, MIDI 1.6.2, appli :
+  carte « Gains ») ; poussé, vert sur GitHub ; à publier et à installer sur les Pi.
 
 ---
 
@@ -847,3 +850,20 @@ Relecture du 2026-12-24 : ce que les contrôles automatiques (chantier 19) ne vo
 - **contrat de l'API avec l'appli Companion** : l'appli lit sans erreur les réponses de la fausse arborescence
   (`/api/status`, `/api/eq`, `/api/console`…) ; prépare le gel de l'API du chantier 22.
 Critère : une page cassée, un lien mort ou un champ de l'API renommé est vu avant d'être publié.
+
+**Fait le 2026-12-24** (vert sur GitHub, étapes `page`, `liens`, `contrat` de `tools/verifier.sh`) :
+- `tools/test_page.py` : la page sur la fausse arborescence de `test_api.py`, tous les plugins fournis installés et en
+  marche, moteur et flux avec un lecteur connecté (`tools/page/statuts.json` et `services.json` : relevés du Pi 3,
+  adresses et noms remplacés ; Snapcast, Sendspin et VBAN d'après leur code ; mise à jour proposée) ; Chromium sans
+  écran piloté par DevTools (WebSocket écrit à la main, sans module) ; ordinateur et téléphone : chaque onglet et ses
+  cartes dépliées, cartes de la console affichées et repliables, une carte par plugin, fenêtre du mot de passe,
+  aucune erreur JavaScript ni texte « undefined », « NaN », « [object Object] » ou mal décodé ; une capture par
+  onglet, gardée 7 jours sur GitHub (artefact « captures-page ») ; aussi lançable sur une page déjà en marche
+  (`--url`, essai fait ici avec Edge) ;
+- `tools/test_liens.py` : 424 liens (wiki, page, README, sources) : pages et ancres du wiki selon la règle de GitHub,
+  fichiers du dépôt visés ; sans réseau ; il retrouve l'ancre cassée Égaliseur → Fonctionnement interne ;
+- `tools/test_contrat.py` : les 169 champs que l'appli lit (`optString`…, `obj`, `str`…) cherchés dans les réponses de
+  la page : 166 trouvés, 3 expliqués dans `tools/page/contrat_appli.json` (réglages du téléphone, signal Wi-Fi) ;
+  toute autre absence échoue ;
+- GitHub : Chromium dans le conteneur, wiki et appli clonés à côté du dépôt ; plus de branche `dev` dans les
+  déclencheurs.
