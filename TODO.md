@@ -36,9 +36,10 @@ Passage en production (1.0), évalué le 2026-12-23 :
 - [ ] **17. Installation neuve et matériel couvert**
 - [ ] **18. Fiabilité dans la durée : plusieurs jours, coupures de courant, vraie mise à jour**
 - [x] **19. Contrôles automatiques (non-régression)**
-- [ ] **20. Sécurité pour la production**
+- [ ] **20. Sécurité pour la production** (en cours le 2026-12-24)
 - [ ] **21. Essais par d'autres utilisateurs**
 - [ ] **22. Publication de la 1.0**
+- [ ] **30. Non-régression, suite : la page dans un navigateur, liens du wiki, contrat de l'API avec l'appli** (2026-12-24)
 
 Hors chantiers :
 - [x] **Appli Companion en 0.9.4** : build 17 signé, release v0.9.4 du dépôt Companion (2026-12-24).
@@ -644,6 +645,9 @@ Critère : deux installations neuves sans aide extérieure, et un tableau de com
   (réglages, enregistreur sur clé USB, mises à jour) ;
 - **vraie mise à jour de bout en bout depuis GitHub** (chantier 16), puis retour à la version précédente ;
 - arrêt propre depuis la page et l'appli, redémarrage après une longue coupure du réseau.
+- **contrôle de santé après une mise à jour** (relecture du 2026-12-24) : après `install.sh`, le Pi vérifie que le
+  moteur tourne, que le flux commun avance et que la page répond ; sinon il revient seul à la version précédente.
+  Les mises à jour se font depuis l'appli ou par ZeroTier, sans SSH pour réparer à la main.
 Critère : 7 jours sans défaut, 10 coupures de courant sans perte de réglage ni carte abîmée.
 
 ## 19. Contrôles automatiques (non-régression)
@@ -687,6 +691,22 @@ Plus tard : tests unitaires de l'appli (aucun pour l'instant).
 - revoir les dépendances (paquets Debian, modules Python des plugins : versions figées, failles connues) ;
 - relire l'audit du 2026-12-21 avec ce qui a été ajouté depuis (mises à jour, Bluetooth, seconde entrée, WLED) ;
 - page « Sécurité » du wiki : ce qui est exposé sur le réseau local, port par port.
+
+Constats de la relecture du 2026-12-24, à traiter dans ce chantier :
+- **mot de passe lisible par tous sur le Pi** : réglé comme le dit le wiki (`systemctl edit`, variable
+  `AUDIOPITX_WEB_PASSWORD`), il est dans un fichier lisible par tous et `systemctl show` le montre à tout
+  utilisateur, plugins compris. À garder sous forme d'empreinte, dans un fichier lisible par root seul, réglé depuis
+  la page ; l'ancien réglage est repris puis retiré à la mise à jour ;
+- **mises à jour signées** plutôt qu'une simple somme : archive et signature jointes à la release, signées hors de
+  GitHub (une somme publiée au même endroit que l'archive ne protège pas d'un compte GitHub piraté), vérifiées par le
+  Pi avec la clé publique fournie dans le dépôt ; une release sans signature, ou plus ancienne que la version
+  installée, est refusée ;
+- **services en root sans protection** (page web, moteur, Wi-Fi) : options de systemd qui ne gênent pas leur
+  travail ; DLNA et Sendspin (déjà sans droits) : mêmes protections que VBAN ;
+- **bac à sable des plugins** : `/home` caché, appels système limités (`@system-service`), familles de sockets
+  selon le matériel déclaré, processeur borné (un plugin qui s'emballe ne ralentit ni la page ni les flux) ;
+- petits défauts : requête POST plus grosse que la limite lue en partie, la suite prise pour une autre requête
+  (répondre 413 et fermer) ; `install.sh` compile dans des chemins fixes de `/tmp` (dossier de `mktemp -d`).
 Critère : aucune action possible sans mot de passe quand l'utilisateur en a mis un, et mises à jour vérifiées.
 
 ## 21. Essais par d'autres utilisateurs
@@ -836,3 +856,14 @@ Appliqué (page 2.32.0, Companion build 16) : filtre (seule l'alerte de gain > 6
 alertes seulement), chaîne « Traitements » ; dans l'appli, réglages secondaires de la sirène et du délai repliés
 (« Son, modulation et enveloppe », « Couleur des répétitions »), lignes d'explication retirées des cartes 10 bandes et
 écho. À garder pour toute nouvelle carte.
+
+## 30. Non-régression, suite
+
+Relecture du 2026-12-24 : ce que les contrôles automatiques (chantier 19) ne voient pas encore.
+- **la page dans un navigateur sans écran** (Chromium), sur la fausse arborescence de `tools/test_api.py` : chaque
+  onglet ouvert, chaque carte de plugin affichée, aucune erreur JavaScript ; `index.html` fait 4 000 lignes et n'est
+  essayé qu'à la main (relais local + CDP) ;
+- **liens du wiki** : pages et ancres (une ancre cassée trouvée le 2026-12-24 : Égaliseur → Fonctionnement interne) ;
+- **contrat de l'API avec l'appli Companion** : l'appli lit sans erreur les réponses de la fausse arborescence
+  (`/api/status`, `/api/eq`, `/api/console`…) ; prépare le gel de l'API du chantier 22.
+Critère : une page cassée, un lien mort ou un champ de l'API renommé est vu avant d'être publié.
