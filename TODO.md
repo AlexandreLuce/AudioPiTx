@@ -663,6 +663,22 @@ Critère : 7 jours sans défaut, 10 coupures de courant sans perte de réglage n
   essai d'écoute sur chaque flux.
 Critère : une modification qui casse la compilation, un test ou l'API est vue avant d'être publiée.
 
+**Fait le 2026-12-24** (en attente de la première exécution sur GitHub) :
+- `tools/verifier.sh` : toutes les étapes (`c`, `python`, `api`, `plugins`, `shell`, `release`), les mêmes sur GitHub
+  et sur un Pi ; essayé sur le Pi 2 (armhf NEON, 253 s) et le Pi 3 (arm64, 147 s), tout est bon ;
+- `.github/workflows/controles.yml` : Debian trixie ; moteur, flux VBAN, overlays et tests du traitement en armhf NEON,
+  armhf sans NEON et arm64 (compilateur croisé, tests sous QEMU) ; page web, Python, plugins, shellcheck et
+  release.json sans droits root ; `release.json` et tag bloquants sur un tag `v*`, simple avertissement sinon ;
+- `tools/test_api.py` : chaque route GET et POST, `X-AudioPiTx`, mot de passe, Host (421), jeton des plugins, JSON
+  abîmé, vumètres et écoute en continu, sur une fausse arborescence avec des leurres des commandes système (9 s sur
+  un Pi 2). Il a trouvé un défaut : un jeton de plugin non ASCII faisait couper la connexion sans réponse
+  (`hmac.compare_digest` sur du texte) ; corrigé, page 2.32.2 ;
+- shellcheck : `cp -r` → `cp -R` dans install.sh, rien d'autre au niveau « warning » ;
+- appli Companion : `.github/workflows/compilation.yml` (JDK 17, `assembleDebug`, APK gardé 7 jours) ;
+- liste de contrôle avant chaque release : wiki, page Participer, « Publier une version ».
+
+Reste : voir les deux workflows passer sur GitHub ; tests unitaires de l'appli (aucun pour l'instant).
+
 ## 20. Sécurité pour la production
 
 - **mot de passe proposé à la première installation** (ou au premier affichage de la page), au lieu d'une page
