@@ -4,7 +4,7 @@ Cette liste est le fil conducteur du projet. Les chantiers sont dans l'ordre pr�
 chantier est publié dans une version.
 
 Objectif : la **version 1.0**, prête pour la production, quand cette liste sera terminée et que le projet aura été
-essayé par d'autres sur diverses configurations. D'ici là, les versions sont numérotées 0.9.x (0.9.3 en cours).
+essayé par d'autres sur diverses configurations. D'ici là, les versions sont numérotées 0.9.x (0.9.4 en cours).
 Les chantiers 17 à 22 rassemblent ce qu'il manque pour passer en production ; ils ne demandent pas de nouvelle
 fonction.
 
@@ -24,13 +24,13 @@ fonction.
 - [ ] **14. Second ADC en parallèle pour un deuxième flux** (expérimental, ne bloque pas la 1.0)
 - [x] **15. Outil de collecte de statistiques anonymes**
 - [x] **16. Vérification automatique des mises à jour**
-- [ ] **23. Plugin délai analogique** (ajouté le 2026-12-23 ; fait, essayé sur le Pi 3, charge mesurée sur le Pi 2, à publier)
-- [ ] **24. Chaîne audio de « Flux & réglages » : détails des traitements sur plusieurs lignes** (ajouté le 2026-12-24 ; fait, à publier)
-- [ ] **25. Remise à zéro, par défaut, à plat : un même bouton (icône) sur toutes les cartes des plugins** (2026-12-24 ; fait, à publier)
-- [ ] **26. Interrupteur Wi-Fi marche / arrêt sur sa carte de l'onglet Système** (2026-12-24 ; fait, à publier)
-- [ ] **27. Plugin sirène dub** (2026-12-24 ; fait, charge mesurée sur le Pi 2, à publier)
-- [ ] **28. Filtre résonant double, avec un kill par filtre** (2026-12-24 ; fait, charge mesurée sur le Pi 2, à publier)
-- [ ] **29. Interfaces épurées pour le direct** (2026-12-24, règle pour toutes les cartes ; appliquée, à publier)
+- [x] **23. Plugin délai analogique** (ajouté le 2026-12-23 ; fait, essayé sur le Pi 3, charge mesurée sur le Pi 2, publié en 0.9.4)
+- [x] **24. Chaîne audio de « Flux & réglages » : détails des traitements sur plusieurs lignes** (ajouté le 2026-12-24 ; fait, publié en 0.9.4)
+- [x] **25. Remise à zéro, par défaut, à plat : un même bouton (icône) sur toutes les cartes des plugins** (2026-12-24 ; fait, publié en 0.9.4)
+- [x] **26. Interrupteur Wi-Fi marche / arrêt sur sa carte de l'onglet Système** (2026-12-24 ; fait, publié en 0.9.4)
+- [x] **27. Plugin sirène dub** (2026-12-24 ; fait, charge mesurée sur le Pi 2, publié en 0.9.4)
+- [x] **28. Filtre résonant double, avec un kill par filtre** (2026-12-24 ; fait, charge mesurée sur le Pi 2, publié en 0.9.4)
+- [x] **29. Interfaces épurées pour le direct** (2026-12-24, règle pour toutes les cartes ; appliquée, publiée en 0.9.4)
 
 Passage en production (1.0), évalué le 2026-12-23 :
 - [ ] **17. Installation neuve et matériel couvert**
@@ -41,8 +41,7 @@ Passage en production (1.0), évalué le 2026-12-23 :
 - [ ] **22. Publication de la 1.0**
 
 Hors chantiers :
-- [x] **Appli Companion en 0.9.3** : build 15 signé, release v0.9.3 du dépôt Companion (2026-12-23), installée
-  sur le téléphone de test.
+- [x] **Appli Companion en 0.9.4** : build 17 signé, release v0.9.4 du dépôt Companion (2026-12-24).
 
 ---
 
