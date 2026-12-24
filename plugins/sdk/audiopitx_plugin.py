@@ -23,7 +23,7 @@ Dossiers : ap.STATE_DIR (données conservées, /var/lib/private/audiopitx-plugin
 import json, os, signal, threading, time, urllib.error, urllib.request
 from collections import namedtuple
 
-__version__ = "1.4.0"
+__version__ = "1.4.1"
 
 PLUGIN_ID = os.environ.get("AUDIOPITX_PLUGIN_ID", "dev")
 PLUGIN_DIR = os.environ.get("AUDIOPITX_PLUGIN_DIR") or os.getcwd()
@@ -147,7 +147,7 @@ SEC_HEADERS = (("X-Frame-Options", "DENY"), ("Content-Security-Policy", "frame-a
 def web_guard(handler):
     """À appeler au début de do_GET / do_POST de la page du plugin (http.server). Vérifie, auprès de la page web
     d'AudioPiTx, le nom sous lequel la page est ouverte (protection contre le DNS rebinding) et son mot de passe
-    s'il y en a un (AUDIOPITX_WEB_PASSWORD). Renvoie True si la requête peut être servie ; sinon la réponse
+    s'il y en a un (choisi dans la page, onglet Système). Renvoie True si la requête peut être servie ; sinon la réponse
     (401, 421 ou 503) est déjà envoyée."""
     auth = handler.headers.get("Authorization", "")
     host = handler.headers.get("Host", "")
@@ -156,7 +156,8 @@ def web_guard(handler):
     if hit and now - hit[1] < 30:
         code = hit[0]
     else:
-        hdr = {"X-AudioPiTx-Host": host}
+        # adresse du visiteur : la limite des essais de mot de passe (5 par minute) compte par visiteur
+        hdr = {"X-AudioPiTx-Host": host, "X-AudioPiTx-Client": str(handler.client_address[0])}
         if auth:
             hdr["Authorization"] = auth
         try:
@@ -166,19 +167,22 @@ def web_guard(handler):
             code = e.code
         except OSError:
             code = 503                      # page web arrêtée : rien n'est servi sans elle
-        if code != 503:
+        if code not in (429, 503):          # trop d'essais : pas gardé, la page web dit quand réessayer
             if len(_GUARD) > 200:
                 _GUARD.clear()
             _GUARD[key] = (code, now)
     if code == 200:
         return True
     msg = {401: "Mot de passe requis", 421: "Nom d'hôte non reconnu : ouvrir la page par l'adresse IP ou le nom du Pi",
+           429: "Trop d'essais de mot de passe : réessayer dans une minute",
            503: "Page web d'AudioPiTx injoignable"}.get(code, "Accès refusé")
     body = msg.encode()
     handler.close_connection = True
-    handler.send_response(401 if code == 401 else 421 if code == 421 else 503 if code == 503 else 403)
+    handler.send_response(code if code in (401, 421, 429, 503) else 403)
     if code == 401:
         handler.send_header("WWW-Authenticate", 'Basic realm="AudioPiTx"')
+    if code == 429:
+        handler.send_header("Retry-After", "60")
     handler.send_header("Content-Type", "text/plain; charset=utf-8")
     handler.send_header("Content-Length", str(len(body)))
     for k, v in SEC_HEADERS:

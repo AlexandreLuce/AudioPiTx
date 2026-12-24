@@ -1,0 +1,3 @@
+# Clé publique qui signe les releases d'AudioPiTx (format allowed_signers d'OpenSSH) : le Pi vérifie avec elle
+# l'archive d'une mise à jour avant de lancer install.sh. Empreinte : SHA256:hrzybS7eLbvYVMhfgZZEVic7cPh3TF68B+10WxXnXAo
+audiopitx-release namespaces="audiopitx-release" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDDUE3+roH9CriGhQjW/iVDuung82DiJblyoTwUnCKrv

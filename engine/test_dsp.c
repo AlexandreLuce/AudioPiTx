@@ -1317,6 +1317,22 @@ int main(void)
     fx_tests();
     dly_tests();
     flt2_sir_tests();
+    {   /* filet : un état de filtre devenu non fini (NaN) ne passe jamais dans le flux, et il est signalé */
+        dsp_t d; meters_t m; eq_t e = EQ_DEFAULT; int32_t in[2 * 64], out[2 * 64]; int i, zero = 1, fin = 1;
+        e.eq_on = 1; e.bypass = 0; e.b[1].gain = 6;
+        eq_sanitize(&e, 96000); dsp_init(&d, 96000, &e); memset(&m, 0, sizeof m);
+        for (i = 0; i < 2 * 64; i++) in[i] = 0x10000000;
+        process(&d, &m, in, 64, out);
+        TRUE("filet : pas de remise à zéro sans raison", !d.blown);
+        d.st[0][1].z1 = NAN;
+        process(&d, &m, in, 64, out);
+        for (i = 0; i < 64; i++) { zero &= out[2 * i] == 0; fin &= isfinite(m.out[0].sum) && isfinite(m.out[0].peak); }
+        TRUE("filet : NaN dans un filtre -> silence sur la voie, signalé", d.blown && zero && fin);
+        TRUE("filet : l'autre voie reste juste", out[1] != 0);
+        e = d.tgt; dsp_init(&d, 96000, &e); memset(&m, 0, sizeof m);   /* comme le moteur (mémoire libérée) */
+        process(&d, &m, in, 64, out);
+        TRUE("filet : après remise à zéro, son revenu", !d.blown && out[2 * 63] != 0);
+    }
     printf("\n%s\n", fails ? "*** ÉCHECS ***" : "Tous les tests passent.");
     return fails != 0;
 }

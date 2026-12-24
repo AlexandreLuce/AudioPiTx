@@ -3,6 +3,9 @@
 # utilisé par discord.py et pour la conversion du flux. Paquets précompilés pour le Raspberry Pi (armv7,
 # Python 3.13) sur piwheels. Bibliothèque système nécessaire : libopus0 (installée par install.sh).
 discord.py==2.7.1
+# PyNaCl 1.5.0 : failles PYSEC-2026-1448 et -3002 (libsodium, crypto_core_ed25519_is_valid_point), corrigées en 1.6.2 ;
+# discord.py 2.7.1 (dernière version, 2026-12-24) exige PyNaCl < 1.6. Fonction non utilisée par la voix de Discord
+# (chiffrement secretbox / AEAD) : risque accepté, à revoir à la prochaine version de discord.py (pip-audit).
 PyNaCl==1.5.0
 # davey 0.1.x : la 0.2 demande un appel (prepare_transition) que discord.py 2.7.1 ne fait pas : la session
 # DAVE ne devient jamais prête et la voix part sans chiffrement de bout en bout.

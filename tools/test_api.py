@@ -37,12 +37,14 @@ def free_port():
 class Page:
     """Une page web lancée sur la fausse arborescence T."""
 
-    def __init__(self, T, password="", hosts=""):
+    def __init__(self, T, password="", hosts="", auth_file=None):
         self.T, self.port = T, free_port()
+        self.auth_file = auth_file or f"{T}/etc/default/audiopitx-web-auth"
         env = {k: v for k, v in os.environ.items() if not k.startswith("AUDIOPITX_")}
         env.update(PATH=os.path.join(T, "bin") + os.pathsep + env.get("PATH", "/usr/bin:/bin"), LANG="C.UTF-8",
                    PYTHONDONTWRITEBYTECODE="1", PYTHONUNBUFFERED="1", PYTHONPATH=os.path.join(ROOT, "engine"),   # audiopitx_bus.py
                    AUDIOPITX_WEB_PORT=str(self.port), AUDIOPITX_WEB_PASSWORD=password, AUDIOPITX_WEB_HOSTS=hosts,
+                   AUDIOPITX_WEB_AUTH=self.auth_file,
                    AUDIOPITX_CONF=f"{T}/etc/default/audiopitx-emitter", AUDIOPITX_RUN=f"{T}/run/audiopitx",
                    AUDIOPITX_EQ_SAVED=f"{T}/etc/default/audiopitx-eq", AUDIOPITX_LEVEL=f"{T}/shm/audiopitx-level",
                    AUDIOPITX_BUS=f"{T}/run/audiopitx/audio",
@@ -236,8 +238,10 @@ def test_post(p, T):
     check("POST : JSON invalide refusé (400)", st == 400, str(st))
     st, _, _, _ = p.req("POST", "/api/eq", raw=b"[1, 2]")
     check("POST : JSON qui n'est pas un objet refusé (400)", st == 400, str(st))
-    st, _, _, _ = p.req("POST", "/api/eq", raw=b"[" * 100000)
+    st, _, _, _ = p.req("POST", "/api/eq", raw=b"[" * 60000)
     check("POST : JSON imbriqué très profond refusé sans plantage", st == 400 and p.alive())
+    st, h, _, _ = p.req("POST", "/api/eq", raw=b" " * 70000 + b"{}")
+    check("POST plus gros que la limite : 413", st == 413 and p.alive(), str(st))
     st, _, _, _ = p.req("POST", "/api/inconnue", {})
     check("POST d'une route inconnue : 404", st == 404, str(st))
 
@@ -361,25 +365,113 @@ def test_hosts(p):
     check("POST avec un jeton de plugin inconnu : 403", st == 403, str(st))
 
 
+def basic(pw, user="admin"):
+    return "Basic " + base64.b64encode(f"{user}:{pw}".encode()).decode()
+
+
 def test_password(T):
-    p = Page(T, password="s3cret")
+    """Ancien réglage (variable AUDIOPITX_WEB_PASSWORD) : repris sous forme d'empreinte, puis exigé partout."""
+    p = Page(T, password="s3cret", auth_file=f"{T}/etc/default/auth-ancien")
     try:
         st, h, _, _ = p.req("GET", "/api/config")
         check("Mot de passe : sans identifiants, 401", st == 401 and "basic" in h.get("www-authenticate", "").lower())
-        bad = "Basic " + base64.b64encode(b"admin:faux").decode()
-        good = "Basic " + base64.b64encode(b"admin:s3cret").decode()
+        bad, good = basic("faux"), basic("s3cret")
+        check("Mot de passe : juste, 200", p.req("GET", "/api/config", headers={"Authorization": good})[0] == 200)
         check("Mot de passe : faux, 401", p.req("GET", "/api/config", headers={"Authorization": bad})[0] == 401)
         check("Mot de passe : en-tête abîmé, 401", p.req("GET", "/api/config", headers={"Authorization": "Basic ???"})[0] == 401)
-        check("Mot de passe : juste, 200", p.req("GET", "/api/config", headers={"Authorization": good})[0] == 200)
         check("Mot de passe : page refusée sans lui", p.req("GET", "/")[0] == 401)
         check("Mot de passe : POST refusé sans lui", p.req("POST", "/api/eq", {"in_gain": 0})[0] == 401)
         st = p.req("POST", "/api/eq", {"in_gain": 0}, headers={"Authorization": good, "X-AudioPiTx": None})[0]
         check("Mot de passe juste, sans X-AudioPiTx : 403", st == 403, str(st))
         st, _, js, _ = p.req("GET", "/api/auth", headers={"Authorization": good})
         check("GET /api/auth : signale le mot de passe", st == 200 and (js or {}).get("password") is True)
+        st, _, js, _ = p.req("GET", "/api/status?log=0", headers={"Authorization": good})
+        a = (js or {}).get("auth") or {}
+        check("Statut : mot de passe repris de l'ancienne variable", a.get("mode") == "password" and a.get("legacy") is True, str(a))
+        with open(p.auth_file, encoding="utf-8") as f:
+            txt = f.read()
+        mode = stat.S_IMODE(os.stat(p.auth_file).st_mode)
+        check("Fichier du mot de passe : empreinte seule, lisible par son propriétaire seul",
+              "s3cret" not in txt and "WEB_AUTH=pbkdf2_sha256$" in txt and mode == 0o600, f"{oct(mode)} {txt[-120:]}")
+        # 2 échecs déjà comptés (faux, abîmé ; rien pour les requêtes sans identifiants) : 3 de plus, puis 429
+        for _ in range(3):
+            p.req("GET", "/api/config", headers={"Authorization": basic("encore-faux")})
+        st, h, _, _ = p.req("GET", "/api/config", headers={"Authorization": basic("toujours-faux")})
+        check("Mot de passe : 429 après 5 échecs en une minute", st == 429 and h.get("retry-after", "").isdigit(), f"{st} {h}")
+        check("Mot de passe : bon mot de passe déjà vérifié, encore admis", p.req("GET", "/api/config", headers={"Authorization": good})[0] == 200)
+        st = p.req("GET", "/api/config", headers={"Authorization": basic("s3cret", "autre-nom")})[0]
+        check("Mot de passe : bon mais pas encore vérifié, refusé pendant le blocage (429)", st == 429, str(st))
+        # pages des plugins (vérification par 127.0.0.1) : la limite compte par visiteur, pas pour tous
+        st = p.req("GET", "/api/config", headers={"Authorization": basic("s3cret", "autre-nom"),
+                                                   "X-AudioPiTx-Client": "192.0.2.7"})[0]
+        check("Mot de passe : un autre visiteur d'une page de plugin n'est pas bloqué", st == 200, str(st))
+        st = p.req("GET", "/api/config", headers={"Authorization": basic("s3cret", "nom-3"),
+                                                   "X-AudioPiTx-Client": "pas-une-adresse"})[0]
+        check("Mot de passe : adresse de visiteur invalide, limite de la connexion gardée (429)", st == 429, str(st))
     finally:
         p.stop()
         check("Page avec mot de passe : aucune erreur Python", "Traceback" not in p.output(), p.output()[-800:])
+
+
+def test_password_choice(T):
+    """Choix fait depuis la page : proposé, enregistré, changé, retiré."""
+    p = Page(T, auth_file=f"{T}/etc/default/auth-choix")
+    try:
+        st, _, js, _ = p.req("GET", "/api/status?log=0")
+        check("Choix du mot de passe : pas encore fait (unset), page ouverte", st == 200 and (js or {}).get("auth", {}).get("mode") == "unset")
+        st, _, js, _ = p.req("POST", "/api/password", {"action": "set", "password": "court"})
+        check("Choix du mot de passe : trop court, 400", st == 400, str(st))
+        st, _, js, _ = p.req("POST", "/api/password", {"action": "set", "password": "ab\ncdefgh"})
+        check("Choix du mot de passe : caractère de contrôle, 400", st == 400, str(st))
+        st, _, js, _ = p.req("POST", "/api/password", {"action": "sesame"})
+        check("Choix du mot de passe : action inconnue, 400", st == 400, str(st))
+        st, _, js, _ = p.req("POST", "/api/password", {"action": "set", "password": "motdepasse-1"})
+        check("Choix du mot de passe : enregistré", st == 200 and (js or {}).get("mode") == "password", f"{st} {js}")
+        check("Choix du mot de passe : exigé aussitôt", p.req("GET", "/api/eq")[0] == 401)
+        one, two = basic("motdepasse-1", "audiopitx"), basic("motdepasse-2", "audiopitx")
+        check("Choix du mot de passe : admis", p.req("GET", "/api/eq", headers={"Authorization": one})[0] == 200)
+        st = p.req("POST", "/api/password", {"action": "open"})[0]
+        check("Choix du mot de passe : retrait refusé sans lui (401)", st == 401, str(st))
+        st, _, js, _ = p.req("POST", "/api/password", {"action": "set", "password": "motdepasse-2"}, headers={"Authorization": one})
+        check("Choix du mot de passe : changé", st == 200, str(st))
+        check("Choix du mot de passe : l'ancien ne marche plus", p.req("GET", "/api/eq", headers={"Authorization": one})[0] == 401)
+        check("Choix du mot de passe : le nouveau marche", p.req("GET", "/api/eq", headers={"Authorization": two})[0] == 200)
+        st, _, js, _ = p.req("POST", "/api/password", {"action": "open"}, headers={"Authorization": two})
+        check("Choix du mot de passe : page ouverte par choix (none)", st == 200 and (js or {}).get("mode") == "none", f"{st} {js}")
+        check("Choix du mot de passe : page ouverte, sans identifiants", p.req("GET", "/api/eq")[0] == 200)
+        with open(p.auth_file, encoding="utf-8") as f:
+            check("Choix du mot de passe : « none » gardé", "WEB_AUTH=none" in f.read())
+    finally:
+        p.stop()
+        check("Choix du mot de passe : aucune erreur Python", "Traceback" not in p.output(), p.output()[-800:])
+    # Même fichier, page relancée : le choix est relu
+    p = Page(T, auth_file=f"{T}/etc/default/auth-choix")
+    try:
+        st, _, js, _ = p.req("GET", "/api/status?log=0")
+        check("Choix du mot de passe : relu au redémarrage de la page", st == 200 and (js or {}).get("auth", {}).get("mode") == "none")
+    finally:
+        p.stop()
+
+
+def test_dropins(T):
+    """install.sh : mot de passe d'un fichier de `systemctl edit` repris sous forme d'empreinte, ligne retirée."""
+    sys.path.insert(0, os.path.join(ROOT, "web"))
+    import audiopitx_auth as a
+    d = os.path.join(T, "dropins")
+    os.makedirs(d)
+    with open(os.path.join(d, "override.conf"), "w", encoding="utf-8") as f:
+        f.write('[Service]\nEnvironment="AUDIOPITX_WEB_PASSWORD=mon mot" AUDIOPITX_WEB_HOSTS=pi.lan\n'
+                "Environment=AUTRE=1\n")
+    a.PATH = os.path.join(T, "etc/default/auth-dropin")
+    n = a.migrate_dropins(d)
+    with open(os.path.join(d, "override.conf"), encoding="utf-8") as f:
+        left = f.read()
+    with open(a.PATH, encoding="utf-8") as f:
+        stored = f.read().split("WEB_AUTH=", 1)[1].strip()
+    check("Ancien réglage du service : ligne retirée, autres gardées", n == 1 and "PASSWORD" not in left and "AUTRE=1" in left
+          and "Environment=AUDIOPITX_WEB_HOSTS=pi.lan" in left, left)
+    check("Ancien réglage du service : empreinte du bon mot de passe", a.check_hash("mon mot", stored) and not a.check_hash("mon", stored))
+    check("Ancien réglage du service : rien à faire la deuxième fois", a.migrate_dropins(d) == 0)
 
 
 def web_version():
@@ -407,6 +499,8 @@ def main():
     out = p.output()
     check("Aucune erreur Python dans le journal de la page", "Traceback" not in out, out[-1500:])
     test_password(T)
+    test_password_choice(T)
+    test_dropins(T)
     if VERBOSE:
         print("Commandes système demandées (leurres) :\n  " + "\n  ".join(sorted(set(calls(T).split("\n")) - {""})))
     shutil.rmtree(T, ignore_errors=True)

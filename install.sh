@@ -43,7 +43,8 @@ fi
 # iw, dnsmasq-base : point d'accès Wi-Fi de secours (clients connectés ; adresses et DNS des appareils connectés)
 # Rien pour les plugins : aucun n'est installé par défaut, et chacun apporte ses paquets (bibliothèque Opus de Discord,
 # numpy de l'analyse audio, flac de l'enregistreur) quand on l'ajoute depuis la page web
-PKGS="build-essential libasound2-dev alsa-utils device-tree-compiler python3 python3-venv iw dnsmasq-base"
+# openssh-client : ssh-keygen vérifie la signature des mises à jour publiées
+PKGS="build-essential libasound2-dev alsa-utils device-tree-compiler python3 python3-venv iw dnsmasq-base openssh-client"
 dpkg -s $PKGS >/dev/null 2>&1 || { apt-get update; apt-get install -y $PKGS; }
 # ffmpeg : formats DLNA FLAC, MP3 et 16 bits / 48 kHz (facultatif : sans lui, WAV et LPCM au format de la source)
 if ! dpkg -s ffmpeg >/dev/null 2>&1; then
@@ -69,11 +70,12 @@ CPU_FLAGS=
 if [ "$(uname -m)" = armv7l ] && grep -qw neon /proc/cpuinfo && grep -qw vfpv4 /proc/cpuinfo; then
     CPU_FLAGS="-march=armv7-a -mfpu=neon-vfpv4"
 fi
-gcc -O2 -Wall $CPU_FLAGS -o /tmp/audiopitx-engine engine/audiopitx_engine.c -lasound -lm
-gcc -O2 -Wall $CPU_FLAGS -o /tmp/audiopitx-vban vban/audiopitx_vban.c -lm
-install -m 755 /tmp/audiopitx-engine /usr/local/bin/audiopitx-engine
-install -m 755 /tmp/audiopitx-vban /usr/local/bin/audiopitx-vban
-rm -f /tmp/audiopitx-engine /tmp/audiopitx-vban
+BUILD=$(mktemp -d)                                      # dossier à nous seuls (pas de chemin fixe dans /tmp)
+gcc -O2 -Wall $CPU_FLAGS -o "$BUILD/audiopitx-engine" engine/audiopitx_engine.c -lasound -lm
+gcc -O2 -Wall $CPU_FLAGS -o "$BUILD/audiopitx-vban" vban/audiopitx_vban.c -lm
+install -m 755 "$BUILD/audiopitx-engine" /usr/local/bin/audiopitx-engine
+install -m 755 "$BUILD/audiopitx-vban" /usr/local/bin/audiopitx-vban
+rm -rf "$BUILD"
 # Passage au moteur audio : l'émetteur (audiopitx-emitter, capture + égaliseurs + VBAN) devient le moteur audio, et VBAN un service à
 # part ; ses copies locales du flux (fichiers « monitor ») ne servent plus : chaque flux lit le flux commun
 if [ -e /etc/systemd/system/audiopitx-emitter.service ] || [ -e /usr/local/bin/audiopitx-emitter ]; then
@@ -159,8 +161,8 @@ fi
 install -d /opt/audiopitx-web /opt/audiopitx-dlna /opt/audiopitx-snapcast
 install -m 644 web/audiopitx_web.py web/audiopitx_plugins.py web/audiopitx_wifi.py web/audiopitx_backup.py \
     web/audiopitx_storage.py web/audiopitx_hardware.py web/audiopitx_systemd.py web/audiopitx_update.py \
-    web/audiopitx_report.py web/audiopitx_zerotier.py web/zerotier-archive-key.asc web/index.html \
-    engine/audiopitx_bus.py /opt/audiopitx-web/
+    web/audiopitx_report.py web/audiopitx_zerotier.py web/audiopitx_auth.py web/zerotier-archive-key.asc \
+    web/release-signers web/index.html engine/audiopitx_bus.py /opt/audiopitx-web/
 # Versions des composants installés (page web, moteur, flux, plugins fournis) : comparées à la dernière version
 # publiée par la vérification des mises à jour (onglet Système)
 python3 web/audiopitx_update.py --manifest . /opt/audiopitx-web/release.json
@@ -190,6 +192,9 @@ chmod -R u=rwX,go=rX /opt/audiopitx-web/plugins
 cp audiopitx-engine.service audiopitx-vban.service audiopitx-web.service audiopitx-sendspin.service \
    audiopitx-dlna.service audiopitx-snapcast.service audiopitx-wifi.service \
    audiopitx-engine2.service audiopitx-vban2.service /etc/systemd/system/
+# Mot de passe de la page réglé à l'ancienne (variable AUDIOPITX_WEB_PASSWORD de `systemctl edit`, lisible par tous) :
+# repris sous forme d'empreinte (/etc/default/audiopitx-web-auth, root seul), ligne retirée du service
+python3 /opt/audiopitx-web/audiopitx_auth.py --migrate-dropins /etc/systemd/system/audiopitx-web.service.d
 systemctl daemon-reload
 # 0.9.0 : Sendspin tourne sans droits : ses anciens fichiers (écrits en root) sont retirés avant qu'elle reparte
 systemctl stop audiopitx-sendspin 2>/dev/null || true
@@ -279,8 +284,13 @@ fi
 echo
 if [ -f /etc/default/audiopitx-wifi ]; then
     . /etc/default/audiopitx-wifi
-    echo "Point d'accès Wi-Fi de secours : « $WIFI_AP_SSID », mot de passe « $WIFI_AP_PASSWORD » (page : http://10.42.0.1)."
-    echo "Notez-les : le Pi l'ouvre s'il n'a plus de réseau (réglages : page web, onglet Système)."
+    # Mot de passe affiché seulement dans un terminal : lancé par la mise à jour d'un clic, ce texte va dans un journal
+    if [ -t 1 ]; then
+        echo "Point d'accès Wi-Fi de secours : « $WIFI_AP_SSID », mot de passe « $WIFI_AP_PASSWORD » (page : http://10.42.0.1)."
+        echo "Notez-les : le Pi l'ouvre s'il n'a plus de réseau (réglages : page web, onglet Système)."
+    else
+        echo "Point d'accès Wi-Fi de secours : « $WIFI_AP_SSID » (mot de passe : page web, onglet Système, zone Wi-Fi)."
+    fi
 fi
 if [ "$REBOOT" = 1 ]; then
     echo "OK. Configuration de démarrage modifiée : redémarrez (sudo reboot)."

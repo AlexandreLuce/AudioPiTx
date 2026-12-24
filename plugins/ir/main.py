@@ -950,6 +950,8 @@ def state_json():
 # ------------------------------------------------------------------ page
 
 class Page(BaseHTTPRequestHandler):
+    timeout = 30                            # connexion muette : fermée, sans garder un fil occupé
+
     def log_message(self, *a):
         pass
 
@@ -1016,6 +1018,8 @@ class Page(BaseHTTPRequestHandler):
             if path == "/api/learn":
                 return self.send(200, do_learn(body))
             return self.send(404, {"error": "introuvable"})
+        except RecursionError:                                  # JSON imbriqué à l'excès
+            return self.send(400, {"error": "JSON invalide"})
         except (ValueError, KeyError, TypeError, OSError) as e:
             return self.send(400, {"error": str(e)})
 

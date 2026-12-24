@@ -73,7 +73,7 @@
 #include <arm_neon.h>                                /* indicateurs de bandes : 4 filtres par instruction */
 #endif
 
-#define VERSION          "2.7.3"
+#define VERSION          "2.7.4"
 
 static volatile sig_atomic_t running = 1;
 static void on_signal(int s) { (void)s; running = 0; }
@@ -1160,6 +1160,7 @@ typedef struct {
     sir_t  sir;             /* sirène dub */
     fx_t   fx;              /* écho et réverbération */
     dly_t  dly;             /* délai analogique */
+    int    blown;           /* valeur non finie en sortie (calcul instable) : traitements à remettre à zéro */
 } dsp_t;
 
 static void dsp_design(dsp_t *d)
@@ -1834,8 +1835,14 @@ static void process_block(dsp_t *d, meters_t *m, const int32_t *in, int n, int32
      *    gardant les bits de poids fort, sans nouvel arrondi) */
     for (i = 0; i < n; i++) {
         for (ch = 0; ch < 2; ch++) {
-            double y = yb[ch][i], ay = fabs(y);
+            double y = yb[ch][i], ay;
             meter_t *mo = &m->out[ch];
+            if (!isfinite(y)) {                      /* filet : jamais de NaN dans le flux (lrint donnerait un
+                                                      * claquement à pleine échelle), traitements remis à zéro ensuite */
+                y = 0.0;
+                d->blown = 1;
+            }
+            ay = fabs(y);
             if (ay > mo->peak) mo->peak = ay;
             mo->sum += y * y;
             if (ay >= 0.99999) mo->clip = 1;
@@ -2150,6 +2157,7 @@ typedef struct {
     unsigned long lr_switches;                       /* changements d'état de la correction */
     const char *bus;                                 /* flux commun */
     uint32_t frames;                                 /* trames écrites dans le flux commun */
+    unsigned long blown;                             /* remises à zéro après une valeur non finie */
 } stats_t;
 
 static void write_levels(const char *path, meters_t *m, const dsp_t *d, const stats_t *s, unsigned rate,
@@ -2234,12 +2242,12 @@ static void write_levels(const char *path, meters_t *m, const dsp_t *d, const st
     n = snprintf(buf, sizeof buf,
         "{\"t\":%.3f,\"pid\":%d,\"version\":\"" VERSION "\",\"engine\":1,\"rate\":%u,\"bits\":%d,\"ch\":2,"
         "\"bus\":\"%s\",\"frames\":%lu,"
-        "\"period\":%lu,\"buffer\":%lu,\"fmt\":\"%s\",\"xrun\":%lu,\"stall\":%d,\"mix\":%.3f,"
+        "\"period\":%lu,\"buffer\":%lu,\"fmt\":\"%s\",\"xrun\":%lu,\"blown\":%lu,\"stall\":%d,\"mix\":%.3f,"
         "\"mclk\":%d,\"adc\":%d,\"lr_fix\":%d,\"lr_switches\":%lu,\"eq_src\":\"%s\",\"eq\":%s,\"gmix\":%.3f,\"fmix\":%.3f,\"fmix2\":%.3f,\"sir\":%d,\"fx\":[%d,%d],\"dly\":%d,\"bitperfect\":%d,\"bands\":%s,\"pbands\":%s,"
         "\"in\":[[%.1f,%.1f,%d],[%.1f,%.1f,%d]],\"out\":[[%.1f,%.1f,%d],[%.1f,%.1f,%d]]}\n",
         ts.tv_sec + ts.tv_nsec / 1e9, (int)getpid(), rate, BUS_VALID_BITS, s->bus, (unsigned long)s->frames,
         (unsigned long)period, (unsigned long)buffer, snd_pcm_format_name(fmt),
-        s->xruns, s->stall, d->mix, s->mclk, s->adc, s->lr_fix, s->lr_switches, s->eq_src, eqs, d->gmix, d->fu[0].mix, d->fu[1].mix, d->sir.act, d->fx.eact, d->fx.ract, d->dly.act, !s->stall && m->frames && !m->processed, bands, pbands,
+        s->xruns, s->blown, s->stall, d->mix, s->mclk, s->adc, s->lr_fix, s->lr_switches, s->eq_src, eqs, d->gmix, d->fu[0].mix, d->fu[1].mix, d->sir.act, d->fx.eact, d->fx.ract, d->dly.act, !s->stall && m->frames && !m->processed, bands, pbands,
         v[0][0][0], v[0][0][1], m->in[0].clip, v[0][1][0], v[0][1][1], m->in[1].clip,
         v[1][0][0], v[1][0][1], m->out[0].clip, v[1][1][0], v[1][1][1], m->out[1].clip);
     if (n > 0 && n < (int)sizeof buf)
@@ -2523,7 +2531,7 @@ int main(int argc, char **argv)
     int32_t *cap;
     dsp_t dsp;
     meters_t meters;
-    stats_t stats = { 0, 0, "default", 0, 0, 0, 0, BUS_PATH, 0 };
+    stats_t stats = { 0, 0, "default", 0, 0, 0, 0, BUS_PATH, 0, 0 };
     lrfix_t lrz;
     eqwatch_t watch;
     bus_t bus;
@@ -2742,6 +2750,18 @@ int main(int argc, char **argv)
         }
         bus_publish(&bus, (uint32_t)got, t_cap);
         stats.frames = bus.h->wpos;
+        if (dsp.blown) {                             /* état d'un filtre ou d'un effet devenu non fini : sans remise
+                                                      * à zéro, le son resterait cassé jusqu'au redémarrage du moteur */
+            eq_t t = dsp.tgt;
+            int bo = dsp.bands_on, gate = dsp.sir.gate;
+            stats.blown++;
+            if (stats.blown <= 3 || !(stats.blown & (stats.blown - 1)))   /* journal mesuré si cela se répète */
+                logmsg("Calcul instable (valeur non finie en sortie, %lu fois) : traitements remis à zéro", stats.blown);
+            dsp_free(&dsp);
+            dsp_init(&dsp, rate, &t);
+            dsp.bands_on = bo;
+            dsp.sir.gate = gate;
+        }
         if (dsp.tgt.sir_on || dsp.sir.gate)          /* sirène : déclenchement relu à chaque période */
             dsp.sir.gate = dsp.tgt.sir_on && sir_poll(&sirw, sir_path);
         if (meters.frames >= level_every)

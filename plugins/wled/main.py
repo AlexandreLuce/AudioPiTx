@@ -230,10 +230,12 @@ def check(host):
     """État d'un module : (nom affiché, réception active ou None si injoignable, détail)."""
     try:
         with urllib.request.urlopen(f"http://{host}/json/info", timeout=3) as r:
-            info = json.loads(r.read())
+            info = json.loads(r.read(256 << 10))
+        if not isinstance(info, dict):
+            raise ValueError("réponse inattendue")
     except Exception as e:                  # réseau, HTTP ou JSON : le module ne répond pas comme un WLED
         return host, None, f"injoignable ({getattr(e, 'reason', None) or e})"
-    u = info.get("u") or {}
+    u = info.get("u") if isinstance(info.get("u"), dict) else {}
     name = f"{info.get('name', host)} ({info.get('ip') or host})"
     if "AudioReactive" not in u:
         return name, False, f"WLED {info.get('ver', '?')} sans AudioReactive (version ESP32 « audioreactive » requise)"
@@ -242,7 +244,8 @@ def check(host):
         return name, False, "pas en réception : Config → Usermods → AudioReactive → Sync : Receive"
     src = " ".join(str(v) for v in u.get("Audio Source") or [])
     live = "données reçues" if "receiving" in src.lower() else "rien reçu pour l'instant"
-    return name, True, f"réception active, {live}, {info.get('leds', {}).get('count', '?')} LED"
+    leds = info.get("leds") if isinstance(info.get("leds"), dict) else {}
+    return name, True, f"réception active, {live}, {leds.get('count', '?')} LED"
 
 
 class Modules(threading.Thread):
@@ -261,7 +264,10 @@ class Modules(threading.Thread):
                 except OSError:
                     state.append((t, None, "nom inconnu"))
                     continue
-                state.append(check(t))
+                try:
+                    state.append(check(t))
+                except Exception as e:      # réponse d'un module inattendue : notée, la vérification continue
+                    state.append((t, None, f"réponse inattendue ({e})"))
             self.addrs, self.state = addrs, state
             self.now.wait(CHECK_S)
             self.now.clear()

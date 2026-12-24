@@ -1669,6 +1669,8 @@ def do_action(body):
 
 
 class Page(BaseHTTPRequestHandler):
+    timeout = 30                            # connexion muette : fermée, sans garder un fil occupé
+
     def log_message(self, *a):
         pass
 
@@ -1718,6 +1720,10 @@ class Page(BaseHTTPRequestHandler):
                 finally:
                     S["busy"] = ""
             return self.send(200, do_action(body))
+        except RecursionError:                                # JSON imbriqué à l'excès
+            return self.send(400, {"error": "JSON invalide"})
+        except (TypeError, KeyError):                         # champ d'un type inattendu (liste au lieu d'un nom…)
+            return self.send(400, {"error": "requête invalide"})
         except (ValueError, OSError) as e:
             return self.send(400, {"error": str(e)})
 

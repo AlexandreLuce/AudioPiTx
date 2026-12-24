@@ -7,6 +7,18 @@ Wants=NetworkManager.service
 # Sans réseau (ni Ethernet, ni Wi-Fi) pendant WIFI_AP_DELAY : point d'accès WIFI_AP_SSID (/etc/default/audiopitx-wifi),
 # page sur http://10.42.0.1 ; réseaux connus retentés toutes les 5 min tant qu'aucun appareil n'y est connecté
 ExecStart=/usr/bin/python3 /opt/audiopitx-web/audiopitx_wifi.py --watchdog
+# Protections : reste root (NetworkManager, radio, /etc/default/audiopitx-wifi)
+ProtectHome=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+LockPersonality=yes
+NoNewPrivileges=yes
 Restart=always
 RestartSec=5
 

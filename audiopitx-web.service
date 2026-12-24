@@ -5,11 +5,25 @@ After=network-online.target
 [Service]
 # Port de la page web, et mot de passe optionnel (utilisateur quelconque, authentification HTTP Basic)
 Environment=AUDIOPITX_WEB_PORT=80
-Environment=AUDIOPITX_WEB_PASSWORD=
 # Noms acceptés en plus de l'adresse IP et du nom du Pi (nom, nom.local…), séparés par des virgules : un autre nom
 # est refusé (protection contre le « DNS rebinding » d'un site extérieur)
 Environment=AUDIOPITX_WEB_HOSTS=
 ExecStart=/usr/bin/python3 /opt/audiopitx-web/audiopitx_web.py
+# Mot de passe : choisi dans la page (onglet Système), gardé sous forme d'empreinte dans /etc/default/audiopitx-web-auth
+# (lisible par root seul) ; plus de variable AUDIOPITX_WEB_PASSWORD ici : elle serait lisible par tous.
+# Protections : la page reste root (réglages dans /etc, config.txt, overlays chargés à chaud, services, clé USB,
+# Wi-Fi, paquets des plugins) ; noyau et horloge intouchables, pas d'espace de noms, réseau IP et local seulement
+ProtectHome=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+LockPersonality=yes
+NoNewPrivileges=yes
 Restart=always
 RestartSec=3
 

@@ -1199,6 +1199,8 @@ def publish_status(s):
 class Page(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
+    timeout = 30                            # connexion muette : fermée, sans garder un fil occupé
+
     def log_message(self, *a):
         pass
 
@@ -1226,7 +1228,7 @@ class Page(BaseHTTPRequestHandler):
         try:
             n = int(self.headers.get("Content-Length") or 0)
             cmd = json.loads(self.rfile.read(min(n, 1000)) or b"{}").get("cmd")
-        except (ValueError, AttributeError):
+        except (ValueError, AttributeError, RecursionError):   # JSON abîmé, ou imbriqué à l'excès
             cmd = None
         if cmd not in ("reset", "noise", "noise_auto"):
             return self._send(400, b'{"error":"commande inconnue"}', "application/json")

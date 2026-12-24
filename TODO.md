@@ -709,6 +709,49 @@ Constats de la relecture du 2026-12-24, à traiter dans ce chantier :
   (répondre 413 et fermer) ; `install.sh` compile dans des chemins fixes de `/tmp` (dossier de `mktemp -d`).
 Critère : aucune action possible sans mot de passe quand l'utilisateur en a mis un, et mises à jour vérifiées.
 
+Fait (2026-12-24, page 2.33.0, pas encore publié) :
+- **mot de passe** (`web/audiopitx_auth.py`) : fenêtre au premier affichage (*Protéger*, *Laisser la page ouverte*,
+  *Plus tard*) avec le risque expliqué, zone « Mot de passe de la page » dans Système (choisir, changer, retirer) ;
+  empreinte PBKDF2-SHA256 (100 000 tours : 0,33 s sur un Pi 3, une fois par session grâce à un cache) dans
+  `/etc/default/audiopitx-web-auth` (600) ; 429 après 5 échecs par minute et par adresse ; ancienne variable reprise
+  par la page et par `install.sh` (`--migrate-dropins`, seule la variable est retirée de la ligne) ;
+- **mises à jour signées** : clé ed25519 `~/.keystores/audiopitx-release` (sans phrase de passe, comme la clé de
+  l'APK ; empreinte `SHA256:hrzybS7e…XnXAo`), clé publique `web/release-signers`, `tools/signer_release.sh vX.Y.Z
+  --envoyer` ; le Pi télécharge l'archive et sa signature jointes à la release et les vérifie (`ssh-keygen -Y
+  verify`, clé de la version installée) avant `install.sh` ; refus aussi d'une autre version ou d'une plus ancienne ;
+  la page n'offre plus l'installation d'une release sans signature ;
+- **services en root** (page, moteur, Wi-Fi) et DLNA / Sendspin : protections systemd ; exposition selon
+  `systemd-analyze security` sur le Pi 3 : moteur 5,9, page 6,6, Wi-Fi 6,6, DLNA 4,8 ;
+- **plugins** : `/home` caché, `SystemCallFilter=@system-service` (EPERM), familles de sockets selon le matériel,
+  `CPUQuota=80%` ; services régénérés au démarrage de la page, tous les plugins du Pi 3 repartis sans erreur ;
+- **fuite trouvée en route** : `install.sh` affichait le mot de passe du point d'accès, et la mise à jour d'un clic le
+  gardait dans des fichiers lisibles par tous (`install.log`, `update-job.json`) : affiché seulement dans un
+  terminal, fichiers de la mise à jour en 600 ;
+- petits défauts : POST trop gros → 413 et connexion fermée ; compilation dans un dossier de `mktemp -d` ;
+- **dépendances** : `pip-audit` sur les versions figées : Sendspin sans faille connue ; Discord : PyNaCl 1.5.0
+  (PYSEC-2026-1448 / -3002, fonction de libsodium non utilisée par la voix), 1.6.2 impossible tant que discord.py
+  exige < 1.6 : risque accepté, noté dans `requirements.txt` ; paquets Debian : ceux du système (`apt upgrade`) ;
+- tests : `tools/test_api.py` (mot de passe repris, choisi, changé, retiré, 429, 413, reprise du service) et
+  `tools/test_signature.py` (archive signée, modifiée, autre clé, sans signature, autre version, plus ancienne),
+  dans `verifier.sh` et sur GitHub ; tout bon sur le Pi 3, avec `verifier.sh` complet ;
+- wiki : Sécurité (mot de passe, signature, ports un par un, services protégés), Installation et mise à jour
+  (vérifier une archive à la main), Plugins (bac à sable), Participer (signer la release), Fonctionnement interne.
+- **relecture du moteur** (2.7.4) : filet contre les valeurs non finies (un NaN dans un filtre ou un effet donnait
+  un claquement à pleine échelle puis un son cassé jusqu'au redémarrage) : silence à sa place, traitements remis à
+  zéro avec les mêmes réglages, compteur `blown` dans les niveaux et dans la pastille Santé ; 4 essais dans
+  `test_dsp.c` ;
+- **relecture des plugins** : SDK 1.4.1, la limite des essais de mot de passe compte par visiteur sur les pages des
+  plugins (avant : tous par 127.0.0.1, un visiteur qui se trompait bloquait tout le monde), 429 transmis tel quel ;
+  pages Analyse 1.2.1, Infrarouge 1.0.1, MIDI 1.6.1, Enregistreur 1.3.1 : connexion muette fermée au bout de 30 s,
+  JSON trop imbriqué → 400 ; Enregistreur : nouveau fichier avant 4 Go (limite du WAV et du FAT32 ; 720 min en WAV
+  96 kHz · 24 bits faisaient 25 Go et l'en-tête plantait) ; WLED 1.0.2 : réponse inattendue d'un module notée au
+  lieu d'arrêter la vérification des modules.
+- essais : `verifier.sh` complet sur les deux Pi (228 essais du moteur), copie de travail installée sur le Pi 3 et le
+  Pi 2, réglages identiques avant et après ; Pi 2 : moteur protégé avec la PCM1802 (horloge SCKI par `/dev/mem`)
+  sans défaut, exposition `systemd-analyze` 9,6 → 5,9.
+Reste : publication (release signée par `tools/signer_release.sh`) ; appli Companion : texte d'aide du mot de passe
+(fait, à publier avec la prochaine release).
+
 ## 21. Essais par d'autres utilisateurs
 
 C'est le critère annoncé de la 1.0.

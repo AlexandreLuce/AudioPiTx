@@ -28,6 +28,9 @@ PREROLL = min(10.0, max(0.0, ap.setting("PREROLL", 2.0, float)))
 MAX_SECONDS = ap.setting("MAX_MINUTES", 60.0, float) * 60
 MAX_BYTES = int(ap.setting("MAX_GB", 2.0, float) * 1e9)
 MIN_FREE = int(ap.setting("MIN_FREE_MB", 500.0, float) * 1e6)
+# Taille d'un fichier : sous 4 Gio, limite d'un fichier WAV (tailles sur 32 bits) et des clés en FAT32 ; au-delà,
+# l'enregistrement continue dans un nouveau fichier (720 min en WAV 96 kHz · 24 bits : près de 25 Go)
+FILE_MAX = 4_000_000_000
 WEB_PORT = ap.setting("WEB_PORT", 8940, int)
 SD_DIR = os.path.join(ap.STATE_DIR, "enregistrements")
 USB_SUB = "Enregistrements"                 # dans le dossier AudioPiTx de la clé
@@ -268,6 +271,8 @@ def rows(sup):
 
 
 class Page(BaseHTTPRequestHandler):
+    timeout = 30                            # connexion muette : fermée, sans garder un fil occupé
+
     def log_message(self, *a):
         pass
 
@@ -507,8 +512,8 @@ def main():
                         cond = f"{SUP_NAME[STORAGE]} presque pleine ({fr(free / 1e6)} Mo libres) : enregistrement arrêté"
                     else:
                         cond = ""
-                    if rec and (not want or rec.seconds() >= MAX_SECONDS):
-                        split = want                    # durée maximale atteinte : on continue dans un nouveau fichier
+                    if rec and (not want or rec.seconds() >= MAX_SECONDS or rec.disk() >= FILE_MAX):
+                        split = want                    # durée ou taille maximale : on continue dans un nouveau fichier
                         finish()
                     if rec:
                         cleanup(rec)

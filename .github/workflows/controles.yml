@@ -67,7 +67,7 @@ jobs:
       - name: Outils
         run: |
           apt-get update -qq
-          apt-get install -y -qq --no-install-recommends ca-certificates git python3 shellcheck
+          apt-get install -y -qq --no-install-recommends ca-certificates git python3 shellcheck openssh-client
           useradd -m controle
       - uses: actions/checkout@v4
       # Sans droits root : la page essayée ne doit rien pouvoir changer au système (tools/test_api.py le vérifie)

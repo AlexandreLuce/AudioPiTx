@@ -10,6 +10,9 @@ Vérification : au plus une fois par jour (et sur demande), si UPDATE_CHECK=1 (/
 la requête vers GitHub part du Pi, sans rien d'autre que l'en-tête « User-Agent: AudioPiTx ».
 Installation : service systemd à part (audiopitx-update), qui survit au redémarrage de la page par install.sh ;
 install.sh garde les sources installées (/var/lib/audiopitx/src/current) et les précédentes (…/previous).
+Signature : chaque release porte l'archive AudioPiTx-X.Y.Z.tar.gz et sa signature (.sig, `ssh-keygen -Y sign`, faite
+hors de GitHub par tools/signer_release.sh) ; le Pi la vérifie avec la clé publique de release-signers avant de
+lancer install.sh. Release sans signature, signature fausse, archive d'une autre version ou plus ancienne : refusée.
 
 Ligne de commande :
   audiopitx_update.py --manifest DOSSIER [FICHIER]  manifeste des sources de DOSSIER (JSON)
@@ -26,11 +29,14 @@ RAW = os.environ.get("AUDIOPITX_UPDATE_RAW", "https://raw.githubusercontent.com"
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOCAL = os.path.join(HERE, "release.json")            # manifeste de l'installation (install.sh)
 CONF = "/etc/default/audiopitx-update"
-LIB = "/var/lib/audiopitx"
+LIB = os.environ.get("AUDIOPITX_UPDATE_LIB", "/var/lib/audiopitx")
 STATE = os.path.join(LIB, "update.json")              # dernière vérification (gardée au redémarrage, 1 écriture / jour)
 WORK = os.path.join(LIB, "update")                    # téléchargement et journal de l'installation
 SRC = os.path.join(LIB, "src")                        # sources installées (current) et précédentes (previous)
-JOB = "/run/audiopitx/update-job.json"                # avancement de l'installation en cours
+JOB = os.environ.get("AUDIOPITX_UPDATE_JOB", "/run/audiopitx/update-job.json")   # avancement de l'installation
+SIGNERS = os.environ.get("AUDIOPITX_UPDATE_SIGNERS", os.path.join(HERE, "release-signers"))   # clé publique
+SIG_NS = SIG_ID = "audiopitx-release"                 # espace de noms et identité de la signature
+DOWNLOAD = os.environ.get("AUDIOPITX_UPDATE_DOWNLOAD", f"https://github.com/{REPO}/releases/download/")
 UNIT = "audiopitx-update"
 PERIOD_S = 24 * 3600
 UA = {"User-Agent": "AudioPiTx", "Accept": "application/vnd.github+json"}
@@ -126,9 +132,11 @@ def set_enabled(on):
 
 
 def _write(path, text):
+    """Fichier remplacé d'un coup, lisible par root seul (le journal d'install.sh peut contenir des réglages)."""
     tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
+    with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
         f.write(text)
+    os.chmod(tmp, 0o600)
     os.replace(tmp, path)
 
 
@@ -165,10 +173,12 @@ def summary():
     rem = st.get("remote")
     changes = compare(loc, rem) if rem else []
     newer = [c for c in changes if c["kind"] in ("up", "new")]
-    release_up = bool(st.get("latest")) and vkey(st["latest"].get("release")) > vkey(loc.get("release"))
+    latest = st.get("latest") or {}
+    release_up = bool(latest) and vkey(latest.get("release")) > vkey(loc.get("release"))
     prev = os.path.join(SRC, "previous")
     return {"enabled": enabled(), "installed": loc, "checked": st.get("checked"), "error": st.get("error"),
             "latest": st.get("latest"), "changes": changes, "available": bool(newer) or release_up,
+            "signed": bool(latest.get("archive") and latest.get("signature")),
             "job": job(), "previous": manifest(prev) if os.path.isdir(prev) else None,
             "next_check": (st.get("checked") or 0) + PERIOD_S if enabled() else None}
 
@@ -198,10 +208,14 @@ def check():
             if e.code != 404:
                 raise
             remote = None                              # version publiée avant le manifeste
+        release = (remote or {}).get("release") or tag.lstrip("v")
+        assets = {a.get("name"): a.get("browser_download_url") or "" for a in rel.get("assets") or []}
+        arch = f"AudioPiTx-{release}.tar.gz"
+        ok = lambda u: u if u.startswith(DOWNLOAD) else None   # archive et signature : seulement sur la release
         st["latest"] = {"tag": tag, "name": rel.get("name") or tag, "url": rel.get("html_url"),
                         "published": rel.get("published_at"), "prerelease": bool(rel.get("prerelease")),
-                        "body": (rel.get("body") or "")[:6000], "tarball": rel.get("tarball_url"),
-                        "release": (remote or {}).get("release") or tag.lstrip("v")}
+                        "body": (rel.get("body") or "")[:6000], "release": release,
+                        "archive": ok(assets.get(arch, "")), "signature": ok(assets.get(arch + ".sig", ""))}
         st["remote"] = remote
     except (OSError, ValueError, KeyError, RuntimeError, urllib.error.URLError) as e:
         old = read_state()                             # on garde la dernière réponse connue
@@ -233,8 +247,11 @@ def start(action):
         raise RuntimeError("une installation est déjà en cours")
     if action == "install":
         latest = read_state().get("latest") or {}
-        if not latest.get("tarball"):
+        if not latest.get("tag"):
             raise RuntimeError("aucune version à installer : vérifier d'abord")
+        if not (latest.get("archive") and latest.get("signature")):
+            raise RuntimeError("version publiée sans archive signée : installation refusée (mise à jour à la main "
+                               "possible, voir le wiki)")
     elif not os.path.isfile(os.path.join(SRC, "previous", "install.sh")):
         raise RuntimeError("pas de version précédente gardée sur ce Pi")
     os.makedirs(os.path.dirname(JOB), exist_ok=True)
@@ -252,8 +269,11 @@ def start(action):
 class Job:
     def __init__(self, action):
         self.j = {"state": "running", "action": action, "step": "", "started": time.time()}
-        os.makedirs(WORK, exist_ok=True)
-        self.log = open(os.path.join(WORK, "install.log"), "w", encoding="utf-8")
+        os.makedirs(WORK, mode=0o700, exist_ok=True)
+        os.chmod(WORK, 0o700)                         # téléchargement et journal : root seul
+        self.path = os.path.join(WORK, "install.log")
+        self.log = os.fdopen(os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8")
+        os.chmod(self.path, 0o600)
 
     def step(self, msg):
         self.j["step"] = msg
@@ -266,7 +286,7 @@ class Job:
 
     def _save(self):
         try:
-            with open(self.log.name, encoding="utf-8", errors="replace") as f:
+            with open(self.path, encoding="utf-8", errors="replace") as f:
                 self.j["log"] = f.read()[-4000:]
         except OSError:
             pass
@@ -291,6 +311,32 @@ def _safe_extract(tar_path, dest):
             t.extractall(dest)
 
 
+def verify_signature(path, sig, signers=None):
+    """True si sig est une signature valide de path par la clé de release-signers (ssh-keygen -Y verify)."""
+    try:
+        with open(path, "rb") as f:
+            r = subprocess.run(["ssh-keygen", "-Y", "verify", "-f", signers or SIGNERS, "-I", SIG_ID, "-n", SIG_NS,
+                                "-s", sig], stdin=f, capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return r.returncode == 0 and r.stdout.startswith("Good ")
+
+
+def _download(url, dest, limit, timeout=60):
+    req = urllib.request.Request(url, headers=UA)
+    size = 0
+    with urllib.request.urlopen(req, timeout=timeout) as r, open(dest, "wb") as f:
+        while True:
+            b = r.read(1 << 16)
+            if not b:
+                break
+            size += len(b)
+            if size > limit:
+                raise RuntimeError("fichier trop grand")
+            f.write(b)
+    return size
+
+
 def _run_install(jb, root):
     jb.step("installation (install.sh) : compilation du moteur, services, page web…")
     p = subprocess.Popen(["/bin/bash", "install.sh"], cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -308,24 +354,21 @@ def do_install():
     jb = Job("install")
     latest = read_state().get("latest") or {}
     try:
-        url = latest.get("tarball") or ""
-        if not url.startswith(("https://", API)):
-            raise RuntimeError("adresse de téléchargement refusée")
+        url, sig_url = latest.get("archive") or "", latest.get("signature") or ""
+        if not (url.startswith(DOWNLOAD) and sig_url.startswith(DOWNLOAD)):
+            raise RuntimeError("version publiée sans archive signée : installation refusée")
         shutil.rmtree(os.path.join(WORK, "new"), ignore_errors=True)
-        tgz = os.path.join(WORK, "release.tar.gz")
+        tgz, sig = os.path.join(WORK, "release.tar.gz"), os.path.join(WORK, "release.tar.gz.sig")
         jb.step(f"téléchargement de {latest.get('name') or latest.get('tag')}")
-        req = urllib.request.Request(url, headers=UA)
-        size = 0
-        with urllib.request.urlopen(req, timeout=60) as r, open(tgz, "wb") as f:
-            while True:
-                b = r.read(1 << 16)
-                if not b:
-                    break
-                size += len(b)
-                if size > MAX_TAR:
-                    raise RuntimeError("archive trop grande")
-                f.write(b)
+        size = _download(url, tgz, MAX_TAR)
+        _download(sig_url, sig, 16 << 10, timeout=20)
         jb.say(f"{size / 1e6:.1f} Mo reçus")
+        jb.step("vérification de la signature")
+        if not verify_signature(tgz, sig):
+            raise RuntimeError("signature de l'archive invalide : mise à jour refusée (archive modifiée, ou pas "
+                               "signée par la clé d'AudioPiTx)")
+        os.unlink(sig)
+        jb.say("signature valide (clé de release-signers)")
         jb.step("décompression")
         new = os.path.join(WORK, "new")
         os.makedirs(new)
@@ -336,6 +379,11 @@ def do_install():
             raise RuntimeError("archive inattendue : install.sh introuvable")
         root = os.path.dirname(tops[0])
         got = manifest(root)
+        if got.get("release") != latest.get("release"):
+            raise RuntimeError(f"archive de la version {got.get('release')} au lieu de {latest.get('release')} : refusée")
+        if vkey(got.get("release")) < vkey(local_manifest().get("release")):
+            raise RuntimeError(f"version {got.get('release')} plus ancienne que celle installée : refusée "
+                               "(« Réinstaller la version précédente » sert à revenir en arrière)")
         jb.say("version reçue : " + ", ".join(f"{k} {v}" for k, v in got["components"].items()
                                               if not k.startswith("plugin:")))
         rc = _run_install(jb, root)

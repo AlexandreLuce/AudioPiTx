@@ -5,11 +5,12 @@ extinction.
 
 Bibliothèque standard uniquement. Le service tourne en root (systemctl, écriture de /etc).
 """
-import base64, gzip, hmac, json, math, os, queue, re, shutil, signal, socket, stat, subprocess, sys, threading, time
+import gzip, ipaddress, json, math, os, queue, re, shutil, signal, socket, stat, subprocess, sys, threading, time
 import urllib.error, urllib.request
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import audiopitx_auth as auth
 import audiopitx_backup as backup
 import audiopitx_bus as bus
 import audiopitx_plugins as plugins
@@ -20,7 +21,7 @@ import audiopitx_update as update
 import audiopitx_wifi as wifi
 
 RELEASE = "0.9.4"   # version du projet (tags GitHub) ; VERSION est celle de la page web
-VERSION = "2.32.2"
+VERSION = "2.33.0"
 CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 # Fichiers de commande lus par des services root (émetteur, Wi-Fi) : dans un dossier où seul root écrit. Dans
 # /dev/shm, partagé avec les services sans droits (plugins, DLNA, Sendspin), ils pourraient être créés par eux.
@@ -78,6 +79,8 @@ SC_FIELDS = {
 }
 HTML = os.path.join(os.path.dirname(os.path.abspath(__file__)), "index.html")
 PORT = int(os.environ.get("AUDIOPITX_WEB_PORT", "80"))
+# Ancien réglage du mot de passe (variable du service, lisible par tous) : repris une fois sous forme d'empreinte
+# par audiopitx_auth.py, qui garde le choix de l'utilisateur dans un fichier lisible par root seul
 PASSWORD = os.environ.get("AUDIOPITX_WEB_PASSWORD", "")
 # Noms sous lesquels la page est jointe, en plus de son adresse IP, de « nom-du-pi », « nom-du-pi.local »… :
 # séparés par des virgules (nom donné par la box, alias DNS). Tout autre nom est refusé (DNS rebinding).
@@ -896,7 +899,7 @@ _health_lock = threading.Lock()
 def _health_counters(st):
     """Compteurs cumulés d'incidents, par flux (une hausse = un incident depuis le relevé précédent)."""
     em = st.get("emitter") or {}
-    c = {"engine": {"xrun": em.get("xrun") or 0}}
+    c = {"engine": {"xrun": em.get("xrun") or 0, "blown": em.get("blown") or 0}}
     if em.get("vban"):
         c["vban"] = {k: em.get(k) or 0 for k in ("lost", "err", "drop")}
         c["vban"]["sndbuf"] = st.get("udp_sndbuf_errors") or 0
@@ -912,7 +915,7 @@ def _health_counters(st):
     return c
 
 
-HEALTH_TXT = {"xrun": "débordement de la capture", "lost": "son perdu", "err": "erreur d'envoi", "drop": "paquet sauté",
+HEALTH_TXT = {"xrun": "débordement de la capture", "blown": "calcul instable, traitements remis à zéro", "lost": "son perdu", "err": "erreur d'envoi", "drop": "paquet sauté",
               "sndbuf": "tampon d'envoi UDP plein", "overflows": "serveur en retard (son sauté)",
               "jumps": "saut dans le flux", "wrong_format": "format refusé", "dropped": "bloc sauté",
               "resyncs": "recalage", "relaunches": "lecteur relancé"}
@@ -1105,7 +1108,7 @@ def status(log=True):
         # Moteur (source, flux commun) et flux VBAN réunis sous « emitter », comme avant la séparation (page,
         # appli Companion) : bits, ch, fpp, compteurs = flux VBAN ; bus_bits, bus_ch = flux commun
         conf = read_conf()
-        emitter = {k: lv.get(k) for k in ("version", "rate", "period", "buffer", "fmt", "xrun", "stall", "eq_src",
+        emitter = {k: lv.get(k) for k in ("version", "rate", "period", "buffer", "fmt", "xrun", "blown", "stall", "eq_src",
                                           "mclk", "adc", "lr_fix", "lr_switches", "bus", "frames", "bitperfect")}
         emitter.update(bus_bits=lv.get("bits"), bus_ch=lv.get("ch"), vban=1 if vb else 0,
                        vban_version=vb.get("version") if vb else None)
@@ -1121,6 +1124,7 @@ def status(log=True):
         "version": VERSION,
         "release": RELEASE,
         "update": cached("update", 30, update_hint),
+        "auth": auth.summary(),
         "service": svc,
         "vban_service": {k: v for k, v in vsvc.items() if k in ("ActiveState", "SubState", "UnitFileState",
                                                                 "NRestarts")},
@@ -1218,16 +1222,22 @@ class H(BaseHTTPRequestHandler):
         except TimeoutError:                # corps de requête jamais arrivé (délai « timeout ») : connexion fermée
             self.close_connection = True
 
-    def auth_ok(self):
-        if not PASSWORD:
-            return True
-        h = self.headers.get("Authorization", "")
-        if h.startswith("Basic "):
+    def client_key(self):
+        """Adresse comptée pour la limite des essais de mot de passe. Les pages des plugins vérifient le mot de passe
+        par 127.0.0.1 en donnant l'adresse de leur visiteur : sans cela, un visiteur qui se trompe bloquerait
+        les pages de tous les plugins pour tout le monde."""
+        addr = self.client_address[0]
+        via = self.headers.get("X-AudioPiTx-Client")
+        if via and addr in ("127.0.0.1", "::1", "::ffff:127.0.0.1"):
             try:
-                return hmac.compare_digest(base64.b64decode(h[6:]).decode().split(":", 1)[1].encode(), PASSWORD.encode())
-            except Exception:
-                return False
-        return False
+                return "plugin:" + str(ipaddress.ip_address(via.strip()))
+            except ValueError:
+                pass
+        return addr
+
+    def auth_ok(self):
+        """True, False (401) ou None (trop d'essais depuis cette adresse : 429)."""
+        return auth.verify(self.headers.get("Authorization", ""), self.client_key())
 
     def send(self, code, body, ctype="application/json"):
         data = body if isinstance(body, bytes) else json.dumps(body).encode()
@@ -1290,8 +1300,19 @@ class H(BaseHTTPRequestHandler):
             self.close_connection = True
             self.send(403, {"error": "jeton de plugin invalide, ou droit non déclaré dans son plugin.json (« api »)"})
             return False
-        if self.auth_ok():
+        ok = self.auth_ok()
+        if ok:
             return True
+        if ok is None:
+            self.close_connection = True
+            data = json.dumps({"error": "trop d'essais de mot de passe : réessayer dans une minute"}).encode()
+            self.send_response(429)
+            self.send_header("Retry-After", str(auth.retry_after(self.client_key())))
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return False
         self.send_response(401)
         self.send_header("WWW-Authenticate", 'Basic realm="AudioPiTx"')
         self.send_header("Content-Length", "0")
@@ -1331,7 +1352,7 @@ class H(BaseHTTPRequestHandler):
             if not host_allowed(self.headers.get("X-AudioPiTx-Host")):
                 self.send(421, {"error": "nom d'hôte non reconnu"})
             else:
-                self.send(200, {"ok": True, "password": bool(PASSWORD)})
+                self.send(200, {"ok": True, "password": auth.required()})
         elif path == "/api/config":
             self.send(200, read_conf())
         elif path == "/api/eq":
@@ -1460,7 +1481,10 @@ class H(BaseHTTPRequestHandler):
         try:
             length = int(self.headers.get("Content-Length", 0) or 0)
             limit = 1 << 19 if self.path == "/api/backup/import" else 1 << 16   # sauvegarde : 512 Ko
-            body = json.loads(self.rfile.read(min(max(length, 0), limit)) or b"{}")
+            if length > limit:              # le reste du corps serait lu comme une autre requête : connexion fermée
+                self.close_connection = True
+                return self.send(413, {"error": f"requête trop grande ({limit >> 10} Ko au plus)"})
+            body = json.loads(self.rfile.read(max(length, 0)) or b"{}")
             if not isinstance(body, dict):
                 raise ValueError
         except (ValueError, RecursionError):            # RecursionError : JSON imbriqué trop profond
@@ -1695,6 +1719,23 @@ class H(BaseHTTPRequestHandler):
             _CACHE.pop("update", None)
             return self.send(200, update.summary())
 
+        if self.path == "/api/password":
+            # Mot de passe de la page : choisi au premier affichage ou dans l'onglet Système. Quand il y en a un, la
+            # requête a déjà été vérifiée (guard) : seul quelqu'un qui le connaît peut le changer ou le retirer.
+            action = body.get("action")
+            try:
+                if action == "set":
+                    auth.set_password(body.get("password"))
+                elif action == "open":
+                    auth.set_open()
+                else:
+                    return self.send(400, {"error": "action inconnue"})
+            except ValueError as e:
+                return self.send(400, {"error": str(e)})
+            except OSError as e:
+                return self.send(500, {"error": f"enregistrement impossible : {e}"})
+            return self.send(200, auth.summary())
+
         if self.path == "/api/power":
             action = body.get("action")
             if action not in ("poweroff", "reboot"):
@@ -1807,6 +1848,11 @@ if __name__ == "__main__":
     print(f"AudioPiTx {RELEASE}, page web {VERSION} sur le port {PORT}", flush=True)
     signal.signal(signal.SIGTERM, lambda *a: sys.exit(0))   # arrêt du service : enregistre l'égaliseur
     os.makedirs(RUN, mode=0o755, exist_ok=True)
+    auth.load(PASSWORD)                     # avant d'ouvrir le port : jamais un instant ouverte par erreur
+    if PASSWORD:
+        print("Mot de passe : la variable AUDIOPITX_WEB_PASSWORD est lisible par tous sur le Pi ; il est maintenant "
+              "gardé sous forme d'empreinte (onglet Système) : retirer la variable (sudo systemctl edit audiopitx-web)",
+              flush=True)
     ThreadingHTTPServer.daemon_threads = True
     # Un fil par connexion : pile de 4 Mo au lieu de 8 Mo (sur un Pi 2, système 32 bits, l'espace d'adressage
     # manquait vers 250 fils : « can't start new thread »). Pas moins : un JSON imbriqué 10 000 fois (limite de

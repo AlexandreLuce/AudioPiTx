@@ -497,6 +497,8 @@ def unit_text(m):
     name = m["name"].replace("%", "%%")
     # Réseau privé ZeroTier : le démon (root) démarre avec le plugin, au démarrage du Pi compris
     zt = " zerotier-one.service" if "zerotier" in m["hardware"] else ""
+    # Familles de sockets : réseau IP, local et netlink (adresses des interfaces) ; Bluetooth seulement s'il est déclaré
+    fam = "AF_UNIX AF_INET AF_INET6 AF_NETLINK" + (" AF_BLUETOOTH" if "bluetooth" in m["hardware"] else "")
     return f"""# Généré par la page web d'AudioPiTx à l'installation du plugin : ne pas modifier.
 [Unit]
 Description=AudioPiTx, plugin : {name}
@@ -522,7 +524,8 @@ RuntimeDirectory={PREFIX}{m['id']}
 {grp_lines}# /dev/shm : niveaux du moteur audio lisibles, rien d'écrit (fichiers des autres services) ; flux audio commun
 # lu dans /run/audiopitx/audio (lecture seule) ; état du plugin dans son propre dossier /run/{PREFIX}{m['id']}
 ReadOnlyPaths=/dev/shm
-{usb_lines}ProtectProc=invisible
+{usb_lines}ProtectHome=yes
+ProtectProc=invisible
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectKernelLogs=yes
@@ -532,7 +535,14 @@ ProtectHostname=yes
 RestrictNamespaces=yes
 RestrictRealtime=yes
 LockPersonality=yes
+# Appels système d'un service ordinaire seulement ; un appel hors liste échoue (EPERM) au lieu de tuer le plugin
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+RestrictAddressFamilies={fam}
 MemoryMax=300M
+# Un plugin qui s'emballe ne prend pas plus de 80 % d'un cœur (le plus gourmand, Discord, en prend 43 % sur un Pi 2) :
+# la page, les flux et le moteur gardent de quoi tourner
+CPUQuota=80%
 # Moins prioritaire que l'émetteur et les flux
 Nice=5
 Restart=on-failure

@@ -7,7 +7,7 @@
 <title>AudioPiTx</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%232dd4bf'/%3E%3Cstop offset='1' stop-color='%2338bdf8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='url(%23g)'/%3E%3Cpath d='M7 16h3l2-6 4 13 3-10 2 3h4' fill='none' stroke='%2306231f' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <style>
-:root{--zwf:#38bdf8;--zbk:#c4b5fd;--zup:#4ade80;--zrp:#94a3b8;--zsrc:#fbbf24;--zvb:#2dd4bf;--zss:#a78bfa;--zdl:#f472b6;--zsc:#fb923c;--zpl:#60a5fa;--bg:#0a0f1c;--card:rgba(255,255,255,.045);--line:rgba(255,255,255,.09);--in:rgba(0,0,0,.25);--ink:#070b15;
+:root{--zpw:#fca5a5;--zwf:#38bdf8;--zbk:#c4b5fd;--zup:#4ade80;--zrp:#94a3b8;--zsrc:#fbbf24;--zvb:#2dd4bf;--zss:#a78bfa;--zdl:#f472b6;--zsc:#fb923c;--zpl:#60a5fa;--bg:#0a0f1c;--card:rgba(255,255,255,.045);--line:rgba(255,255,255,.09);--in:rgba(0,0,0,.25);--ink:#070b15;
   --text:#e8ecf4;--muted:#8a94a8;--faint:#5d677c;--acc:#2dd4bf;--acc2:#38bdf8;
   --ok:#22c55e;--lime:#84cc16;--warn:#eab308;--orange:#f97316;--bad:#ef4444;
   --mono:ui-monospace,"SF Mono","Cascadia Mono","Roboto Mono",Menlo,Consolas,monospace;color-scheme:dark}
@@ -1159,6 +1159,23 @@ details.help>.hint{margin:10px 0 0;padding:12px 14px;border-radius:12px;backgrou
       </div>
     </section>
 
+    <section class="zone" id="zPw" style="--z:var(--zpw)">
+      <div class="zhead">
+        <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/></svg></span>
+        <div class="ztit"><h2>Mot de passe de la <em>page</em></h2><p>Accès à la page, à l'appli Companion et aux pages des plugins</p></div>
+        <span class="b bmut" id="zPwB">—</span>
+        <button class="zfold" type="button" aria-expanded="true" title="Réduire ou déplier"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+      </div>
+      <div class="zbody">
+        <p class="hint" id="pwState">—</p>
+        <div class="actions" style="margin-top:10px">
+          <button class="btn primary" type="button" id="pwChange">Choisir un mot de passe</button>
+          <button class="btn sm danger" type="button" id="pwRemove" hidden>Retirer le mot de passe</button>
+        </div>
+        <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>Comment ça marche</summary><p class="hint">Le Pi ne garde jamais le mot de passe lui-même, seulement son empreinte (PBKDF2), dans un fichier lisible par root seul. Le navigateur le demande une fois, puis l'envoie avec chaque requête : le nom d'utilisateur est libre. Dans l'appli Companion, saisissez-le dans la fiche du Pi. Après 5 essais faux en une minute, une adresse doit attendre une minute. La page n'est pas chiffrée (HTTP) : le mot de passe protège des autres appareils du réseau local, pas de quelqu'un qui écoute le Wi-Fi d'un réseau ouvert. Mot de passe oublié : depuis le Pi (SSH ou clavier), <code>sudo rm /etc/default/audiopitx-web-auth</code> puis <code>sudo systemctl restart audiopitx-web</code> ; la page propose alors d'en choisir un autre.</p></details>
+      </div>
+    </section>
+
     <section class="zone" id="zUpd" style="--z:var(--zup)">
       <div class="zhead">
         <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 4v5h-5"/><path d="M12 8v5l3 2"/></svg></span>
@@ -1236,6 +1253,20 @@ details.help>.hint{margin:10px 0 0;padding:12px 14px;border-radius:12px;backgrou
     <button class="btn" type="button" id="dlgNo">Annuler</button>
     <button class="btn" type="button" id="dlgReboot">Redémarrer</button>
     <button class="btn danger" type="button" id="dlgOff">Éteindre</button>
+  </div>
+</dialog>
+
+<dialog id="pwDlg" aria-labelledby="pwDlgT">
+  <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/></svg><span id="pwDlgT">Protéger la page par un mot de passe ?</span></h3>
+  <p id="pwRisk">Sans mot de passe, tout appareil du réseau local peut changer les réglages, installer un plugin, couper le Wi-Fi ou éteindre le Pi depuis cette page ou l'appli.</p>
+  <div class="pwfield"><label for="pwNew1">Mot de passe (8 caractères au moins)</label><input id="pwNew1" type="password" minlength="8" maxlength="128" autocomplete="new-password"><button type="button" class="pwshow" title="Afficher ou masquer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+  <div class="pwfield" style="margin-top:10px"><label for="pwNew2">Encore une fois</label><input id="pwNew2" type="password" minlength="8" maxlength="128" autocomplete="new-password"><button type="button" class="pwshow" title="Afficher ou masquer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+  <p class="hint" style="margin-top:10px">Le navigateur le demandera ensuite (nom d'utilisateur au choix). Notez-le : sans lui, seul un accès au Pi (SSH) permet de le retirer.</p>
+  <p id="pwErr" role="alert" style="color:#fca5a5"></p>
+  <div class="actions">
+    <button class="btn" type="button" id="pwLater">Plus tard</button>
+    <button class="btn" type="button" id="pwOpen">Laisser la page ouverte</button>
+    <button class="btn primary" type="button" id="pwSet">Protéger</button>
   </div>
 </dialog>
 
@@ -2586,6 +2617,7 @@ function setBar(id, frac, color) { const b = $(id); b.style.width = clamp(frac *
 function kv(rows) { return rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v}</td></tr>`).join(""); }
 
 function render(s) {
+  try { pwRender(s.auth); } catch (e) { }                // zone du mot de passe pas encore prête (premier relevé)
   const sv = s.service || {}, em = s.emitter, h = s.host || {}, c = s.conf || {};
   const act = sv.ActiveState === "active", vs = s.vban_service || {};
   // flux VBAN : son propre service ; interrupteur = réglage (VBAN_ENABLED), état = service et son relevé
@@ -3858,6 +3890,60 @@ $("#apRetry").onclick = () => wfCmd({action: "retry"}, "Réseaux connus retenté
 $("#wfCountryBtn").onclick = () => { const c = $("#wfCountry").value; if (c) wfCmd({action: "country", country: c}, "Pays Wi-Fi réglé", c); };
 $$(".pwshow").forEach(b => b.onclick = () => { const i = b.parentElement.querySelector("input"); i.type = i.type === "password" ? "text" : "password"; });
 
+/* ---------- Mot de passe de la page : proposé au premier affichage, changé ou retiré dans l'onglet Système ---------- */
+let AUTH = null, pwAsked = false;
+const pwDlg = $("#pwDlg");
+function pwRender(a) {
+  if (!a) return;
+  AUTH = a;
+  const on = a.mode === "password", b = $("#zPwB");
+  b.className = "b " + (on ? "bok" : "bwarn");
+  b.textContent = on ? "Protégée" : a.mode === "none" ? "Ouverte" : "À choisir";
+  $("#pwState").innerHTML = (on ? "La page, l'appli Companion et les pages des plugins demandent le mot de passe."
+      : a.mode === "none" ? "Page ouverte à tout le réseau local, par votre choix : tout appareil du réseau peut la régler."
+      : "Aucun choix fait : la page est ouverte à tout le réseau local.")
+    + (a.legacy ? " <b>L'ancienne variable <code>AUDIOPITX_WEB_PASSWORD</code> est encore réglée dans le service : elle est lisible par tous sur le Pi. Retirez-la (<code>sudo systemctl edit audiopitx-web</code>) ; une mise à jour le fait aussi.</b>" : "");
+  $("#pwChange").textContent = on ? "Changer le mot de passe" : "Choisir un mot de passe";
+  $("#pwRemove").hidden = !on;
+  if (a.mode === "unset" && !pwAsked && !sessionStorage.getItem("pwLater") && !pwDlg.open && !$("#dlg").open) { pwAsked = true; pwAsk(true); }
+}
+function pwAsk(first) {
+  const on = AUTH?.mode === "password";
+  $("#pwDlgT").textContent = first ? "Protéger la page par un mot de passe ?" : on ? "Changer le mot de passe" : "Choisir un mot de passe";
+  $("#pwRisk").hidden = on && !first;
+  $("#pwOpen").hidden = !first;
+  $("#pwLater").textContent = first ? "Plus tard" : "Annuler";
+  $("#pwNew1").value = $("#pwNew2").value = "";
+  $("#pwErr").textContent = "";
+  pwDlg.showModal();
+  $("#pwNew1").focus();
+}
+function pwLater() { if (AUTH?.mode === "unset") sessionStorage.setItem("pwLater", "1"); }   // reproposé au prochain onglet ouvert
+pwDlg.addEventListener("cancel", pwLater);
+$("#pwChange").onclick = () => pwAsk(false);
+$("#pwLater").onclick = () => { pwLater(); pwDlg.close(); };
+$("#pwOpen").onclick = async () => {
+  try { pwRender(await api("/api/password", {action: "open"})); pwDlg.close(); toast("Page laissée ouverte", "Un mot de passe peut être choisi à tout moment dans l'onglet Système.", "ok"); }
+  catch (e) { $("#pwErr").textContent = e.message; }
+};
+$("#pwSet").onclick = async () => {
+  const a = $("#pwNew1").value, min = AUTH?.min || 8;
+  if (a.length < min) { $("#pwErr").textContent = `${min} caractères au moins.`; return; }
+  if (a !== $("#pwNew2").value) { $("#pwErr").textContent = "Les deux saisies ne sont pas identiques."; return; }
+  $("#pwSet").disabled = true;
+  try { await api("/api/password", {action: "set", password: a}); }
+  catch (e) { $("#pwErr").textContent = e.message; $("#pwSet").disabled = false; return; }
+  pwDlg.close();
+  $("#pwSet").disabled = false;
+  toast("Mot de passe enregistré", "La page se recharge : le navigateur va le demander.", "ok");
+  setTimeout(() => location.reload(), 1800);
+};
+$("#pwRemove").onclick = async () => {
+  if (!confirm("Retirer le mot de passe ? La page sera ouverte à tout appareil du réseau local.")) return;
+  try { pwRender(await api("/api/password", {action: "open"})); toast("Mot de passe retiré", "Page ouverte à tout le réseau local.", "ok"); }
+  catch (e) { toast("Retrait refusé", e.message, "err"); }
+};
+
 /* ---------- Mises à jour ---------- */
 let UPD = null, upT = 0, upWas = null;
 const upDate = t => t ? new Date(typeof t === "number" ? t * 1000 : t).toLocaleString("fr-FR", {dateStyle: "medium", timeStyle: "short"}) : "—";
@@ -3880,6 +3966,7 @@ function upRender() {
   nw.hidden = !u.available;
   if (u.available) nw.innerHTML = `<b>${esc(l?.name || "Nouvelle version")}</b> : ${ups.length ? ups.map(c => `${esc(c.name)} ${esc(c.local || "absent")} → <b>${esc(c.remote)}</b>`).join(", ") : "nouveau numéro de version"}.`
       + (ups.some(c => c.id.startsWith("plugin:")) ? " Les plugins installés se mettent à jour ensuite dans l'onglet Plugins." : "")
+      + (u.signed ? "" : " <b>Cette version n'a pas d'archive signée : elle ne s'installe pas depuis la page</b> (mise à jour à la main, voir « Installation et mise à jour » dans le wiki).")
       + (l?.body ? `<details><summary>Notes de version</summary><pre class="upnotes">${esc(l.body)}</pre></details>` : "");
   const jb = $("#upJob");
   jb.hidden = !j;
@@ -3890,7 +3977,7 @@ function upRender() {
         : `${what} : <b>échec</b> — ${esc(j.error || "")}`)
       + (j.log ? `<details${j.state === "error" ? " open" : ""}><summary>Journal</summary><pre class="upnotes">${esc(j.log)}</pre></details>` : "");
   }
-  $("#upInstall").hidden = !u.available || run;
+  $("#upInstall").hidden = !u.available || run || !u.signed;
   $("#upBack").hidden = !u.previous || run;
   $("#upCheck").disabled = run;
   $("#upAuto").checked = !!u.enabled;

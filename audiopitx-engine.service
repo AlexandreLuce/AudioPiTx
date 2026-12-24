@@ -17,6 +17,22 @@ RestartSec=3
 CPUSchedulingPolicy=fifo
 CPUSchedulingPriority=20
 SupplementaryGroups=audio
+# Protections (le moteur reste root : /dev/mem pour l'horloge SCKI de la PCM1802, verrouillage de la mémoire) :
+# système et /home en lecture seule ou cachés, noyau intouchable, aucun réseau, aucun espace de noms
+ProtectSystem=full
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictAddressFamilies=AF_UNIX
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+NoNewPrivileges=yes
 
 [Install]
 WantedBy=multi-user.target
