@@ -20,7 +20,7 @@ import audiopitx_systemd as systemd
 import audiopitx_update as update
 import audiopitx_wifi as wifi
 
-RELEASE = "0.9.5"   # version du projet (tags GitHub) ; VERSION est celle de la page web
+RELEASE = "0.9.6"   # version du projet (tags GitHub) ; VERSION est celle de la page web
 VERSION = "2.34.0"
 CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 # Fichiers de commande lus par des services root (émetteur, Wi-Fi) : dans un dossier où seul root écrit. Dans

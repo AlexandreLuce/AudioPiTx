@@ -4,7 +4,7 @@ Cette liste est le fil conducteur du projet. Les chantiers sont dans l'ordre pr�
 chantier est publié dans une version.
 
 Objectif : la **version 1.0**, prête pour la production, quand cette liste sera terminée et que le projet aura été
-essayé par d'autres sur diverses configurations. D'ici là, les versions sont numérotées 0.9.x (0.9.5 publiée).
+essayé par d'autres sur diverses configurations. D'ici là, les versions sont numérotées 0.9.x (0.9.6 publiée).
 Les chantiers 17 à 22 rassemblent ce qu'il manque pour passer en production ; ils ne demandent pas de nouvelle
 fonction.
 
@@ -38,13 +38,13 @@ Passage en production (1.0), évalué le 2026-12-23 :
 - [x] **20. Sécurité pour la production** (fait le 2026-12-24, publié en 0.9.5 : première release signée)
 - [ ] **21. Essais par d'autres utilisateurs**
 - [ ] **22. Publication de la 1.0**
-- [ ] **30. Non-régression, suite : la page dans un navigateur, liens du wiki, contrat de l'API avec l'appli** (2026-12-24 ; fait, vert sur GitHub, à publier dans la prochaine version)
+- [x] **30. Non-régression, suite : la page dans un navigateur, liens du wiki, contrat de l'API avec l'appli** (2026-12-24 ; fait, publié en 0.9.6)
 
 Hors chantiers :
 - [x] **Appli Companion en 0.9.5** : build 18 signé, release v0.9.5 du dépôt Companion (2026-12-24).
-- [ ] **Gain général déplacé dans la carte Niveaux** (2026-12-24, demande de l'utilisateur) : gain de sortie appliqué en
+- [x] **Gain général déplacé dans la carte Niveaux** (2026-12-24, demande de l'utilisateur ; publié en 0.9.6) : gain de sortie appliqué en
   fin de chaîne, avec ou sans égaliseur (moteur 2.8.0, page 2.34.0, Égaliseur paramétrique 1.2.0, MIDI 1.6.2, appli :
-  carte « Gains ») ; poussé, vert sur GitHub ; à publier et à installer sur les Pi.
+  carte « Gains »).
 
 ---
 
