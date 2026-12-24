@@ -750,7 +750,9 @@ Fait (2026-12-24, page 2.33.0, publié en 0.9.5) :
   Pi 2, réglages identiques avant et après ; Pi 2 : moteur protégé avec la PCM1802 (horloge SCKI par `/dev/mem`)
   sans défaut, exposition `systemd-analyze` 9,6 → 5,9.
 - publié le 2026-12-24 : release v0.9.5, première signée (archive et signature jointes), appli Companion 0.9.5
-  (build 18 : texte d'aide du mot de passe).
+  (build 18 : texte d'aide du mot de passe) ; le Pi 3 et le Pi 2 l'ont installée d'un clic, signature vérifiée (59 s
+  et 87 s), réglages et plugins identiques ; anciennes releases et tags supprimés (AudioPiTx v0.9.4, Companion v0.9.2
+  à v0.9.4) : il ne reste que la v0.9.5.
 
 ## 21. Essais par d'autres utilisateurs
 
