@@ -41,7 +41,7 @@ Passage en production (1.0), évalué le 2026-12-23 :
 - [x] **30. Non-régression, suite : la page dans un navigateur, liens du wiki, contrat de l'API avec l'appli** (2026-12-24 ; fait, publié en 0.9.6)
 
 Hors chantiers :
-- [x] **Appli Companion en 0.9.5** : build 18 signé, release v0.9.5 du dépôt Companion (2026-12-24).
+- [x] **Appli Companion en 0.9.6** : build 19 signé, release v0.9.6 du dépôt Companion (2026-12-24).
 - [x] **Gain général déplacé dans la carte Niveaux** (2026-12-24, demande de l'utilisateur ; publié en 0.9.6) : gain de sortie appliqué en
   fin de chaîne, avec ou sans égaliseur (moteur 2.8.0, page 2.34.0, Égaliseur paramétrique 1.2.0, MIDI 1.6.2, appli :
   carte « Gains »).
@@ -691,7 +691,7 @@ Fait (2026-12-24, page 2.33.0, publié en 0.9.5) :
 - publié le 2026-12-24 : release v0.9.5, première signée (archive et signature jointes), appli Companion 0.9.5
   (build 18 : texte d'aide du mot de passe) ; le Pi 3 et le Pi 2 l'ont installée d'un clic, signature vérifiée (59 s
   et 87 s), réglages et plugins identiques ; anciennes releases et tags supprimés (AudioPiTx v0.9.4, Companion v0.9.2
-  à v0.9.4) : il ne reste que la v0.9.5.
+  à v0.9.4). Remplacée le même jour par la v0.9.6 (releases et tags v0.9.5 supprimés dans les deux dépôts).
 
 ## 21. Essais par d'autres utilisateurs
 
