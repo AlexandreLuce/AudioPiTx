@@ -37,7 +37,7 @@ def free_port():
 class Page:
     """Une page web lancée sur la fausse arborescence T."""
 
-    def __init__(self, T, password="", hosts="", auth_file=None):
+    def __init__(self, T, password="", hosts="", auth_file=None, extra_env=None):
         self.T, self.port = T, free_port()
         self.auth_file = auth_file or f"{T}/etc/default/audiopitx-web-auth"
         env = {k: v for k, v in os.environ.items() if not k.startswith("AUDIOPITX_")}
@@ -59,6 +59,7 @@ class Page:
                    AUDIOPITX_ZT_KEYRING=f"{T}/etc/zerotier.asc", AUDIOPITX_ZT_SOURCES=f"{T}/etc/zerotier.sources",
                    AUDIOPITX_ZT_HOME=f"{T}/var/lib/zerotier-one",
                    AUDIOPITX_UPDATE_API="http://127.0.0.1:9", AUDIOPITX_UPDATE_RAW="http://127.0.0.1:9")
+        env.update(extra_env or {})             # tools/test_page.py : plugins en marche
         self.log = open(os.path.join(T, f"page-{self.port}.log"), "w+")
         self.proc = subprocess.Popen([sys.executable, WEB], cwd=T, env=env, stdout=self.log, stderr=subprocess.STDOUT,
                                      start_new_session=True)

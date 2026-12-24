@@ -1,18 +1,24 @@
 #!/bin/sh
 # Contrôles automatiques d'AudioPiTx (non-régression), les mêmes sur GitHub Actions et sur un Pi :
-#   sh tools/verifier.sh [c] [python] [api] [plugins] [shell] [release]      (rien : tout)
+#   sh tools/verifier.sh [c] [python] [api] [page] [liens] [contrat] [plugins] [shell] [release]      (rien : tout)
 # c       : moteur audio et flux VBAN compilés avec les options d'install.sh, avertissements bloquants ; overlays
 #           de la carte ADC (dtc) ; test_dsp et test_bus. Réglables par l'environnement : CC (compilateur, croisé ou
 #           non), CPU_FLAGS (sinon ceux d'install.sh), RUN (lanceur des tests, par exemple « qemu-arm -L / »).
 # python  : compilation de tous les fichiers Python, tests sans matériel (flux commun, rapport anonyme, Bluetooth,
 #           infrarouge).
 # api     : la page web démarrée sur une fausse arborescence, chaque route essayée (tools/test_api.py, sans root).
+# page    : la même page dans un navigateur sans écran (Chromium, Chrome ou Edge) : chaque onglet, chaque carte, aucune
+#           erreur JavaScript (tools/test_page.py ; CAPTURES=dossier : une image par onglet). Sauté sans navigateur.
+# liens   : liens du wiki, de la page et des fichiers du dépôt : pages, ancres, fichiers (tools/test_liens.py ;
+#           AUDIOPITX_WIKI=dossier du wiki, sinon AudioPiTx.wiki à côté du dépôt).
+# contrat : chaque champ lu par l'appli Companion existe dans les réponses de la page (tools/test_contrat.py ;
+#           AUDIOPITX_APPLI=dépôt de l'appli, sinon AudioPiTx-AndroidCompanion à côté). Sauté sans l'appli.
 # plugins : chaque plugin.json lu par le contrôle de la page, id identique au nom du dossier.
 # shell   : shellcheck sur install.sh et les scripts.
 # release : release.json identique au manifeste régénéré (avant une release ; RELEASE_TAG=v… : tag = version).
 set -eu
 cd "$(dirname "$0")/.."
-STEPS=${*:-"c python api plugins shell release"}
+STEPS=${*:-"c python api page liens contrat plugins shell release"}
 CC=${CC:-gcc}
 RUN=${RUN:-}
 OUT=${OUT:-$(mktemp -d)}
@@ -94,6 +100,23 @@ sys.exit(bad)' || bad "fichier Python invalide"
   api)
     step "API de la page web"
     python3 tools/test_api.py || bad "API de la page web"
+    ;;
+  page)
+    step "Page web dans un navigateur"
+    if command -v chromium >/dev/null || command -v chromium-browser >/dev/null || command -v google-chrome >/dev/null; then
+      # shellcheck disable=SC2046  # --captures DOSSIER, seulement si CAPTURES est donné
+      python3 tools/test_page.py $( [ -n "${CAPTURES:-}" ] && printf -- '--captures %s' "$CAPTURES" ) || bad "page dans le navigateur"
+    else
+      echo "navigateur absent : sauté (sudo apt install chromium)"
+    fi
+    ;;
+  liens)
+    step "Liens du wiki et du dépôt"
+    python3 tools/test_liens.py || bad "liens"
+    ;;
+  contrat)
+    step "Contrat de l'API avec l'appli Companion"
+    python3 tools/test_contrat.py || bad "contrat de l'API avec l'appli"
     ;;
   plugins)
     step "Plugins : plugin.json"

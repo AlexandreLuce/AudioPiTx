@@ -1,0 +1,334 @@
+{
+ "analyzer": {
+  "text": "Analyse en cours : page ouverte",
+  "ok": true,
+  "items": [
+   [
+    "Fréquence",
+    "96 kHz"
+   ]
+  ],
+  "data": {}
+ },
+ "bluetooth": {
+  "text": "« Enceinte du salon » pas encore vu : allumer l'appareil, « Rechercher » ou « Appairer et connecter »",
+  "ok": null,
+  "items": [
+   [
+    "Adaptateur",
+    "B8:27:EB:00:00:01"
+   ],
+   [
+    "Appareils audio vus",
+    "Enceinte du salon (appairée)"
+   ],
+   [
+    "Attention",
+    "Pi en Wi-Fi : le Bluetooth gêne les flux réseau"
+   ]
+  ],
+  "data": {
+   "connected": false,
+   "streaming": false
+  }
+ },
+ "delay": {
+  "text": "En bypass",
+  "ok": true,
+  "items": [
+   [
+    "Réglage",
+    "Bande 16 ms, répétitions 83 %, mélange 69 %, tonalité 15,3 kHz"
+   ],
+   [
+    "Préréglage",
+    "aucun (réglage modifié)"
+   ]
+  ],
+  "data": {
+   "bypass": true,
+   "mode": 0,
+   "preset": 0,
+   "p1": "Écho à bande",
+   "p1d": "Bande 380 ms, répétitions 45 %, mélange 35 %, tonalité 3,50 kHz",
+   "p2": "Slapback",
+   "p2d": "Bande 110 ms, répétitions 10 %, mélange 40 %, tonalité 5,00 kHz",
+   "p3": "Ambiance BBD",
+   "p3d": "BBD 450 ms, répétitions 55 %, mélange 30 %, tonalité 3,00 kHz"
+  }
+ },
+ "discord": {
+  "text": "Connecté au salon « Musique » (2 auditeurs)",
+  "ok": true,
+  "items": [
+   [
+    "Serveur",
+    "Essais"
+   ]
+  ],
+  "data": {}
+ },
+ "echo": {
+  "text": "En bypass",
+  "ok": true,
+  "items": [
+   [
+    "Écho",
+    "20 %, 350 ms (171 BPM), répétitions 30 %"
+   ],
+   [
+    "Réverbération",
+    "25 %, 2 s, taille 60 %, pré-délai 20 ms"
+   ],
+   [
+    "Préréglage",
+    "aucun (réglage modifié)"
+   ]
+  ],
+  "data": {
+   "bypass": true,
+   "echo": 20.0,
+   "reverb": 25.0,
+   "preset": 0,
+   "p1": "Petite pièce",
+   "p1d": "réverbération 30 %, 0,6 s",
+   "p2": "Grande salle",
+   "p2d": "réverbération 30 %, 2,4 s",
+   "p3": "Cathédrale",
+   "p3d": "réverbération 40 %, 7 s",
+   "p4": "Écho à bande",
+   "p4d": "écho 35 %, 330 ms ; réverbération 15 %, 1,2 s",
+   "p5": "Ping-pong",
+   "p5d": "écho 40 %, 375 ms, ping-pong ; réverbération 20 %, 1,8 s"
+  }
+ },
+ "eq10": {
+  "text": "En bypass",
+  "ok": true,
+  "items": [
+   [
+    "Bandes",
+    "toutes à 0 dB"
+   ],
+   [
+    "Préréglage",
+    "aucun (réglage modifié)"
+   ]
+  ],
+  "data": {
+   "bypass": true,
+   "preset": 0,
+   "p1": "Loudness",
+   "p1d": "31 +6, 63 +5, 125 +3, 250 +1, 4k +1, 8k +3, 16k +4 dB",
+   "p2": "Voix",
+   "p2d": "31 -4, 63 -3, 125 -1, 500 +1, 1k +2, 2k +3, 4k +2, 16k -1 dB",
+   "p3": "Rock",
+   "p3d": "31 +4, 63 +3, 125 +1, 250 -1, 500 -2, 1k -1, 2k +1, 4k +3, 8k +4, 16k +3 dB"
+  }
+ },
+ "filter": {
+  "text": "En bypass",
+  "ok": true,
+  "items": [
+   [
+    "Réglage",
+    "1 : bypass · 2 : bypass"
+   ],
+   [
+    "Préréglage",
+    "aucun (réglage modifié)"
+   ]
+  ],
+  "data": {
+   "bypass": true,
+   "bypass2": true,
+   "kill": false,
+   "kill2": false,
+   "type": 1,
+   "type2": 1,
+   "preset": 0,
+   "p1": "Sourdine",
+   "p1d": "1 : Passe-bas 700 Hz 24 dB, résonance 15 % · 2 : bypass",
+   "p2": "Téléphone",
+   "p2d": "1 : Passe-bande 1,50 kHz 12 dB, résonance 35 %, +3 dB · 2 : bypass",
+   "p3": "Coupe-graves",
+   "p3d": "1 : Passe-haut 200 Hz 24 dB, résonance 10 % · 2 : bypass"
+  }
+ },
+ "ir": {
+  "text": "Émetteur prêt (GPIO12)",
+  "ok": true,
+  "items": [
+   [
+    "Appareil",
+    "Rotel RA-12"
+   ]
+  ],
+  "data": {}
+ },
+ "midi": {
+  "text": "Aucun contrôleur MIDI : brancher un contrôleur USB (MPK mini, APC mini, nanoKONTROL2…)",
+  "ok": null,
+  "items": [
+   [
+    "Contrôleur",
+    "aucun"
+   ],
+   [
+    "Profil",
+    "Akai MPK mini mk2"
+   ],
+   [
+    "Commandes associées",
+    "21"
+   ],
+   [
+    "Enregistreur",
+    "arrêté"
+   ]
+  ],
+  "data": {
+   "connected": false
+  }
+ },
+ "peq": {
+  "text": "En bypass",
+  "ok": true,
+  "items": [
+   [
+    "Bandes",
+    "Graves +0,0 dB à 72 Hz · Bas-médium +0,0 dB à 363 Hz · Haut-médium +0,0 dB à 2,65 kHz · Aigus +0,0 dB à 8,00 kHz"
+   ],
+   [
+    "Sortie",
+    "+0,0 dB"
+   ],
+   [
+    "Préréglage",
+    "aucun (réglage modifié)"
+   ]
+  ],
+  "data": {
+   "bypass": true,
+   "bands": 4,
+   "preset": 0,
+   "p1": "Préréglage 1",
+   "p1d": "graves -0,5 dB à 20 Hz, bas-médium -5,5 dB à 605 Hz, haut-médium +2,5 dB à 2,65 kHz, aigus +2,0 dB à 8,00 kHz, sortie -7,5 dB",
+   "p2": "Préréglage 2",
+   "p2d": "bas-médium +5,0 dB à 605 Hz, haut-médium -5,0 dB à 2,65 kHz",
+   "p3": "Préréglage 3",
+   "p3d": "graves kill"
+  }
+ },
+ "recorder": {
+  "text": "Enregistrement (son présent) : 2026-12-24_14-05-12.flac · 3,2 min · 41 Mo",
+  "ok": true,
+  "items": [
+   [
+    "Fichiers",
+    "12 sur la clé USB"
+   ],
+   [
+    "Place libre",
+    "27,4 Go"
+   ],
+   [
+    "Seuil",
+    "−50 dBFS"
+   ]
+  ],
+  "data": {
+   "recording": true,
+   "forced": false,
+   "auto": true,
+   "hold": false,
+   "format": "flac",
+   "file": "2026-12-24_14-05-12.flac",
+   "seconds": 192.4,
+   "bytes": 41000000,
+   "threshold": -50.0,
+   "files": 12,
+   "free_gb": 27.4,
+   "emitter": true,
+   "storage": "usb",
+   "storage_ok": true,
+   "usb": "mounted",
+   "note": ""
+  }
+ },
+ "signal-webhook": {
+  "text": "Prêt",
+  "ok": true,
+  "items": [],
+  "data": {}
+ },
+ "siren": {
+  "text": "Prête",
+  "ok": true,
+  "items": [
+   [
+    "Réglage",
+    "Sinus 1,50 kHz, modulation sinus 1,5 Hz ± 7 dt, glissé -5 dt"
+   ],
+   [
+    "Préréglage",
+    "aucun (réglage modifié)"
+   ]
+  ],
+  "data": {
+   "gate": false,
+   "preset": 0,
+   "p1": "Sirène classique",
+   "p1d": "Carré 600 Hz, modulation triangle 4 Hz ± 5 dt, glissé -12 dt",
+   "p2": "Alerte",
+   "p2d": "Sinus 900 Hz, modulation sinus 0,6 Hz ± 7 dt, glissé -5 dt",
+   "p3": "Laser",
+   "p3d": "Dent de scie 1,20 kHz, modulation rampe descendante 9 Hz ± 12 dt, glissé -24 dt"
+  }
+ },
+ "wled": {
+  "text": "Envoi : 50 paquets/s",
+  "ok": true,
+  "items": [
+   [
+    "Destination",
+    "192.0.2.11, port 11988"
+   ],
+   [
+    "Niveau envoyé",
+    "0 / 255 (−96 dBFS)"
+   ],
+   [
+    "Spectre envoyé",
+    "▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁"
+   ],
+   [
+    "Gain",
+    "+0,0 dB (automatique)"
+   ],
+   [
+    "Battements",
+    "0 en 1 s"
+   ],
+   [
+    "Module WLED-1M (192.0.2.11)",
+    "✓ réception active, données reçues, 426 LED"
+   ]
+  ],
+  "data": {
+   "sending": true,
+   "level": 0
+  }
+ },
+ "zerotier": {
+  "text": "En ligne sur le réseau 8056c2e21c000001",
+  "ok": true,
+  "items": [
+   [
+    "Adresse",
+    "10.147.17.5"
+   ]
+  ],
+  "data": {}
+ }
+}

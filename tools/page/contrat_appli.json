@@ -1,0 +1,10 @@
+{
+ "_": "Champs lus par l'appli Companion mais absents des réponses de la fausse arborescence (tools/test_contrat.py), avec la raison. Toute autre absence fait échouer le test.",
+ "hors_api": {
+  "list": "Server.kt : liste des serveurs enregistrés dans l'appli (réglages du téléphone)",
+  "repliees": "Cards.kt : cartes repliées, retenues dans l'appli (réglages du téléphone)"
+ },
+ "selon_l_etat": {
+  "level_dbm": "signal Wi-Fi (iw) : seulement sur un Pi en Wi-Fi ; la fausse arborescence n'a pas d'interface sans fil"
+ }
+}

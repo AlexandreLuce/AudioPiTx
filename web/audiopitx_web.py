@@ -33,13 +33,13 @@ LEVEL = os.environ.get("AUDIOPITX_LEVEL", "/dev/shm/audiopitx-level")           
 BUS = os.environ.get("AUDIOPITX_BUS", bus.PATH)          # flux audio commun écrit par le moteur, lu par l'écoute
 SERVICE = "audiopitx-engine"                            # moteur audio : capture, gain, égaliseurs -> flux commun
 VB_SERVICE = "audiopitx-vban"                           # flux VBAN : un protocole parmi d'autres
-VB_STATUS = "/run/audiopitx-vban/status.json"           # état publié par le service VBAN (sans droits)
+VB_STATUS = os.environ.get("AUDIOPITX_VBAN_STATUS", "/run/audiopitx-vban/status.json")   # état publié par le service VBAN (sans droits)
 # Réglages du fichier CONF propres au moteur (source audio) : les autres sont ceux du flux VBAN. Chacun ne redémarre
 # que son service : changer la destination VBAN ne coupe ni la capture ni les autres flux.
 ENGINE_KEYS = ("VBAN_DEVICE", "VBAN_RATE", "VBAN_BUFSIZE", "VBAN_PERIOD", "ADC_MCLK")
 SS_SERVICE = "audiopitx-sendspin"
 SS_CONF = os.environ.get("AUDIOPITX_SENDSPIN_CONF", "/etc/default/audiopitx-sendspin")
-SS_STATUS = "/dev/shm/audiopitx-sendspin.json"          # état publié par la passerelle Sendspin
+SS_STATUS = os.environ.get("AUDIOPITX_SENDSPIN_STATUS", "/dev/shm/audiopitx-sendspin.json")   # état publié par la passerelle Sendspin
 SS_CMD = os.path.join(RUN, "sendspin-cmd")              # demandes à la passerelle (appairage), lues sans droits
 SS_PYTHON = "/opt/audiopitx-sendspin/venv/bin/python"   # présent si la bibliothèque Sendspin est installée
 SS_FIELDS = {
@@ -50,7 +50,7 @@ SS_FIELDS = {
 }
 DL_SERVICE = "audiopitx-dlna"
 DL_CONF = os.environ.get("AUDIOPITX_DLNA_CONF", "/etc/default/audiopitx-dlna")
-DL_STATUS = "/dev/shm/audiopitx-dlna.json"              # état publié par le service DLNA
+DL_STATUS = os.environ.get("AUDIOPITX_DLNA_STATUS", "/dev/shm/audiopitx-dlna.json")   # état publié par le service DLNA
 DL_SCRIPT = "/opt/audiopitx-dlna/audiopitx_dlna.py"
 DL_PROFILES = ("wav", "wav16", "lpcm", "l16", "flac", "mp3")
 DL_LENGTHS = ("none", "chunked", "u32", "huge")
@@ -63,7 +63,7 @@ DL_FIELDS = {
 }
 SC_SERVICE = "audiopitx-snapcast"
 SC_CONF = os.environ.get("AUDIOPITX_SNAPCAST_CONF", "/etc/default/audiopitx-snapcast")
-SC_STATUS = "/run/audiopitx-snapcast/status.json"       # état publié par le service Snapcast (dossier du service)
+SC_STATUS = os.environ.get("AUDIOPITX_SNAPCAST_STATUS", "/run/audiopitx-snapcast/status.json")   # état publié par le service Snapcast (dossier du service)
 SC_SCRIPT = "/opt/audiopitx-snapcast/audiopitx_snapcast.py"
 SC_SERVER = "/usr/bin/snapserver"                       # paquet Debian, lancé par le service (serveur intégré)
 SC_DEBIAN = "snapserver"                                # service du paquet, mêmes ports que le serveur intégré

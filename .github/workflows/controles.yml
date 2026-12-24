@@ -4,7 +4,7 @@ name: Contrôles
 
 on:
   push:
-    branches: [main, dev]
+    branches: [main]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
@@ -59,7 +59,7 @@ jobs:
         run: sh tools/verifier.sh c
 
   page:
-    name: Page web, Python, plugins, scripts
+    name: Page web, navigateur, liens, appli, Python, plugins, scripts
     runs-on: ubuntu-24.04
     container: debian:trixie
     timeout-minutes: 15
@@ -67,9 +67,16 @@ jobs:
       - name: Outils
         run: |
           apt-get update -qq
-          apt-get install -y -qq --no-install-recommends ca-certificates git python3 shellcheck openssh-client
+          apt-get install -y -qq --no-install-recommends ca-certificates git python3 shellcheck openssh-client \
+            chromium fonts-dejavu-core
           useradd -m controle
       - uses: actions/checkout@v4
+      # Wiki (liens) et appli Companion (contrat de l'API), tous deux publics : à côté du dépôt, comme sur un poste
+      - name: Wiki et appli Companion
+        run: |
+          git clone -q --depth 1 https://github.com/${{ github.repository }}.wiki.git "$RUNNER_TEMP/wiki"
+          git clone -q --depth 1 https://github.com/${{ github.repository_owner }}/AudioPiTx-AndroidCompanion.git "$RUNNER_TEMP/appli"
+          chown -R controle "$RUNNER_TEMP/wiki" "$RUNNER_TEMP/appli"
       # Sans droits root : la page essayée ne doit rien pouvoir changer au système (tools/test_api.py le vérifie)
       - name: Python, API de la page, plugin.json, shellcheck, release.json
         env:
@@ -77,4 +84,16 @@ jobs:
         run: |
           chown -R controle "$GITHUB_WORKSPACE"
           runuser -u controle -- git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          runuser -u controle -- env RELEASE_TAG="$RELEASE_TAG" sh tools/verifier.sh python api plugins shell release
+          mkdir -p "$RUNNER_TEMP/captures" && chown controle "$RUNNER_TEMP/captures"
+          runuser -u controle -- env RELEASE_TAG="$RELEASE_TAG" AUDIOPITX_WIKI="$RUNNER_TEMP/wiki" \
+            AUDIOPITX_APPLI="$RUNNER_TEMP/appli" CAPTURES="$RUNNER_TEMP/captures" \
+            sh tools/verifier.sh python api page liens contrat plugins shell release
+      # Images de chaque onglet (ordinateur et téléphone), pour voir ce que le navigateur a affiché
+      - name: Captures de la page
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: captures-page
+          path: ${{ runner.temp }}/captures
+          retention-days: 7
+          if-no-files-found: ignore

@@ -26,6 +26,7 @@ LIB = os.path.join(ROOT, "lib")                                                 
 CATALOG = os.environ.get("AUDIOPITX_PLUGIN_CATALOG", "/opt/audiopitx-web/plugins")  # fournis avec AudioPiTx
 CONF_DIR = os.environ.get("AUDIOPITX_PLUGIN_CONF_DIR", "/etc/default")
 UNIT_DIR = os.environ.get("AUDIOPITX_UNIT_DIR", "/etc/systemd/system")
+RUN_ROOT = os.environ.get("AUDIOPITX_PLUGIN_RUN", "/run")                       # /run/audiopitx-plugin-ID : état, commandes
 PREFIX = "audiopitx-plugin-"
 
 ID_RX = re.compile(r"^[a-z0-9][a-z0-9-]{1,31}$")
@@ -675,7 +676,7 @@ def cached_apt_missing(pkgs):
 
 
 def read_status(pid):
-    raw = read_from_plugin(f"/run/{PREFIX}{pid}/status.json")
+    raw = read_from_plugin(f"{RUN_ROOT}/{PREFIX}{pid}/status.json")
     try:
         st = json.loads(raw.decode("utf-8")) if raw else None
     except ValueError:
@@ -1185,7 +1186,7 @@ def send_action(pid, act):
     m = _manifest(pid)
     if act not in [a["id"] for a in m["actions"]]:
         raise ValueError("action inconnue")
-    d = f"/run/{PREFIX}{pid}"
+    d = f"{RUN_ROOT}/{PREFIX}{pid}"
     if not os.path.isdir(d):
         raise ValueError("plugin arrêté")
     write_into_plugin(d, "cmd", act + "\n")

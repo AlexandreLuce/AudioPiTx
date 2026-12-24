@@ -1,0 +1,473 @@
+#!/usr/bin/env python3
+"""Essai de la page web (web/index.html) dans un navigateur sans écran : Chromium, Chrome ou Edge.
+
+La page tourne sur la fausse arborescence de tools/test_api.py, avec tous les plugins fournis installés et en
+marche (états de tools/page/statuts.json, relevés sur un Pi), ainsi que le moteur audio et les quatre flux, avec un
+lecteur connecté (tools/page/services.json). Le navigateur ouvre chaque onglet, déplie chaque
+carte, puis le test vérifie :
+- aucune erreur JavaScript, aucune erreur dans la console du navigateur (fichier introuvable compris) ;
+- chaque onglet affiché et rempli, sans « undefined », « NaN » ni « [object Object] » dans le texte ;
+- dans la console, chaque carte de traitement affichée, repliable et dépliable ;
+- dans l'onglet Plugins, une carte par plugin installé, et le catalogue des plugins fournis ;
+- la même chose sur un écran de téléphone (390 × 844).
+Le navigateur est piloté par le protocole DevTools (WebSocket, sans module à installer).
+
+Usage : python3 tools/test_page.py [-v] [--captures DOSSIER] [--navigateur CHEMIN]
+        python3 tools/test_page.py --url http://127.0.0.1:8799/ [--etats DOSSIER] [--eq FICHIER]   (page déjà
+        lancée ailleurs, sur une fausse arborescence ; --etats : dossier où publier les états, la page ayant reçu les
+        chemins de fixture_env(DOSSIER) ; --eq : son AUDIOPITX_EQ_SAVED, où mettre les traitements en service)
+Sans --url : Linux, sans droits root (comme tools/test_api.py)."""
+import base64, json, os, re, select, shutil, socket, struct, subprocess, sys, tempfile, threading, time
+import urllib.parse, urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+STATUTS = os.path.join(HERE, "page", "statuts.json")
+SERVICES = os.path.join(HERE, "page", "services.json")
+ARGS = sys.argv[1:]
+VERBOSE = "-v" in ARGS
+FAILS = 0
+SCREENS = [("ordinateur", 1280, 900, False), ("téléphone", 390, 844, True)]
+BAD_TEXT = re.compile(r"\bundefined\b|\bNaN\b|\[object Object\]")
+MOJIBAKE = re.compile("Ã[\x80-\xbf]|Â[\x80-\xbf]|â€")      # UTF-8 lu comme du Latin-1 : « ProtÃ©ger »
+
+
+def arg(name):
+    return ARGS[ARGS.index(name) + 1] if name in ARGS and ARGS.index(name) + 1 < len(ARGS) else None
+
+
+def check(name, ok, detail=""):
+    global FAILS
+    if VERBOSE or not ok:
+        print(f"{name:<78} {'OK' if ok else 'ÉCHEC'}{'  ' + detail if detail and not ok else ''}")
+    FAILS += not ok
+
+
+# ---------------------------------------------------------------- WebSocket (RFC 6455, côté client) et DevTools
+
+class WebSocket:
+    def __init__(self, url):
+        u = urllib.parse.urlparse(url)
+        self.sock = socket.create_connection((u.hostname, u.port), timeout=60)
+        key = base64.b64encode(os.urandom(16)).decode()
+        self.sock.sendall((f"GET {u.path} HTTP/1.1\r\nHost: {u.hostname}:{u.port}\r\nUpgrade: websocket\r\n"
+                           f"Connection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n").encode())
+        self.buf = bytearray()
+        while b"\r\n\r\n" not in self.buf:
+            got = self.sock.recv(4096)
+            if not got:
+                raise ConnectionError("WebSocket refusé")
+            self.buf += got
+        head, _, rest = bytes(self.buf).partition(b"\r\n\r\n")
+        if b" 101 " not in head.split(b"\r\n", 1)[0] + b" ":
+            raise ConnectionError("WebSocket refusé : " + head.split(b"\r\n", 1)[0].decode(errors="replace"))
+        self.buf = bytearray(rest)
+
+    def _frame(self, op, data):
+        mask = os.urandom(4)
+        n = len(data)
+        head = bytes([0x80 | op]) + (bytes([0x80 | n]) if n < 126 else
+                                     bytes([0x80 | 126]) + struct.pack(">H", n) if n < 65536 else
+                                     bytes([0x80 | 127]) + struct.pack(">Q", n))
+        body = bytes(b ^ mask[i & 3] for i, b in enumerate(data))
+        self.sock.sendall(head + mask + body)
+
+    def send(self, text):
+        self._frame(1, text.encode())
+
+    def _read(self, n):
+        while len(self.buf) < n:
+            got = self.sock.recv(1 << 20)
+            if not got:
+                raise ConnectionError("WebSocket fermé")
+            self.buf += got
+        out = bytes(self.buf[:n])
+        del self.buf[:n]
+        return out
+
+    def pending(self, timeout):
+        return bool(self.buf) or bool(select.select([self.sock], [], [], timeout)[0])
+
+    def recv(self):
+        msg = b""
+        while True:
+            b0, b1 = self._read(2)
+            n = b1 & 0x7F
+            if n == 126:
+                n = struct.unpack(">H", self._read(2))[0]
+            elif n == 127:
+                n = struct.unpack(">Q", self._read(8))[0]
+            mask = self._read(4) if b1 & 0x80 else None
+            data = self._read(n)
+            if mask:
+                data = bytes(b ^ mask[i & 3] for i, b in enumerate(data))
+            op = b0 & 0x0F
+            if op == 8:
+                raise ConnectionError("WebSocket fermé par le navigateur")
+            if op == 9:
+                self._frame(10, data)
+                continue
+            if op == 10:
+                continue
+            msg += data
+            if b0 & 0x80:
+                return msg.decode("utf-8")
+
+
+class DevTools:
+    def __init__(self, url):
+        self.ws, self.n, self.events = WebSocket(url), 0, []
+
+    def call(self, method, **params):
+        self.n += 1
+        my = self.n
+        self.ws.send(json.dumps({"id": my, "method": method, "params": params}))
+        while True:
+            m = json.loads(self.ws.recv())
+            if m.get("id") == my:
+                if "error" in m:
+                    raise RuntimeError(f"{method} : {m['error'].get('message')}")
+                return m.get("result", {})
+            if "method" in m:
+                self.events.append(m)
+
+    def pump(self, seconds):
+        """Laisse tourner la page (requêtes, minuteries) en recueillant les événements."""
+        end = time.monotonic() + seconds
+        while (left := end - time.monotonic()) > 0:
+            if self.ws.pending(min(left, 0.2)):
+                m = json.loads(self.ws.recv())
+                if "method" in m:
+                    self.events.append(m)
+
+    def js(self, expr):
+        r = self.call("Runtime.evaluate", expression=expr, returnByValue=True, awaitPromise=True)
+        if "exceptionDetails" in r:
+            d = r["exceptionDetails"]
+            raise RuntimeError("JavaScript : " + ((d.get("exception") or {}).get("description") or d.get("text", "")))
+        return r["result"].get("value")
+
+    def errors(self):
+        """Erreurs vues depuis le dernier appel : exceptions, console.error, journal du navigateur."""
+        out = []
+        for e in self.events:
+            p = e.get("params", {})
+            if e["method"] == "Runtime.exceptionThrown":
+                d = p.get("exceptionDetails", {})
+                out.append("exception : " + ((d.get("exception") or {}).get("description") or d.get("text", ""))
+                           .split("\n")[0] + f" (ligne {d.get('lineNumber', 0) + 1})")
+            elif e["method"] == "Runtime.consoleAPICalled" and p.get("type") in ("error", "assert"):
+                out.append("console." + p["type"] + " : " + " ".join(str(a.get("value", a.get("description", "")))
+                                                                      for a in p.get("args", [])))
+            elif e["method"] == "Log.entryAdded" and p.get("entry", {}).get("level") == "error":
+                en = p["entry"]
+                out.append(f"navigateur : {en.get('text', '')} {en.get('url', '')}".strip())
+        self.events = []
+        return out
+
+
+def find_browser():
+    names = [arg("--navigateur")] if arg("--navigateur") else [
+        "chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "chrome", "msedge",
+        r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+        r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+        r"C:\Program Files\Google\Chrome\Application\chrome.exe"]
+    for n in names:
+        p = shutil.which(n) or (n if os.path.isfile(n) else None)
+        if p:
+            return p
+    sys.exit("Aucun navigateur trouvé (chromium, chrome ou edge) : sudo apt install chromium, ou --navigateur CHEMIN")
+
+
+def launch_browser(profile):
+    cmd = [find_browser(), "--headless=new", "--remote-debugging-port=0", f"--user-data-dir={profile}",
+           "--no-first-run", "--no-default-browser-check", "--disable-gpu", "--disable-extensions", "--mute-audio",
+           "--disable-background-networking", "--disable-sync", "--disable-dev-shm-usage", "--window-size=1280,900",
+           "about:blank"]
+    if sys.platform.startswith("linux"):
+        cmd.insert(1, "--no-sandbox")       # conteneur de GitHub Actions : pas d'espace de noms pour le bac à sable
+    proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    port_file = os.path.join(profile, "DevToolsActivePort")
+    for _ in range(300):
+        if os.path.exists(port_file):
+            with open(port_file) as f:
+                first = f.readline().strip()
+            if first.isdigit():
+                port = int(first)
+                try:
+                    with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/list", timeout=5) as r:
+                        pages = [t for t in json.load(r) if t.get("type") == "page"]
+                    if pages:
+                        return proc, pages[0]["webSocketDebuggerUrl"]
+                except OSError:
+                    pass
+        if proc.poll() is not None:
+            sys.exit("Le navigateur s'est arrêté au démarrage")
+        time.sleep(0.1)
+    proc.kill()
+    sys.exit("Le navigateur ne répond pas (DevTools)")
+
+
+# ---------------------------------------------------------------- plugins en marche dans la fausse arborescence
+
+def catalog_ids():
+    d = os.path.join(ROOT, "plugins")
+    return sorted(n for n in os.listdir(d) if os.path.isfile(os.path.join(d, n, "plugin.json")))
+
+
+DSP_KEYS = ("EQ_ON", "GEQ_ON", "FLT_ON", "FX_ON", "DLY_ON", "SIR_ON")   # traitements des plugins activés
+
+
+def install_plugins(T):
+    """Tous les plugins fournis, installés comme par la page (dossier recopié), et leurs traitements en service dans
+    le réglage de l'égaliseur, comme la page l'écrit quand on les active."""
+    for pid in catalog_ids():
+        shutil.copytree(os.path.join(ROOT, "plugins", pid), os.path.join(T, "opt/audiopitx-plugins", pid),
+                        ignore=shutil.ignore_patterns("__pycache__"))
+    enable_dsp(os.path.join(T, "etc/default/audiopitx-eq"))
+
+
+def enable_dsp(path):
+    with open(path, encoding="utf-8") as f:
+        lines = [l for l in f.read().splitlines() if l.split("=", 1)[0] not in DSP_KEYS]
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(lines + [f"{k}=1" for k in DSP_KEYS]) + "\n")
+
+
+def systemctl_stub(T):
+    """systemctl show : tous les services en marche (cartes des plugins « en marche ») ; le reste noté seulement."""
+    p = os.path.join(T, "bin", "systemctl")
+    os.unlink(p)
+    with open(p, "w") as f:
+        f.write('#!/bin/sh\nprintf \'%s\\n\' "systemctl $*" >> "$(dirname "$0")/../calls.log"\n'
+                '[ "$1" = show ] || exit 0\nshift\nfirst=1\nfor u in "$@"; do\n  case $u in -*) continue ;; esac\n'
+                '  [ $first = 1 ] || echo\n  first=0\n'
+                '  printf \'Id=%s\\nLoadState=loaded\\nActiveState=active\\nSubState=running\\nUnitFileState=enabled\\n'
+                'NRestarts=0\\nMainPID=4242\\nResult=success\\n\' "$u"\ndone\n')
+    os.chmod(p, 0o755)
+
+
+def fixture_env(fix):
+    """Chemins des états publiés dans le dossier fix, donnés à la page par l'environnement."""
+    return {"AUDIOPITX_PLUGIN_RUN": os.path.join(fix, "plugins"), "AUDIOPITX_LEVEL": os.path.join(fix, "level"),
+            "AUDIOPITX_VBAN_STATUS": os.path.join(fix, "vban.json"), "AUDIOPITX_DLNA_STATUS": os.path.join(fix, "dlna.json"),
+            "AUDIOPITX_SNAPCAST_STATUS": os.path.join(fix, "snapcast.json"),
+            "AUDIOPITX_SENDSPIN_STATUS": os.path.join(fix, "sendspin.json"),
+            "AUDIOPITX_UPDATE_LIB": os.path.join(fix, "update"), "AUDIOPITX_UPDATE_JOB": os.path.join(fix, "update-job.json")}
+
+
+def update_fixture(env):
+    """Mise à jour proposée (version suivante : page plus récente, un plugin de plus) et dernière installation
+    terminée, comme les écrit web/audiopitx_update.py (update.json, travail en cours)."""
+    with open(os.path.join(ROOT, "release.json"), encoding="utf-8") as f:
+        loc = json.load(f)
+    rem = json.loads(json.dumps(loc))
+    major, minor, patch = (rem["release"].split(".") + ["0", "0"])[:3]
+    rem["release"] = nxt = f"{major}.{minor}.{int(patch) + 1}"
+    p = rem["components"]["page"].split(".")
+    rem["components"]["page"] = ".".join(p[:-1] + [str(int(p[-1]) + 1)])
+    rem["components"]["plugin:essai"] = "1.0.0"
+    rem.setdefault("names", {})["plugin:essai"] = "Plugin d'essai"
+    dl = f"https://github.com/AlexandreLuce/AudioPiTx/releases/download/v{nxt}/AudioPiTx-{nxt}.tar.gz"
+    state = {"checked": time.time(), "remote": rem,
+             "latest": {"tag": f"v{nxt}", "name": f"AudioPiTx {nxt}", "url": "https://github.com/AlexandreLuce/AudioPiTx/releases",
+                        "published": "2026-12-24T12:00:00Z", "prerelease": False, "release": nxt,
+                        "body": "Notes de version : corrections et un plugin de plus.", "archive": dl, "signature": dl + ".sig"}}
+    os.makedirs(env["AUDIOPITX_UPDATE_LIB"], exist_ok=True)
+    with open(os.path.join(env["AUDIOPITX_UPDATE_LIB"], "update.json"), "w", encoding="utf-8") as f:
+        json.dump(state, f, ensure_ascii=False)
+    with open(env["AUDIOPITX_UPDATE_JOB"], "w", encoding="utf-8") as f:
+        json.dump({"state": "ok", "action": "check", "step": "Vérification faite", "started": time.time() - 3,
+                   "finished": time.time(), "error": None, "log": "Vérification de GitHub\nVérification faite\n"}, f)
+
+
+class Statuses(threading.Thread):
+    """Publie chaque seconde, comme les vrais services, les états de tools/page : celui de chaque plugin (status.json
+    du SDK, tools/page/statuts.json), le relevé du moteur audio et l'état des flux VBAN, DLNA, Snapcast et Sendspin
+    (tools/page/services.json). Jamais périmés (la page les juge morts au bout de 2,5 à 30 s)."""
+
+    def __init__(self, fix):
+        super().__init__(daemon=True)
+        with open(STATUTS, encoding="utf-8") as f:
+            self.st = json.load(f)
+        with open(SERVICES, encoding="utf-8") as f:
+            self.svc = json.load(f)
+        self.env, self.stop = fixture_env(fix), threading.Event()
+        os.makedirs(self.env["AUDIOPITX_PLUGIN_RUN"], exist_ok=True)
+        update_fixture(self.env)
+        self.write()
+
+    @staticmethod
+    def put(path, obj):
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(obj, f, ensure_ascii=False)
+        try:
+            os.replace(tmp, path)
+        except PermissionError:                 # Windows : fichier ouvert par la page à cet instant
+            pass
+
+    def write(self):
+        now = time.time()
+        for pid, st in self.st.items():
+            d = os.path.join(self.env["AUDIOPITX_PLUGIN_RUN"], f"audiopitx-plugin-{pid}")
+            os.makedirs(d, exist_ok=True)
+            self.put(os.path.join(d, "status.json"), dict(st, t=now))
+        # « t » en tête, comme le moteur : la page lit alors le relevé sans le décoder
+        self.put(self.env["AUDIOPITX_LEVEL"], dict({"t": now}, **{k: v for k, v in self.svc["level"].items() if k != "t"}))
+        for k in ("vban", "dlna", "snapcast", "sendspin"):
+            self.put(self.env[f"AUDIOPITX_{k.upper()}_STATUS"], dict(self.svc[k], t=now))
+
+    def run(self):
+        while not self.stop.wait(1):
+            self.write()
+
+
+# ---------------------------------------------------------------- essais
+
+CON_CHECK = """(() => {
+  const shown = id => { const c = document.getElementById(id); return !!c && c.offsetParent !== null; };
+  return { ids: CON_IDS, shown: CON_IDS.filter(shown), fold: CON_IDS.filter(id => shown(id) && CON_FOLD.includes(id)) };
+})()"""
+
+
+def tab_info(dt, t):
+    return dt.js(f"""(() => {{
+      const s = document.getElementById("t-{t}");
+      return {{ shown: !!s && s.offsetParent !== null, text: s ? s.innerText : "",
+                folded: s ? s.querySelectorAll(".zone.folded").length : -1 }};
+    }})()""")
+
+
+def bad_words(text):
+    out = []
+    for line in text.split("\n"):
+        if BAD_TEXT.search(line):
+            out.append(line.strip()[:100])
+    return out
+
+
+def run_screen(dt, url, label, w, h, mobile, installed, shots):
+    dt.call("Emulation.setDeviceMetricsOverride", width=w, height=h, deviceScaleFactor=1, mobile=mobile)
+    dt.call("Emulation.setTouchEmulationEnabled", enabled=mobile)
+    dt.call("Page.navigate", url=url)
+    for _ in range(100):
+        dt.pump(0.1)
+        if dt.js("document.readyState === 'complete' && typeof showTab === 'function'"):
+            break
+    dt.pump(2.5)                                        # premières réponses de l'API, vumètres
+    err = dt.errors()
+    check(f"{label} : page chargée sans erreur", not err, "; ".join(err)[:600])
+    # fausse arborescence sans mot de passe choisi : la page le propose d'abord, « Plus tard » la laisse utilisable
+    check(f"{label} : mot de passe proposé (aucun choix fait)", dt.js("document.getElementById('pwDlg').open"))
+    dt.js("document.getElementById('pwLater').click()")
+    dt.pump(0.3)
+    check(f"{label} : « Plus tard » ferme la fenêtre du mot de passe", not dt.js("document.querySelector('dialog[open]')"))
+    txt = dt.js("document.body.innerText") or ""
+    bad = MOJIBAKE.findall(txt)
+    check(f"{label} : textes en UTF-8 (pas de « Ã© »)", not bad, " ".join(sorted(set(bad)))[:100])
+    tabs = dt.js("[...document.querySelectorAll('.tabs button')].map(b => b.dataset.t)") or []
+    check(f"{label} : onglets", len(tabs) >= 5, str(tabs))
+    for t in tabs:
+        dt.js(f"document.querySelector('.tabs button[data-t=\"{t}\"]').click()")
+        dt.pump(1.5)
+        # cartes repliées : dépliées une à une (clic sur leur en-tête, comme à la main)
+        dt.js(f"document.querySelectorAll('#t-{t} .zone.folded > .zhead').forEach(h => h.click())")
+        dt.pump(1.5)
+        info = tab_info(dt, t)
+        check(f"{label} : onglet {t} : aucune fenêtre ouverte par-dessus", not dt.js("document.querySelector('dialog[open]')"))
+        check(f"{label} : onglet {t} affiché et rempli", info["shown"] and len(info["text"]) > 80,
+              f"affiché={info['shown']} texte={len(info['text'])} car.")
+        check(f"{label} : onglet {t} : toutes les cartes dépliées", info["folded"] == 0, f"{info['folded']} repliée(s)")
+        bad = bad_words(info["text"])
+        check(f"{label} : onglet {t} : ni undefined, ni NaN, ni [object Object]", not bad, " | ".join(bad[:5]))
+        if t == "console":
+            c = dt.js(CON_CHECK)
+            missing = [i for i in c["ids"] if i not in c["shown"]]
+            check(f"{label} : console : toutes les cartes de traitement affichées", not missing, ", ".join(missing))
+            for cid in c["fold"]:                       # repliée puis dépliée par un clic sur son titre
+                folded = dt.js(f"""(() => {{ const c = document.getElementById("{cid}");
+                    c.querySelector("h2.ctog .cfold").click(); return c.classList.contains("folded"); }})()""")
+                dt.pump(0.3)
+                back = dt.js(f"""(() => {{ const c = document.getElementById("{cid}");
+                    c.querySelector("h2.ctog .cfold").click(); return c.classList.contains("folded"); }})()""")
+                check(f"{label} : console : carte {cid} repliable", folded and not back, f"repliée={folded} après={back}")
+        if t == "plugins":
+            n = dt.js("document.querySelectorAll('#plList > .zone').length")
+            check(f"{label} : plugins : une carte par plugin installé", n == installed, f"{n} carte(s) / {installed}")
+            cat = dt.js("document.getElementById('plCat').innerText.length")
+            check(f"{label} : plugins : catalogue des plugins fournis affiché", cat > 50, f"{cat} car.")
+        err = dt.errors()
+        check(f"{label} : onglet {t} : aucune erreur JavaScript", not err, "; ".join(err)[:600])
+        if shots:
+            dt.call("Emulation.setDeviceMetricsOverride", width=w, deviceScaleFactor=1, mobile=mobile,
+                    height=min(int(dt.js("document.documentElement.scrollHeight")), 12000))
+            png = dt.call("Page.captureScreenshot", format="png")["data"]
+            with open(os.path.join(shots, f"{label}-{t}.png"), "wb") as f:
+                f.write(base64.b64decode(png))
+            dt.call("Emulation.setDeviceMetricsOverride", width=w, height=h, deviceScaleFactor=1, mobile=mobile)
+
+
+def run_browser(url, installed):
+    shots = arg("--captures")
+    if shots:
+        os.makedirs(shots, exist_ok=True)
+    profile = tempfile.mkdtemp(prefix="audiopitx-navigateur-")
+    proc, ws = launch_browser(profile)
+    try:
+        dt = DevTools(ws)
+        for dom in ("Runtime", "Log", "Page"):
+            dt.call(dom + ".enable")
+        dt.errors()
+        for label, w, h, mobile in SCREENS:
+            # chaque essai part d'un navigateur sans réglages retenus (cartes repliées, ordre de la console)
+            dt.call("Page.navigate", url=url)
+            dt.pump(0.5)
+            dt.js("localStorage.clear(); sessionStorage.clear()")
+            run_screen(dt, url, label, w, h, mobile, installed, shots)
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(10)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+        shutil.rmtree(profile, ignore_errors=True)
+
+
+def main():
+    url = arg("--url")
+    if url:
+        fix, eq = arg("--etats"), arg("--eq")
+        if eq:
+            enable_dsp(eq)
+        pub = Statuses(fix) if fix else None
+        if pub:
+            pub.start()
+        run_browser(url, installed=len(catalog_ids()))
+    else:
+        if not sys.platform.startswith("linux"):
+            sys.exit("Sans --url : Linux seulement (GitHub Actions, un Pi ou un PC Linux)")
+        if os.geteuid() == 0:
+            sys.exit("À lancer sans droits root : la page ne doit rien pouvoir changer au système")
+        sys.path.insert(0, HERE)
+        import test_api
+        T = test_api.make_tree()
+        install_plugins(T)
+        systemctl_stub(T)
+        pub = Statuses(os.path.join(T, "etats"))
+        pub.start()
+        p = test_api.Page(T, extra_env=fixture_env(os.path.join(T, "etats")))
+        try:
+            run_browser(f"http://127.0.0.1:{p.port}/", installed=len(catalog_ids()))
+            check("La page tourne toujours après l'essai dans le navigateur", p.alive())
+        finally:
+            p.stop()
+        out = p.output()
+        check("Aucune erreur Python dans le journal de la page", "Traceback" not in out, out[-1500:])
+        shutil.rmtree(T, ignore_errors=True)
+    print("Page dans le navigateur :", "tout est bon" if not FAILS else f"{FAILS} échec(s)")
+    sys.exit(1 if FAILS else 0)
+
+
+if __name__ == "__main__":
+    main()
