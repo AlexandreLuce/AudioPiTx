@@ -1,6 +1,7 @@
 # AudioPiTx : émetteur audio réseau VBAN, Sendspin, DLNA et Snapcast (Raspberry Pi + ADC I2S)
 
 [![Release](https://img.shields.io/github/v/release/AlexandreLuce/AudioPiTx?label=version)](https://github.com/AlexandreLuce/AudioPiTx/releases/latest)
+[![Contrôles](https://github.com/AlexandreLuce/AudioPiTx/actions/workflows/controles.yml/badge.svg?branch=main)](https://github.com/AlexandreLuce/AudioPiTx/actions/workflows/controles.yml)
 [![Licence MIT](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
 [![Documentation](https://img.shields.io/badge/documentation-wiki-2dd4bf)](https://github.com/AlexandreLuce/AudioPiTx/wiki)
 ![Raspberry Pi 2 à 5](https://img.shields.io/badge/Raspberry%20Pi-2%20%C2%B7%203%20%C2%B7%204%20%C2%B7%205-c51a4a?logo=raspberrypi&logoColor=white)
