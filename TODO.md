@@ -24,12 +24,12 @@ fonction.
 - [ ] **14. Second ADC en parallèle pour un deuxième flux** (expérimental, ne bloque pas la 1.0)
 - [x] **15. Outil de collecte de statistiques anonymes**
 - [x] **16. Vérification automatique des mises à jour**
-- [ ] **23. Plugin délai analogique** (ajouté le 2026-12-23 ; fait, essayé sur le Pi 3, à publier ; reste la charge sur le Pi 2)
+- [ ] **23. Plugin délai analogique** (ajouté le 2026-12-23 ; fait, essayé sur le Pi 3, charge mesurée sur le Pi 2, à publier)
 - [ ] **24. Chaîne audio de « Flux & réglages » : détails des traitements sur plusieurs lignes** (ajouté le 2026-12-24 ; fait, à publier)
 - [ ] **25. Remise à zéro, par défaut, à plat : un même bouton (icône) sur toutes les cartes des plugins** (2026-12-24 ; fait, à publier)
 - [ ] **26. Interrupteur Wi-Fi marche / arrêt sur sa carte de l'onglet Système** (2026-12-24 ; fait, à publier)
-- [ ] **27. Plugin sirène dub** (2026-12-24 ; fait, à publier ; reste la charge sur le Pi 2)
-- [ ] **28. Filtre résonant double, avec un kill par filtre** (2026-12-24 ; fait, à publier ; reste la charge sur le Pi 2)
+- [ ] **27. Plugin sirène dub** (2026-12-24 ; fait, charge mesurée sur le Pi 2, à publier)
+- [ ] **28. Filtre résonant double, avec un kill par filtre** (2026-12-24 ; fait, charge mesurée sur le Pi 2, à publier)
 - [ ] **29. Interfaces épurées pour le direct** (2026-12-24, règle pour toutes les cartes ; appliquée, à publier)
 
 Passage en production (1.0), évalué le 2026-12-23 :
@@ -129,9 +129,13 @@ de la puce :
 Outils corrigés au passage : `capture_flux.py --seuil` (et seuil relevé seul après 900 s), WAV « extensible » de
 `flac -d` lu par `analyser.py`, `recaler.py`, `regler_niveau.py --wav` (`wavio.py`).
 
+Second bilan le même jour, autre bloc d'alimentation du Pi 2 : bruit −72 dBFS RMS (−89 dB A), raies de 375 et
+187 Hz en baisse, 23,4 et 93 Hz inchangées : la boucle de masse reste. Gain +0,36 dB (la pleine échelle de la carte
+suit son 5 V) : le 0 dBFS du CD arrive à −0,4 dBFS.
+
 Reste (gestes de l'utilisateur, un à la fois, mesure après chacun) :
-- boucle de masse : Pi et lecteur sur la même multiprise ; sinon fil de masse court entre l'entrée RCA et une broche
-  GND du Pi ; sinon isolateur de masse ;
+- boucle de masse : fil de masse court entre l'entrée RCA et une broche GND du Pi ; Pi et lecteur sur la même
+  multiprise ; sinon isolateur de masse ;
 - condensateurs de liaison de la carte : film 2,2 à 4,7 µF (photo de la carte pour les repérer) ;
 - niveau : 30 à 33 kΩ au lieu de 22 kΩ pour la marge habituelle (0 dBFS du CD → −2,5 dBFS) ; aujourd'hui −0,75 dBFS ;
 - puis refaire le bilan (même méthode).
@@ -721,7 +725,10 @@ Fait ensuite (2026-12-24) :
   tonalité, coupe-bas, saturation et modulation dans « Couleur des répétitions ») ;
 - page du wiki « Délai analogique ».
 
-Reste : charge mesurée sur le Pi 2 quand il sera rallumé.
+Charge sur le Pi 2 (2026-12-24, 96 kHz, musique, moteur en service) : transparent 10,2 % d'un cœur, délai bande
+23,6 %, BBD 24,4 % (moteur 2.7.0). Moteur 2.7.1 : boucle du délai en simple précision, lecture des quatre
+échantillons à la suite, rampes pas à pas : calcul seul 13,2 → 10,5 % (bande), 13,9 → 11,0 % (BBD) sur le Pi 2,
+5,7 / 6,1 % sur le Pi 3.
 
 Critère : délai réglé pendant la lecture sans clic ni saut, bypass au bit près, charge mesurée sur Pi 2 et Pi 3.
 
@@ -783,9 +790,8 @@ renouvellement) ou maintenu (10 min au plus) ; `GET/POST /api/siren` ; prérégl
 Tests du moteur OK (muette au bit près, crête, hauteur, extinction, glissé, modulation, borne). Essais sur le Pi 3 par
 le flux d'écoute (aucun lecteur actif) : son 0,1 s après l'appui, relâchée seule page fermée ; pad de l'appli tenu 4 s
 (renouvellements vus sur le Pi), Maintenir, arrêt depuis ailleurs suivi par l'appli ; action du plugin. Charge
-+1,9 % d'un cœur du Pi 3 quand elle sonne.
-
-Reste : charge sur le Pi 2.
++1,9 % d'un cœur du Pi 3 quand elle sonne. Pi 2 (2026-12-24, moteur 2.7.2) : +4,7 % quand elle sonne, +0,6 %
+plugin en marche et sirène muette.
 
 ## 28. Filtre résonant double, avec un kill par filtre
 
@@ -802,9 +808,8 @@ série, kill = filtre complémentaire (passe-bas ↔ passe-haut Butterworth, pas
 glissés ; préréglages des deux filtres (Sourdine, Téléphone, Fenêtre DJ), anciens préréglages repris pour le filtre 1.
 Tests du moteur OK (kills sans clic, kill en bypass au bit près, série, bornes). En vrai sur le Pi 3 (sinus 1 kHz) :
 passe-bas 250 Hz −24,1 dB, avec kill 0,0 dB ; passe-bande avec kill −84,5 dB. Charge Pi 3 : +2,4 % les deux en 24 dB ;
-pendant un kill tenu, seul le complément est calculé (+0,7 %).
-
-Reste : charge sur le Pi 2.
+pendant un kill tenu, seul le complément est calculé (+0,7 %). Pi 2 (2026-12-24, musique) : 17,0 % d'un cœur les deux
+en 24 dB, 16,9 % les deux kills tenus, contre 10,2 % transparent.
 
 ## 29. Interfaces épurées pour le direct
 
