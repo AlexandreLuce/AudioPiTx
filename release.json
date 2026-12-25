@@ -1,9 +1,9 @@
 {
  "format": 1,
- "release": "0.9.6",
+ "release": "0.9.7",
  "repo": "AlexandreLuce/AudioPiTx",
  "components": {
-  "page": "2.34.0",
+  "page": "2.34.1",
   "engine": "2.8.0",
   "vban": "1.0",
   "sendspin": "1.2.0",

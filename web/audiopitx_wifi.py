@@ -392,12 +392,54 @@ def status():
     return info
 
 
+def parse_iw(txt, own=""):
+    """Réseaux d'une sortie « iw scan » (le plus fort par nom), sans les réseaux masqués ni le point d'accès du Pi."""
+    best = {}
+    for bss in re.split(r"(?m)^BSS (?=[0-9a-f]{2}:)", txt)[1:]:
+        m = re.search(r"(?m)^\tSSID: (.*)$", bss)
+        if not m:
+            continue
+        # octets hors ASCII et espaces de bord écrits \xNN par iw
+        raw = re.sub(rb"\\x([0-9a-fA-F]{2})", lambda x: bytes([int(x.group(1), 16)]), m.group(1).encode())
+        ssid = raw.decode("utf-8", "replace")
+        if not ssid.strip("\0") or ssid == own:
+            continue
+        m = re.search(r"(?m)^\tsignal: (-?[\d.]+) dBm", bss)
+        dbm = min(-40.0, max(-100.0, float(m.group(1)))) if m else -100.0
+        sig = round(100 - 70 * (-40 - dbm) / 60)              # même échelle que NetworkManager
+        sec = []
+        if re.search(r"(?m)^\tWPA:", bss):
+            sec.append("WPA1")
+        if re.search(r"(?m)^\tRSN:", bss):
+            suites = " ".join(re.findall(r"Authentication suites: (.*)", bss))
+            if "PSK" in suites or "SAE" not in suites:
+                sec.append("WPA2")
+            if "SAE" in suites:
+                sec.append("WPA3")
+        if not sec and re.search(r"(?m)^\tcapability:.*\bPrivacy\b", bss):
+            sec.append("WEP")
+        m = re.search(r"DS Parameter set: channel (\d+)", bss) or re.search(r"\* primary channel: (\d+)", bss)
+        if ssid not in best or sig > best[ssid]["signal"]:
+            best[ssid] = {"ssid": ssid, "signal": sig, "security": " ".join(sec), "channel": m.group(1) if m else ""}
+    return sorted(best.values(), key=lambda n: -n["signal"])
+
+
+def scan_iw(dev):
+    """Recherche pendant que le point d'accès est ouvert : il reste ouvert (moins d'une seconde d'écoute ailleurs)."""
+    for i in range(3):
+        rc, out, err = run("iw", "dev", dev, "scan", "ap-force", timeout=20)
+        if rc == 0:
+            return parse_iw(out, read_conf()["WIFI_AP_SSID"])
+        time.sleep(1)                                          # carte occupée (-16) : nouvel essai
+    raise RuntimeError("recherche impossible : " + (err or "erreur iw"))
+
+
 def scan():
     dev = wifi_device()
     if not dev:
         raise ValueError("pas d'interface Wi-Fi")
-    if ap_active():
-        raise ValueError("recherche impossible pendant que le point d'accès est ouvert")
+    if ap_active():                                            # nmcli ne montre alors que le point d'accès lui-même
+        return scan_iw(dev)
     rc, out, err = nmcli("-t", "-f", "SSID,SIGNAL,SECURITY,CHAN", "device", "wifi", "list", "ifname", dev,
                          "--rescan", "yes", timeout=30)
     if rc:
@@ -455,25 +497,32 @@ def save_network(ssid, psk="", hidden=False, connect=False):
     if rc:
         raise RuntimeError(err or "enregistrement refusé par NetworkManager")
     if connect:
+        if not cur:                                           # par l'UUID : deux noms proches donnent le même nom de profil
+            new = _find(ssid)
+            name = new["uuid"] if new else name
         _job(state="running", ssid=ssid, msg=f"Connexion à « {ssid} »…")
         threading.Thread(target=_connect, args=(name, ssid, dev), daemon=True).start()
     return {"ok": True}
 
 
 def _connect(name, ssid, dev):
-    """Connexion demandée depuis la page ; en cas d'échec, retour au réseau précédent."""
+    """Connexion demandée depuis la page ; en cas d'échec, retour au réseau précédent ou au point d'accès."""
+    was_ap = ap_active()
     prev = [n["uuid"] for n in known_networks() if n["active"]]
     request("hold")                                            # le service ne touche à rien pendant ce temps
     rc, _, err = nmcli("--wait", str(JOIN_WAIT_S), "connection", "up", name, "ifname", dev, timeout=JOIN_WAIT_S + 15)
     if rc == 0:
         _job(state="ok", ssid=ssid, msg=f"Connecté à « {ssid} »")
     else:
-        msg = "mot de passe refusé" if "secrets" in err.lower() or "802-1x" in err.lower() else (err or "échec")
+        low = err.lower()
+        msg = ("mot de passe refusé" if "secrets" in low or "802-1x" in low
+               else "réseau introuvable (éteint, hors de portée ou masqué)" if "could not be found" in low
+               else err.split("\n")[0].removeprefix("Error: ") or "échec")
         for u in prev:
             if nmcli("--wait", str(JOIN_WAIT_S), "connection", "up", u, timeout=JOIN_WAIT_S + 15)[0] == 0:
                 break
         _job(state="error", ssid=ssid, msg=f"Connexion à « {ssid} » impossible : {msg}")
-    request("release")
+    request("release_ap" if rc and was_ap else "release")
 
 
 def connect(uuid):
@@ -517,7 +566,7 @@ def set_country(code):
 
 
 def request(cmd):
-    """Demande au service de surveillance : ap_up, ap_down, retry, hold, release, reload, radio."""
+    """Demande au service de surveillance : ap_up, ap_down, retry, hold, release, release_ap (échec : rouvrir), reload, radio."""
     write_atomic(CMD, cmd + "\n")
 
 
@@ -573,6 +622,11 @@ class Watchdog:
         time.sleep(3)
         nmcli("device", "wifi", "rescan", "ifname", dev, timeout=15)
         time.sleep(5)
+        typ, st, con = device_states().get(dev, ("wifi", "", ""))
+        if st == "connected" and con != AP_CON:               # NetworkManager l'a déjà rejoint : ne pas le relancer
+            log(f"Connecté à « {next((n['ssid'] for n in nets if n['name'] == con), con)} »")
+            self.offline_since = None
+            return
         rc, out, _ = nmcli("-t", "-f", "SSID", "device", "wifi", "list", "ifname", dev, "--rescan", "no", timeout=15)
         seen = {terse(l)[0] for l in out.splitlines()}
         for n in nets:
@@ -595,7 +649,7 @@ class Watchdog:
             pass
         if cmd == "hold":
             self.hold = True
-        elif cmd == "release":
+        elif cmd in ("release", "release_ap"):
             self.hold = False
             self.offline_since = None if online() else time.monotonic()
         states = device_states()
@@ -605,6 +659,8 @@ class Watchdog:
             self.ap_since, self.ap_reason, self.last_retry = time.monotonic(), "manuel", time.monotonic()
         if cmd == "ap_up" and not self.ap_since:
             self.ap_up(dev, "manuel")
+        elif cmd == "release_ap" and not self.ap_since:    # connexion ratée : point d'accès rouvert sans attendre
+            self.ap_up(dev, "manuel" if online(states) else "secours")
         elif cmd == "ap_down" and self.ap_since:
             self.ap_down("demandé depuis la page")
             self.offline_since = None if online() else time.monotonic()   # le délai repart de zéro

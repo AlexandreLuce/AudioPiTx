@@ -3803,7 +3803,6 @@ function wfRender(w) {
   }
   $("#apUp").hidden = w.ap_active;
   $("#apDown").hidden = $("#apRetry").hidden = !w.ap_active;
-  $("#wfScanBtn").disabled = w.ap_active;
   const sel = $("#wfCountry");
   if (!sel.options.length) sel.innerHTML = '<option value="">—</option>' + Object.entries(w.countries).sort((a, b) => a[1].localeCompare(b[1], "fr")).map(([c, n]) => `<option value="${c}">${esc(n)} (${c})</option>`).join("");
   if (document.activeElement !== sel) sel.value = w.country || "";
@@ -3851,7 +3850,7 @@ $("#wfScanBtn").onclick = async () => {
         <div class="rinfo"><b>${esc(n.ssid)}</b><small>${esc(n.security || "ouvert")} · canal ${esc(n.channel)}${known.has(n.ssid) ? " · déjà enregistré" : ""}</small></div>
         <span class="sig">${sigTxt(n.signal)}</span></button>`).join("") : '<p class="hint">Aucun réseau trouvé.</p>';
   } catch (e) { toast("Recherche impossible", e.message, "err"); }
-  b.textContent = "Rechercher les réseaux"; b.disabled = !!WF?.ap_active;
+  b.textContent = "Rechercher les réseaux"; b.disabled = false;
 };
 $("#wfScan").onclick = e => {
   const p = e.target.closest("[data-wfpick]"); if (!p) return;

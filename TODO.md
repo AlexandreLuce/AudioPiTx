@@ -4,7 +4,7 @@ Cette liste est le fil conducteur du projet. Les chantiers sont dans l'ordre pr�
 chantier est publié dans une version.
 
 Objectif : la **version 1.0**, prête pour la production, quand cette liste sera terminée et que le projet aura été
-essayé par d'autres sur diverses configurations. D'ici là, les versions sont numérotées 0.9.x (0.9.6 publiée).
+essayé par d'autres sur diverses configurations. D'ici là, les versions sont numérotées 0.9.x (0.9.7 publiée).
 Les chantiers 17 à 22 rassemblent ce qu'il manque pour passer en production ; ils ne demandent pas de nouvelle
 fonction.
 
@@ -45,6 +45,11 @@ Hors chantiers :
 - [x] **Gain général déplacé dans la carte Niveaux** (2026-12-24, demande de l'utilisateur ; publié en 0.9.6) : gain de sortie appliqué en
   fin de chaîne, avec ou sans égaliseur (moteur 2.8.0, page 2.34.0, Égaliseur paramétrique 1.2.0, MIDI 1.6.2, appli :
   carte « Gains »).
+- [x] **Recherche Wi-Fi depuis le point d'accès de secours** (2026-12-25, bug signalé par l'utilisateur ; publié en
+  0.9.7) : après un changement de box et sans câble, le point d'accès était le seul moyen d'atteindre le Pi, et la
+  recherche y était interdite. Elle passe maintenant par `iw`, point d'accès ouvert ; après une connexion ratée, le
+  point d'accès rouvre tout de suite ; deux réseaux aux noms proches ne sont plus confondus. Essais sans matériel :
+  `tools/test_wifi.py`. Reste à essayer : la recherche avec un téléphone connecté au point d'accès.
 
 ---
 
