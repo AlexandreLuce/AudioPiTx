@@ -887,6 +887,6 @@ Critère : une page cassée, un lien mort ou un champ de l'API renommé est vu a
   un plugin pouvait deviner le mot de passe sans limite d'essais ; fichiers secrets lisibles un instant à leur
   écriture ; plugin accepté en `http://` depuis internet ; redirections DLNA vers une autre machine ;
 - **Émetteur Bluetooth** : plusieurs appareils mémorisés, choisis dans le réglage « Appareil » ; appairage provisoire
-  signalé et remplacé par un vrai (l'appairage durable d'une enceinte B&W Zeppelin reste à confirmer) ;
+  signalé et remplacé par un vrai (vérifié avec une enceinte B&W Zeppelin : reconnectée sans nouvel appairage) ;
 - nouveaux contrôles, dans `tools/verifier.sh` et sur GitHub : `test_securite`, `test_services`, `test_fuzz`,
   `test_donnees`, `test_html`, `test_robustesse`, étape `strict`.
