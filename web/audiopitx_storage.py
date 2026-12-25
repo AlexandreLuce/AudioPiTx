@@ -53,7 +53,10 @@ def gid():
         return grp.getgrnam(GROUP).gr_gid
     except KeyError:
         run("groupadd", "--system", GROUP)
+    try:
         return grp.getgrnam(GROUP).gr_gid
+    except KeyError:
+        raise RuntimeError(f"groupe {GROUP} absent et impossible à créer : relancer sudo ./install.sh") from None
 
 
 def prepare_dirs(g):
@@ -326,9 +329,10 @@ def remount():
         cur = dict(ST)
     if cur.get("state") not in ("ejected", "error"):
         raise ValueError("rien à monter")
+    g = gid()                               # avant de changer l'état : un échec le laisse tel quel
     _SET_ASIDE.discard(cur.get("key"))
     publish(state="none")
-    scan(gid())
+    scan(g)
     if info().get("state") != "mounted":
         raise ValueError(info().get("msg") or "montage impossible")
 

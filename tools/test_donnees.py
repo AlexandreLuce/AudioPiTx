@@ -185,6 +185,15 @@ def test_usb():
     st.eject()
     s = scans()
     check("clé USB : éjectée une fois libérée, pas remontée tant qu'elle reste branchée", s["state"] == "ejected" and not sim.mounted, s)
+    group, st.GROUP = st.GROUP, "audiopitx-groupe-absent"        # système neuf, groupe impossible à créer
+    try:
+        st.remount()
+        msg = ""
+    except RuntimeError as e:
+        msg = str(e)
+    check("clé USB : groupe des plugins absent, refus expliqué et état gardé", "install.sh" in msg and st.info()["state"] == "ejected",
+          (msg, st.info()))
+    st.GROUP, st.gid = group, lambda: 0
     st._SEEN.clear()                                            # bouton « Monter de nouveau »
     try:
         st.remount()
