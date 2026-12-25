@@ -39,6 +39,7 @@ Passage en production (1.0), évalué le 2026-12-23 :
 - [ ] **21. Essais par d'autres utilisateurs**
 - [ ] **22. Publication de la 1.0**
 - [x] **30. Non-régression, suite : la page dans un navigateur, liens du wiki, contrat de l'API avec l'appli** (2026-12-24 ; fait, publié en 0.9.6)
+- [x] **31. Relecture complète et audit de sécurité** (2026-12-25 ; fait, publié dans la 0.9.8 rafraîchie)
 
 Hors chantiers :
 - [x] **Appli Companion en 0.9.6** : build 19 signé, release v0.9.6 du dépôt Companion (2026-12-24).
@@ -879,11 +880,13 @@ Critère : une page cassée, un lien mort ou un champ de l'API renommé est vu a
 
 ## 31. Relecture complète et audit de sécurité
 
-**Fait le 2026-12-25** (page 2.34.3, SDK 1.4.2 ; à publier dans la prochaine release) :
+**Fait le 2026-12-25** (page 2.35.0, SDK 1.5.0, plugin Bluetooth 0.3.2 ; publié dans la 0.9.8 rafraîchie) :
 - relecture de tout le code : réglages et états abîmés, demandes simultanées, serveurs des flux et des plugins bornés ;
 - **sécurité** : un environnement Python livré dans l'archive d'un plugin était exécuté en root ; un paquet Debian
   écrit « nom- » était désinstallé ; un lien sur une clé USB ext4 faisait changer les droits d'un dossier du système ;
   un plugin pouvait deviner le mot de passe sans limite d'essais ; fichiers secrets lisibles un instant à leur
   écriture ; plugin accepté en `http://` depuis internet ; redirections DLNA vers une autre machine ;
+- **Émetteur Bluetooth** : plusieurs appareils mémorisés, choisis dans le réglage « Appareil » ; appairage provisoire
+  signalé et remplacé par un vrai (l'appairage durable d'une enceinte B&W Zeppelin reste à confirmer) ;
 - nouveaux contrôles, dans `tools/verifier.sh` et sur GitHub : `test_securite`, `test_services`, `test_fuzz`,
   `test_donnees`, `test_html`, `test_robustesse`, étape `strict`.
