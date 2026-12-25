@@ -117,7 +117,7 @@ def unv(props):
     return {k: (v.get("data") if isinstance(v, dict) else v) for k, v in props.items()}
 
 
-NEEDED = ("Address", "Alias", "Paired", "Connected", "Class", "UUIDs", "RSSI")     # Device1, propriétés utilisées
+NEEDED = ("Address", "Alias", "Paired", "Bonded", "Connected", "Class", "UUIDs", "RSSI")     # Device1, propriétés utilisées
 
 
 def one_by_one():
@@ -248,6 +248,13 @@ def name(d):
     return d.get("Alias") or d.get("Name") or d.get("Address", "?")
 
 
+def kept(d):
+    """Appairage enregistré par BlueZ (Bonded). Connecter un appareil jamais appairé peut réussir avec une clé provisoire
+    (« Paired: yes, Bonded: no », vu avec une enceinte B&W) : elle est perdue à la première coupure, ce n'est pas un
+    appareil mémorisé. BlueZ avant 5.66 n'a pas Bonded : Paired."""
+    return bool(d.get("Bonded", d.get("Paired")))
+
+
 def find_target(st, wanted=None):
     """Appareil choisi dans le réglage DEVICE (ou wanted) : son adresse, ou son nom exact (sans tenir compte de la casse ; un nom
     qui ne fait que commencer pareil ne compte pas : « Volumio » ne doit pas prendre « Volumio2 »)."""
@@ -259,7 +266,7 @@ def find_target(st, wanted=None):
         return next((d for d in devs if d.get("Address", "").upper() == wanted.upper()), None)
     q = wanted.casefold()
     hits = [d for d in devs if q in (str(d.get("Alias") or "").casefold(), str(d.get("Name") or "").casefold())]
-    hits.sort(key=lambda d: (not d.get("Paired"), not is_audio(d), -(d.get("RSSI") or -999)))
+    hits.sort(key=lambda d: (not kept(d), not is_audio(d), -(d.get("RSSI") or -999)))
     return hits[0] if hits else None
 
 
@@ -294,9 +301,9 @@ class Memory:
         paired = set()
         for d in (st or {}).get("devices", {}).values():
             a = d.get("Address", "").upper()
-            if MAC_RX.match(a) and (is_audio(d) or d.get("Paired")):
+            if MAC_RX.match(a) and (is_audio(d) or kept(d)):
                 self.seen[a] = [str(name(d))[:80], now]
-                if d.get("Paired"):
+                if kept(d):
                     paired.add(a)
         if st:
             self.seen = {a: v for a, v in self.seen.items()
@@ -317,10 +324,11 @@ class Memory:
             if st is None:                          # BlueZ injoignable : état inconnu, liste gardée
                 out.append((False, n.casefold(), a, n))
                 continue
-            how = "mémorisé, connecté" if d.get("Paired") and d.get("Connected") else "mémorisé" if d.get("Paired") \
-                else "à appairer"
+            how = "mémorisé" if kept(d) else "à appairer"
+            if d.get("Connected"):
+                how += ", connecté"
             same = f" ({a})" if names.count(n.casefold()) > 1 else ""       # deux appareils du même nom
-            out.append((not d.get("Paired"), n.casefold(), a, f"{n}{same} · {how}"))
+            out.append((not kept(d), n.casefold(), a, f"{n}{same} · {how}"))
         return [[a, t] for _, _, a, t in sorted(out)]
 
 
@@ -457,8 +465,11 @@ def pair(seconds=25):
             c.send("scan off")
             if not t:
                 return f"« {MEM.label(DEVICE)} » introuvable : appareil allumé, en mode appairage, et à portée ?"
-        mac = t["Address"]
-        if not t.get("Paired"):
+        mac, new = t["Address"], not kept(t)
+        if new and t.get("Connected"):              # clé provisoire : BlueZ la garderait telle quelle tant que ça dure
+            call(t["path"], "org.bluez.Device1", "Disconnect", timeout=15)
+            ap.stopping.wait(2)
+        if new:
             c.send(f"pair {mac}")
             r = c.expect([r"Pairing successful", r"AlreadyExists", r"Paired: yes"],
                          [r"Failed to pair", r"not available"], 75)
@@ -468,7 +479,11 @@ def pair(seconds=25):
         c.expect([r"trust succeeded", r"Trusted: yes"], [r"Failed"], 10)
         c.send(f"connect {mac}")
         r = c.expect([r"Connection successful", r"Connected: yes"], [r"Failed to connect"], 40)
-        return "" if r is True else explain(r)
+        if r is not True:
+            return explain(r)
+        t = find_target(bluez()[0]) if new else None
+        return "connecté, mais appairage pas enregistré par l'appareil : à refaire après une coupure" \
+            if t and not kept(t) else ""
     finally:
         c.close()
 
@@ -482,7 +497,7 @@ def switch_to(previous):
         call(old["path"], "org.bluez.Device1", "Disconnect", timeout=15)
     if not DEVICE:
         return ""
-    return connect_audio(new) if new and new.get("Paired") else pair()
+    return connect_audio(new) if new and kept(new) else pair()
 
 
 MEM = Memory()
@@ -745,7 +760,7 @@ def main():
             elif cmd in ("connect", "disconnect", "forget") and not target:
                 jobs.last = f"« {MEM.label(DEVICE)} » pas vu : « Rechercher », ou « Appairer et connecter »"
             elif cmd == "connect":
-                jobs.add("Connexion", lambda d=dict(target): connect_audio(d))
+                jobs.add("Connexion", lambda d=dict(target): connect_audio(d) if kept(d) or d.get("Connected") else pair())
             elif cmd == "disconnect":
                 sender.set_want(None)
                 jobs.add("Déconnexion", lambda p=target["path"]: call(p, "org.bluez.Device1", "Disconnect",
@@ -770,7 +785,7 @@ def main():
         was_connected = connected
 
         # reconnexion automatique
-        if (AUTO and target and target.get("Paired") and not connected and ad and ad.get("Powered")
+        if (AUTO and target and kept(target) and not connected and ad and ad.get("Powered")
                 and not jobs.busy() and now - t_try > RECONNECT_S):
             t_try = now
             jobs.add("Reconnexion", lambda d=dict(target): connect_audio(d), quiet=True)
@@ -824,7 +839,7 @@ def publish(st, err, ad, target, connected, pcm, sender, jobs, wifi):
         text, ok = "« Rechercher », puis choisir l'appareil dans le réglage « Appareil » et « Appliquer »", None
     elif not target:
         text, ok = f"« {MEM.label(DEVICE)} » pas vu : le mettre en mode appairage, puis « Appairer et connecter »", None
-    elif not target.get("Paired"):
+    elif not connected and not kept(target):
         text, ok = f"{name(target)} vu, pas appairé : le mettre en mode appairage, puis « Appairer et connecter »", None
     elif not connected:
         text, ok = f"{name(target)} appairé, non connecté" + (" (reconnexion automatique)" if AUTO else ""), None
@@ -860,6 +875,8 @@ def publish(st, err, ad, target, connected, pcm, sender, jobs, wifi):
         items["Dernière opération"] = jobs.last
     if target and not target.get("Connected") and target.get("RSSI"):
         items["Réception"] = f"{target['RSSI']} dBm" + (" : faible, rapprocher l'appareil" if target["RSSI"] < -80 else "")
+    if connected and not kept(target):
+        items["Appairage"] = "provisoire, perdu à la première coupure : mode appairage, puis « Appairer et connecter »"
     if wifi:
         items["Attention"] = "Pi en Wi-Fi : le Bluetooth gêne les flux réseau"
     ap.status(text, ok, data={"connected": bool(connected), "streaming": bool(s["since"])},

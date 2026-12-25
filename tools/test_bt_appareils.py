@@ -53,6 +53,42 @@ for bad in ("{", "[]", '{"seen": 5}', '{"last": 3, "seen": {"x": 1, "AA:00:00:00
     x = bt.Memory()
     check(f"fichier abîmé ({bad[:12]}) : reparti de zéro", x.last is None and not x.seen, (x.last, x.seen))
 
+# ---- connecté sans appairage enregistré (Paired sans Bonded) : pas mémorisé, appairé pour de bon à la demande
+temp = st((SALON, "Salon", True, False), (BUREAU, "Bureau", True, True))
+temp["devices"]["/dev_01"]["Bonded"], temp["devices"]["/dev_02"]["Bonded"] = True, False
+m.update(temp, 2010)
+check("clé provisoire : « à appairer », pas « mémorisé »", m.choices(temp) == [
+    [SALON, "Salon · mémorisé"], [BUREAU, "Bureau · à appairer, connecté"]], m.choices(temp))
+
+
+class FakeCtl:
+    def send(self, line):
+        SENT.append(line)
+
+    def expect(self, ok, fail, timeout):
+        if SENT[-1].startswith("pair"):
+            temp["devices"]["/dev_02"]["Bonded"] = BONDS
+        return True
+
+    def close(self):
+        pass
+
+
+keep = bt.Ctl, bt.call, bt.bluez, bt.ap.stopping.wait
+bt.Ctl, bt.bluez, bt.ap.stopping.wait = FakeCtl, lambda: (temp, ""), lambda t=None: False
+bt.call = lambda path, iface, method, *a, **k: SENT.append(method) or ""
+for BONDS in (True, False):
+    SENT = []
+    temp["devices"]["/dev_02"]["Bonded"] = False
+    r = bt.pair()
+    check("clé provisoire : coupée, puis appairée" + ("" if BONDS else ", refus de l'appareil dit"),
+          SENT == ["Disconnect", f"pair {BUREAU}", f"trust {BUREAU}", f"connect {BUREAU}"] and bool(r) != BONDS, (SENT, r))
+SENT = []
+temp["devices"]["/dev_02"]["Bonded"] = True
+check("déjà appairé pour de bon : ni coupé ni réappairé", bt.pair() == "" and SENT == [f"trust {BUREAU}", f"connect {BUREAU}"], SENT)
+bt.Ctl, bt.call, bt.bluez, bt.ap.stopping.wait = keep
+m.update(twins, 2020)
+
 # ---- busctl échoue sur la liste entière à cause d'un appareil du voisinage
 def fake_busctl(*args, timeout=10):
     dev = {"Address": SALON, "Alias": "Salon", "Paired": True, "Connected": True, "Class": 0x240414, "UUIDs": [bt.A2DP_SINK]}
