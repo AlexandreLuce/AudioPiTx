@@ -12,11 +12,13 @@ fixe l'essentiel du retard côté Pi ; si la lecture du flux commun prend plus d
 liaison, Pi chargé), elle saute au son en cours.
 
 Commandes (boutons de la carte) :
-- Rechercher : 20 s de recherche (Bluetooth classique) ; les appareils audio vus s'affichent dans la carte ;
-- Appairer et connecter : l'appareil du réglage « Appareil » (cherché d'abord s'il n'a pas été vu), mis en mode
-  appairage (agent sans saisie : il répond oui aux confirmations, 0000 aux anciens appareils qui demandent un code) ;
+- Rechercher : 20 s de recherche (Bluetooth classique) ; les appareils audio vus s'ajoutent pour 10 minutes à la liste
+  du réglage « Appareil », avec les appareils mémorisés (appairés : BlueZ les garde, même Pi éteint) ;
+- réglage « Appareil » changé : le plugin redémarre, déconnecte l'appareil d'avant, puis connecte le nouveau (appairé
+  d'abord s'il ne l'est pas) ;
+- Appairer et connecter : le même appareil, si le premier essai a échoué ; il doit être en mode appairage (agent sans saisie : il répond oui aux confirmations, 0000 aux anciens appareils qui demandent un code) ;
   un PC Windows demande de confirmer ;
-- Connecter, Déconnecter, Oublier l'appareil.
+- Connecter, Déconnecter, Oublier : l'appareil choisi.
 
 Le plugin tourne dans le même bac à sable que les autres (DynamicUser), mais sous un utilisateur système du nom de son
 service, créé par la page web : le bus D-Bus ne connaît pas les utilisateurs créés à la volée par systemd.
@@ -51,6 +53,8 @@ MAC_RX = re.compile(r"^[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}$")
 ANSI_RX = re.compile(r"\x1b\[[0-9;]*[A-Za-z]|\x01|\x02")
 ENV = dict(os.environ, HOME=ap.RUN_DIR, LC_ALL="C.UTF-8")
 RECONNECT_S = 30
+MEMORY = os.path.join(ap.STATE_DIR, "appareils.json")   # dernier appareil choisi, noms des appareils vus
+SEEN_S = 600                                     # appareil vu sans être appairé : gardé 10 min dans la liste
 # Une connexion BlueZ peut durer plus que la page radio (5 s) : profils à négocier, appareil lent à répondre.
 # busctl attend plus longtemps que BlueZ, sinon BlueZ continue seul et la demande suivante répond « In Progress ».
 CONNECT_TIMEOUT_S = 60
@@ -209,18 +213,77 @@ def name(d):
     return d.get("Alias") or d.get("Name") or d.get("Address", "?")
 
 
-def find_target(st):
-    """Appareil choisi dans le réglage DEVICE : son adresse, ou son nom exact (sans tenir compte de la casse ; un nom
+def find_target(st, wanted=None):
+    """Appareil choisi dans le réglage DEVICE (ou wanted) : son adresse, ou son nom exact (sans tenir compte de la casse ; un nom
     qui ne fait que commencer pareil ne compte pas : « Volumio » ne doit pas prendre « Volumio2 »)."""
-    if not DEVICE or not st:
+    wanted = DEVICE if wanted is None else wanted
+    if not wanted or not st:
         return None
     devs = list(st["devices"].values())
-    if MAC_RX.match(DEVICE):
-        return next((d for d in devs if d.get("Address", "").upper() == DEVICE.upper()), None)
-    q = DEVICE.casefold()
+    if MAC_RX.match(wanted):
+        return next((d for d in devs if d.get("Address", "").upper() == wanted.upper()), None)
+    q = wanted.casefold()
     hits = [d for d in devs if q in (str(d.get("Alias") or "").casefold(), str(d.get("Name") or "").casefold())]
     hits.sort(key=lambda d: (not d.get("Paired"), not is_audio(d), -(d.get("RSSI") or -999)))
     return hits[0] if hits else None
+
+
+class Memory:
+    """Noms des appareils vus (BlueZ oublie en 30 s un appareil non appairé, trop court pour le choisir dans la liste) et
+    dernier appareil choisi, gardés dans un fichier : changer un réglage redémarre le plugin."""
+
+    def __init__(self, path=MEMORY):
+        self.path, self.last, self.seen = path, None, {}
+        try:
+            with open(path, encoding="utf-8") as f:
+                d = json.load(f)
+            self.last = d["last"] if isinstance(d.get("last"), str) else None
+            for a, v in d["seen"].items():
+                if MAC_RX.match(a) and isinstance(v[0], str) and isinstance(v[1], (int, float)):
+                    self.seen[a] = [v[0][:80], v[1]]
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError):
+            pass                                    # première fois, ou fichier abîmé
+
+    def save(self):
+        try:
+            with open(self.path + ".tmp", "w", encoding="utf-8") as f:
+                json.dump({"last": self.last, "seen": self.seen}, f, ensure_ascii=False)
+            os.replace(self.path + ".tmp", self.path)
+        except OSError as e:
+            ap.log(f"Liste des appareils non enregistrée : {e}")
+
+    def update(self, st, now=None):
+        """Appareils audio vus par BlueZ ajoutés ; ceux d'il y a plus de 10 min, non appairés, oubliés. Le fichier n'est
+        écrit que si la liste ou un nom change (carte SD)."""
+        now, before = time.time() if now is None else now, {a: v[0] for a, v in self.seen.items()}
+        paired = set()
+        for d in (st or {}).get("devices", {}).values():
+            a = d.get("Address", "").upper()
+            if MAC_RX.match(a) and (is_audio(d) or d.get("Paired")):
+                self.seen[a] = [str(name(d))[:80], now]
+                if d.get("Paired"):
+                    paired.add(a)
+        if st:
+            self.seen = {a: v for a, v in self.seen.items()
+                         if a in paired or a == DEVICE.upper() or 0 <= now - v[1] < SEEN_S}
+        if {a: v[0] for a, v in self.seen.items()} != before:
+            self.save()
+
+    def label(self, value):
+        """Nom à afficher pour la valeur du réglage (une adresse, ou un nom écrit à la main)."""
+        return self.seen.get(value.upper(), [value])[0]
+
+    def choices(self, st):
+        """Liste du réglage « Appareil » : [adresse, texte], mémorisés d'abord."""
+        by = {d.get("Address", "").upper(): d for d in (st or {}).get("devices", {}).values()}
+        out, names = [], [v[0].casefold() for v in self.seen.values()]
+        for a, (n, _) in self.seen.items():
+            d = by.get(a, {})
+            how = "mémorisé, connecté" if d.get("Paired") and d.get("Connected") else "mémorisé" if d.get("Paired") \
+                else "à appairer"
+            same = f" ({a})" if names.count(n.casefold()) > 1 else ""       # deux appareils du même nom
+            out.append((not d.get("Paired"), n.casefold(), a, f"{n}{same} · {how}"))
+        return [[a, t] for _, _, a, t in sorted(out)]
 
 
 def call(path, iface, method, *args, timeout=30):
@@ -280,7 +343,13 @@ class Ctl:
         self.p = subprocess.Popen(["bluetoothctl"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                   stderr=subprocess.STDOUT, env=ENV)
         self.buf = ""
+        # bluetoothctl n'est relié à BlueZ qu'après un instant, et enregistre alors son propre agent, avec saisie : avant,
+        # « agent NoInputNoOutput » échouait (« Failed to register agent object »)
+        self.expect([r"Agent registered"], [], 5)
+        self.send("agent off")
+        self.expect([r"Agent unregistered"], [r"No agent"], 3)
         self.send("agent NoInputNoOutput")
+        self.expect([r"Agent registered"], [r"Failed to register"], 3)
         self.send("default-agent")
 
     def send(self, line):
@@ -349,7 +418,7 @@ def pair(seconds=25):
                 t = find_target(bluez()[0])
             c.send("scan off")
             if not t:
-                return f"« {DEVICE} » introuvable : appareil allumé, en mode appairage, et à portée ?"
+                return f"« {MEM.label(DEVICE)} » introuvable : appareil allumé, en mode appairage, et à portée ?"
         mac = t["Address"]
         if not t.get("Paired"):
             c.send(f"pair {mac}")
@@ -364,6 +433,21 @@ def pair(seconds=25):
         return "" if r is True else explain(r)
     finally:
         c.close()
+
+
+def switch_to(previous):
+    """Appareil changé dans les réglages : l'ancien est déconnecté, le nouveau connecté (appairé d'abord s'il ne l'est
+    pas). Renvoie "" ou l'erreur."""
+    st = bluez()[0]
+    old, new = find_target(st, previous or ""), find_target(st)
+    if old and old.get("Connected") and (not new or old["path"] != new["path"]):
+        call(old["path"], "org.bluez.Device1", "Disconnect", timeout=15)
+    if not DEVICE:
+        return ""
+    return connect_audio(new) if new and new.get("Paired") else pair()
+
+
+MEM = Memory()
 
 
 # ---------------------------------------------------------------- envoi du son
@@ -593,7 +677,11 @@ def main():
     st, err, t_state, t_try, t_power = None, "", 0.0, 0.0, 0.0
     pcm, t_pcm, pcm_for, codecs_for, tried = None, 0.0, None, None, set()
     was_connected, wifi = None, wifi_only()
-    ap.log(f"Appareil : {DEVICE or '(aucun choisi)'}, reconnexion automatique {'oui' if AUTO else 'non'}, "
+    if DEVICE != (MEM.last or ""):                  # choisi à l'instant dans les réglages
+        previous, MEM.last = MEM.last, DEVICE
+        MEM.save()
+        jobs.add("Changement d'appareil", lambda: switch_to(previous))
+    ap.log(f"Appareil : {MEM.label(DEVICE) or '(aucun choisi)'}, reconnexion automatique {'oui' if AUTO else 'non'}, "
            f"tampon {BUFFER_MS} ms, rattrapage au-delà de {int(MAX_LAG * 1000)} ms, rééchantillonnage {QUALITY}")
     if wifi:
         ap.log("Pi relié en Wi-Fi : le Bluetooth intégré partage la puce et la bande des 2,4 GHz, les flux réseau "
@@ -603,6 +691,7 @@ def main():
         if now - t_state >= (5 if sender.stats["since"] else 2):
             t_state = now
             st, err = bluez()
+            MEM.update(st)
         ad = adapter(st)
         target = find_target(st)
 
@@ -616,7 +705,7 @@ def main():
             elif cmd == "pair":
                 jobs.add("Appairage", pair)
             elif cmd in ("connect", "disconnect", "forget") and not target:
-                jobs.last = f"« {DEVICE} » inconnu : « Rechercher », ou « Appairer et connecter »"
+                jobs.last = f"« {MEM.label(DEVICE)} » pas vu : « Rechercher », ou « Appairer et connecter »"
             elif cmd == "connect":
                 jobs.add("Connexion", lambda d=dict(target): connect_audio(d))
             elif cmd == "disconnect":
@@ -639,7 +728,7 @@ def main():
 
         connected = bool(target and target.get("Connected"))
         if connected != was_connected and was_connected is not None:
-            ap.log(f"{name(target) if target else DEVICE} {'connecté' if connected else 'déconnecté'}")
+            ap.log(f"{name(target) if target else MEM.label(DEVICE)} {'connecté' if connected else 'déconnecté'}")
         was_connected = connected
 
         # reconnexion automatique
@@ -694,9 +783,9 @@ def publish(st, err, ad, target, connected, pcm, sender, jobs, wifi):
     elif not ad.get("Powered"):
         text, ok = f"Adaptateur éteint{' : ' + err if err else ''}", False
     elif not DEVICE:
-        text, ok = "Choisir l'appareil : « Rechercher », puis son nom dans le réglage « Appareil »", None
+        text, ok = "« Rechercher », puis choisir l'appareil dans le réglage « Appareil » et « Appliquer »", None
     elif not target:
-        text, ok = f"« {DEVICE} » pas encore vu : allumer l'appareil, « Rechercher » ou « Appairer et connecter »", None
+        text, ok = f"« {MEM.label(DEVICE)} » pas vu : le mettre en mode appairage, puis « Appairer et connecter »", None
     elif not target.get("Paired"):
         text, ok = f"{name(target)} vu, pas appairé : le mettre en mode appairage, puis « Appairer et connecter »", None
     elif not connected:
@@ -731,15 +820,12 @@ def publish(st, err, ad, target, connected, pcm, sender, jobs, wifi):
         items["En cours"] = jobs.busy() + "…"
     elif jobs.last:
         items["Dernière opération"] = jobs.last
-    seen = sorted((d for d in (st or {}).get("devices", {}).values() if is_audio(d) or d.get("Paired")),
-                  key=lambda d: (not d.get("Connected"), not d.get("Paired"), -(d.get("RSSI") or -999)))
-    if seen:
-        items["Appareils audio vus"] = " · ".join(
-            name(d) + (" (connecté)" if d.get("Connected") else " (appairé)" if d.get("Paired") else "")
-            for d in seen[:6])
+    if target and not target.get("Connected") and target.get("RSSI"):
+        items["Réception"] = f"{target['RSSI']} dBm" + (" : faible, rapprocher l'appareil" if target["RSSI"] < -80 else "")
     if wifi:
         items["Attention"] = "Pi en Wi-Fi : le Bluetooth gêne les flux réseau"
-    ap.status(text, ok, data={"connected": bool(connected), "streaming": bool(s["since"])}, **items)
+    ap.status(text, ok, data={"connected": bool(connected), "streaming": bool(s["since"])},
+              choices={"DEVICE": MEM.choices(st)}, **items)
 
 
 if __name__ == "__main__":

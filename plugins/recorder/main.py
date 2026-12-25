@@ -448,163 +448,169 @@ def main():
         note = why
         ap.log(why[0].upper() + why[1:])
 
+    # Boucle dans sa propre fonction : l'arrêt (exception levée par le signal) peut tomber au retour en haut d'une boucle,
+    # et Python 3.13 saute alors le « finally » écrit dans la même fonction : le fichier en cours n'était pas refermé
+    def listen(audio):
+        nonlocal checked, cleaned, cond, last_loud, next_seq, note, pre_bytes, rec, shown, split, want
+        while not ap.stopping.is_set():
+            pkt = audio.read()
+            now = time.monotonic()
+            acts = []
+            a = ap.command()
+            if a:
+                acts.append(a)
+            while PENDING:
+                acts.append(PENDING.popleft())
+            for act in acts:
+                sound = now - last_loud < SILENCE_STOP
+                if act == "start":
+                    STATE["forced"], STATE["hold"] = True, False
+                    ap.log("Démarrage demandé")
+                elif act == "stop":
+                    STATE["forced"] = False
+                    STATE["hold"] = STATE["auto"] and sound
+                    if rec:
+                        finish()
+                    ap.log("Arrêt demandé" + (" : l'automatique reprendra après un silence" if STATE["hold"] else ""))
+                elif act == "split":
+                    if rec:
+                        finish()
+                        split = True
+                        ap.log("Nouveau fichier demandé")
+                    else:
+                        note = "« Nouveau fichier » : aucun enregistrement en cours"
+                elif act in ("auto_on", "auto_off"):
+                    STATE["auto"] = act == "auto_on"
+                    STATE["hold"] = False
+                    ap.log("Démarrage automatique " + ("repris" if STATE["auto"] else "suspendu"))
+                elif act in ("eject", "usb_mount"):
+                    if act == "eject" and rec and rec.sup == "usb":
+                        lost("clé USB éjectée : enregistrement arrêté")
+                    STATE["msg"] = "éjection de la clé USB…" if act == "eject" else "montage de la clé USB…"
+                    storage_call("eject" if act == "eject" else "mount")
+                if act in COMMANDS and act not in ("eject", "usb_mount"):
+                    note = "" if act != "split" or split else note
+                    STATE["msg"] = ""
+            if acts:
+                checked = 0.0           # décision réévaluée tout de suite, avant le prochain paquet
+
+            if now - checked >= 0.25:   # niveau, clé USB et place libre, 4 fois par seconde
+                checked = now
+                USB["info"] = u = ap.usb()
+                if rec and rec.sup == "usb" and not usb_dir():
+                    lost({"ejecting": "clé USB éjectée", "removed": "clé USB retirée sans être éjectée"}
+                         .get(u.get("state"), "clé USB plus accessible") + " : enregistrement arrêté")
+                if ap.peak_db() >= THRESHOLD:
+                    last_loud = now
+                sound = now - last_loud < SILENCE_STOP
+                if STATE["hold"] and not sound:
+                    STATE["hold"] = False
+                    ap.log("Silence : démarrage automatique de nouveau prêt")
+                d = sup_dir(STORAGE)
+                free = free_bytes(d) if d else None
+                full = free is not None and free < MIN_FREE
+                wanted = STATE["forced"] or (STATE["auto"] and not STATE["hold"] and sound)
+                want = wanted and d is not None and not full
+                if not d:
+                    cond = f"clé USB : {usb_text(u)}, rien n'est enregistré"
+                elif full and (wanted or rec):
+                    cond = f"{SUP_NAME[STORAGE]} presque pleine ({fr(free / 1e6)} Mo libres) : enregistrement arrêté"
+                else:
+                    cond = ""
+                if rec and (not want or rec.seconds() >= MAX_SECONDS or rec.disk() >= FILE_MAX):
+                    split = want                    # durée ou taille maximale : on continue dans un nouveau fichier
+                    finish()
+                if rec and now - cleaned >= 5:      # liste tout le dossier : pas à chaque relevé
+                    cleaned = now
+                    cleanup(rec)
+
+            if pkt is not None and want:
+                if rec and (rec.rate, rec.bits, rec.ch) != (pkt.rate, pkt.bits, pkt.ch):
+                    finish()            # format de la source changé : nouveau fichier
+                    split = True
+                try:
+                    if rec is None:
+                        rec = (Flac if FORMAT == "flac" else Wav)(pkt.rate, pkt.bits, pkt.ch, STORAGE)
+                        STATE["current"] = rec
+                        next_seq = None
+                        ap.log(f"Enregistrement de {rec.name} sur la {SUP_NAME[STORAGE]} "
+                               f"({pkt.rate} Hz, {pkt.bits} bits, {pkt.ch} canaux)")
+                        cleanup(rec)
+                        if not split:   # début d'enregistrement : les secondes qui précèdent le déclenchement
+                            for p in pre:
+                                if (p.rate, p.bits, p.ch) == (pkt.rate, pkt.bits, pkt.ch):
+                                    rec.write(p.pcm)
+                        split = False
+                        pre.clear()
+                        pre_bytes = 0
+                    if next_seq is not None:            # paquets perdus (moins d'1 s) : silence à leur place
+                        gap = (pkt.seq - next_seq) & 0xFFFFFFFF
+                        if 0 < gap * pkt.frames < pkt.rate:
+                            rec.write(bytes(gap * len(pkt.pcm)))
+                    next_seq = (pkt.seq + 1) & 0xFFFFFFFF
+                    rec.write(pkt.pcm)
+                except OSError as e:                    # support plein ou disparu, flac arrêté…
+                    # clé arrachée : l'écriture échoue en général avant que la page web ne voie le retrait
+                    lost("clé USB retirée sans être éjectée ? Écriture impossible, enregistrement arrêté"
+                         if STORAGE == "usb" else f"écriture impossible sur la carte SD ({e.strerror or e}) : "
+                         "enregistrement arrêté")
+            elif pkt is not None and PREROLL > 0:
+                pre.append(pkt)
+                pre_bytes += len(pkt.pcm)
+                limit = PREROLL * pkt.rate * pkt.ch * pkt.bits // 8
+                while pre and pre_bytes > limit:
+                    pre_bytes -= len(pre.popleft().pcm)
+
+            if now - shown >= 1 or acts:
+                shown = now
+                d = sup_dir(STORAGE)
+                recs = recordings(d)
+                free = free_bytes(d) if d else None
+                sd_free = free_bytes(SD_DIR)
+                auto = ("suspendu" if not STATE["auto"] else
+                        "en attente d'un silence" if STATE["hold"] else f"actif (seuil {frg(THRESHOLD)} dBFS)")
+                items = {"Automatique": auto, "Format": FORMAT.upper(),
+                         "Support": SUP_NAME[STORAGE] + (f" {usb_label()}" if STORAGE == "usb" and d else ""),
+                         "Fichiers": len(recs),
+                         "Place utilisée": f"{fr(sum(s for _, s in recs) / 1e6)} Mo / {fr(MAX_BYTES / 1e6)} Mo",
+                         "Libre sur la carte SD": "—" if sd_free is None else f"{fr(sd_free / 1e9, 1)} Go",
+                         "Clé USB": usb_text()}
+                remark = note or cond or STATE["msg"]
+                if remark:
+                    items["Remarque"] = remark
+                if rec:
+                    why = "demandé" if STATE["forced"] else "son présent"
+                    text = f"Enregistrement ({why}) : {rec.name} · {fr(rec.seconds() / 60, 1)} min · {fr(rec.disk() / 1e6)} Mo"
+                    ok = True
+                elif pkt is None and ap.level() is None:
+                    text, ok = "Émetteur arrêté", False
+                elif not d:
+                    text = {"ejecting": "Clé USB en cours d'éjection", "ejected": "Clé USB éjectée"}.get(
+                        USB["info"].get("state"), "Clé USB absente ou inutilisable") + " : rien n'est enregistré"
+                    ok = False
+                elif STATE["auto"] and not STATE["hold"]:
+                    text, ok = "En attente du son", None
+                elif STATE["hold"]:
+                    text, ok = "Arrêté : reprise automatique au prochain son après un silence", None
+                else:
+                    text, ok = "Arrêté (bouton « Démarrer », ou reprendre l'automatique)", None
+                STATE["state"] = text
+                # état lisible par la console de la page web et les autres plugins (surface de contrôle MIDI…)
+                ap.status(text, ok, data={"recording": bool(rec), "forced": STATE["forced"], "auto": STATE["auto"],
+                                          "hold": STATE["hold"], "format": FORMAT,
+                                          "file": rec.name if rec else None,
+                                          "seconds": round(rec.seconds(), 1) if rec else 0,
+                                          "bytes": rec.disk() if rec else 0, "threshold": THRESHOLD,
+                                          "files": len(recs),
+                                          "free_gb": None if free is None else round(free / 1e9, 1),
+                                          "emitter": not (pkt is None and ap.level() is None),
+                                          "storage": STORAGE, "storage_ok": d is not None,
+                                          "usb": USB["info"].get("state"),
+                                          "note": note or cond}, **items)
+
     with ap.Audio(timeout=0.5) as audio:
         try:
-            while not ap.stopping.is_set():
-                pkt = audio.read()
-                now = time.monotonic()
-                acts = []
-                a = ap.command()
-                if a:
-                    acts.append(a)
-                while PENDING:
-                    acts.append(PENDING.popleft())
-                for act in acts:
-                    sound = now - last_loud < SILENCE_STOP
-                    if act == "start":
-                        STATE["forced"], STATE["hold"] = True, False
-                        ap.log("Démarrage demandé")
-                    elif act == "stop":
-                        STATE["forced"] = False
-                        STATE["hold"] = STATE["auto"] and sound
-                        if rec:
-                            finish()
-                        ap.log("Arrêt demandé" + (" : l'automatique reprendra après un silence" if STATE["hold"] else ""))
-                    elif act == "split":
-                        if rec:
-                            finish()
-                            split = True
-                            ap.log("Nouveau fichier demandé")
-                        else:
-                            note = "« Nouveau fichier » : aucun enregistrement en cours"
-                    elif act in ("auto_on", "auto_off"):
-                        STATE["auto"] = act == "auto_on"
-                        STATE["hold"] = False
-                        ap.log("Démarrage automatique " + ("repris" if STATE["auto"] else "suspendu"))
-                    elif act in ("eject", "usb_mount"):
-                        if act == "eject" and rec and rec.sup == "usb":
-                            lost("clé USB éjectée : enregistrement arrêté")
-                        STATE["msg"] = "éjection de la clé USB…" if act == "eject" else "montage de la clé USB…"
-                        storage_call("eject" if act == "eject" else "mount")
-                    if act in COMMANDS and act not in ("eject", "usb_mount"):
-                        note = "" if act != "split" or split else note
-                        STATE["msg"] = ""
-                if acts:
-                    checked = 0.0           # décision réévaluée tout de suite, avant le prochain paquet
-
-                if now - checked >= 0.25:   # niveau, clé USB et place libre, 4 fois par seconde
-                    checked = now
-                    USB["info"] = u = ap.usb()
-                    if rec and rec.sup == "usb" and not usb_dir():
-                        lost({"ejecting": "clé USB éjectée", "removed": "clé USB retirée sans être éjectée"}
-                             .get(u.get("state"), "clé USB plus accessible") + " : enregistrement arrêté")
-                    if ap.peak_db() >= THRESHOLD:
-                        last_loud = now
-                    sound = now - last_loud < SILENCE_STOP
-                    if STATE["hold"] and not sound:
-                        STATE["hold"] = False
-                        ap.log("Silence : démarrage automatique de nouveau prêt")
-                    d = sup_dir(STORAGE)
-                    free = free_bytes(d) if d else None
-                    full = free is not None and free < MIN_FREE
-                    wanted = STATE["forced"] or (STATE["auto"] and not STATE["hold"] and sound)
-                    want = wanted and d is not None and not full
-                    if not d:
-                        cond = f"clé USB : {usb_text(u)}, rien n'est enregistré"
-                    elif full and (wanted or rec):
-                        cond = f"{SUP_NAME[STORAGE]} presque pleine ({fr(free / 1e6)} Mo libres) : enregistrement arrêté"
-                    else:
-                        cond = ""
-                    if rec and (not want or rec.seconds() >= MAX_SECONDS or rec.disk() >= FILE_MAX):
-                        split = want                    # durée ou taille maximale : on continue dans un nouveau fichier
-                        finish()
-                    if rec and now - cleaned >= 5:      # liste tout le dossier : pas à chaque relevé
-                        cleaned = now
-                        cleanup(rec)
-
-                if pkt is not None and want:
-                    if rec and (rec.rate, rec.bits, rec.ch) != (pkt.rate, pkt.bits, pkt.ch):
-                        finish()            # format de la source changé : nouveau fichier
-                        split = True
-                    try:
-                        if rec is None:
-                            rec = (Flac if FORMAT == "flac" else Wav)(pkt.rate, pkt.bits, pkt.ch, STORAGE)
-                            STATE["current"] = rec
-                            next_seq = None
-                            ap.log(f"Enregistrement de {rec.name} sur la {SUP_NAME[STORAGE]} "
-                                   f"({pkt.rate} Hz, {pkt.bits} bits, {pkt.ch} canaux)")
-                            cleanup(rec)
-                            if not split:   # début d'enregistrement : les secondes qui précèdent le déclenchement
-                                for p in pre:
-                                    if (p.rate, p.bits, p.ch) == (pkt.rate, pkt.bits, pkt.ch):
-                                        rec.write(p.pcm)
-                            split = False
-                            pre.clear()
-                            pre_bytes = 0
-                        if next_seq is not None:            # paquets perdus (moins d'1 s) : silence à leur place
-                            gap = (pkt.seq - next_seq) & 0xFFFFFFFF
-                            if 0 < gap * pkt.frames < pkt.rate:
-                                rec.write(bytes(gap * len(pkt.pcm)))
-                        next_seq = (pkt.seq + 1) & 0xFFFFFFFF
-                        rec.write(pkt.pcm)
-                    except OSError as e:                    # support plein ou disparu, flac arrêté…
-                        # clé arrachée : l'écriture échoue en général avant que la page web ne voie le retrait
-                        lost("clé USB retirée sans être éjectée ? Écriture impossible, enregistrement arrêté"
-                             if STORAGE == "usb" else f"écriture impossible sur la carte SD ({e.strerror or e}) : "
-                             "enregistrement arrêté")
-                elif pkt is not None and PREROLL > 0:
-                    pre.append(pkt)
-                    pre_bytes += len(pkt.pcm)
-                    limit = PREROLL * pkt.rate * pkt.ch * pkt.bits // 8
-                    while pre and pre_bytes > limit:
-                        pre_bytes -= len(pre.popleft().pcm)
-
-                if now - shown >= 1 or acts:
-                    shown = now
-                    d = sup_dir(STORAGE)
-                    recs = recordings(d)
-                    free = free_bytes(d) if d else None
-                    sd_free = free_bytes(SD_DIR)
-                    auto = ("suspendu" if not STATE["auto"] else
-                            "en attente d'un silence" if STATE["hold"] else f"actif (seuil {frg(THRESHOLD)} dBFS)")
-                    items = {"Automatique": auto, "Format": FORMAT.upper(),
-                             "Support": SUP_NAME[STORAGE] + (f" {usb_label()}" if STORAGE == "usb" and d else ""),
-                             "Fichiers": len(recs),
-                             "Place utilisée": f"{fr(sum(s for _, s in recs) / 1e6)} Mo / {fr(MAX_BYTES / 1e6)} Mo",
-                             "Libre sur la carte SD": "—" if sd_free is None else f"{fr(sd_free / 1e9, 1)} Go",
-                             "Clé USB": usb_text()}
-                    remark = note or cond or STATE["msg"]
-                    if remark:
-                        items["Remarque"] = remark
-                    if rec:
-                        why = "demandé" if STATE["forced"] else "son présent"
-                        text = f"Enregistrement ({why}) : {rec.name} · {fr(rec.seconds() / 60, 1)} min · {fr(rec.disk() / 1e6)} Mo"
-                        ok = True
-                    elif pkt is None and ap.level() is None:
-                        text, ok = "Émetteur arrêté", False
-                    elif not d:
-                        text = {"ejecting": "Clé USB en cours d'éjection", "ejected": "Clé USB éjectée"}.get(
-                            USB["info"].get("state"), "Clé USB absente ou inutilisable") + " : rien n'est enregistré"
-                        ok = False
-                    elif STATE["auto"] and not STATE["hold"]:
-                        text, ok = "En attente du son", None
-                    elif STATE["hold"]:
-                        text, ok = "Arrêté : reprise automatique au prochain son après un silence", None
-                    else:
-                        text, ok = "Arrêté (bouton « Démarrer », ou reprendre l'automatique)", None
-                    STATE["state"] = text
-                    # état lisible par la console de la page web et les autres plugins (surface de contrôle MIDI…)
-                    ap.status(text, ok, data={"recording": bool(rec), "forced": STATE["forced"], "auto": STATE["auto"],
-                                              "hold": STATE["hold"], "format": FORMAT,
-                                              "file": rec.name if rec else None,
-                                              "seconds": round(rec.seconds(), 1) if rec else 0,
-                                              "bytes": rec.disk() if rec else 0, "threshold": THRESHOLD,
-                                              "files": len(recs),
-                                              "free_gb": None if free is None else round(free / 1e9, 1),
-                                              "emitter": not (pkt is None and ap.level() is None),
-                                              "storage": STORAGE, "storage_ok": d is not None,
-                                              "usb": USB["info"].get("state"),
-                                              "note": note or cond}, **items)
+            listen(audio)
         finally:
             finish()
 

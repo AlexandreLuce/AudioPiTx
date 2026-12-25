@@ -18,6 +18,7 @@
 
 Bibliothèque standard uniquement ; ffmpeg en option (FLAC, MP3, rééchantillonnage).
 """
+import _thread
 import collections
 import http.client
 import json
@@ -45,7 +46,7 @@ from xml.sax.saxutils import escape as _xesc
 
 import audiopitx_bus as apbus
 
-VERSION = "1.3.1"
+VERSION = "1.3.2"
 CONF = os.environ.get("AUDIOPITX_DLNA_CONF", "/etc/default/audiopitx-dlna")
 EMITTER_CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 STATE_DIR = os.environ.get("STATE_DIRECTORY", "/var/lib/audiopitx-dlna").split(":")[0]
@@ -1705,6 +1706,12 @@ def load_udn():
         return u
 
 
+def on_stop(*_):
+    """Signal d'arrêt. STOP est posé par un autre fil : le signal peut couper STOP.wait(), qui tient le verrou que set()
+    demande ; le service restait alors bloqué, et systemd le tuait 90 s plus tard."""
+    _thread.start_new_thread(STOP.set, ())
+
+
 def main():
     global CFG, BUS, MANAGER, UDN, SSDP
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
@@ -1725,7 +1732,7 @@ def main():
              CFG["name"], CFG["port"], "visible" if CFG["server"] else "masqué",
              "présent" if FFMPEG else "absent (WAV et LPCM natifs seulement)", UDN)
     for s in (signal.SIGTERM, signal.SIGINT):
-        signal.signal(s, lambda *a: STOP.set())
+        signal.signal(s, on_stop)
     while not STOP.wait(1.0):
         pass
     log.info("Arrêt du flux DLNA")

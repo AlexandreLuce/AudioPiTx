@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Robustesse : pannes provoquées et demandes simultanées, sans matériel ni droits root (page web, SDK et plugins).
 Chaque essai reproduit un défaut trouvé à la relecture. Linux :  python3 tools/test_robustesse.py"""
-import atexit, importlib.util, json, os, shutil, socket, sys, tempfile, threading, time
+import atexit, importlib.util, json, os, shutil, socket, subprocess, sys, tempfile, threading, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 T = tempfile.mkdtemp(prefix="audiopitx-robuste-")
@@ -393,6 +393,41 @@ for name, srv, limit in (("DLNA", dl.Server(("127.0.0.1", 0), Hello), dl.Server.
         got = c.recv(100)
     check(f"{name} : connexions muettes en surnombre refusées, puis service normal", n <= limit and b"204" in got, f"{n} {got}")
     srv.shutdown()
+
+# ---------------------------------------------------------------- signal d'arrêt reçu pendant une attente
+STORM = """
+import os, signal, sys, threading
+sys.path[:0] = sys.argv[1].split(":")
+import %s as m
+name, (rd, wr) = "%s", os.pipe()                 # tube, sans verrou que l'arrêt pourrait laisser pris
+signal.signal(signal.SIGTERM, m.%s)
+def killer():
+    while True:
+        os.read(rd, 1); os.kill(os.getpid(), signal.SIGTERM)
+threading.Thread(target=killer, daemon=True).start()
+def wait(ev):                                             # à part : voir listen() de l'enregistreur
+    os.write(wr, b"x")
+    while not ev.is_set():
+        ev.wait(0)
+for i in range(1500):
+    ev = type(getattr(m, name))()
+    setattr(m, name, ev)
+    try:
+        wait(ev)
+    except SystemExit:
+        while not ev.is_set():
+            pass
+print("fini")
+"""
+for mod, d, ev, fn in (("audiopitx_plugin", "plugins/sdk", "stopping", "_on_term"), ("audiopitx_dlna", "dlna", "STOP", "on_stop"),
+                       ("audiopitx_snapcast", "snapcast", "STOP", "on_stop")):
+    try:
+        r = subprocess.run([sys.executable, "-c", STORM % (mod, ev, fn), f"{ROOT}/{d}:{ROOT}/engine"], capture_output=True,
+                           text=True, timeout=40)           # au-delà : SIGKILL (bloqué, il ignore SIGTERM)
+        out = r.stdout.strip() or r.stderr
+    except subprocess.TimeoutExpired:
+        out = "bloqué"
+    check(f"{mod} : arrêt demandé 1500 fois pendant une attente, jamais bloqué", out == "fini", out)
 
 print("Robustesse : " + (f"{BAD} échec(s)" if BAD else "tout est bon"))
 sys.exit(1 if BAD else 0)

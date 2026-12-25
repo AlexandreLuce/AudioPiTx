@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""Appareils mémorisés du plugin Bluetooth et liste du réglage « Appareil », avec BlueZ simulé (Linux).
+Usage : python3 tools/test_bt_appareils.py"""
+import atexit, importlib.util, json, os, shutil, sys, tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+T = tempfile.mkdtemp(prefix="audiopitx-bt-")
+atexit.register(shutil.rmtree, T, True)
+SALON, BUREAU, CASQUE = "AA:00:00:00:00:01", "AA:00:00:00:00:02", "AA:00:00:00:00:03"
+os.environ.update(STATE_DIRECTORY=T, RUNTIME_DIRECTORY=T, DEVICE=BUREAU)
+sys.dont_write_bytecode = True
+for d in ("plugins/sdk", "engine", "web"):
+    sys.path.insert(0, os.path.join(ROOT, d))
+spec = importlib.util.spec_from_file_location("bt", os.path.join(ROOT, "plugins", "bluetooth", "main.py"))
+bt = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(bt)
+BAD = 0
+
+
+def check(name, ok, detail=""):
+    global BAD
+    BAD += not ok
+    print(("OK     " if ok else "ÉCHEC  ") + name + ("" if ok else f" : {detail}"))
+
+
+def st(*devs):
+    return {"adapters": {}, "devices": {f"/dev_{a[-2:]}": {"path": f"/dev_{a[-2:]}", "Address": a, "Alias": n, "Paired": p,
+                                                           "Connected": c, "UUIDs": [bt.A2DP_SINK]} for a, n, p, c in devs}}
+
+
+ALL = st((SALON, "Salon", True, True), (BUREAU, "Bureau", False, False), (CASQUE, "Casque", False, False))
+m = bt.Memory()
+m.update(ALL, 1000)
+check("liste : mémorisés d'abord, puis trouvés", m.choices(ALL) == [
+    [SALON, "Salon · mémorisé, connecté"], [BUREAU, "Bureau · à appairer"], [CASQUE, "Casque · à appairer"]], m.choices(ALL))
+only = st((SALON, "Salon", True, False))
+m.update(only, 1100)
+check("oublié par BlueZ au bout de 30 s : encore dans la liste", [c[0] for c in m.choices(only)] == [SALON, BUREAU, CASQUE])
+again = bt.Memory()
+check("plugin redémarré : liste reprise", again.seen.keys() == m.seen.keys(), again.seen)
+m.update(only, 1000 + bt.SEEN_S + 1)
+check("après 10 min : trouvé mais pas choisi, retiré ; mémorisé et choisi, gardés", set(m.seen) == {SALON, BUREAU}, m.seen)
+check("nom affiché au lieu de l'adresse", m.label(BUREAU.lower()) == "Bureau" and m.label("Écrit à la main") == "Écrit à la main")
+twins = st((SALON, "Enceinte", True, False), (BUREAU, "enceinte", True, False))
+m.update(twins, 2000)
+check("deux appareils du même nom : adresse montrée", all(c[0] in c[1] for c in m.choices(twins)), m.choices(twins))
+before = os.stat(bt.MEMORY).st_mtime_ns
+m.update(twins, 2005)
+check("rien de changé : fichier pas réécrit", os.stat(bt.MEMORY).st_mtime_ns == before)
+for bad in ("{", "[]", '{"seen": 5}', '{"last": 3, "seen": {"x": 1, "AA:00:00:00:00:01": [5, 5]}}'):
+    with open(bt.MEMORY, "w", encoding="utf-8") as f:
+        f.write(bad)
+    x = bt.Memory()
+    check(f"fichier abîmé ({bad[:12]}) : reparti de zéro", x.last is None and not x.seen, (x.last, x.seen))
+
+# ---- appareil changé dans les réglages
+LOG = []
+bt.call = lambda path, iface, method, *a, **k: LOG.append((method, path)) or ""
+bt.connect_audio = lambda d: LOG.append(("connecte", d["path"])) or ""
+bt.pair = lambda: LOG.append(("appaire", bt.DEVICE)) or ""
+for what, state, prev, want in (
+        ("mémorisé : l'ancien déconnecté, le nouveau connecté", st((SALON, "Salon", True, True), (BUREAU, "Bureau", True, False)),
+         SALON, [("Disconnect", "/dev_01"), ("connecte", "/dev_02")]),
+        ("jamais appairé : appairé", ALL, SALON, [("Disconnect", "/dev_01"), ("appaire", BUREAU)]),
+        ("ancien déjà parti : rien à déconnecter", st((BUREAU, "Bureau", True, False)), SALON, [("connecte", "/dev_02")]),
+        ("premier choix", only, None, [("appaire", BUREAU)])):
+    LOG.clear()
+    bt.bluez = lambda s=state: (s, "")
+    bt.switch_to(prev)
+    check(f"choix d'un appareil {what}", LOG == want, LOG)
+bt.DEVICE = ""
+LOG.clear()
+bt.bluez = lambda: (ALL, "")
+bt.switch_to(SALON)
+check("« Aucun » : l'ancien déconnecté, rien d'autre", LOG == [("Disconnect", "/dev_01")], LOG)
+
+# ---- jusqu'à la page : état publié par le plugin, lu et vérifié par la page
+import audiopitx_plugins as pl  # noqa: E402
+pl.RUN_ROOT = T
+d = os.path.join(T, pl.PREFIX + "essai")
+os.makedirs(d)
+bt.ap.STATUS = os.path.join(d, "status.json")
+bt.ap.status("x", choices={"DEVICE": m.choices(twins)})
+check("choix publiés, lus par la page", pl.read_status("essai")["choices"] == {"DEVICE": m.choices(twins)})
+with open(bt.ap.STATUS, "w", encoding="utf-8") as f:
+    json.dump({"t": 0, "choices": {"DEVICE": [["a", "b"], ["a\n", "b"], ["", "b"], [1, 2], "x", ["c"]] + [["z", "z"]] * 90,
+                                   "x y": [["a", "b"]], "AUTRE": 5}}, f)
+got = pl.read_status("essai")["choices"]
+check("choix abîmés d'un plugin écartés", list(got) == ["DEVICE"] and got["DEVICE"][0] == ["a", "b"]
+      and all(c == ["z", "z"] for c in got["DEVICE"][1:]) and len(got["DEVICE"]) <= 50, got)
+print("Appareils Bluetooth : " + (f"{BAD} échec(s)" if BAD else "tout est bon"))
+sys.exit(bool(BAD))

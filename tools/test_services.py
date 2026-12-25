@@ -347,8 +347,14 @@ def recorder(p, d, act):
     with wave.open(wavs[0]) as w:
         fmt, pcm = (w.getframerate(), w.getnchannels(), w.getsampwidth()), w.readframes(w.getnframes())
     pos, same = find_pcm24(pcm)
+    where = ""
+    if pos is not None and not same:                       # première différence : silence (son sauté), ou autre son
+        want = RING24[pos * 6:] + RING24 * (len(pcm) // len(RING24) + 1)
+        i = next(k for k in range(0, len(pcm), 6) if pcm[k:k + 6] != want[k:k + 6])
+        zeros = len(pcm[i:]) - len(pcm[i:].lstrip(b"\0"))
+        where = f", différent à {i // 6}, {zeros // 6} trames de silence, puis position {find_pcm24(pcm[i + (zeros + 5) // 6 * 6:])}"
     check("recorder : son au bit près, sans trou", fmt == (48000, 2, 3) and len(pcm) > 48000 * 6 and same,
-          f"{fmt} {len(pcm) // 6} trames, position {pos}")
+          f"{fmt} {len(pcm) // 6} trames, position {pos}{where} {p.log()}")
 
 
 # ---------------------------------------------------------------- DLNA : faux lecteur UPnP

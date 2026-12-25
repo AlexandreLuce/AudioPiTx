@@ -20,10 +20,10 @@ Un plugin tourne comme service systemd « audiopitx-plugin-ID », sous un utilis
 
 Dossiers : ap.STATE_DIR (données conservées, /var/lib/private/audiopitx-plugin-ID), ap.RUN_DIR (tmpfs).
 """
-import http.client, json, os, signal, threading, time, urllib.error, urllib.request
+import _thread, http.client, json, os, signal, threading, time, urllib.error, urllib.request
 from collections import namedtuple
 
-__version__ = "1.4.2"
+__version__ = "1.5.0"
 
 PLUGIN_ID = os.environ.get("AUDIOPITX_PLUGIN_ID", "dev")
 PLUGIN_DIR = os.environ.get("AUDIOPITX_PLUGIN_DIR") or os.getcwd()
@@ -41,11 +41,30 @@ CMD = os.path.join(RUN_DIR, "cmd")
 USB_MOUNT = os.environ.get("AUDIOPITX_USB_MOUNT", "/media/audiopitx/usb")
 USB_STATE = os.environ.get("AUDIOPITX_USB_STATE", "/run/audiopitx/usb.json")
 
-stopping = threading.Event()
+
+class _Stopping(threading.Event):
+    """Arrêt demandé. « asked » est posé par le signal, sans verrou : il peut couper le programme au milieu de wait(),
+    qui tient le verrou que set() demande ; le plugin restait alors bloqué, et systemd le tuait 90 s plus tard."""
+    asked = False
+
+    def is_set(self):
+        return self.asked or super().is_set()
+
+    def wait(self, timeout=None):
+        try:
+            return self.asked or super().wait(timeout) or self.asked
+        except RuntimeError:                # verrou rendu à moitié quand le signal est arrivé : arrêt demandé, rien d'autre
+            if self.asked:
+                raise SystemExit(0) from None
+            raise
+
+
+stopping = _Stopping()
 
 
 def _on_term(*_):
-    stopping.set()
+    stopping.asked = True
+    _thread.start_new_thread(stopping.set, ())          # réveille les autres fils qui attendent
     raise SystemExit(0)
 
 
@@ -86,16 +105,20 @@ def _write_atomic(path, txt):
     os.replace(tmp, path)
 
 
-def status(text="", ok=True, data=None, **items):
+def status(text="", ok=True, data=None, choices=None, **items):
     """État affiché dans la carte du plugin : une phrase, une couleur (ok=True vert, False orange,
     None gris) et des lignes « clé : valeur ». La page le considère périmé au bout de 30 s : le
     republier régulièrement (même inchangé) si le plugin vit longtemps sans changement.
     data : petit dictionnaire (valeurs simples) lisible par les autres plugins, par exemple
-    {"recording": True} ; non affiché."""
+    {"recording": True} ; non affiché.
+    choices : listes des réglages de type texte qui déclarent "choices": true dans plugin.json, par exemple
+    {"DEVICE": [["AA:BB:CC:DD:EE:FF", "Salon · mémorisé"]]} : la page en fait une liste déroulante (50 choix max)."""
     st = {"t": time.time(), "text": str(text), "ok": ok,
           "items": [[str(k).replace("_", " "), str(v)] for k, v in items.items()]}
     if data:
         st["data"] = data
+    if choices:
+        st["choices"] = choices
     try:
         _write_atomic(STATUS, json.dumps(st, ensure_ascii=False))
     except OSError as e:

@@ -24,6 +24,7 @@ Dans les deux cas :
 
 Bibliothèque standard uniquement.
 """
+import _thread
 import collections
 import fcntl
 import json
@@ -40,7 +41,7 @@ import termios
 import threading
 import time
 
-VERSION = "1.1.1"
+VERSION = "1.1.2"
 CONF = os.environ.get("AUDIOPITX_SNAPCAST_CONF", "/etc/default/audiopitx-snapcast")
 EMITTER_CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 RUN_DIR = os.environ.get("RUNTIME_DIRECTORY", "/run/audiopitx-snapcast").split(":")[0]
@@ -856,10 +857,16 @@ class Gateway:
         unlink(STATUS)
 
 
+def on_stop(*_):
+    """Signal d'arrêt. STOP est posé par un autre fil : le signal peut couper STOP.wait(), qui tient le verrou que set()
+    demande ; le service restait alors bloqué, et systemd le tuait 90 s plus tard."""
+    _thread.start_new_thread(STOP.set, ())
+
+
 def main():
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     for s in (signal.SIGTERM, signal.SIGINT):
-        signal.signal(s, lambda *a: STOP.set())
+        signal.signal(s, on_stop)
     gw = Gateway(load_conf())
     gw.run()
     log.info("Arrêt du flux Snapcast")

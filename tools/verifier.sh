@@ -120,7 +120,7 @@ sys.exit(bad)' || bad "fichier Python invalide"
       echo "pyflakes absent : noms inconnus non cherchés (sudo apt install python3-pyflakes)"
     fi
     step "Python : tests sans matériel"
-    for t in engine/test_bus.py tools/test_rapport.py tools/test_bt_codec.py tools/test_bt_connexion.py \
+    for t in engine/test_bus.py tools/test_rapport.py tools/test_bt_codec.py tools/test_bt_connexion.py tools/test_bt_appareils.py \
              tools/ir/test_irproto.py tools/test_signature.py tools/test_wifi.py tools/test_robustesse.py \
              tools/test_securite.py; do
       if python3 "$t" > "$OUT/py.log" 2>&1; then

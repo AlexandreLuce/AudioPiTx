@@ -397,6 +397,16 @@ def run_screen(dt, url, label, w, h, mobile, installed, shots):
             check(f"{label} : plugins : une carte par plugin installé", n == installed, f"{n} carte(s) / {installed}")
             cat = dt.js("document.getElementById('plCat').innerText.length")
             check(f"{label} : plugins : catalogue des plugins fournis affiché", cat > 50, f"{cat} car.")
+            # réglage dont les choix viennent du plugin (appareils Bluetooth) : liste affichée, choix en cours gardé
+            got = dt.js("""(async () => {
+              const s = document.querySelector("#pl-bluetooth [data-choices]");
+              if (!s) return "pas de liste";
+              const t = [...s.options].map(o => o.text).join("|");
+              s.value = "AA:00:00:00:00:02"; s.dispatchEvent(new Event("input", {bubbles: true}));
+              await new Promise(r => setTimeout(r, 3500));
+              const v = s.value; s.form.reset(); return t + " > " + v; })()""")
+            check(f"{label} : plugins : liste des appareils Bluetooth, choix en cours gardé",
+                  got == "Aucun|Enceinte du salon · mémorisé|Bureau <b> · à appairer > AA:00:00:00:00:02", got)
         err = dt.errors()
         check(f"{label} : onglet {t} : aucune erreur JavaScript", not err, "; ".join(err)[:600])
         if shots:

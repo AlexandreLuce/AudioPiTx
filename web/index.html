@@ -3441,6 +3441,8 @@ function plField(f) {
   if (f.type === "select" || f.type === "bool") {
     const opts = f.type === "bool" ? [["1", "Oui"], ["0", "Non"]] : f.options;
     ctl = `<select id="${id}" name="${esc(f.key)}">${opts.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join("")}</select>`;
+  } else if (f.choices) {                                               // liste publiée par le plugin : voir plChoices
+    ctl = `<select id="${id}" name="${esc(f.key)}" data-choices></select>`;
   } else {
     const t = f.type === "number" ? "number" : f.type === "password" ? "password" : f.type === "url" ? "url" : "text";
     const num = f.type === "number" ? ["min", "max", "step"].filter(k => f[k] !== undefined).map(k => ` ${k}="${f[k]}"`).join("") + (f.step === undefined ? ' step="1"' : "") : "";
@@ -3524,6 +3526,21 @@ function plBuild(p) {
   return el;
 }
 
+// Réglage dont les choix viennent du plugin en marche (appareils Bluetooth…) : liste refaite quand elle change, sauf
+// ouverte sous le doigt ; la valeur enregistrée et celle qu'on vient de choisir y restent même si le plugin ne les donne plus
+function plChoices(form, p, s) {
+  $$("[data-choices]", form).forEach(sel => {
+    const list = s && s.choices && s.choices[sel.name] || [], opts = [["", "Aucun"], ...list];
+    for (const v of [(p.conf || {})[sel.name], sel.value]) if (v && !opts.some(o => o[0] === v)) opts.push([v, v]);
+    const html = opts.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join("");
+    if (sel.dataset.html === html || document.activeElement === sel && sel.dataset.html) return;
+    const cur = sel.value;
+    sel.innerHTML = html;
+    sel.dataset.html = html;
+    sel.value = cur;
+  });
+}
+
 function plUpdate(el, p) {
   const sv = p.service || {}, act = sv.ActiveState === "active", en = sv.UnitFileState === "enabled";
   const sw = $("[data-en]", el);
@@ -3552,7 +3569,9 @@ function plUpdate(el, p) {
   warn.textContent = msg;
   warn.classList.toggle("err", !!p.error || cls === "bbad");
   $$("[data-act]", el).forEach(b => b.disabled = !act);
+  $("[data-restart]", el).disabled = !en;
   const form = $("[data-form]", el);
+  if (form) plChoices(form, p, s);
   if (form && !form.classList.contains("dirty")) fillForm(form, p.conf || {});
 }
 

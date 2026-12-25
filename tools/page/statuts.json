@@ -11,16 +11,12 @@
   "data": {}
  },
  "bluetooth": {
-  "text": "« Enceinte du salon » pas encore vu : allumer l'appareil, « Rechercher » ou « Appairer et connecter »",
+  "text": "« Enceinte du salon » pas vu : le mettre en mode appairage, puis « Appairer et connecter »",
   "ok": null,
   "items": [
    [
     "Adaptateur",
     "B8:27:EB:00:00:01"
-   ],
-   [
-    "Appareils audio vus",
-    "Enceinte du salon (appairée)"
    ],
    [
     "Attention",
@@ -30,6 +26,18 @@
   "data": {
    "connected": false,
    "streaming": false
+  },
+  "choices": {
+   "DEVICE": [
+    [
+     "AA:00:00:00:00:01",
+     "Enceinte du salon · mémorisé"
+    ],
+    [
+     "AA:00:00:00:00:02",
+     "Bureau <b> · à appairer"
+    ]
+   ]
   }
  },
  "delay": {

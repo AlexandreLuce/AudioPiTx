@@ -1,7 +1,7 @@
 {
   "id": "bluetooth",
   "name": "Émetteur Bluetooth (expérimental)",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "author": "AudioPiTx",
   "description": "Envoie l'entrée ligne (après l'égaliseur) vers une enceinte, un casque ou un PC Bluetooth (A2DP : aptX HD, aptX ou SBC selon l'appareil) : recherche, appairage, reconnexion automatique. Expérimental : Bluetooth intégré du Pi 3 ou clé USB ; sur un Pi en Wi-Fi, le Bluetooth gêne les flux réseau (même puce, même bande des 2,4 GHz).",
   "exec": ["python3", "main.py"],
@@ -10,8 +10,8 @@
   "requires": ["aplay", "busctl", "bluetoothctl", "ffmpeg"],
   "hardware": {"bluetooth": {"setting": "SBC_QUALITY"}},
   "settings": [
-    {"key": "DEVICE", "label": "Appareil (nom ou adresse)", "type": "text", "maxlength": 80,
-     "help": "Nom exact affiché après « Rechercher » (majuscules indifférentes), par exemple JBL Flip, ou adresse AA:BB:CC:DD:EE:FF. Mettez l'appareil en mode appairage, puis « Appairer et connecter »"},
+    {"key": "DEVICE", "label": "Appareil", "type": "text", "maxlength": 80, "choices": true,
+     "help": "Appareils mémorisés, et ceux que « Rechercher » vient de trouver (à mettre en mode appairage). « Appliquer » connecte l'appareil choisi, et l'appaire la première fois"},
     {"key": "AUTO_CONNECT", "label": "Reconnexion automatique", "type": "bool", "default": true,
      "help": "Reconnecte l'appareil appairé dès qu'il est allumé à portée (essai toutes les 30 s)"},
     {"key": "CODEC", "label": "Codec", "type": "select", "default": "auto",
@@ -36,6 +36,6 @@
     {"id": "pair", "label": "Appairer et connecter"},
     {"id": "connect", "label": "Connecter"},
     {"id": "disconnect", "label": "Déconnecter"},
-    {"id": "forget", "label": "Oublier l'appareil", "confirm": "Oublier l'appareil choisi ? Il faudra l'appairer de nouveau."}
+    {"id": "forget", "label": "Oublier l'appareil choisi", "confirm": "Oublier l'appareil choisi ? Il faudra l'appairer de nouveau."}
   ]
 }
