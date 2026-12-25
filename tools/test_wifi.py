@@ -39,6 +39,34 @@ check("borne la plus forte gardée, canal et sécurité lus",
 check("réseau ouvert : sécurité vide", nets[1]["security"] == "", nets[1])
 check("sortie vide : aucun réseau", w.parse_iw("") == [])
 
+# douze réseaux connus : tous lus, en deux appels de nmcli quel que soit leur nombre
+real_nmcli, n_calls = w.nmcli, []
+SSIDS = [f"Réseau {i:02}" for i in range(1, 11)] + ["Box: 5 GHz", "a\\b"]
+
+
+def nm_twelve(*a, **k):
+    n_calls.append(a)
+    if "NAME,UUID,TYPE,AUTOCONNECT,AUTOCONNECT-PRIORITY,ACTIVE" in a:
+        rows = [f"p{i}:u{i}:802-11-wireless:yes:0:{'yes' if i == 3 else 'no'}" for i in range(12)]
+        return 0, "\n".join(rows + [f"{w.AP_CON}:uap:802-11-wireless:no:0:no", "eth:e:802-3-ethernet:yes:0:yes"]) + "\n", ""
+    fields = a[a.index("-f") + 1].split(",")[1:]
+    val = lambda i, f: {"ssid": SSIDS[i], "mode": "infrastructure", "hidden": "yes" if i == 5 else "no",
+                        "powersave": "disable", "psk": f"cle:{i}\\x"}[f.split(".")[1]]
+    ids = [u for u in a[a.index("show") + 1:] if u != "u7"]               # u7 : effacé entre les deux appels
+    return 10, "\n\n".join("\n".join([f"connection.uuid:{u}"] + [f"{f}:{val(int(u[1:]), f)}" for f in fields])
+                           for u in ids) + "\n", "Error: u7 - no such connection profile."
+
+
+w.nmcli = nm_twelve
+kn = w.known_networks()
+check("douze réseaux connus lus en deux appels, noms avec « : » et « \\ » compris",
+      len(kn) == 12 and len(n_calls) == 2 and set(SSIDS) - {n["ssid"] for n in kn} == {SSIDS[7]}, (len(n_calls), kn))
+check("réseau actif en tête, réseau masqué reconnu",
+      kn[0]["ssid"] == SSIDS[3] and [n["ssid"] for n in kn if n["hidden"]] == [SSIDS[5]], kn)
+check("mots de passe des douze réseaux (sauvegarde)",
+      sum(n["psk"].startswith("cle:") and n["psk"].endswith("\\x") for n in w.network_secrets()) == 11, w.network_secrets())
+w.nmcli = real_nmcli
+
 calls = []
 w.wifi_device = lambda: "wlan0"
 w.ap_active = lambda *a, **k: True
@@ -82,12 +110,20 @@ class Now:                                       # le fil de connexion, lancé t
 
     def start(self):
         started.append(self.args[0])
+        if len(started) < 2:
+            w._job(state="ok", ssid=self.args[1], msg="")
 
 
 w.nmcli, w.known_networks, real_thread, w.threading.Thread = fake_nmcli, lambda: profiles, w.threading.Thread, Now
 w.save_network("Café 1", "motdepasse1")
 w.save_network("Caf_ 1", "motdepasse2", connect=True)
 w.save_network("Café 1", "motdepasse3", connect=True)
+try:
+    w.connect("uuid-1")
+    busy = False
+except RuntimeError:
+    busy = True
+check("seconde connexion refusée pendant la première", busy and len(started) == 2, started)
 w.threading.Thread = real_thread
 check("plusieurs réseaux gardés, noms proches compris", [p["ssid"] for p in profiles] == ["Café 1", "Caf_ 1"], profiles)
 check("connexion au bon réseau", started == ["uuid-1", "uuid-0"], started)
@@ -100,6 +136,27 @@ d = w.Watchdog()
 d.try_known("wlan0")
 check("réseaux retentés : liaison déjà établie gardée", not ups and d.offline_since is None, ups)
 
+# essai des réseaux connus : visibles par signal décroissant, masqué en dernier, absent ignoré
+nets = [{"name": s, "uuid": s, "ssid": s, "autoconnect": True, "priority": 0, "active": False, "hidden": s == "masqué"}
+        for s in ("masqué", "faible", "absent", "fort")]
+w.known_networks, tried = lambda: list(nets), []
+w.device_states = lambda: {"wlan0": ("wifi", "disconnected", "")}
+
+
+def nm_order(*a, **k):
+    if "SSID,SIGNAL" in a:
+        return 0, "faible:20\nfort:80\nfort:35\n", ""
+    if "up" in a and w.AP_CON not in a:
+        tried.append(a[a.index("up") + 1])
+        return 4, "", "non"
+    return 0, "", ""
+
+
+w.nmcli, d = nm_order, w.Watchdog()
+d.ap_up = lambda dev, r: tried.append("AP")
+d.try_known("wlan0")
+check("ordre des essais : fort, faible, masqué, puis point d'accès", tried == ["fort", "faible", "masqué", "AP"], tried)
+
 w.request = real_request
 w.ap_active = lambda *a, **k: False
 w.radio_on = lambda: True
@@ -108,11 +165,22 @@ for eth, reason in ((False, "secours"), (True, "manuel")):
     w.device_states = lambda: {"eth0": ("ethernet", "connected" if eth else "unavailable", ""),
                                "wlan0": ("wifi", "disconnected", "")}
     d, ups = w.Watchdog(), []
-    d.hold = True
+    d.hold = w.time.monotonic() + 60
     d.ap_up = lambda dev, r: ups.append(r)
     w.request("release_ap")
     d.step("wlan0")
     check(f"service : point d'accès rouvert tout de suite ({reason})", ups == [reason] and not d.hold, ups)
+
+w.device_states = lambda: {"wlan0": ("wifi", "disconnected", "")}
+d, ups = w.Watchdog(), []
+d.ap_up = lambda dev, r: ups.append(r)
+d.offline_since = w.time.monotonic() - 1000
+w.request("hold")
+d.step("wlan0")
+held = not ups
+d.hold = w.time.monotonic() - 1                              # « release » jamais venu : page arrêtée entre-temps
+d.step("wlan0")
+check("surveillance suspendue pendant une connexion, reprise seule ensuite", held and ups == ["secours"], (held, ups))
 
 print("Wi-Fi : " + ("ÉCHEC" if BAD else "tout est bon"))
 sys.exit(1 if BAD else 0)

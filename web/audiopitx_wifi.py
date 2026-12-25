@@ -34,6 +34,8 @@ COUNTRIES = {
 SSID_RX = re.compile(r"^[^\x00-\x1f\x7f]{1,32}$")
 PSK_RX = re.compile(r"^([\x20-\x7e]{8,63}|[0-9A-Fa-f]{64})$")
 _LOCK = threading.Lock()
+_COUNTRY = []                                    # [pays, heure de lecture]
+HOLD_MAX_S = 180                                 # surveillance suspendue pendant une connexion : jamais plus longtemps
 JOB = {}                                         # dernière connexion demandée depuis la page
 
 
@@ -296,26 +298,41 @@ def ap_clients(dev):
     return sum(1 for l in out.splitlines() if l.startswith("Station")) if rc == 0 else 0
 
 
+def _profiles(uuids, *fields, secret=False):
+    """{uuid: {champ: valeur}} de plusieurs profils, en un seul appel de nmcli (0,1 s chacun sur un Pi 3)."""
+    if not uuids:
+        return {}
+    # un profil effacé entre-temps rend une erreur, mais les autres sont donnés
+    rc, out, _ = nmcli(*(["-s"] if secret else []), "-t", "-e", "no", "-f", ",".join(("connection.uuid",) + fields),
+                       "connection", "show", *uuids, timeout=15)
+    res, cur = {}, {}
+    for line in out.split("\n"):
+        k, _, v = line.partition(":")
+        if k == "connection.uuid":
+            cur = res[v] = {}
+        elif k in fields:
+            cur[k] = v
+    return res
+
+
 def known_networks():
-    """Profils Wi-Fi client enregistrés (le point d'accès exclu)."""
+    """Profils Wi-Fi client enregistrés, sans limite de nombre (le point d'accès exclu)."""
     rc, out, _ = nmcli("-t", "-f", "NAME,UUID,TYPE,AUTOCONNECT,AUTOCONNECT-PRIORITY,ACTIVE", "connection", "show", timeout=8)
+    rows = [f for f in map(terse, out.splitlines()) if len(f) >= 6 and f[2] == "802-11-wireless" and f[0] != AP_CON]
+    W = "802-11-wireless."
+    info = _profiles([f[1] for f in rows], W + "ssid", W + "mode", W + "hidden", W + "powersave")
     nets = []
-    for line in out.splitlines():
-        f = terse(line)
-        if len(f) < 6 or f[2] != "802-11-wireless" or f[0] == AP_CON:
-            continue
-        rc2, o2, _ = nmcli("-t", "-g", "802-11-wireless.ssid,802-11-wireless.mode,802-11-wireless.hidden",
-                           "connection", "show", f[1], timeout=8)
-        g = o2.strip().split("\n") if rc2 == 0 else []
-        g = (g + ["", "", ""])[:3]
-        if g[1] == "ap":
+    for f in rows:
+        g = info.get(f[1], {})
+        if g.get(W + "mode") == "ap":
             continue
         try:
             prio = int(f[4])
         except ValueError:
             prio = 0
-        nets.append({"name": f[0], "uuid": f[1], "ssid": g[0] or f[0], "autoconnect": f[3] == "yes",
-                     "priority": prio, "active": f[5] == "yes", "hidden": g[2] == "yes"})
+        nets.append({"name": f[0], "uuid": f[1], "ssid": g.get(W + "ssid") or f[0], "autoconnect": f[3] == "yes",
+                     "priority": prio, "active": f[5] == "yes", "hidden": g.get(W + "hidden") == "yes",
+                     "powersave": g.get(W + "powersave", "")})
     nets.sort(key=lambda n: (-n["active"], -n["priority"], n["ssid"].lower()))
     return nets
 
@@ -327,9 +344,8 @@ def powersave_off():
     modifiés sans être réactivés : pas de coupure. Renvoie les réseaux modifiés."""
     changed = []
     for n in known_networks():
-        rc, out, _ = nmcli("-t", "-g", "802-11-wireless.powersave", "connection", "show", n["uuid"], timeout=8)
-        v = out.strip()
-        if rc == 0 and not (v.startswith("2") or "disable" in v):
+        v = n["powersave"]
+        if v and not (v.startswith("2") or "disable" in v):
             if nmcli("connection", "modify", n["uuid"], "802-11-wireless.powersave", "2", timeout=15)[0] == 0:
                 changed.append(n["ssid"])
     dev = wifi_device()
@@ -339,6 +355,13 @@ def powersave_off():
 
 
 def country():
+    """Pays réglé, relu au plus une fois par minute (raspi-config : 0,2 s ; la page le demande toutes les 5 s)."""
+    if not _COUNTRY or time.monotonic() - _COUNTRY[1] > 60:
+        _COUNTRY[:] = [_country(), time.monotonic()]
+    return _COUNTRY[0]
+
+
+def _country():
     if shutil.which("raspi-config"):
         rc, out, _ = run("raspi-config", "nonint", "get_wifi_country", timeout=10)
         if rc == 0 and re.match(r"^[A-Z]{2}$", out.strip()):
@@ -357,10 +380,10 @@ def read_state():
 
 
 def status():
-    dev = wifi_device()
+    states = device_states()
+    dev = next((d for d, v in states.items() if v[0] == "wifi"), None)
     if not dev:
         return {"available": False}
-    states = device_states()
     typ, st, con = states.get(dev, ("wifi", "unavailable", ""))
     info = {"available": True, "device": dev, "state": st, "connection": con, "hostname": os.uname().nodename,
             "ap_active": con == AP_CON and st.startswith("connected")}
@@ -463,6 +486,16 @@ def _job(**kw):
         JOB.update(kw, t=time.time())
 
 
+def _start(ssid, uuid, dev):
+    """Lance une connexion en arrière-plan ; une seule à la fois."""
+    with _LOCK:
+        if JOB.get("state") == "running" and time.time() - JOB["t"] < HOLD_MAX_S:
+            raise RuntimeError(f"connexion à « {JOB['ssid']} » déjà en cours, attendre qu'elle finisse")
+        JOB.clear()
+        JOB.update(state="running", ssid=ssid, msg=f"Connexion à « {ssid} »…", t=time.time())
+    threading.Thread(target=_connect, args=(uuid, ssid, dev), daemon=True).start()
+
+
 def _find(ssid):
     for n in known_networks():
         if n["ssid"] == ssid:
@@ -500,8 +533,7 @@ def save_network(ssid, psk="", hidden=False, connect=False):
         if not cur:                                           # par l'UUID : deux noms proches donnent le même nom de profil
             new = _find(ssid)
             name = new["uuid"] if new else name
-        _job(state="running", ssid=ssid, msg=f"Connexion à « {ssid} »…")
-        threading.Thread(target=_connect, args=(name, ssid, dev), daemon=True).start()
+        _start(ssid, name, dev)
     return {"ok": True}
 
 
@@ -529,9 +561,7 @@ def connect(uuid):
     n = next((n for n in known_networks() if n["uuid"] == uuid), None)
     if not n:
         raise KeyError(uuid)
-    dev = wifi_device()
-    _job(state="running", ssid=n["ssid"], msg=f"Connexion à « {n['ssid']} »…")
-    threading.Thread(target=_connect, args=(n["uuid"], n["ssid"], dev), daemon=True).start()
+    _start(n["ssid"], n["uuid"], wifi_device())
 
 
 def forget(uuid):
@@ -546,11 +576,9 @@ def forget(uuid):
 
 def network_secrets():
     """Réseaux connus avec leur mot de passe (sauvegarde de la configuration, si demandé)."""
-    out = []
-    for n in known_networks():
-        rc, o, _ = nmcli("-s", "-g", "802-11-wireless-security.psk", "connection", "show", n["uuid"], timeout=8)
-        out.append({"ssid": n["ssid"], "hidden": n["hidden"], "psk": o.strip() if rc == 0 else ""})
-    return out
+    nets, k = known_networks(), "802-11-wireless-security.psk"
+    psk = _profiles([n["uuid"] for n in nets], k, secret=True)
+    return [{"ssid": n["ssid"], "hidden": n["hidden"], "psk": psk.get(n["uuid"], {}).get(k, "")} for n in nets]
 
 
 def set_country(code):
@@ -563,6 +591,7 @@ def set_country(code):
         rc, _, err = run("iw", "reg", "set", code, timeout=10)
     if rc:
         raise RuntimeError(err or "réglage du pays refusé")
+    _COUNTRY.clear()
 
 
 def request(cmd):
@@ -578,7 +607,7 @@ class Watchdog:
         self.ap_since = None
         self.ap_reason = None                                # secours ou manuel
         self.last_retry = 0.0
-        self.hold = False
+        self.hold = 0.0                                      # surveillance suspendue jusqu'à (CLOCK_MONOTONIC, s)
         self.msg = ""
 
     def publish(self, dev, states, clients):
@@ -627,8 +656,13 @@ class Watchdog:
             log(f"Connecté à « {next((n['ssid'] for n in nets if n['name'] == con), con)} »")
             self.offline_since = None
             return
-        rc, out, _ = nmcli("-t", "-f", "SSID", "device", "wifi", "list", "ifname", dev, "--rescan", "no", timeout=15)
-        seen = {terse(l)[0] for l in out.splitlines()}
+        rc, out, _ = nmcli("-t", "-f", "SSID,SIGNAL", "device", "wifi", "list", "ifname", dev, "--rescan", "no", timeout=15)
+        seen = {}
+        for f in map(terse, out.splitlines()):
+            if len(f) >= 2:
+                seen[f[0]] = max(seen.get(f[0], 0), int(f[1] or 0))
+        # visibles d'abord, par priorité puis signal ; masqués ensuite (jusqu'à 30 s chacun, sans savoir s'ils sont là)
+        nets.sort(key=lambda n: (n["ssid"] not in seen, -n["priority"], -seen.get(n["ssid"], 0)))
         for n in nets:
             if n["ssid"] in seen or n["hidden"]:
                 if nmcli("--wait", str(JOIN_WAIT_S), "connection", "up", n["uuid"], "ifname", dev,
@@ -648,9 +682,9 @@ class Watchdog:
         except OSError:
             pass
         if cmd == "hold":
-            self.hold = True
+            self.hold = time.monotonic() + HOLD_MAX_S         # page arrêtée en pleine connexion : reprise seule
         elif cmd in ("release", "release_ap"):
-            self.hold = False
+            self.hold = 0.0
             self.offline_since = None if online() else time.monotonic()
         states = device_states()
         if self.ap_since and not ap_active(states):        # fermé par quelqu'un d'autre (nmcli, connexion)
@@ -685,7 +719,7 @@ class Watchdog:
             self.offline_since = None if online() else time.monotonic()
         states = device_states()
         clients = ap_clients(dev) if self.ap_since else 0
-        if self.hold or not want:                          # coupé exprès : pas de point d'accès de secours
+        if time.monotonic() < self.hold or not want:                          # coupé exprès : pas de point d'accès de secours
             pass
         elif self.ap_since:
             if online(states) and self.ap_reason == "secours":

@@ -4,7 +4,7 @@ Cette liste est le fil conducteur du projet. Les chantiers sont dans l'ordre pr�
 chantier est publié dans une version.
 
 Objectif : la **version 1.0**, prête pour la production, quand cette liste sera terminée et que le projet aura été
-essayé par d'autres sur diverses configurations. D'ici là, les versions sont numérotées 0.9.x (0.9.7 publiée).
+essayé par d'autres sur diverses configurations. D'ici là, les versions sont numérotées 0.9.x (0.9.8 publiée).
 Les chantiers 17 à 22 rassemblent ce qu'il manque pour passer en production ; ils ne demandent pas de nouvelle
 fonction.
 
@@ -50,6 +50,10 @@ Hors chantiers :
   recherche y était interdite. Elle passe maintenant par `iw`, point d'accès ouvert ; après une connexion ratée, le
   point d'accès rouvre tout de suite ; deux réseaux aux noms proches ne sont plus confondus. Essais sans matériel :
   `tools/test_wifi.py`. Reste à essayer : la recherche avec un téléphone connecté au point d'accès.
+- [x] **Au moins dix réseaux Wi-Fi mémorisés** (2026-12-25, demande de l'utilisateur ; publié en 0.9.8) : leur nombre
+  n'est pas limité, mais la carte lançait un `nmcli` par réseau à chaque affichage ; tous sont lus en un appel. Une
+  seule connexion à la fois, surveillance qui reprend seule si la page s'arrête en pleine connexion, réseaux
+  retentés du plus fort au plus faible.
 
 ---
 
