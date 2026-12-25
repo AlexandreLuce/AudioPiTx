@@ -53,6 +53,31 @@ for bad in ("{", "[]", '{"seen": 5}', '{"last": 3, "seen": {"x": 1, "AA:00:00:00
     x = bt.Memory()
     check(f"fichier abîmé ({bad[:12]}) : reparti de zéro", x.last is None and not x.seen, (x.last, x.seen))
 
+# ---- busctl échoue sur la liste entière à cause d'un appareil du voisinage
+def fake_busctl(*args, timeout=10):
+    dev = {"Address": SALON, "Alias": "Salon", "Paired": True, "Connected": True, "Class": 0x240414, "UUIDs": [bt.A2DP_SINK]}
+    if "GetManagedObjects" in args:
+        return None, "Failed to create new json object: Invalid argument"
+    if "tree" in args:
+        return "/\n/org\n/org/bluez\n/org/bluez/hci0\n/org/bluez/hci0/dev_AA_00_00_00_00_01\n/org/bluez/hci0/dev_AA_00_00_00_00_09\n" \
+               "/org/bluez/hci0/dev_AA_00_00_00_00_01/player0\n", ""
+    if "GetAll" in args:
+        if args[3].endswith("_09"):
+            return None, "Failed to create new json object: Invalid argument"
+        props = dev if "dev_" in args[3] else {"Address": "B8:00:00:00:00:01", "Powered": True}
+        return json.dumps({"data": [{k: {"data": v} for k, v in props.items()}]}), ""
+    if "get-property" in args and args[-1] in ("Address", "Alias", "Paired"):
+        return json.dumps({"data": {"Address": "AA:00:00:00:00:09", "Alias": "Voisin", "Paired": False}[args[-1]]}), ""
+    return None, "Unknown property"
+
+
+real, bt.busctl = bt.busctl, fake_busctl
+s, e = bt.bluez()
+check("liste refusée par busctl : appareils lus un par un", s and {d["Alias"] for d in s["devices"].values()} == {"Salon", "Voisin"}
+      and bt.find_target(s, SALON)["Connected"] and bt.adapter(s)["Powered"], (s, e))
+bt.busctl = real
+check("BlueZ injoignable : liste gardée, sans état inventé", m.choices(None) == [[SALON, "Enceinte"], [BUREAU, "enceinte"]], m.choices(None))
+
 # ---- appareil changé dans les réglages
 LOG = []
 bt.call = lambda path, iface, method, *a, **k: LOG.append((method, path)) or ""

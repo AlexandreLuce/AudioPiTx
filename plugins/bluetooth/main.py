@@ -117,9 +117,44 @@ def unv(props):
     return {k: (v.get("data") if isinstance(v, dict) else v) for k, v in props.items()}
 
 
+NEEDED = ("Address", "Alias", "Paired", "Connected", "Class", "UUIDs", "RSSI")     # Device1, propriétés utilisées
+
+
+def one_by_one():
+    """Objets de BlueZ lus un par un, ou None. Certains appareils du voisinage (un trackpad Apple, par exemple) font
+    échouer busctl (systemd 257 : « Failed to create new json object ») sur la liste entière : le plugin ne voyait plus
+    aucun appareil, et croyait déconnecté celui qui jouait. L'appareil en cause est lu propriété par propriété."""
+    out, _ = busctl("--list", "tree", "org.bluez")
+    if out is None:
+        return None
+    objs = {}
+    for path in out.split():
+        m = re.fullmatch(r"/org/bluez/hci\d+(/dev(?:_[0-9A-F]{2}){6})?", path)
+        if not m:
+            continue
+        iface = "org.bluez.Device1" if m.group(1) else "org.bluez.Adapter1"
+        txt, _ = busctl("--json=short", "call", "org.bluez", path, "org.freedesktop.DBus.Properties", "GetAll", "s", iface)
+        props = {}
+        try:
+            props = json.loads(txt)["data"][0] if txt else {}
+        except (ValueError, KeyError, IndexError):
+            pass
+        for k in NEEDED if not props and m.group(1) else ():
+            txt, _ = busctl("--json=short", "get-property", "org.bluez", path, iface, k)
+            try:
+                props[k] = json.loads(txt or "")
+            except ValueError:                      # propriété absente (RSSI d'un appareil hors de portée)
+                pass
+        if props:
+            objs[path] = {iface: props}
+    return objs
+
+
 def bluez():
     """Adaptateurs et appareils connus de BlueZ, ou (None, erreur)."""
     objs, err = managed("org.bluez", "/")
+    if objs is None and "json" in err:
+        objs = one_by_one()
     if objs is None:
         return None, err
     st = {"adapters": {}, "devices": {}}
@@ -279,6 +314,9 @@ class Memory:
         out, names = [], [v[0].casefold() for v in self.seen.values()]
         for a, (n, _) in self.seen.items():
             d = by.get(a, {})
+            if st is None:                          # BlueZ injoignable : état inconnu, liste gardée
+                out.append((False, n.casefold(), a, n))
+                continue
             how = "mémorisé, connecté" if d.get("Paired") and d.get("Connected") else "mémorisé" if d.get("Paired") \
                 else "à appairer"
             same = f" ({a})" if names.count(n.casefold()) > 1 else ""       # deux appareils du même nom
