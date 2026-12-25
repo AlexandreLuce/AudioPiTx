@@ -3,7 +3,7 @@
  "release": "0.9.8",
  "repo": "AlexandreLuce/AudioPiTx",
  "components": {
-  "page": "2.35.0",
+  "page": "2.35.1",
   "engine": "2.8.0",
   "vban": "1.0.1",
   "sendspin": "1.2.1",

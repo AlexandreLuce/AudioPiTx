@@ -8,8 +8,8 @@
 # strict  : test_dsp et test_bus avec le détecteur de comportements indéfinis du compilateur (débordements, décalages,
 #           accès mal alignés) : arrêt à la première faute.
 # python  : compilation de tous les fichiers Python, noms inconnus et imports inutiles (pyflakes, s'il est là), tests
-#           sans matériel (flux commun, rapport anonyme, Bluetooth, infrarouge, attaques, robustesse : pannes et demandes
-#           simultanées).
+#           sans matériel (flux commun, rapport anonyme, Bluetooth, infrarouge, attaques, santé des flux, robustesse :
+#           pannes et demandes simultanées).
 # api     : la page web démarrée sur une fausse arborescence, chaque route essayée (tools/test_api.py, sans root).
 #           Puis les données de l'utilisateur (tools/test_donnees.py) : sauvegarde, clé USB, config.txt.
 # fuzz    : données abîmées envoyées au hasard à toutes les routes de la page (tools/test_fuzz.py, 20 s).
@@ -122,7 +122,7 @@ sys.exit(bad)' || bad "fichier Python invalide"
     step "Python : tests sans matériel"
     for t in engine/test_bus.py tools/test_rapport.py tools/test_bt_codec.py tools/test_bt_connexion.py tools/test_bt_appareils.py \
              tools/ir/test_irproto.py tools/test_signature.py tools/test_wifi.py tools/test_robustesse.py \
-             tools/test_securite.py; do
+             tools/test_securite.py tools/test_sante.py; do
       if python3 "$t" > "$OUT/py.log" 2>&1; then
         printf '%-36s OK\n' "$t"
       else

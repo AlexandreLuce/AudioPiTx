@@ -21,7 +21,7 @@ import audiopitx_update as update
 import audiopitx_wifi as wifi
 
 RELEASE = "0.9.8"   # version du projet (tags GitHub) ; VERSION est celle de la page web
-VERSION = "2.35.0"
+VERSION = "2.35.1"
 CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 # Fichiers de commande lus par des services root (émetteur, Wi-Fi) : dans un dossier où seul root écrit. Dans
 # /dev/shm, partagé avec les services sans droits (plugins, DLNA, Sendspin), ils pourraient être créés par eux.
@@ -973,7 +973,7 @@ def flow_health(st):
         exp, pps = em.get("expected_pps"), st.get("pps")
         if em.get("resolved") == 0:
             iss.append("destination introuvable")
-        if exp and pps is not None and pps < exp * 0.97:
+        if exp and pps is not None and (st.get("pps_span_s") or 0) <= PPS_MAX_SPAN and pps < exp * 0.97:
             iss.append(f"débit {pps:.0f} paquets/s au lieu de {exp:.0f}")
         add("vban", "warn" if iss else "ok", iss)
     elif (st.get("conf") or {}).get("VBAN_ENABLED") != "0":
@@ -1081,8 +1081,36 @@ class NetProbe:
 NET = NetProbe()
 
 
-_rates = {"t": None, "pk": None, "ticks": {}, "pps": None, "cpu": {}}
+_rates = {"t": None, "ticks": {}, "cpu": {}}
 _rates_lock = threading.Lock()
+PPS_WINDOW = 5.0                            # s : le débit VBAN est mesuré sur les 5 dernières secondes
+PPS_MAX_SPAN = 30.0                         # s : au-delà (page restée fermée), moyenne affichée mais pas jugée
+_pps = deque()                              # relevés du service VBAN : (heure publiée, paquets, PID, heure de lecture)
+
+
+def vban_pps(vb, now, samples):
+    """(paquets par seconde, durée de la mesure en s) du flux VBAN, ou (None, None) tant qu'il n'y a pas 1 s de mesure.
+    Le service publie son compteur toutes les 0,5 s : il est rapporté à l'heure publiée avec lui, pas à celle de la
+    lecture (sur 2 s, le débit paraissait varier de ±20 % et donnait de fausses alertes). La mesure repart de zéro
+    quand le service redémarre, que l'horloge du Pi est remise à l'heure ou que le flux n'est pas en cours."""
+    if not vb or vb.get("state", "running") != "running" or vb.get("resolved") == 0:
+        samples.clear()
+        return None, None
+    t, pk, pid = vb["t"], vb.get("pk") or 0, vb.get("pid")
+    if samples:
+        t1, pk1, pid1, now1 = samples[-1]
+        if pid != pid1 or pk < pk1 or t < t1 or abs((t - t1) - (now - now1)) > 1.0:
+            samples.clear()
+    if not samples or t > samples[-1][0]:
+        samples.append((t, pk, pid, now))
+    while len(samples) > 1 and t - samples[1][0] >= PPS_WINDOW:
+        samples.popleft()
+    if len(samples) > 2 and t - samples[0][0] > PPS_MAX_SPAN:      # page rouverte : l'ancien relevé ne sert plus
+        samples.popleft()
+    span = samples[-1][0] - samples[0][0]
+    if span < 1.0:
+        return None, None
+    return round((samples[-1][1] - samples[0][1]) / span, 1), round(span, 1)
 
 
 def status(log=True):
@@ -1092,23 +1120,21 @@ def status(log=True):
     svc = {k: v for k, v in allsvc[SERVICE].items() if k != "UnitFileState"}
     vsvc = allsvc[VB_SERVICE]
     lv = read_level(vban=False)
-    vb = vban_status()
     pids = {"engine": int(svc.get("MainPID") or 0), "vban": int(vsvc.get("MainPID") or 0)}
-    now = time.monotonic()
-    with _rates_lock:                       # débit et CPU mesurés sur au moins 1 s
+    with _rates_lock:                       # relevé VBAN lu sous le verrou : toujours dans l'ordre ; CPU sur au moins 1 s
+        vb = vban_status()
+        now = time.monotonic()
+        pps, pps_span = vban_pps(vb, now, _pps)
         r = _rates
         if r["t"] is None or now - r["t"] >= 1.0:
-            pk = vb["pk"] if vb else None
             ticks = {k: (p, proc_ticks(p)) for k, p in pids.items() if p}
             if r["t"] is not None:
                 dt = now - r["t"]
-                r["pps"] = (round((pk - r["pk"]) / dt, 1)
-                            if pk is not None and r["pk"] is not None and pk >= r["pk"] else None)
                 r["cpu"] = {k: round((t - r["ticks"][k][1]) / CLK_TCK / dt * 100, 1) for k, (p, t) in ticks.items()
                             if t is not None and k in r["ticks"] and r["ticks"][k][0] == p
                             and r["ticks"][k][1] is not None}
-            r.update(t=now, pk=pk, ticks=ticks)
-        pps, cpus = r["pps"], dict(r["cpu"])
+            r.update(t=now, ticks=ticks)
+        cpus = dict(r["cpu"])
     # CPU du moteur et du flux VBAN ensemble : comparable à l'ancien émetteur, qui faisait les deux
     cpu = round(sum(cpus.values()), 1) if "engine" in cpus else None
     host = host_info()
@@ -1147,6 +1173,7 @@ def status(log=True):
         "since_s": since,
         "emitter": emitter,
         "pps": pps,
+        "pps_span_s": pps_span,
         "cpu": cpu,
         "cpu_detail": cpus,
         "udp_sndbuf_errors": udp_sndbuf_errors(),

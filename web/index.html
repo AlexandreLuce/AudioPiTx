@@ -2669,7 +2669,8 @@ function render(s) {
   const exp = em && em.expected_pps, pps = s.pps;
   $("#mPps").innerHTML = (typeof pps === "number" ? nf(pps, 1) : "—") + "<small>/ s</small>";
   const ok = typeof pps === "number" && exp && Math.abs(pps - exp) <= exp * 0.05;
-  $("#mPpsD").textContent = act && !vbOn ? "flux VBAN arrêté (Flux & réglages)" : exp ? `attendu ≈ ${nf(exp, 1)} / s${typeof pps === "number" ? (ok ? " ✓" : " ⚠") : ""} · ${em.fpp} trames par paquet` : act ? "mesure…" : "moteur audio arrêté";
+  const vbIss = (((s.health || {}).flows || []).find(f => f.id === "vban") || {}).issues || [];   // raison de l'alerte
+  $("#mPpsD").textContent = act && !vbOn ? "flux VBAN arrêté (Flux & réglages)" : vbRun && vbIss.length ? "⚠ " + vbIss.join(" ; ") : exp ? `attendu ≈ ${nf(exp, 1)} / s${typeof pps === "number" ? (ok ? " ✓" : " ⚠") : ""} · ${em.fpp} trames par paquet` : act ? "mesure…" : "moteur audio arrêté";
   setBar("#mPpsB", exp && typeof pps === "number" ? pps / exp : 0, ok ? "var(--ok)" : "var(--warn)");
   const mbps = em && typeof pps === "number" ? pps * (em.packet_bytes + 28) * 8 / 1e6 : null;   // + en-têtes UDP/IP
   $("#mRate").innerHTML = (mbps === null ? "—" : nf(mbps, 2)) + "<small>Mbit/s</small>";
