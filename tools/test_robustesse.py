@@ -313,6 +313,22 @@ md.rebuild()                                         # associations changées pe
 time.sleep(1.5)
 check("sirène au pad : associations changées pendant l'appui, relâchée", SENT[-1:] == [0] and not md.SIREN["held"], SENT)
 
+clock, now = md.time.monotonic, [1000.0]
+md.time.monotonic = lambda: now[0]
+md.press("peq_rec")
+armed = "peq" in md.ARM
+now[0] += 3
+md.press("peq_rec")
+cancelled = "peq" not in md.ARM
+md.press("peq_rec")
+now[0] += 9                                          # rien choisi pendant 8 s : le Rec s'est éteint seul
+md.press("peq_rec")
+rearmed = md.ARM.get("peq", 0) > now[0]
+md.time.monotonic = clock
+md.ARM.clear()
+check("Rec d'un préréglage : annulé par un second appui, armé de nouveau après son délai", armed and cancelled and rearmed,
+      (armed, cancelled, rearmed))
+
 # ---- DLNA : messages du réseau malformés, avalanche d'annonces et de recherches
 dl = load("dl", os.path.join(ROOT, "dlna", "audiopitx_dlna.py"))
 dl.CFG = {"server": True, "port": 8930, "name": "Essai", "profile": "wav", "length": "none"}

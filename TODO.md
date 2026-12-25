@@ -4,7 +4,12 @@ Cette liste est le fil conducteur du projet. Les chantiers sont dans l'ordre pr�
 chantier est publié dans une version.
 
 Objectif : la **version 1.0**, prête pour la production, quand cette liste sera terminée et que le projet aura été
-essayé par d'autres sur diverses configurations. D'ici là, les versions sont numérotées 0.9.x (0.9.8 publiée).
+essayé par d'autres sur diverses configurations. D'ici là, les versions sont numérotées 0.9.x.
+
+**Version publiée : 0.9.0** (2026-12-25), la seule des deux dépôts (AudioPiTx et Companion) : la numérotation a été
+reprise à 0.9.0 et les versions précédentes ont été supprimées. Les numéros 0.9.2 à 0.9.8 cités plus bas sont ceux de
+ces anciennes versions ; tout leur contenu est dans la 0.9.0.
+
 Les chantiers 17 à 22 rassemblent ce qu'il manque pour passer en production ; ils ne demandent pas de nouvelle
 fonction.
 
@@ -55,6 +60,12 @@ Hors chantiers :
   n'est pas limité, mais la carte lançait un `nmcli` par réseau à chaque affichage ; tous sont lus en un appel. Une
   seule connexion à la fois, surveillance qui reprend seule si la page s'arrête en pleine connexion, réseaux
   retentés du plus fort au plus faible.
+- [x] **Numérotation reprise à 0.9.0** (2026-12-25, demande de l'utilisateur ; page 2.35.2, MIDI 1.6.4, Companion
+  build 21) : un Pi en 0.9.6 à 0.9.8 refuse une version au numéro plus bas (protection contre un retour en arrière) ;
+  il passe à la 0.9.0 **à la main, une fois** (wiki, Installation et mise à jour), puis les mises à jour d'un clic
+  reprennent. Une version au numéro plus bas que l'installation n'est plus proposée. Corrigé aussi : à la surface
+  MIDI, un « Rec » laissé sans choix pendant 8 s demandait deux appuis pour être armé de nouveau. Reste à faire : passer
+  les deux Pi de test à la 0.9.0.
 
 ---
 

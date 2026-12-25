@@ -94,7 +94,7 @@ CFG=$BOOT/config.txt
 boot_sum() { cat $CFG $BOOT/overlays/i2s-adc-slave.dtbo 2>/dev/null | md5sum; }
 BOOT_AVANT=$(boot_sum)
 dtc -q -@ -I dts -O dtb -o $BOOT/overlays/i2s-adc-slave.dtbo i2s-adc-slave.dts
-# 0.9.6 : seconde entrée (deux cartes ADC sur Pi 5, overlay i2s-adc-dual) abandonnée : retour à i2s-adc-slave
+# Seconde entrée (deux cartes ADC sur Pi 5, overlay i2s-adc-dual) abandonnée : retour à i2s-adc-slave
 sed -i 's/^dtoverlay=i2s-adc-dual$/dtoverlay=i2s-adc-slave/' $CFG
 rm -f $BOOT/overlays/i2s-adc-dual.dtbo
 # Ligne ajoutée dans une section [all] : placée après [pi4], [cm5]… elle ne vaudrait que pour ce modèle
@@ -128,7 +128,7 @@ fi
 [ -f /etc/default/audiopitx-sendspin ] || cp audiopitx-sendspin.conf /etc/default/audiopitx-sendspin
 [ -f /etc/default/audiopitx-dlna ] || cp audiopitx-dlna.conf /etc/default/audiopitx-dlna
 [ -f /etc/default/audiopitx-snapcast ] || cp audiopitx-snapcast.conf /etc/default/audiopitx-snapcast
-# 0.9.6 : seconde entrée abandonnée : services, réglages et noms ALSA retirés ; la carte est relue directement
+# Seconde entrée abandonnée : services, réglages et noms ALSA retirés ; la carte est relue directement
 systemctl disable --now audiopitx-vban2 audiopitx-engine2 2>/dev/null || true
 rm -f /etc/systemd/system/audiopitx-engine2.service /etc/systemd/system/audiopitx-vban2.service \
       /etc/default/audiopitx-source2 /etc/default/audiopitx-eq2 /etc/alsa/conf.d/60-audiopitx-adc.conf

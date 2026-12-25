@@ -193,9 +193,11 @@ def summary():
     newer = [c for c in changes if c["kind"] in ("up", "new")]
     latest = st.get("latest") or {}
     release_up = bool(latest) and vkey(latest.get("release")) > vkey(loc.get("release"))
+    # Release d'un numéro plus bas que l'installation : do_install la refuse, elle n'est donc pas proposée
+    older = bool(latest) and vkey(latest.get("release")) < vkey(loc.get("release"))
     prev = os.path.join(SRC, "previous")
     return {"enabled": enabled(), "installed": loc, "checked": st.get("checked"), "error": st.get("error"),
-            "latest": st.get("latest"), "changes": changes, "available": bool(newer) or release_up,
+            "latest": st.get("latest"), "changes": changes, "available": (bool(newer) or release_up) and not older,
             "signed": bool(latest.get("archive") and latest.get("signature")),
             "job": job(), "previous": manifest(prev) if os.path.isdir(prev) else None,
             "next_check": (st.get("checked") or 0) + PERIOD_S if enabled() else None}

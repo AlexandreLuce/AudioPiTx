@@ -145,6 +145,11 @@ def main():
     old = "0.0.1"
     od, osg = signed(old)
     publish(old, od, osg)
+    newer = {"release": old, "components": {"page": "99.0.0"}, "names": {}}       # composant plus récent, numéro plus bas
+    Fake.files[f"/{REPO}/v{old}/release.json"] = json.dumps(newer).encode()
+    up.check()
+    s = up.summary()
+    check("Release d'un numéro plus bas que l'installation : pas proposée", s["changes"] and s["available"] is False, str(s)[:300])
     j = install()
     check(f"Archive plus ancienne que la version installée ({installed}) : refusée", j.get("state") == "error"
           and "plus ancienne" in (j.get("error") or ""), str(j.get("error")))

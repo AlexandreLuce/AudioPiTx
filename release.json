@@ -1,9 +1,9 @@
 {
  "format": 1,
- "release": "0.9.8",
+ "release": "0.9.0",
  "repo": "AlexandreLuce/AudioPiTx",
  "components": {
-  "page": "2.35.1",
+  "page": "2.35.2",
   "engine": "2.8.0",
   "vban": "1.0.1",
   "sendspin": "1.2.1",
@@ -18,7 +18,7 @@
   "plugin:eq10": "1.1.1",
   "plugin:filter": "2.0.1",
   "plugin:ir": "1.0.2",
-  "plugin:midi": "1.6.3",
+  "plugin:midi": "1.6.4",
   "plugin:peq": "1.2.1",
   "plugin:recorder": "1.3.3",
   "plugin:signal-webhook": "1.0.1",

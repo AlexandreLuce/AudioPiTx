@@ -663,7 +663,7 @@ def press(fn):
         threading.Thread(target=rec_press, args=(fn,), daemon=True).start()
         return
     if "arm" in f:                                       # Rec : un seul plugin armé à la fois
-        on = not ARM.get(f["arm"])
+        on = time.monotonic() >= ARM.get(f["arm"], 0)    # délai de choix passé : armé de nouveau, pas « annulé »
         ARM.clear()
         if on:
             ARM[f["arm"]] = time.monotonic() + 8.0
