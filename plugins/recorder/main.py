@@ -389,7 +389,10 @@ setTimeout(()=>location.reload(),5000)</script></html>"""
 
 def serve():
     try:
-        srv = ThreadingHTTPServer(("0.0.0.0", WEB_PORT), Page)
+        if hasattr(ap, "web_server"):
+            srv = ap.web_server(WEB_PORT, Page)
+        else:                               # SDK d'avant 1.4.2
+            srv = ThreadingHTTPServer(("0.0.0.0", WEB_PORT), Page)
     except OSError as e:
         ap.log(f"Page des enregistrements impossible sur le port {WEB_PORT} : {e}")
         return
@@ -415,7 +418,7 @@ def main():
     last_loud = -1e9
     want = False
     next_seq = None
-    shown = checked = 0.0
+    shown = checked = cleaned = 0.0
     note = ""                               # événement (arrêt forcé…), effacé à la commande suivante
     cond = ""                               # situation en cours (clé absente, support plein), recalculée
     pre = collections.deque()                # pré-enregistrement : derniers paquets reçus hors enregistrement
@@ -515,7 +518,8 @@ def main():
                     if rec and (not want or rec.seconds() >= MAX_SECONDS or rec.disk() >= FILE_MAX):
                         split = want                    # durée ou taille maximale : on continue dans un nouveau fichier
                         finish()
-                    if rec:
+                    if rec and now - cleaned >= 5:      # liste tout le dossier : pas à chaque relevé
+                        cleaned = now
                         cleanup(rec)
 
                 if pkt is not None and want:

@@ -1,7 +1,7 @@
 {
   "id": "peq",
   "name": "Égaliseur paramétrique",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "author": "AudioPiTx",
   "description": "Ajoute à la console l'égaliseur paramétrique 4 bandes (graves et aigus en plateau ou en cloche, médiums en cloche ; gain, fréquence, largeur, kill et bypass par bande), avec un indicateur de niveau par bande et trois préréglages. Le traitement est fait par le moteur audio : il est en service tant que ce plugin est activé. Désactivé, ses réglages sont gardés ; désinstallé, ils repartent à zéro.",
   "exec": ["python3", "main.py"],

@@ -139,19 +139,19 @@ def load_conf():
             CONF.update(clean_conf(json.load(f)))
     except FileNotFoundError:
         pass
-    except (OSError, ValueError) as e:
+    except (OSError, ValueError, AttributeError, TypeError, KeyError) as e:
         ap.log("Configuration illisible, repartie de zéro :", e)
 
 
 def save_conf():
     """Écrite seulement après un changement (ajout, apprentissage, séquence, état marche / entrée) : rien en marche
     normale, la carte SD ne s'use pas."""
-    with LOCK:
+    with LOCK:                              # écriture comprise : deux fils à la fois se partageraient le même .tmp
         txt = json.dumps(CONF, ensure_ascii=False, indent=1)
-    tmp = CONF_FILE + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        f.write(txt)
-    os.replace(tmp, CONF_FILE)
+        tmp = CONF_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(txt)
+        os.replace(tmp, CONF_FILE)
 
 
 def device(did):
@@ -173,7 +173,7 @@ def lirc_devices():
             continue
         drv = ""
         try:
-            with open(os.path.join(rc, "uevent")) as f:
+            with open(os.path.join(rc, "uevent"), encoding="utf-8", errors="replace") as f:
                 m = re.search(r"^DRV_NAME=(.*)$", f.read(), re.M)
                 drv = m.group(1) if m else ""
         except OSError:
@@ -545,7 +545,7 @@ def rx_loop():
 def node_id():
     for p in ("/etc/machine-id", "/var/lib/dbus/machine-id"):
         try:
-            with open(p) as f:
+            with open(p, encoding="utf-8", errors="replace") as f:
                 return hashlib.sha256(f.read().strip().encode()).hexdigest()[:8]
         except OSError:
             pass
@@ -897,8 +897,7 @@ def do_config(b):
             out = {}
         elif act == "import":
             new = clean_conf(b.get("data"))
-            CONF.clear()
-            CONF.update(new)
+            CONF.update(new)                # sans la vider d'abord : les autres fils la lisent
             out = {"devices": len(new["devices"])}
         else:
             raise ValueError("action inconnue")
@@ -1020,13 +1019,16 @@ class Page(BaseHTTPRequestHandler):
             return self.send(404, {"error": "introuvable"})
         except RecursionError:                                  # JSON imbriqué à l'excès
             return self.send(400, {"error": "JSON invalide"})
-        except (ValueError, KeyError, TypeError, OSError) as e:
+        except (ValueError, KeyError, TypeError, AttributeError, OverflowError, OSError) as e:
             return self.send(400, {"error": str(e)})
 
 
 def serve():
     try:
-        srv = ThreadingHTTPServer(("0.0.0.0", WEB_PORT), Page)
+        if hasattr(ap, "web_server"):
+            srv = ap.web_server(WEB_PORT, Page)
+        else:                               # SDK d'avant 1.4.2
+            srv = ThreadingHTTPServer(("0.0.0.0", WEB_PORT), Page)
     except OSError as e:
         ap.log(f"Page impossible sur le port {WEB_PORT} : {e}")
         return
@@ -1094,7 +1096,7 @@ def main():
                 run_sequence("on", "bouton : séquence « son présent »")
             elif act == "run_off":
                 run_sequence("off", "bouton : séquence « silence »")
-        except ValueError as e:
+        except (ValueError, OSError) as e:      # OSError : carte SD pleine ou en lecture seule
             ap.log(f"Action {act} : {e}")
         now = time.monotonic()
         if now - shown >= 2 or act:

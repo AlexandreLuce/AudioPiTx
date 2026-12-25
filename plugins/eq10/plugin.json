@@ -1,7 +1,7 @@
 {
   "id": "eq10",
   "name": "Égaliseur 10 bandes",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "author": "AudioPiTx",
   "description": "Ajoute à la console un égaliseur graphique 10 bandes (31 Hz à 16 kHz, ±12 dB), après l'égaliseur paramétrique, avec son bypass, un indicateur de niveau par bande et trois préréglages. Le traitement est fait par l'émetteur : il est en service tant que ce plugin est activé.",
   "exec": ["python3", "main.py"],

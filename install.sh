@@ -71,6 +71,7 @@ if [ "$(uname -m)" = armv7l ] && grep -qw neon /proc/cpuinfo && grep -qw vfpv4 /
     CPU_FLAGS="-march=armv7-a -mfpu=neon-vfpv4"
 fi
 BUILD=$(mktemp -d)                                      # dossier à nous seuls (pas de chemin fixe dans /tmp)
+trap 'rm -rf "$BUILD"' EXIT                             # effacé aussi si la compilation échoue
 gcc -O2 -Wall $CPU_FLAGS -o "$BUILD/audiopitx-engine" engine/audiopitx_engine.c -lasound -lm
 gcc -O2 -Wall $CPU_FLAGS -o "$BUILD/audiopitx-vban" vban/audiopitx_vban.c -lm
 install -m 755 "$BUILD/audiopitx-engine" /usr/local/bin/audiopitx-engine
@@ -99,6 +100,7 @@ rm -f $BOOT/overlays/i2s-adc-dual.dtbo
 # Ligne ajoutée dans une section [all] : placée après [pi4], [cm5]… elle ne vaudrait que pour ce modèle
 add_cfg() {
     grep -Eq "^$1(,|\$)" $CFG && return 0
+    [ -z "$(tail -c 1 $CFG)" ] || echo >> $CFG           # dernière ligne sans fin de ligne : la nôtre s'y collerait
     [ "$(grep '^\[' $CFG | tail -n 1)" = "[all]" ] || printf '\n[all]\n' >> $CFG
     echo "$1" >> $CFG
 }
@@ -147,8 +149,11 @@ install -d /opt/audiopitx-sendspin
 install -m 644 sendspin/audiopitx_sendspin.py engine/audiopitx_bus.py /opt/audiopitx-sendspin/
 rm -f /opt/audiopitx-sendspin/vban_sendspin.py          # ancien nom (vban-pi)
 if ! cmp -s sendspin/requirements.txt /opt/audiopitx-sendspin/requirements.txt; then
+    # --only-binary : paquets précompilés seulement (tous le sont, en 32 et 64 bits) ; un paquet source exécuterait son
+    # programme d'installation en root
     if python3 -m venv /opt/audiopitx-sendspin/venv \
-        && /opt/audiopitx-sendspin/venv/bin/python -m pip install -q --disable-pip-version-check -r sendspin/requirements.txt; then
+        && /opt/audiopitx-sendspin/venv/bin/python -m pip install -q --disable-pip-version-check --only-binary=:all: \
+            -r sendspin/requirements.txt; then
         install -m 644 sendspin/requirements.txt /opt/audiopitx-sendspin/
     else
         echo "ATTENTION : bibliothèque Sendspin non installée (accès internet ?) ; VBAN fonctionne, relancer plus tard."

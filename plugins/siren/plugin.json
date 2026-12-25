@@ -1,7 +1,7 @@
 {
   "id": "siren",
   "name": "Sirène dub",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "AudioPiTx",
   "description": "Ajoute à la console une sirène dub jouable en direct : oscillateur (sinus, triangle, carré, dent de scie), hauteur, modulation à cinq formes, glissé au relâchement, attaque, tonalité, niveau, déclenchement tenu ou maintenu et trois préréglages. Elle part dans le délai et l'écho, comme sur une table dub. Pilotable par la surface MIDI. Générée par le moteur audio, tant que ce plugin est activé ; jamais sans un geste.",
   "exec": ["python3", "main.py"],

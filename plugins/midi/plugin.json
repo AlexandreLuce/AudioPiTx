@@ -1,7 +1,7 @@
 {
   "id": "midi",
   "name": "Surface de contrôle MIDI",
-  "version": "1.6.2",
+  "version": "1.6.3",
   "author": "AudioPiTx",
   "description": "Un contrôleur MIDI USB règle les égaliseurs, les deux filtres résonants (kills, balayage DJ), le délai, l'écho et la réverbération, joue la sirène dub, rappelle les préréglages et pilote l'enregistreur. Profils prêts : Akai MPK mini, APC mini, Novation Launch Control XL et Launchkey Mini, Korg nanoKONTROL2, Behringer X-Touch Mini, Arturia MiniLab 3, Mackie Control ; encodeurs relatifs, voyants, moteurs et écran suivis. Tout autre contrôleur s'associe par apprentissage.",
   "exec": ["python3", "main.py"],

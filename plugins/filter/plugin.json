@@ -1,7 +1,7 @@
 {
   "id": "filter",
   "name": "Filtre résonant",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "author": "AudioPiTx",
   "description": "Ajoute à la console deux filtres résonants en série (passe-bas, passe-haut ou passe-bande, 12 ou 24 dB par octave, fréquence, résonance, gain), chacun avec son bypass et son kill façon isolateur de DJ, et trois préréglages des deux filtres ensemble. Pilotable par la surface MIDI, balayage « DJ » compris. Le traitement est fait par le moteur audio, tant que ce plugin est activé.",
   "exec": ["python3", "main.py"],

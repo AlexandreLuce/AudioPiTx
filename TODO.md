@@ -876,3 +876,14 @@ Critère : une page cassée, un lien mort ou un champ de l'API renommé est vu a
   toute autre absence échoue ;
 - GitHub : Chromium dans le conteneur, wiki et appli clonés à côté du dépôt ; plus de branche `dev` dans les
   déclencheurs.
+
+## 31. Relecture complète et audit de sécurité
+
+**Fait le 2026-12-25** (page 2.34.3, SDK 1.4.2 ; à publier dans la prochaine release) :
+- relecture de tout le code : réglages et états abîmés, demandes simultanées, serveurs des flux et des plugins bornés ;
+- **sécurité** : un environnement Python livré dans l'archive d'un plugin était exécuté en root ; un paquet Debian
+  écrit « nom- » était désinstallé ; un lien sur une clé USB ext4 faisait changer les droits d'un dossier du système ;
+  un plugin pouvait deviner le mot de passe sans limite d'essais ; fichiers secrets lisibles un instant à leur
+  écriture ; plugin accepté en `http://` depuis internet ; redirections DLNA vers une autre machine ;
+- nouveaux contrôles, dans `tools/verifier.sh` et sur GitHub : `test_securite`, `test_services`, `test_fuzz`,
+  `test_donnees`, `test_html`, `test_robustesse`, étape `strict`.

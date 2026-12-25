@@ -89,7 +89,7 @@ def overlays_for(hw, conf):
                    else ("pwm-ir-tx", (("gpio_pin", str(TX_PIN)), ("func", "4"))))
     if "ir-rx" in hw:
         v = str(conf.get(hw["ir-rx"].get("pin") or "", "")).strip()
-        if v.isdigit() and int(v) in RX_PINS:
+        if v in map(str, RX_PINS):
             out.append(("gpio-ir", (("gpio_pin", v), ("rc-map-name", "rc-empty"))))
     return out
 
@@ -235,7 +235,7 @@ def bluetooth_apply(wanted, sbc=""):
                 err.append(f"rfkill : {out[-200:]}")
         if wanted and _loaded("bluealsa.service"):
             try:
-                with open(BLUEALSA_DROPIN, encoding="utf-8") as f:
+                with open(BLUEALSA_DROPIN, encoding="utf-8", errors="replace") as f:
                     same = f.read() == txt
             except OSError:
                 same = False

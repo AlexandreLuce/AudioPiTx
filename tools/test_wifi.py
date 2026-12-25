@@ -182,5 +182,15 @@ d.hold = w.time.monotonic() - 1                              # « release » jam
 d.step("wlan0")
 check("surveillance suspendue pendant une connexion, reprise seule ensuite", held and ups == ["secours"], (held, ups))
 
+# plusieurs demandes avant que le service ne les lise : toutes traitées, dans l'ordre
+d, done = w.Watchdog(), []
+d.handle = lambda cmd, dev: done.append(cmd)
+for c in ("hold", "radio", "radio", "reload", "release"):
+    w.request(c)
+d.step("wlan0")
+check("demandes rapprochées : aucune perdue, dans l'ordre", done == ["hold", "radio", "reload", "release"], done)
+d.step("wlan0")
+check("demandes lues une seule fois", done[4:] == [""], done)
+
 print("Wi-Fi : " + ("ÉCHEC" if BAD else "tout est bon"))
 sys.exit(1 if BAD else 0)

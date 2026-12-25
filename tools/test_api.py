@@ -8,6 +8,7 @@ iw, mount…) sont remplacées par des leurres qui notent leurs appels. Linux (G
 
 Usage : python3 tools/test_api.py      (-v : chaque essai)"""
 import base64, http.client, json, os, shutil, signal, socket, stat, subprocess, sys, tempfile, time
+from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WEB = os.path.join(ROOT, "web", "audiopitx_web.py")
@@ -24,7 +25,7 @@ FAILS = 0
 def check(name, ok, detail=""):
     global FAILS
     if VERBOSE or not ok:
-        print(f"{name:<70} {'OK' if ok else 'ÉCHEC'}{'  ' + detail if detail and not ok else ''}")
+        print(f"{name:<70} {'OK' if ok else 'ÉCHEC'}{'  ' + str(detail)[:3000] if detail and not ok else ''}")
     FAILS += not ok
 
 
@@ -193,6 +194,9 @@ def test_get(p):
     check("GET / : page HTML", st == 200 and h.get("content-type", "").startswith("text/html") and b"<html" in body.lower())
     for k, v in (("x-frame-options", "DENY"), ("x-content-type-options", "nosniff")):
         check(f"GET / : en-tête de sécurité {k}", h.get(k) == v)
+    csp = h.get("content-security-policy", "")
+    check("GET / : rien n'est chargé d'ailleurs que du Pi (CSP)",
+          all(x in csp for x in ("default-src 'self'", "object-src 'none'", "frame-ancestors 'none'")) and "http" not in csp, csp)
     st2, h2, _, gz = p.req("GET", "/", headers={"Accept-Encoding": "gzip"})
     check("GET / : page compressée (gzip)", st2 == 200 and h2.get("content-encoding") == "gzip" and gz[:2] == b"\x1f\x8b")
     st3, _, _, b3 = p.req("GET", "/", headers={"If-None-Match": h.get("etag", "")})
@@ -348,6 +352,33 @@ def test_post(p, T):
     check("Aucune extinction ni redémarrage demandé", not any(w in calls(T) for w in ("systemctl reboot", "systemctl poweroff")))
 
 
+def test_robust(p, T):
+    """Erreurs et demandes simultanées : toujours une réponse, aucun réglage perdu."""
+    st, _, js, _ = p.req("POST", "/api/wifi", {"action": "radio", "on": 1, "minutes": [1]})
+    check("POST /api/wifi, minutes qui n'est pas un nombre : réponse JSON d'erreur", st in (400, 409) and "error" in (js or {}),
+          f"{st} {js}")
+    before = kv(f"{T}/etc/default/audiopitx-emitter").get("VBAN_PORT")
+    jobs = [("/api/config", {"VBAN_PORT": str(7000 + i)}) if i % 2 else ("/api/vban", {"enabled": 1}) for i in range(24)]
+    with ThreadPoolExecutor(12) as ex:
+        got = list(ex.map(lambda j: p.req("POST", j[0], j[1], timeout=30)[0], jobs))
+    c = kv(f"{T}/etc/default/audiopitx-emitter")
+    check("24 enregistrements à la fois : tous acceptés, fichier entier", got == [200] * 24 and c.get("VBAN_ENABLED") == "1"
+          and c.get("VBAN_PORT", "").startswith("70"), f"{got} {c}")
+    p.req("POST", "/api/config", {"VBAN_PORT": before or "6980"})
+    # fichier de réglages remplacé par un dossier : erreur inattendue, rendue en JSON et non connexion coupée
+    path = f"{T}/etc/default/audiopitx-emitter"
+    os.rename(path, path + ".ok")
+    os.makedirs(path + "/x")
+    try:
+        st, h, js, _ = p.req("POST", "/api/vban", {"enabled": 1})
+        check("Enregistrement impossible : erreur 500 en JSON", st == 500 and "error" in (js or {}), f"{st} {js}")
+        check("Erreur 500 : fin de connexion annoncée", h.get("connection") == "close", str(h))
+    finally:
+        shutil.rmtree(path)
+        os.rename(path + ".ok", path)
+    check("La page répond toujours ensuite", p.req("GET", "/api/config")[0] == 200)
+
+
 def test_hosts(p):
     for host, ok in ((f"127.0.0.1:{p.port}", True), ("localhost", True), (f"[::1]:{p.port}", True),
                      (os.uname().nodename + ".local", True), ("alias-du-pi.lan", True), ("site-pirate.example", False),
@@ -394,6 +425,16 @@ def test_password(T):
         mode = stat.S_IMODE(os.stat(p.auth_file).st_mode)
         check("Fichier du mot de passe : empreinte seule, lisible par son propriétaire seul",
               "s3cret" not in txt and "WEB_AUTH=pbkdf2_sha256$" in txt and mode == 0o600, f"{oct(mode)} {txt[-120:]}")
+        # corps d'un POST refusé : jeté, pas pris pour la requête suivante de la même connexion
+        c = http.client.HTTPConnection("127.0.0.1", p.port, timeout=5)
+        got = []
+        for _ in range(2):
+            c.request("POST", "/api/eq", body=b'{"in_gain": 0}', headers={"X-AudioPiTx": "1"})
+            r = c.getresponse()
+            r.read()
+            got.append(r.status)
+        c.close()
+        check("Mot de passe : deux POST refusés sur la même connexion, 401 à chaque fois", got == [401, 401], str(got))
         # 2 échecs déjà comptés (faux, abîmé ; rien pour les requêtes sans identifiants) : 3 de plus, puis 429
         for _ in range(3):
             p.req("GET", "/api/config", headers={"Authorization": basic("encore-faux")})
@@ -409,6 +450,12 @@ def test_password(T):
         st = p.req("GET", "/api/config", headers={"Authorization": basic("s3cret", "nom-3"),
                                                    "X-AudioPiTx-Client": "pas-une-adresse"})[0]
         check("Mot de passe : adresse de visiteur invalide, limite de la connexion gardée (429)", st == 429, str(st))
+        # rafale d'essais envoyés à la fois : la limite tient aussi (5 calculés, plus un en cours au même instant)
+        with ThreadPoolExecutor(20) as ex:
+            codes = list(ex.map(lambda i: p.req("GET", "/api/config", timeout=30, headers={
+                "Authorization": basic(f"rafale-{i}"), "X-AudioPiTx-Client": "192.0.2.8"})[0], range(20)))
+        check("Mot de passe : rafale de 20 essais, 6 calculés au plus", 5 <= codes.count(401) <= 6 and codes.count(429) >= 14,
+              str(codes))
     finally:
         p.stop()
         check("Page avec mot de passe : aucune erreur Python", "Traceback" not in p.output(), p.output()[-800:])
@@ -499,6 +546,12 @@ def main():
         p.stop()
     out = p.output()
     check("Aucune erreur Python dans le journal de la page", "Traceback" not in out, out[-1500:])
+    p = Page(T, auth_file=f"{T}/etc/default/auth-robuste")
+    try:
+        test_robust(p, T)
+        check("Une seule erreur Python au journal, celle provoquée", p.output().count("Traceback") <= 2, p.output()[-1500:])
+    finally:
+        p.stop()
     test_password(T)
     test_password_choice(T)
     test_dropins(T)

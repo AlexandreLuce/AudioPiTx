@@ -1,6 +1,6 @@
 """Essai hors banc de connect_audio() du plugin Bluetooth : BlueZ et bluez-alsa simulés.
 Usage : python tools/test_bt_connexion.py [plugins/bluetooth/main.py]"""
-import ast, sys, threading, types
+import ast, sys, types
 
 src = open(sys.argv[1] if len(sys.argv) > 1 else "plugins/bluetooth/main.py", encoding="utf-8").read()
 tree = ast.parse(src)

@@ -1,7 +1,7 @@
 {
   "id": "zerotier",
   "name": "Accès à distance ZeroTier",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "author": "AudioPiTx",
   "homepage": "https://www.zerotier.com/",
   "description": "Relie le Pi à votre réseau privé ZeroTier : la page web, l'appli Companion et SSH restent joignables hors de la maison (téléphone en 4G, autre lieu), sans ouvrir de port sur la box. Installe zerotier-one depuis le dépôt officiel de ZeroTier. Le son ne passe pas par ZeroTier : seuls les appareils du réseau choisi voient le Pi.",

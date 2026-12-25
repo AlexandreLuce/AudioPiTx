@@ -31,13 +31,14 @@ from aiosendspin.noise import FileClientPairingStore, Identity, b64url_decode, b
 
 import audiopitx_bus as apbus
 
-VERSION = "1.2.0"
+VERSION = "1.2.1"
 CONF = os.environ.get("AUDIOPITX_SENDSPIN_CONF", "/etc/default/audiopitx-sendspin")
 EMITTER_CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 STATE_DIR = Path(os.environ.get("STATE_DIRECTORY", "/var/lib/audiopitx-sendspin"))
 BUS_PATH = os.environ.get("AUDIOPITX_BUS", apbus.PATH)   # flux audio commun écrit par le moteur audio
-LEVEL = "/dev/shm/audiopitx-level"                   # niveaux et format publiés par le moteur audio
-STATUS = "/dev/shm/audiopitx-sendspin.json"          # état, lu par la page web
+SHM = os.environ.get("AUDIOPITX_SHM", "/dev/shm")
+LEVEL = os.path.join(SHM, "audiopitx-level")         # niveaux et format publiés par le moteur audio
+STATUS = os.path.join(SHM, "audiopitx-sendspin.json")   # état, lu par la page web
 # Demandes de la page web (appairage) : fichier écrit par root dans /run/audiopitx ; le service, sans droits, le
 # lit sans pouvoir l'effacer : une demande est un fichier nouveau (autre inode ou autre date)
 CMD = os.path.join(os.environ.get("AUDIOPITX_RUN", "/run/audiopitx"), "sendspin-cmd")
@@ -51,6 +52,7 @@ def cmd_sig():
         return None
 
 CHUNK_MS = 20                   # durée des blocs envoyés (spécification : 5 à 150 ms)
+WRONG_MAX = 50                  # flux commun dans un autre format pendant 50 blocs (1 s) : flux Sendspin fermé
 SIGNAL_ATTACK_S = 0.5           # signal au-dessus du seuil pendant 0,5 s : « présent »
 SIGNAL_RELEASE_S = 5.0          # sous le seuil pendant 5 s : « absent »
 
@@ -60,7 +62,7 @@ log = logging.getLogger("audiopitx-sendspin")
 def read_kv(path):
     kv = {}
     try:
-        with open(path) as f:
+        with open(path, encoding="utf-8", errors="replace") as f:
             for line in f:
                 m = re.match(r"^\s*([A-Z][A-Z0-9_]*)=(.*)$", line)
                 if m:
@@ -88,9 +90,9 @@ def read_level():
     try:
         with open(LEVEL) as f:
             d = json.load(f)
-    except (OSError, ValueError):
+        return d if time.time() - d["t"] < 2.5 else None
+    except (OSError, ValueError, KeyError, TypeError):
         return None
-    return d if isinstance(d, dict) and time.time() - d.get("t", 0) < 2.5 else None
 
 
 def load_identity(path):
@@ -118,6 +120,7 @@ class Bridge:
         self.fmt = None                  # (fréquence, bits, canaux) du flux ouvert
         self.lock = asyncio.Lock()
         self.queue = asyncio.Queue(maxsize=50)
+        self.wrong = 0                   # blocs de suite dans un autre format que celui du flux ouvert
         self.next_ts = None              # horodatage (horloge client, µs) du prochain échantillon
         self.reader = None               # lecteur du flux commun, ouvert tant que le flux Sendspin l'est
         self.signal = SignalState.ABSENT
@@ -126,6 +129,7 @@ class Bridge:
         self.stats = {"chunks": 0, "dropped": 0, "resyncs": 0, "mismatch": 0, "starts": 0}
         self.last_error = ""
         self.stream_since = None
+        self.jobs = set()                # tâches lancées par _later, gardées jusqu'à leur fin
 
     # ------------------------------------------------------------ démarrage
 
@@ -146,7 +150,7 @@ class Bridge:
         )
         await self.client.set_unpaired_access(enabled=self.unpaired)
         self.client.add_server_command_listener(self._on_command)
-        self.client.add_disconnect_listener(lambda: asyncio.ensure_future(self.end_stream("déconnexion")))
+        self.client.add_disconnect_listener(lambda: self._later(self.end_stream("déconnexion")))
 
         listener = ClientListener(client_id=identity.peer_id, on_connection=self._on_connection,
                                   port=self.port, client_name=self.name)
@@ -177,15 +181,27 @@ class Bridge:
 
     # ------------------------------------------------------------ flux
 
+    def _later(self, coro):
+        """Lance coro sans l'attendre. asyncio ne garde qu'une référence faible : sans cet ensemble, la tâche pouvait
+        disparaître avant la fin."""
+        t = asyncio.ensure_future(coro)
+        self.jobs.add(t)
+        t.add_done_callback(self._job_done)
+
+    def _job_done(self, t):
+        self.jobs.discard(t)
+        if not t.cancelled() and t.exception():
+            log.warning("Erreur inattendue : %r", t.exception())
+
     def _on_command(self, payload):
         src = getattr(payload, "source", None)
         if src is None:
             return
         log.info("Commande source de Music Assistant : %s", src.command)
         if src.command == "start":
-            asyncio.ensure_future(self.begin_stream())
+            self._later(self.begin_stream())
         elif src.command == "stop":
-            asyncio.ensure_future(self.end_stream("demandé par le serveur"))
+            self._later(self.end_stream("demandé par le serveur"))
 
     def _current_format(self):
         """Format du flux commun (24 bits, stéréo) : fréquence annoncée par le moteur, sinon sa configuration."""
@@ -210,8 +226,8 @@ class Bridge:
                     await old.stop()
                 except Exception as err:
                     log.debug("Fin du flux précédent : %s", err)
-            rate, bits, ch = self._current_format()
             try:
+                rate, bits, ch = self._current_format()
                 capture = self.client.create_source_capture(
                     SupportedAudioFormat(codec=AudioCodec.PCM, sample_rate=rate, bit_depth=bits, channels=ch))
                 await capture.start()
@@ -222,6 +238,7 @@ class Bridge:
                 return
             self.capture, self.fmt = capture, (rate, bits, ch)
             self.next_ts = None
+            self.wrong = 0
             while not self.queue.empty():       # blocs de l'ancien flux
                 self.queue.get_nowait()
             self.stream_since = time.time()
@@ -287,10 +304,17 @@ class Bridge:
         """Bloc du flux commun : converti en PCM 24 bits et horodaté (horloge du client Sendspin)."""
         if (blk.rate, 24, blk.channels) != self.fmt:
             self.stats["mismatch"] += 1
-            if self.stats["mismatch"] % 50 == 1:
+            self.wrong += 1
+            if self.wrong == 1:
                 log.warning("Flux commun à %d Hz/%d voies, différent du flux Sendspin ouvert %s : son ignoré",
                             blk.rate, blk.channels, self.fmt)
+            elif self.wrong == WRONG_MAX:
+                # Fréquence de la carte changée pendant la lecture. aiosendspin n'accepte qu'une ouverture par
+                # « start » du serveur : le flux est fermé (Music Assistant le voit) au lieu de rester ouvert et muet.
+                self.last_error = f"fréquence de la source changée ({blk.rate} Hz) : relancer la lecture"
+                self._later(self.end_stream("fréquence de la source changée"))
             return
+        self.wrong = 0
         dur = blk.frames * 1_000_000 / blk.rate
         # Horloge d'échantillons continue, recalée en douceur sur l'heure de capture donnée par le moteur :
         # gigue de lecture lissée, dérive entre le quartz de l'ADC et l'horloge du Pi suivie. Après un trou (son
@@ -365,7 +389,7 @@ class Bridge:
                 if sig == seen or sig is None:
                     raise FileNotFoundError
                 seen = sig
-                with open(CMD) as f:
+                with open(CMD, encoding="utf-8", errors="replace") as f:
                     cmd = f.read().strip()
                 if cmd == "pair":
                     self.client.open_pairing_window()

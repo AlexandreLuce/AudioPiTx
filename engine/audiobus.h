@@ -283,15 +283,24 @@ static inline int bus_replaced(const busr_t *r, const char *path)
     return stat(path, &st) != 0 || st.st_ino != r->ino || st.st_dev != r->dev;
 }
 
+/* État du flux, lu de façon cohérente. Moteur tué net au milieu d'une mise à jour (kill -9) : le verrou reste impair
+ * pour toujours ; au bout de ~0,2 s le flux est rendu « arrêté », pour que le lecteur le rouvre au lieu de tourner
+ * sans fin. */
 static inline void bus_snapshot(const bus_hdr_t *h, bus_snap_t *s)
 {
     uint32_t s1, s2;
     int tries = 0;
+    memset(s, 0, sizeof *s);                       /* BUS_STOPPED si le verrou ne se libère pas */
     do {
         s1 = __atomic_load_n(&h->seq, __ATOMIC_ACQUIRE);
         if (s1 & 1) {                                 /* mise à jour en cours : quelques µs */
             if (++tries > 1000)
                 usleep(50);
+            if (tries > 3000) {
+                memset(s, 0, sizeof *s);
+                s->wpos = __atomic_load_n(&h->wpos, __ATOMIC_RELAXED);
+                break;
+            }
             continue;
         }
         s->wpos = __atomic_load_n(&h->wpos, __ATOMIC_RELAXED);

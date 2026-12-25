@@ -866,7 +866,7 @@ static void flt2_sir_tests(void)
         e.sir_pitch = 600; e.sir_attack = 5; e.sir_release = 300; e.sir_sweep = 0;
         eq_sanitize(&e, 96000); dsp_init(&d, 96000, &e); memset(&m, 0, sizeof m);
         memset(in, 0, sizeof in);
-        for (i = 0; i < 2 * 256; i++) in[i] = (int32_t)((i * 7919) % 65536 - 32768) << 8;
+        for (i = 0; i < 2 * 256; i++) in[i] = (int32_t)((i * 7919) % 65536 - 32768) * 256;
         for (n = 0; n < 40; n++) {                   /* sirène en service, pas déclenchée : au bit près */
             process(&d, &m, in, 256, out);
             for (i = 0; i < 2 * 256; i++) if (out[i] != (int32_t)((uint32_t)in[i] & 0xFFFFFF00u)) okx = 0;
@@ -902,7 +902,7 @@ static void flt2_sir_tests(void)
         act_end = d.sir.act;
         printf("relâchement : dernier son au bloc %d (%.0f ms), plus grand saut %.4f\n", lastpos, lastpos * 256 / 96.0, jmax);
         TRUE("  éteinte, plus calculée, en moins de 0,4 s (relâchement 300 ms)", !act_end && lastpos * 256 / 96000.0 < 0.4);
-        okx = 1; for (i = 0; i < 2 * 256; i++) in[i] = (int32_t)((i * 7919) % 65536 - 32768) << 8;
+        okx = 1; for (i = 0; i < 2 * 256; i++) in[i] = (int32_t)((i * 7919) % 65536 - 32768) * 256;
         process(&d, &m, in, 256, out);
         for (i = 0; i < 2 * 256; i++) if (out[i] != (int32_t)((uint32_t)in[i] & 0xFFFFFF00u)) okx = 0;
         TRUE("  ensuite : au bit près", okx);

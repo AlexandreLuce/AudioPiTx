@@ -20,7 +20,7 @@ Le démon zerotier-one tourne en root (interface réseau virtuelle) : il est gé
 
 Bibliothèque standard uniquement.
 """
-import os, re, subprocess, time
+import os, re, subprocess, threading, time
 
 KEY_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "zerotier-archive-key.asc")
 KEY_FINGERPRINT = "74A5 E9C4 58E1 A431 F1DA  57A7 1657 1988 23E5 2A61"
@@ -45,9 +45,10 @@ def run(*cmd, timeout=30, env=None):
 
 def _write(path, txt, mode=0o644):
     tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)     # jeton : jamais lisible par tous, même un instant
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        os.fchmod(f.fileno(), mode)
         f.write(txt)
-    os.chmod(tmp, mode)
     os.replace(tmp, path)
 
 
@@ -135,6 +136,9 @@ def _state():
     return en.strip(), act.strip()
 
 
+_FAILED = threading.Event()              # jeton introuvable la dernière fois
+
+
 def apply(wanted):
     """Service zerotier-one démarré (wanted=True) ou arrêté s'il est géré ici. Renvoie (env, erreurs) : env, les
     lignes du fichier d'environnement du plugin (jeton et port de l'API du démon), vide s'il n'y en a pas."""
@@ -156,7 +160,9 @@ def apply(wanted):
         if code:
             return "", [f"zerotier-one : {out[-200:]}"]
     token = ""
-    for _ in range(40):                     # premier démarrage : le démon crée son identité et son jeton
+    # Premier démarrage : le démon crée son identité et son jeton (10 s au plus). Démon en panne : attendu une seule
+    # fois, sinon chaque action sur n'importe quel plugin durerait 10 s de plus.
+    for _ in range(4 if _FAILED.is_set() else 40):
         try:
             with open(os.path.join(HOME, "authtoken.secret"), encoding="ascii") as f:
                 token = f.read().strip()
@@ -166,7 +172,9 @@ def apply(wanted):
             break
         time.sleep(0.25)
     if not re.match(r"^[A-Za-z0-9]{8,128}$", token):
+        _FAILED.set()
         return "", ["zerotier-one : jeton de l'API introuvable (service en panne ? voir journalctl -u zerotier-one)"]
+    _FAILED.clear()
     port = "9993"
     try:
         with open(os.path.join(HOME, "zerotier-one.port"), encoding="ascii") as f:

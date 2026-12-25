@@ -28,11 +28,8 @@ def check(name, got, want):
 def flat(frames):
     out = []
     for t, gap in frames:
-        if out:
-            out.append(gap_prev)
-        out += t
-        gap_prev = gap
-    return out
+        out += [*t, gap]
+    return out[:-1]                 # la pause après la dernière trame n'est pas relevée
 
 
 for p, (label, hz, dmax, smax, fmax) in ir.PROTOCOLS.items():

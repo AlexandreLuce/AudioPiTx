@@ -1,7 +1,7 @@
 {
   "id": "echo",
   "name": "Écho et réverbération",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "AudioPiTx",
   "description": "Ajoute à la console un écho (temps, répétitions, tonalité, ping-pong, tap tempo) et une réverbération (taille, durée, amortissement, pré-délai), après le filtre, avec cinq préréglages. En bypass, répétitions et traîne s'éteignent d'elles-mêmes. Pilotable par la surface de contrôle MIDI. Le traitement est fait par le moteur audio, tant que ce plugin est activé.",
   "exec": ["python3", "main.py"],

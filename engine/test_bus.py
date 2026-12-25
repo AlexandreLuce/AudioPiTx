@@ -1,5 +1,6 @@
 """Tests du lecteur Python du flux commun (audiopitx_bus.py), avec un faux moteur qui écrit le même format que
 audiobus.h. Sans carte son, sur le Pi ou un PC :  python3 engine/test_bus.py"""
+import atexit, shutil
 import mmap
 import os
 import struct
@@ -73,7 +74,8 @@ def frames_ok(blk):
 
 
 def main():
-    d = tempfile.mkdtemp()
+    d = tempfile.mkdtemp(prefix="audiopitx-bus-")
+    atexit.register(shutil.rmtree, d, True)
     path = os.path.join(d, "audio")
     check("pas de flux : read renvoie None, état None", bus.Reader(path).read(100, timeout=0.05) is None
           and bus.Reader(path).state() is None)
@@ -81,7 +83,7 @@ def main():
     eng = FakeEngine(path)
     rd = bus.Reader(path)
     check("flux sans horloge : état 'stall', format lu", rd.state() == "stall" and rd.format() == (96000, 2, 24))
-    good, pos, t_ok = True, None, True
+    good, pos = True, None
     for k in range(40):                         # 40 périodes de 256 : plusieurs tours de l'anneau (4096)
         eng.write(256)
         while True:
@@ -148,6 +150,24 @@ def main():
         blk = rd2.read_nowait(400)
         check("moteur redémarré : nouveau flux repris, nouveau format", blk is not None and blk.rate == 44100
               and blk.disc and rd2.reopens == 2)
+    # moteur tué net au milieu d'une mise à jour (verrou de séquence resté impair)
+    eng.close()
+    eng = FakeEngine(path, rate=48000)
+    eng.write(500)
+    rd3 = bus.Reader(path)
+    rd3.read_nowait(1)
+    struct.pack_into("<I", eng.mm, 40, eng.seq + 1)
+    try:
+        got = (rd3.available(), rd3.state(), rd3.skip_to_live(), rd3.read_nowait(1), rd3._mm)
+    except Exception as e:
+        got = repr(e)
+    check("moteur tué en pleine mise à jour : pas d'exception, flux refermé", got == (0, "stopped", None, None, None))
+    struct.pack_into("<I", eng.mm, 40, eng.seq)
+    rd3._retry = 0
+    rd3.read_nowait(1)
+    eng.write(500)
+    check("flux de nouveau cohérent : relu par le même lecteur", rd3.read_nowait(400) is not None)
+    rd3.close()
     eng.close()
     for r in (rd, pre):
         r.close()

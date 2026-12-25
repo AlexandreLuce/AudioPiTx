@@ -45,7 +45,7 @@ from xml.sax.saxutils import escape as _xesc
 
 import audiopitx_bus as apbus
 
-VERSION = "1.3.0"
+VERSION = "1.3.1"
 CONF = os.environ.get("AUDIOPITX_DLNA_CONF", "/etc/default/audiopitx-dlna")
 EMITTER_CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 STATE_DIR = os.environ.get("STATE_DIRECTORY", "/var/lib/audiopitx-dlna").split(":")[0]
@@ -69,6 +69,9 @@ SOXR = bool(FFMPEG) and _has_soxr()
 
 SSDP_GROUP, SSDP_PORT = "239.255.255.250", 1900
 MAX_AGE = 1800                  # durée de validité des annonces SSDP, s
+# Bornes : le réseau (annonces, recherches, lectures) ne peut pas épuiser le Pi
+FETCH_MAX, RENDERERS_MAX, ANSWERS_MAX = 8, 64, 16
+STREAMS_MAX, FFMPEG_MAX = 16, 6
 RESUME_S = 900                  # au redémarrage du service, reprise des lecteurs actifs il y a moins de 15 min
 BLOCK_S = 0.02                  # flux commun lu par blocs de 20 ms : peu de travail pour Python
 QUEUE_BLOCKS = 185              # retard maximal toléré par lecteur (≈ 3,7 s) avant de perdre des blocs
@@ -99,7 +102,7 @@ def local(tag):
 def read_kv(path):
     kv = {}
     try:
-        with open(path, encoding="utf-8") as f:
+        with open(path, encoding="utf-8", errors="replace") as f:
             for line in f:
                 m = re.match(r"^\s*([A-Z0-9_]+)=(.*)$", line)
                 if m:
@@ -127,9 +130,9 @@ def read_level():
     try:
         with open(LEVEL, encoding="utf-8") as f:
             d = json.load(f)
-    except (OSError, ValueError):
+        return d if time.time() - d["t"] < 2.5 else None
+    except (OSError, ValueError, KeyError, TypeError):
         return None
-    return d if isinstance(d, dict) and time.time() - d.get("t", 0) < 2.5 else None
 
 
 def local_ip_for(peer):
@@ -602,6 +605,25 @@ class SoapError(Exception):
     pass
 
 
+def parse_xml(data):
+    """XML reçu du réseau ; toute erreur, codage de caractères inconnu compris, devient une ET.ParseError."""
+    try:
+        return ET.fromstring(data)
+    except (LookupError, ValueError) as e:
+        raise ET.ParseError(str(e)) from None
+
+
+class _SameHost(urllib.request.HTTPRedirectHandler):
+    """Redirections suivies seulement sur la même machine : même règle que same_host."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not same_host(newurl, urllib.parse.urlsplit(req.full_url).hostname):
+            raise urllib.error.URLError("redirection vers une autre machine refusée")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+OPENER = urllib.request.build_opener(_SameHost)
+
+
 def soap(svc, action, args, timeout=5):
     """Appelle « action » du service svc = (type, adresse de contrôle) ; renvoie les valeurs de la réponse."""
     stype, url = svc
@@ -612,20 +634,20 @@ def soap(svc, action, args, timeout=5):
     req = urllib.request.Request(url, data=body.encode("utf-8"), method="POST", headers={
         "Content-Type": 'text/xml; charset="utf-8"', "SOAPAction": f'"{stype}#{action}"', "User-Agent": SERVER})
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+        with OPENER.open(req, timeout=timeout) as r:
             data = r.read(1 << 20)
     except urllib.error.HTTPError as e:
         try:
-            root = ET.fromstring(e.read(1 << 16))
+            root = parse_xml(e.read(1 << 16))
             code = next((x.text for x in root.iter() if local(x.tag) == "errorCode"), "")
             desc = next((x.text for x in root.iter() if local(x.tag) == "errorDescription"), "")
             raise SoapError(f"{action} refusé : erreur {code} {desc or ''}".strip()) from None
         except ET.ParseError:
             raise SoapError(f"{action} refusé : HTTP {e.code}") from None
-    except (urllib.error.URLError, OSError) as e:
+    except (OSError, http.client.HTTPException) as e:       # coupé, ou réponse qui n'est pas du HTTP
         raise SoapError(f"lecteur injoignable ({getattr(e, 'reason', e)})") from None
     try:
-        root = ET.fromstring(data)
+        root = parse_xml(data)
     except ET.ParseError:
         raise SoapError(f"{action} : réponse illisible") from None
     resp = next((x for x in root.iter() if local(x.tag) == action + "Response"), None)
@@ -653,7 +675,7 @@ def same_host(url, ip):
 
 def parse_description(data, location):
     """Lecteur décrit par « data » (XML de description) : nom, identifiant et services utiles."""
-    root = ET.fromstring(data)
+    root = parse_xml(data)
     base = text(root, "URLBase") or location
     dev = next((d for d in root.iter() if local(d.tag) == "device" and "MediaRenderer" in text(d, "deviceType")), None)
     if dev is None:
@@ -807,8 +829,8 @@ class Manager:
             if r and r.location == location:
                 r.seen, r.max_age = time.monotonic(), max_age
                 return
-            if location in self.fetching:
-                return
+            if location in self.fetching or len(self.fetching) >= FETCH_MAX or (not r and len(self.r) >= RENDERERS_MAX):
+                return                          # avalanche d'annonces : le reste attendra la prochaine recherche
             self.fetching.add(location)
         threading.Thread(target=self._fetch, args=(location, max_age), daemon=True).start()
 
@@ -824,9 +846,9 @@ class Manager:
         info = None
         try:
             req = urllib.request.Request(location, headers={"User-Agent": SERVER})
-            with urllib.request.urlopen(req, timeout=5) as f:
+            with OPENER.open(req, timeout=5) as f:
                 info = parse_description(f.read(1 << 18), location)
-        except (OSError, ET.ParseError, ValueError) as e:
+        except (OSError, ET.ParseError, ValueError, http.client.HTTPException) as e:
             log.debug("Description %s illisible : %s", location, e)
         finally:
             with self.lock:
@@ -1005,7 +1027,10 @@ class Manager:
                 for r in todo:
                     r.polling = True
             for r in todo:
-                threading.Thread(target=self._poll, args=(r, tick % 3 == 0), daemon=True).start()
+                try:
+                    threading.Thread(target=self._poll, args=(r, tick % 3 == 0), daemon=True).start()
+                except RuntimeError:             # plus de fil possible : relevé au prochain tour
+                    r.polling = False
 
     def _measure(self, r):
         """Retard du lecteur : heure de capture de l'échantillon qu'il joue (position de lecture rapportée
@@ -1120,6 +1145,7 @@ class Manager:
 class Ssdp:
     def __init__(self, udn):
         self.udn = udn
+        self.answers = threading.Semaphore(ANSWERS_MAX)
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
         self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         if hasattr(socket, "SO_REUSEPORT"):
@@ -1188,9 +1214,15 @@ class Ssdp:
         while not STOP.is_set():
             try:
                 data, addr = sock.recvfrom(8192)
-            except (socket.timeout, OSError):
+            except socket.timeout:
                 continue
-            self.handle(data, addr, multicast)
+            except OSError:                      # interface réseau coupée : sans pause, un cœur entier à tourner en rond
+                STOP.wait(1.0)
+                continue
+            try:
+                self.handle(data, addr, multicast)
+            except Exception as e:               # paquet malformé : l'écoute continue
+                log.debug("Message SSDP de %s ignoré : %r", addr[0], e)
 
     def handle(self, data, addr, multicast):
         """Message SSDP reçu : recherche d'un point de contrôle, annonce ou réponse d'un lecteur."""
@@ -1201,8 +1233,8 @@ class Ssdp:
             if ":" in line:
                 k, v = line.split(":", 1)
                 h[k.strip().upper()] = v.strip()
-        m = re.search(r"max-age\s*=\s*(\d+)", h.get("CACHE-CONTROL", ""), re.I)
-        age = int(m.group(1)) if m else MAX_AGE
+        m = re.search(r"max-age\s*=\s*(\d{1,9})", h.get("CACHE-CONTROL", ""), re.I)
+        age = max(60, min(int(m.group(1)), 86400)) if m else MAX_AGE
         if first.startswith("M-SEARCH") and multicast:
             self._answer(h, addr)
         elif first.startswith("NOTIFY") and RENDERER_RX.search(h.get("NT", "")):
@@ -1224,13 +1256,25 @@ class Ssdp:
             mx = max(0, min(int(h.get("MX", "1")), 3))
         except ValueError:
             mx = 1
+        if not self.answers.acquire(blocking=False):      # déjà ANSWERS_MAX réponses en attente
+            return
         ip = local_ip_for(addr[0])
         msgs = ["\r\n".join(["HTTP/1.1 200 OK", f"CACHE-CONTROL: max-age={MAX_AGE}", f"DATE: {formatdate(usegmt=True)}",
                              "EXT:", f"LOCATION: {self.location(ip)}", f"SERVER: {SERVER}", f"ST: {nt}",
                              f"USN: {usn}"]) + "\r\n\r\n" for nt, usn in match]
-        tm = threading.Timer(random.uniform(0, mx * 0.8), lambda: [self._send(m, addr) for m in msgs])
+
+        def reply():
+            try:
+                for m in msgs:
+                    self._send(m, addr)
+            finally:
+                self.answers.release()
+        tm = threading.Timer(random.uniform(0, mx * 0.8), reply)
         tm.daemon = True
-        tm.start()
+        try:
+            tm.start()
+        except RuntimeError:
+            self.answers.release()
 
 
 # ---------------------------------------------------------------- Serveur de médias (UPnP)
@@ -1390,8 +1434,35 @@ STREAM_RX = re.compile(r"^/s/([a-z0-9]+)/([a-z0-9]+)/(\d)/([A-Za-z0-9]{1,16})/[^
 WINDOWS_UA_RX = re.compile(r"NSPlayer|WMFSDK|Windows-Media-Player", re.I)
 
 
+class Server(ThreadingHTTPServer):
+    """Au plus MAX_CONN connexions à la fois : au-delà, la nouvelle est fermée aussitôt (comme la page web)."""
+    daemon_threads = True
+    allow_reuse_address = True
+    MAX_CONN = 64
+
+    def __init__(self, *a, **k):
+        self.slots = threading.BoundedSemaphore(self.MAX_CONN)
+        super().__init__(*a, **k)
+
+    def process_request(self, request, client_address):
+        if not self.slots.acquire(blocking=False):
+            return self.shutdown_request(request)
+        try:
+            super().process_request(request, client_address)
+        except RuntimeError:                    # plus de fil possible
+            self.slots.release()
+            self.shutdown_request(request)
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.slots.release()
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
+    timeout = 60                            # connexion muette fermée : chacune gardait un fil pour toujours
 
     def version_string(self):
         return SERVER
@@ -1450,6 +1521,13 @@ class Handler(BaseHTTPRequestHandler):
                 total = 0xFFFFFFFF
         elif length == "huge":
             total = 10 ** 12
+        if self.command != "HEAD":
+            with STREAMS_LOCK:
+                full = len(STREAMS) >= STREAMS_MAX or (
+                    t["ffmpeg"] and sum(s.t["ffmpeg"] for s in STREAMS.values()) >= FFMPEG_MAX)
+            if full:                             # chaque flux codé occupe un ffmpeg : le son passe avant
+                log.warning("Lecture refusée à %s : trop de lecteurs à la fois", self.client_address[0])
+                return self.reply(503, "Trop de lecteurs à la fois", "text/plain; charset=utf-8")
         self.send_response(200)
         self.send_header("Content-Type", t["mimes"][mi])
         self.send_header("transferMode.dlna.org", "Streaming")
@@ -1479,7 +1557,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(404, "", "text/plain")
         stype = SVC_CD if path == "/ctl/cd" else SVC_CM
         try:
-            root = ET.fromstring(body)
+            root = parse_xml(body)
             b = next((c for c in root if local(c.tag) == "Body"), None)
             act = next(iter(b)) if b is not None and len(b) else None
             if act is None:
@@ -1541,7 +1619,7 @@ class Handler(BaseHTTPRequestHandler):
             c = json.loads(body or b"{}")
             if not isinstance(c, dict):
                 raise ValueError
-        except ValueError:
+        except (ValueError, RecursionError):
             return self.reply(400, json.dumps({"error": "JSON invalide"}), "application/json")
         a, udn = c.get("action"), str(c.get("udn", ""))
         pref, length = c.get("profile"), c.get("length")        # absents : préférences du lecteur conservées
@@ -1562,7 +1640,7 @@ class Handler(BaseHTTPRequestHandler):
         elif a == "volume":
             try:
                 err = MANAGER.set_volume(udn, max(0, min(100, int(c.get("volume")))))
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 err = "volume invalide"
         else:
             return self.reply(400, json.dumps({"error": "action inconnue"}), "application/json")
@@ -1616,7 +1694,7 @@ def status_loop():
 def load_udn():
     path = os.path.join(STATE_DIR, "uuid")
     try:
-        with open(path, encoding="utf-8") as f:
+        with open(path, encoding="utf-8", errors="replace") as f:
             return str(uuid.UUID(f.read().strip()))
     except (OSError, ValueError):
         u = str(uuid.uuid4())
@@ -1635,9 +1713,7 @@ def main():
     UDN = load_udn()
     BUS = Bus()
     MANAGER = Manager()
-    ThreadingHTTPServer.daemon_threads = True
-    ThreadingHTTPServer.allow_reuse_address = True
-    srv = ThreadingHTTPServer(("0.0.0.0", CFG["port"]), Handler)
+    srv = Server(("0.0.0.0", CFG["port"]), Handler)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     try:
         SSDP = Ssdp(UDN)

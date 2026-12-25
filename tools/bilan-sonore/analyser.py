@@ -777,12 +777,11 @@ def show_silence(s, s_end=None):
 
 
 def show(res, trs):
-    by = {t["n"]: t for t in trs}
     li = res["lap"]
     T = res["tones"]
     P = print
     P(f"\n=== Tour commencé à {li['start_s']:.3f} s (repère du début), capture à {res['fs']} Hz")
-    P(f"écart d'horloge (repères) : " + (f"{li['clock_ppm']:+.2f} ppm" if li["ratio_measured"] else "non mesuré "
+    P("écart d'horloge (repères) : " + (f"{li['clock_ppm']:+.2f} ppm" if li["ratio_measured"] else "non mesuré "
       "(pas de repère de fin) : pris nul") + f" ; voies {li['order']} ; polarité G {li['polarity'][0]} D "
       f"{li['polarity'][1]} ; droite − gauche : {li['lr_offset']:+.3f} trame(s)")
     P("\n-- Silence (plage 1)" + (" et fin" if "silence_end" in res else ""))

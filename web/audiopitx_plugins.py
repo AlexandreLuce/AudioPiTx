@@ -15,7 +15,8 @@ Un plugin est un dossier avec un fichier plugin.json (voir le README) :
 
 Bibliothèque standard uniquement ; les opérations longues (téléchargement, pip) tournent en tâche de fond.
 """
-import hmac, io, json, os, re, secrets, shutil, stat, subprocess, tempfile, threading, time, urllib.request, zipfile
+import hmac, io, ipaddress, json, os, re, secrets, shutil, signal, stat, subprocess, tempfile, threading, time
+import urllib.error, urllib.parse, urllib.request, zipfile
 
 import audiopitx_hardware as hardware
 import audiopitx_systemd as systemd
@@ -29,11 +30,13 @@ UNIT_DIR = os.environ.get("AUDIOPITX_UNIT_DIR", "/etc/systemd/system")
 RUN_ROOT = os.environ.get("AUDIOPITX_PLUGIN_RUN", "/run")                       # /run/audiopitx-plugin-ID : état, commandes
 PREFIX = "audiopitx-plugin-"
 
-ID_RX = re.compile(r"^[a-z0-9][a-z0-9-]{1,31}$")
-KEY_RX = re.compile(r"^[A-Z][A-Z0-9_]{0,39}$")
-ACT_RX = re.compile(r"^[a-z0-9_-]{1,32}$")
-CMD_RX = re.compile(r"^[A-Za-z0-9._+-]{1,40}$")
-PKG_RX = re.compile(r"^[a-z0-9][a-z0-9+.-]{1,62}$")             # nom de paquet Debian
+# \Z et non $ : $ accepte aussi un retour à la ligne final, qui irait dans le service et les fichiers de réglages
+ID_RX = re.compile(r"^[a-z0-9][a-z0-9-]{1,31}\Z")
+KEY_RX = re.compile(r"^[A-Z][A-Z0-9_]{0,39}\Z")
+ACT_RX = re.compile(r"^[a-z0-9_-]{1,32}\Z")
+CMD_RX = re.compile(r"^[A-Za-z0-9._+-]{1,40}\Z")
+# Nom de paquet Debian, sans tiret final : pour apt-get install, « sudo- » veut dire retirer sudo
+PKG_RX = re.compile(r"^[a-z0-9][a-z0-9+.-]{0,61}[a-z0-9+.]\Z")
 CTRL_RX = re.compile(r"[\x00-\x1f\x7f]")
 RESERVED = {"lib", "catalog"}
 ENV_RESERVED = {"PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LANGUAGE", "TZ", "PWD", "TERM", "TMPDIR",
@@ -85,13 +88,14 @@ def apt_missing(pkgs):
 
 
 def _apt(pkgs):
-    """Installe les paquets Debian du plugin qui manquent (dépôts du système, sans paquets recommandés)."""
+    """Installe les paquets Debian du plugin qui manquent (dépôts du système, sans paquets recommandés) ; refusé s'il
+    fallait pour cela en retirer d'autres (--no-remove) : un plugin ne désinstalle rien du système."""
     todo = apt_missing(pkgs)
     if not todo:
         return
     _job(msg=f"Installation des paquets système : {' '.join(todo)}…")
     env = dict(os.environ, DEBIAN_FRONTEND="noninteractive", LANG="C.UTF-8")
-    cmd = ["apt-get", "install", "-y", "-q", "--no-install-recommends", *todo]
+    cmd = ["apt-get", "install", "-y", "-q", "--no-install-recommends", "--no-remove", *todo]
     for attempt in (1, 2):
         try:
             r = subprocess.run(cmd, capture_output=True, text=True, timeout=1800, env=env)
@@ -136,33 +140,37 @@ def ensure_token(m):
         return
     if not os.path.exists(path):
         write_atomic(path, f"AUDIOPITX_API_TOKEN={secrets.token_hex(24)}\n", 0o600)
-    _TOKENS.clear()
+    with _TOKENS_LOCK:
+        _TOKENS.clear()
 
 
 _TOKENS = {}                        # jeton -> (id du plugin, droits), relu au plus toutes les 10 s
 _TOKENS_T = [0.0]
+_TOKENS_LOCK = threading.Lock()     # sans lui, une requête pendant la relecture trouvait la liste vide (jeton refusé)
 
 
 def token_lookup(tok):
     """(id, droits) du plugin à qui appartient ce jeton, ou None."""
     if not tok or len(tok) > 100:
         return None
-    if not _TOKENS or time.time() - _TOKENS_T[0] > 10:
-        found = {}
-        for pid in installed_ids():
-            try:
-                m = manifest_cached(os.path.join(ROOT, pid))
-                with open(token_path(pid), encoding="utf-8") as f:
-                    t = f.read().strip().partition("=")[2]
-            except (OSError, ValueError):
-                continue
-            if m["api"] and t:
-                found[t] = (pid, tuple(m["api"]))
-        _TOKENS.clear()
-        _TOKENS.update(found)
-        _TOKENS_T[0] = time.time()
+    with _TOKENS_LOCK:
+        if not _TOKENS or time.monotonic() - _TOKENS_T[0] > 10:
+            found = {}
+            for pid in installed_ids():
+                try:
+                    m = manifest_cached(os.path.join(ROOT, pid))
+                    with open(token_path(pid), encoding="utf-8", errors="replace") as f:
+                        t = f.read().strip().partition("=")[2]
+                except (OSError, ValueError):
+                    continue
+                if m["api"] and t:
+                    found[t] = (pid, tuple(m["api"]))
+            _TOKENS.clear()
+            _TOKENS.update(found)
+            _TOKENS_T[0] = time.monotonic()
+        known = list(_TOKENS.items())
     tok = tok.encode("utf-8", "surrogateescape")    # en octets : compare_digest refuse un texte non ASCII
-    for t, v in _TOKENS.items():
+    for t, v in known:
         if hmac.compare_digest(t.encode("utf-8", "surrogateescape"), tok):
             return v
     return None
@@ -209,12 +217,19 @@ def read_from_plugin(path, limit=1 << 16):
 
 
 def write_atomic(path, txt, mode=0o644):
+    """Fichier remplacé d'un coup, créé d'emblée avec ses droits : un mot de passe ou un jeton n'est à aucun moment
+    lisible par les autres programmes du Pi."""
     tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
+    try:
+        os.unlink(tmp)                      # reste d'une écriture coupée : ses anciens droits seraient gardés
+    except FileNotFoundError:
+        pass
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, mode)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        os.fchmod(f.fileno(), mode)
         f.write(txt)
         f.flush()
         os.fsync(f.fileno())
-    os.chmod(tmp, mode)
     os.replace(tmp, path)
 
 
@@ -430,7 +445,7 @@ def _esc(v):
 def read_conf(pid):
     kv = {}
     try:
-        with open(conf_path(pid), encoding="utf-8") as f:
+        with open(conf_path(pid), encoding="utf-8", errors="replace") as f:
             for line in f:
                 mt = re.match(r'^([A-Z][A-Z0-9_]*)=(?:"((?:[^"\\]|\\.)*)"|(.*))\s*$', line.rstrip("\n"))
                 if mt:
@@ -587,7 +602,7 @@ def write_unit(m):
     path = os.path.join(UNIT_DIR, unit_name(m["id"]))
     txt = unit_text(m)
     try:
-        with open(path, encoding="utf-8") as f:
+        with open(path, encoding="utf-8", errors="replace") as f:
             if f.read() == txt:
                 return False
     except OSError:
@@ -618,7 +633,9 @@ def refresh_units():
         if changed:
             run("systemctl", "daemon-reload")
             run("systemctl", "try-restart", *changed)     # plugins en marche : nouveau service appliqué
-    hardware_sync()
+    # À part : Bluetooth et ZeroTier peuvent se faire attendre (plus de 10 s si zerotier-one est en panne), et la page
+    # n'ouvrait son port qu'ensuite
+    threading.Thread(target=hardware_sync, daemon=True, name="materiel").start()
 
 
 SVC_PROPS = "Id,ActiveState,SubState,UnitFileState,NRestarts,Result,ActiveEnterTimestamp"
@@ -650,7 +667,7 @@ def manifest_cached(d):
     hit = _MCACHE.get(p)
     if hit and hit[0] == mt:
         if isinstance(hit[1], Exception):
-            raise hit[1]
+            raise ValueError(str(hit[1]))       # neuve à chaque fois : la même grossirait de sa trace à chaque levée
         return hit[1]
     try:
         m = load_manifest(d)
@@ -683,7 +700,7 @@ def read_status(pid):
         return None
     if not isinstance(st, dict):
         return None
-    age = time.time() - (st.get("t") or 0)
+    age = time.time() - st["t"] if isinstance(st.get("t"), (int, float)) else float("inf")   # écrit par le plugin
     items = st.get("items") if isinstance(st.get("items"), list) else []
     data = st.get("data") if isinstance(st.get("data"), dict) else {}
     data = {str(k)[:40]: (v[:200] if isinstance(v, str) else v) for k, v in list(data.items())[:20]
@@ -843,6 +860,27 @@ def _plugin_root(d):
     raise ValueError("plugin.json introuvable à la racine de l'archive")
 
 
+class _Redirect(urllib.request.HTTPRedirectHandler):
+    """Une adresse https:// ne redescend pas en http:// en suivant une redirection."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if req.full_url.startswith("https://") and not newurl.startswith("https://"):
+            raise urllib.error.URLError("redirection vers une adresse non chiffrée refusée")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _clear_ok(url):
+    """http:// : le code reçu peut être remplacé en route ; admis seulement depuis une machine du réseau local
+    (adresse IP privée, ou nom en .local), pour qui met au point un plugin."""
+    try:
+        host = urllib.parse.urlsplit(url).hostname or ""
+    except ValueError:
+        return False
+    try:
+        return ipaddress.ip_address(host).is_private
+    except ValueError:
+        return host.endswith(".local")
+
+
 def _download(url):
     mt = re.match(r"^https://github\.com/([\w.-]+)/([\w.-]+?)(?:\.git)?/?$", url)
     if mt:                                  # adresse d'un dépôt GitHub : archive de sa branche principale
@@ -850,7 +888,7 @@ def _download(url):
     _job_log(f"Téléchargement de {url}\n")
     req = urllib.request.Request(url, headers={"User-Agent": "AudioPiTx"})
     try:
-        with urllib.request.urlopen(req, timeout=30) as r:
+        with urllib.request.build_opener(_Redirect).open(req, timeout=30) as r:
             data = r.read(MAX_ZIP + 1)
     except (OSError, ValueError) as e:
         raise ValueError(f"téléchargement impossible : {getattr(e, 'reason', e)}") from None
@@ -876,9 +914,42 @@ def _fix_perms(d):
     os.chmod(d, 0o755)
 
 
+def _drop_venv(src):
+    """Retire un « .venv » livré dans l'archive : Python y exécute des fichiers (.pth) dès son démarrage, et
+    « python3 -m venv » lancé dessus les aurait donc exécutés avec les droits de la page web."""
+    for n in os.listdir(src):
+        if n.lower() == ".venv":
+            p = os.path.join(src, n)
+            if os.path.isdir(p) and not os.path.islink(p):
+                shutil.rmtree(p)
+            else:
+                os.unlink(p)
+
+
+def _as_nobody(cmd, cwd, home, timeout):
+    """Commande lancée sous nobody, dans son propre groupe de processus : tout le groupe est arrêté à la fin, pour
+    qu'un programme laissé derrière par un paquet ne touche plus aux fichiers rendus ensuite à root."""
+    import pwd
+    nobody = pwd.getpwnam("nobody")
+    with tempfile.TemporaryFile() as out:   # sans nom : rien que nobody puisse remplacer par un lien
+        p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, user=nobody.pw_uid,
+                             group=nobody.pw_gid, extra_groups=[], cwd=cwd, start_new_session=True,
+                             env={"HOME": home, "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "PYTHONNOUSERSITE": "1"})
+        try:
+            rc = p.wait(timeout)
+        finally:
+            try:
+                os.killpg(p.pid, signal.SIGKILL)
+            except OSError:                 # groupe déjà vide
+                pass
+            p.wait()
+        out.seek(max(0, out.seek(0, os.SEEK_END) - 5000))
+        return rc, out.read().decode("utf-8", "replace")
+
+
 def _pip(src, old):
     """Dépendances Python : environnement repris de la version installée si requirements.txt n'a pas changé,
-    sinon recréé ; pip tourne sous nobody (le code des paquets n'est jamais exécuté en root)."""
+    sinon recréé ; création et pip tournent sous nobody (le code des paquets n'est jamais exécuté en root)."""
     req = os.path.join(src, "requirements.txt")
     venv = os.path.join(src, ".venv")
     if not os.path.isfile(req):
@@ -891,34 +962,31 @@ def _pip(src, old):
                 shutil.copytree(ovenv, venv, symlinks=True)
                 return
     _job(msg="Installation des dépendances Python (plusieurs minutes sur un Pi 2)…")
-    r = subprocess.run(["python3", "-m", "venv", "--system-site-packages", venv], capture_output=True, text=True)
-    if r.returncode:
-        raise ValueError("environnement Python impossible à créer : " + (r.stderr or r.stdout)[-300:])
     import pwd
     nobody = pwd.getpwnam("nobody")
     home = tempfile.mkdtemp(prefix="audiopitx-pip-")
-    for p in (venv, home):
-        for base, dirs, files in os.walk(p):
-            for n in dirs + files:
-                os.lchown(os.path.join(base, n), nobody.pw_uid, nobody.pw_gid)
-        os.chown(p, nobody.pw_uid, nobody.pw_gid)
     os.chmod(req, 0o644)
     try:
+        os.mkdir(venv)
+        for p in (venv, home):
+            os.chown(p, nobody.pw_uid, nobody.pw_gid)
+        try:
+            rc, out = _as_nobody(["/usr/bin/python3", "-m", "venv", "--system-site-packages", venv], home, home, 600)
+        except subprocess.TimeoutExpired:   # sans délai, l'installation restait « en cours » pour toujours
+            raise ValueError("environnement Python : délai dépassé (10 min)") from None
+        if rc:
+            raise ValueError("environnement Python impossible à créer : " + out[-300:])
         # PyPI et piwheels coupent parfois une connexion ; pip la retente, mais une liste de versions perdue
         # donne « No matching distribution found » : l'installation est alors relancée (3 essais en tout)
         for attempt in range(3):
-            r = subprocess.run([os.path.join(venv, "bin", "python"), "-m", "pip", "install", "--no-cache-dir",
-                                "--disable-pip-version-check", "--no-input", "--retries", "10", "--timeout", "30",
-                                "-r", req],
-                               capture_output=True, text=True, timeout=1800, user=nobody.pw_uid,
-                               group=nobody.pw_gid, extra_groups=[], cwd=home,
-                               env={"HOME": home, "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"})
-            out = r.stdout[-3000:] + r.stderr[-2000:]
+            rc, out = _as_nobody([os.path.join(venv, "bin", "python"), "-m", "pip", "install", "--no-cache-dir",
+                                  "--disable-pip-version-check", "--no-input", "--retries", "10", "--timeout", "30",
+                                  "-r", req], home, home, 1800)
             _job_log(out if not attempt else f"(essai {attempt + 1})\n{out}")
-            if not r.returncode or attempt == 2 or not PIP_NET_RX.search(out):
+            if not rc or attempt == 2 or not PIP_NET_RX.search(out):
                 break
             time.sleep(10)
-        if r.returncode:
+        if rc:
             raise ValueError("pip a échoué (accès internet ? voir le détail)")
     except subprocess.TimeoutExpired:
         raise ValueError("pip : délai dépassé (30 min)") from None
@@ -927,7 +995,8 @@ def _pip(src, old):
         for base, dirs, files in os.walk(venv):          # code installé : de nouveau à root, en lecture seule
             for n in dirs + files:
                 os.lchown(os.path.join(base, n), 0, 0)
-        os.chown(venv, 0, 0)
+        if os.path.isdir(venv):
+            os.chown(venv, 0, 0)
 
 
 def _install(kind, payload):
@@ -944,6 +1013,7 @@ def _install(kind, payload):
             data = _download(payload) if kind == "url" else payload
             _unzip(data, os.path.join(stage, "p"))
             base = _plugin_root(os.path.join(stage, "p"))
+        _drop_venv(base)
         m = load_manifest(base)
         _job(id=m["id"], msg=f"Installation de {m['name']} {m['version']}…")
         _fix_perms(base)
@@ -960,11 +1030,15 @@ def _install(kind, payload):
             was_active = update and run("systemctl", "is-active", unit).strip() == "active"
             if was_active:
                 run("systemctl", "stop", unit)
-            if update:
-                os.rename(dest, os.path.join(stage, "old"))
-            os.rename(base, dest)
-            write_conf(m, merged_conf(m))
-            write_unit(m)
+            try:
+                if update:
+                    os.rename(dest, os.path.join(stage, "old"))
+                os.rename(base, dest)
+                write_conf(m, merged_conf(m))
+                write_unit(m)
+            except Exception:               # carte SD pleine… : la version d'avant est remise en place
+                _put_back(m["id"], stage, update, was_active)
+                raise
             run("systemctl", "daemon-reload")
             if was_active:
                 run("systemctl", "reset-failed", unit)
@@ -978,6 +1052,26 @@ def _install(kind, payload):
         _job(state="error", msg=f"erreur : {e!r}")
     finally:
         shutil.rmtree(stage, ignore_errors=True)
+
+
+def _put_back(pid, stage, update, was_active):
+    """Installation manquée au moment du remplacement (LOCK tenu) : version d'avant remise, service relancé s'il
+    marchait ; plugin nouveau : retiré."""
+    dest, old, unit = os.path.join(ROOT, pid), os.path.join(stage, "old"), unit_name(pid)
+    try:
+        if os.path.isdir(dest) and (os.path.isdir(old) or not update):     # nouvelle version déjà en place : écartée
+            os.rename(dest, os.path.join(stage, "failed"))
+        if os.path.isdir(old):
+            os.rename(old, dest)
+        if update:
+            write_unit(load_manifest(dest))
+        elif os.path.exists(os.path.join(UNIT_DIR, unit)):
+            os.unlink(os.path.join(UNIT_DIR, unit))
+    except (OSError, ValueError) as e:
+        print(f"Plugin {pid} : version d'avant non rétablie : {e}", flush=True)
+    run("systemctl", "daemon-reload")
+    if was_active:
+        run("systemctl", "restart", unit)
 
 
 def version_cmp(a, b):
@@ -1014,6 +1108,8 @@ def start_install(kind, payload, downgrade=False):
         if kind == "url" and (not isinstance(payload, str) or len(payload) > 500
                               or not re.match(r"^https?://[^\s\"'<>\\]+$", payload)):
             raise ValueError("adresse http:// ou https:// attendue")
+        if kind == "url" and payload.startswith("http://") and not _clear_ok(payload):
+            raise ValueError("adresse https:// attendue (http:// : seulement depuis une machine du réseau local)")
         JOB.clear()
         JOB.update(id=None, state="running", msg="Préparation…", log="", t=time.time())
     threading.Thread(target=_install, args=(kind, payload), daemon=True).start()
@@ -1062,22 +1158,26 @@ def _hardware_enabled():
     return out
 
 
+_HW_LOCK = threading.Lock()         # une mise en place du matériel à la fois (démarrage de la page, activation…)
+
+
 def hardware_sync():
     """config.txt et overlays chargés à jour, Bluetooth prêt ou rendu (activation, réglage, désinstallation,
     démarrage de la page)."""
-    try:
-        enabled = _hardware_enabled()
-        bt = [m for m in enabled if "bluetooth" in m["hardware"]]
-        sbc = merged_conf(bt[0]).get(bt[0]["hardware"]["bluetooth"].get("setting") or "", "") if bt else ""
-        bt_err = hardware.bluetooth_apply(bool(bt), sbc=str(sbc))
-        zt_err = _zerotier_sync([m["id"] for m in enabled if "zerotier" in m["hardware"]])
-        st = hardware.apply([o for m in enabled for o in hardware.overlays_for(m["hardware"], merged_conf(m))])
-        if bt_err or zt_err:
-            st["error"] = "; ".join(filter(None, [st.get("error"), *bt_err, *zt_err]))
-        return st
-    except Exception as e:                  # la gestion des plugins ne doit pas échouer pour autant
-        print("Matériel des plugins :", e, flush=True)
-        return None
+    with _HW_LOCK:
+        try:
+            enabled = _hardware_enabled()
+            bt = [m for m in enabled if "bluetooth" in m["hardware"]]
+            sbc = merged_conf(bt[0]).get(bt[0]["hardware"]["bluetooth"].get("setting") or "", "") if bt else ""
+            bt_err = hardware.bluetooth_apply(bool(bt), sbc=str(sbc))
+            zt_err = _zerotier_sync([m["id"] for m in enabled if "zerotier" in m["hardware"]])
+            st = hardware.apply([o for m in enabled for o in hardware.overlays_for(m["hardware"], merged_conf(m))])
+            if bt_err or zt_err:
+                st["error"] = "; ".join(filter(None, [st.get("error"), *bt_err, *zt_err]))
+            return st
+        except Exception as e:              # la gestion des plugins ne doit pas échouer pour autant
+            print("Matériel des plugins :", e, flush=True)
+            return None
 
 
 def _zerotier_sync(wanted_ids):
@@ -1093,7 +1193,7 @@ def _zerotier_sync(wanted_ids):
         path = zerotier_env_path(pid)
         want = env if pid in wanted_ids else ""
         try:
-            with open(path, encoding="utf-8") as f:
+            with open(path, encoding="utf-8", errors="replace") as f:
                 old = f.read()
         except OSError:
             old = None

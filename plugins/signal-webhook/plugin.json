@@ -1,7 +1,7 @@
 {
   "id": "signal-webhook",
   "name": "Alerte de signal",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "AudioPiTx",
   "description": "Appelle une adresse web quand un son arrive sur l'entrée ligne, puis quand il s'arrête : allumer un ampli ou lancer une scène Home Assistant (webhook), envoyer une notification (ntfy.sh)…",
   "exec": ["python3", "main.py"],

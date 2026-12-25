@@ -72,6 +72,11 @@ def _valid(rx, v):
         and len(str(v).encode()) <= 100
 
 
+def _list(v):
+    """v si c'est une liste, sinon une liste vide : fichier modifié à la main ou abîmé."""
+    return v if isinstance(v, list) else []
+
+
 def restore(web, d):
     """Applique un fichier exporté. Retourne la liste des messages [(niveau, texte)]."""
     if not isinstance(d, dict) or d.get("audiopitx") != "configuration":
@@ -102,9 +107,10 @@ def restore(web, d):
     # Égaliseur
     eq = d.get("eq")
     if isinstance(eq, dict) and eq:
-        cur = web.read_eq()
-        cur.update({k: v for k, v in eq.items() if k in web.EQ and k not in web.EQ_SERVER})
-        web.EQSTORE.set(web.eq_clean(cur))
+        with web.EQ_LOCK:                    # un réglage venu de la page au même moment n'est pas perdu
+            cur = web.read_eq()
+            cur.update({k: v for k, v in eq.items() if k in web.EQ and k not in web.EQ_SERVER})
+            web.EQSTORE.set(web.eq_clean(cur))
         web.EQSTORE.flush()
         rep.append(("ok", "Égaliseur appliqué"))
 
@@ -176,8 +182,8 @@ def restore(web, d):
                     rep.append(("warn", f"Pays Wi-Fi : {e}"))
             known = {n["ssid"] for n in wifi.known_networks()}
             added, skipped = [], []
-            for n in w.get("networks") or []:
-                if not isinstance(n, dict) or not n.get("ssid"):
+            for n in _list(w.get("networks")):
+                if not isinstance(n, dict) or not isinstance(n.get("ssid"), str) or not n["ssid"]:
                     continue
                 if n.get("psk"):
                     try:
@@ -194,13 +200,13 @@ def restore(web, d):
                             + ", ".join(skipped)))
 
     # Plugins
-    items = [p for p in (d.get("plugins") or []) if isinstance(p, dict) and isinstance(p.get("id"), str)
+    items = [p for p in _list(d.get("plugins")) if isinstance(p, dict) and isinstance(p.get("id"), str)
              and plugins.ID_RX.match(p["id"])]
     if items:
         installed = set(plugins.installed_ids())
         catalog_ids = {c["id"] for c in plugins.catalog()}
         todo = [p for p in items if p["id"] in installed or p["id"] in catalog_ids]
-        missing = [p.get("name") or p["id"] for p in items if p not in todo]
+        missing = [str(p.get("name") or p["id"]) for p in items if p not in todo]
         if missing:
             rep.append(("warn", "Plugins à réinstaller à la main (ni installés, ni fournis) : " + ", ".join(missing)))
         if todo:
@@ -231,7 +237,7 @@ def _wait_install(plugins, timeout=1800):
 def _plugins(plugins, items):
     notes = []
     for p in items:
-        pid, name = p["id"], p.get("name") or p["id"]
+        pid, name = p["id"], str(p.get("name") or p["id"])
         try:
             if pid not in plugins.installed_ids():
                 _job(msg=f"Plugins : installation de {name}…")
@@ -246,6 +252,6 @@ def _plugins(plugins, items):
                 plugins.save_settings(pid, values)
             plugins.set_enabled(pid, bool(p.get("enabled")))
             notes.append(f"{name} : restauré, {'en marche' if p.get('enabled') else 'arrêté'}")
-        except (ValueError, RuntimeError, KeyError, OSError) as e:
+        except Exception as e:                              # un plugin en échec n'arrête pas la suite
             notes.append(f"{name} : {e}")
     _job(state="ok", msg="Plugins : " + " ; ".join(notes), log=notes)

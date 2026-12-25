@@ -27,14 +27,16 @@ def call(event, db):
     data = None
     if METHOD == "POST":
         data = json.dumps({"event": event, "level_db": round(db, 1), "source": "AudioPiTx"}).encode()
-    req = urllib.request.Request(url, data=data, method=METHOD, headers={
-        "Content-Type": "application/json", "User-Agent": f"AudioPiTx-plugin/{ap.__version__}"})
-    try:
+    try:                                    # dès ici : une adresse sans http:// est refusée par Request
+        req = urllib.request.Request(url, data=data, method=METHOD, headers={
+            "Content-Type": "application/json", "User-Agent": f"AudioPiTx-plugin/{ap.__version__}"})
         with urllib.request.urlopen(req, timeout=10) as r:
             last_call = f"{stamp} · {event} : HTTP {r.status}"
+    except ValueError:                      # le message de Python citerait l'adresse entière
+        last_call = f"{stamp} · {event} : échec (adresse invalide : http:// ou https:// attendu)"
     except Exception as e:                  # adresse injoignable, refus… : noté, on continue
         last_call = f"{stamp} · {event} : échec ({getattr(e, 'reason', e)})"
-    ap.log(f"Appel {event} {url} -> {last_call}")
+    ap.log(f"Appel {event} -> {last_call}")      # sans l'adresse : elle contient souvent un jeton secret
 
 
 def main():

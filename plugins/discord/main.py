@@ -366,7 +366,7 @@ async def run():
         stop.set()
         cl = current.get("client")
         if cl and not cl.is_closed():
-            asyncio.ensure_future(cl.close())   # quitte le salon proprement
+            current["closing"] = asyncio.ensure_future(cl.close())   # gardée : sinon effaçable avant la fin ; quitte le salon proprement
 
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGTERM, signal.SIGINT):
@@ -415,7 +415,7 @@ def main():
     if not discord.opus.is_loaded():
         return wait_forever("Bibliothèque Opus absente : sudo apt install libopus0")
     try:
-        import davey  # noqa: F401  (chiffrement DAVE, utilisé par discord.py)
+        __import__("davey")         # chiffrement DAVE, utilisé par discord.py
     except ImportError:
         return wait_forever("Module davey absent : réinstaller le plugin (chiffrement vocal DAVE)")
     if not TOKEN:

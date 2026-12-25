@@ -20,10 +20,10 @@ Un plugin tourne comme service systemd « audiopitx-plugin-ID », sous un utilis
 
 Dossiers : ap.STATE_DIR (données conservées, /var/lib/private/audiopitx-plugin-ID), ap.RUN_DIR (tmpfs).
 """
-import json, os, signal, threading, time, urllib.error, urllib.request
+import http.client, json, os, signal, threading, time, urllib.error, urllib.request
 from collections import namedtuple
 
-__version__ = "1.4.1"
+__version__ = "1.4.2"
 
 PLUGIN_ID = os.environ.get("AUDIOPITX_PLUGIN_ID", "dev")
 PLUGIN_DIR = os.environ.get("AUDIOPITX_PLUGIN_DIR") or os.getcwd()
@@ -104,10 +104,12 @@ def status(text="", ok=True, data=None, **items):
 
 def command():
     """Action demandée depuis la page web (identifiant déclaré dans plugin.json « actions »), ou None."""
+    mine = CMD + ".lu"
     try:
-        with open(CMD) as f:
+        os.replace(CMD, mine)               # prise d'un coup : une action qui arrive pendant la lecture n'est pas effacée
+        with open(mine, encoding="utf-8", errors="replace") as f:
             act = f.read().strip()
-        os.unlink(CMD)
+        os.unlink(mine)
         return act or None
     except OSError:
         return None
@@ -135,13 +137,39 @@ def api(method, path, body=None, timeout=3.0):
         except Exception:
             msg = None
         raise ApiError(msg or f"HTTP {e.code}") from None
-    except (OSError, ValueError) as e:
-        raise ApiError(str(e)) from None
+    except (OSError, ValueError, http.client.HTTPException) as e:     # HTTPException : page web qui redémarre
+        raise ApiError(str(e) or e.__class__.__name__) from None
 
 
 _GUARD = {}                                 # (Authorization, nom) -> (code, instant) : 30 s
 SEC_HEADERS = (("X-Frame-Options", "DENY"), ("Content-Security-Policy", "frame-ancestors 'none'"),
                ("X-Content-Type-Options", "nosniff"), ("Referrer-Policy", "same-origin"))
+
+
+def web_server(port, handler, max_conn=48):
+    """Serveur HTTP de la page d'un plugin (toutes les interfaces) : au plus max_conn connexions à la fois, la nouvelle
+    est fermée au-delà. À lancer par .serve_forever() dans un fil. OSError si le port est pris."""
+    from http.server import ThreadingHTTPServer     # ici : inutile en mémoire aux plugins sans page
+    slots = threading.BoundedSemaphore(max_conn)
+
+    class Server(ThreadingHTTPServer):
+        daemon_threads = True
+
+        def process_request(self, request, client_address):
+            if not slots.acquire(blocking=False):
+                return self.shutdown_request(request)
+            try:
+                super().process_request(request, client_address)
+            except RuntimeError:                    # plus de fil possible
+                slots.release()
+                self.shutdown_request(request)
+
+        def process_request_thread(self, request, client_address):
+            try:
+                super().process_request_thread(request, client_address)
+            finally:
+                slots.release()
+    return Server(("0.0.0.0", port), handler)
 
 
 def web_guard(handler):
@@ -165,7 +193,7 @@ def web_guard(handler):
                 code = r.status
         except urllib.error.HTTPError as e:
             code = e.code
-        except OSError:
+        except (OSError, http.client.HTTPException, ValueError):
             code = 503                      # page web arrêtée : rien n'est servi sans elle
         if code not in (429, 503):          # trop d'essais : pas gardé, la page web dit quand réessayer
             if len(_GUARD) > 200:
@@ -225,11 +253,9 @@ def level():
     try:
         with open(LEVEL) as f:
             d = json.load(f)
-    except (OSError, ValueError):
+        return d if time.time() - d["t"] <= 2.5 else None
+    except (OSError, ValueError, KeyError, TypeError):
         return None
-    if not isinstance(d, dict) or time.time() - d.get("t", 0) > 2.5:
-        return None
-    return d
 
 
 def peak_db(lv=None, which="out"):

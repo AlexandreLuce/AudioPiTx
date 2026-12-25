@@ -5,7 +5,7 @@ extinction.
 
 Bibliothèque standard uniquement. Le service tourne en root (systemctl, écriture de /etc).
 """
-import gzip, ipaddress, json, math, os, queue, re, shutil, signal, socket, stat, subprocess, sys, threading, time
+import gzip, ipaddress, json, math, os, queue, re, shutil, signal, socket, stat, subprocess, sys, threading, time, traceback
 import urllib.error, urllib.request
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -21,7 +21,7 @@ import audiopitx_update as update
 import audiopitx_wifi as wifi
 
 RELEASE = "0.9.8"   # version du projet (tags GitHub) ; VERSION est celle de la page web
-VERSION = "2.34.2"
+VERSION = "2.34.3"
 CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 # Fichiers de commande lus par des services root (émetteur, Wi-Fi) : dans un dossier où seul root écrit. Dans
 # /dev/shm, partagé avec les services sans droits (plugins, DLNA, Sendspin), ils pourraient être créés par eux.
@@ -87,7 +87,11 @@ PASSWORD = os.environ.get("AUDIOPITX_WEB_PASSWORD", "")
 EXTRA_HOSTS = {h.strip().lower().rstrip(".") for h in os.environ.get("AUDIOPITX_WEB_HOSTS", "").split(",") if h.strip()}
 HOST_SUFFIXES = ("", ".local", ".lan", ".home", ".home.arpa", ".internal", ".localdomain", ".box", ".fritz.box")
 IP_HOST_RX = re.compile(r"^(\d{1,3}(\.\d{1,3}){3}|\[[0-9a-f:.]+(%[\w.-]+)?\])$")
-SEC_HEADERS = (("X-Frame-Options", "DENY"), ("Content-Security-Policy", "frame-ancestors 'none'"),
+# Le navigateur ne charge rien d'ailleurs que du Pi et n'envoie rien ailleurs : un texte piégé (nom d'un lecteur, d'un
+# réseau Wi-Fi…) qui passerait à travers l'échappement ne pourrait ni prendre un script, ni transmettre des réglages
+CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+       "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+SEC_HEADERS = (("X-Frame-Options", "DENY"), ("Content-Security-Policy", CSP),
                ("X-Content-Type-Options", "nosniff"), ("Referrer-Policy", "same-origin"))
 CLK_TCK = os.sysconf("SC_CLK_TCK")
 
@@ -289,7 +293,7 @@ def services():
 
 def read_file(path, default=""):
     try:
-        with open(path) as f:
+        with open(path, encoding="utf-8", errors="replace") as f:
             return f.read()
     except OSError:
         return default
@@ -357,24 +361,36 @@ def read_conf():
     return read_kv(CONF)
 
 
+_CONF_LOCK = threading.Lock()              # deux enregistrements à la fois (page et appli) : aucun perdu
+
+
 def write_conf(new, path=CONF):
-    lines, seen = [], set()
-    for line in read_file(path).splitlines(keepends=True):
-        m = re.match(r"^\s*([A-Z][A-Z0-9_]*)=", line)
-        if m and m.group(1) in new:
-            lines.append(f"{m.group(1)}={new[m.group(1)]}\n")
-            seen.add(m.group(1))
-        else:
-            lines.append(line)
-    lines += [f"{k}={v}\n" for k, v in new.items() if k not in seen]
-    write_atomic(path, "".join(lines))
+    with _CONF_LOCK:
+        lines, seen = [], set()
+        for line in read_file(path).splitlines(keepends=True):
+            m = re.match(r"^\s*([A-Z][A-Z0-9_]*)=", line)
+            if m and m.group(1) in new:
+                lines.append(f"{m.group(1)}={new[m.group(1)]}\n")
+                seen.add(m.group(1))
+            else:
+                if not line.endswith("\n"):       # fichier modifié à la main, sans fin de ligne
+                    line += "\n"
+                lines.append(line)
+        lines += [f"{k}={v}\n" for k, v in new.items() if k not in seen]
+        write_atomic(path, "".join(lines))
+
+
+def fresh(d, max_age):
+    """État publié (JSON lu) bien formé et daté de moins de max_age secondes ?"""
+    t = d.get("t") if isinstance(d, dict) else None
+    return isinstance(t, (int, float)) and time.time() - t <= max_age
 
 
 def sendspin_info(svc):
     """Réglages, service et état de la passerelle Sendspin."""
     try:
         st = json.loads(read_shared(SS_STATUS))
-        if not isinstance(st, dict) or time.time() - st.get("t", 0) > 4:
+        if not fresh(st, 4):
             st = None
     except ValueError:
         st = None
@@ -386,7 +402,7 @@ def dlna_info(svc):
     """Réglages, service et état du flux DLNA."""
     try:
         st = json.loads(read_shared(DL_STATUS))
-        if not isinstance(st, dict) or time.time() - st.get("t", 0) > 4:
+        if not fresh(st, 4):
             st = None
     except ValueError:
         st = None
@@ -432,7 +448,7 @@ def snapcast_info(svc, debian):
     """Réglages, service et état du flux Snapcast (serveur intégré ou envoi vers un serveur existant)."""
     try:
         st = json.loads(read_shared(SC_STATUS))
-        if not isinstance(st, dict) or time.time() - st.get("t", 0) > 4:
+        if not fresh(st, 4):
             st = None
     except ValueError:
         st = None
@@ -739,7 +755,7 @@ def vban_status():
         d = json.loads(read_shared(VB_STATUS, 4096))
     except ValueError:
         return None
-    if not isinstance(d, dict) or time.time() - d.get("t", 0) > 2.5:
+    if not fresh(d, 2.5):
         return None
     return d
 
@@ -751,7 +767,7 @@ def read_level(vban=True):
         d = json.loads(read_shared(LEVEL))
     except ValueError:
         return None
-    if not isinstance(d, dict) or time.time() - d.get("t", 0) > 2.5:
+    if not fresh(d, 2.5):
         return None
     if vban:
         vb = vban_status() or {}
@@ -1230,7 +1246,7 @@ class H(BaseHTTPRequestHandler):
         via = self.headers.get("X-AudioPiTx-Client")
         if via and addr in ("127.0.0.1", "::1", "::ffff:127.0.0.1"):
             try:
-                return "plugin:" + str(ipaddress.ip_address(via.strip()))
+                return auth.VIA_PLUGIN + str(ipaddress.ip_address(via.strip()))
             except ValueError:
                 pass
         return addr
@@ -1245,8 +1261,40 @@ class H(BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype + "; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
+        if self.close_connection:           # prévenu, le client n'envoie pas la requête suivante sur cette connexion
+            self.send_header("Connection", "close")
         self.end_headers()
         self.wfile.write(data)
+
+    def send_response(self, code, message=None):
+        self.replied = True
+        super().send_response(code, message)
+
+    def answer(self, fn):
+        """Sert une requête ; erreur inattendue : notée dans le journal et rendue en JSON (500), au lieu d'une
+        connexion coupée sans explication."""
+        self.replied = False
+        try:
+            fn()
+        except (BrokenPipeError, ConnectionResetError, TimeoutError):
+            raise                           # client parti ou muet : voir handle()
+        except Exception as e:
+            traceback.print_exc()
+            self.close_connection = True
+            if not self.replied:
+                self.send(500, {"error": f"erreur interne : {e}"})
+
+    def drain(self):
+        """Corps d'une requête refusée, lu et jeté : resté dans la connexion, il serait pris pour la requête suivante.
+        Trop grand (ou de taille inconnue) : la connexion est fermée après la réponse."""
+        try:
+            n = int(self.headers.get("Content-Length", 0) or 0)
+        except ValueError:
+            n = -1
+        if 0 <= n <= 1 << 16 and not self.headers.get("Transfer-Encoding"):
+            self.rfile.read(n)
+        else:
+            self.close_connection = True
 
     def send_page(self):
         """index.html compressée (gzip : 50 Ko au lieu de 210), gardée en mémoire tant que le fichier ne change pas ;
@@ -1286,6 +1334,7 @@ class H(BaseHTTPRequestHandler):
         self.plugin_api = None
         if not host_allowed(self.headers.get("Host")):
             self.close_connection = True
+            self.drain()
             self.send(421, {"error": "nom d'hôte non reconnu : ouvrir la page par l'adresse IP ou le nom du Pi "
                                      "(autre nom : variable AUDIOPITX_WEB_HOSTS)"})
             return False
@@ -1298,6 +1347,7 @@ class H(BaseHTTPRequestHandler):
                 self.plugin_api = who
                 return True
             self.close_connection = True
+            self.drain()
             self.send(403, {"error": "jeton de plugin invalide, ou droit non déclaré dans son plugin.json (« api »)"})
             return False
         ok = self.auth_ok()
@@ -1305,17 +1355,22 @@ class H(BaseHTTPRequestHandler):
             return True
         if ok is None:
             self.close_connection = True
+            self.drain()
             data = json.dumps({"error": "trop d'essais de mot de passe : réessayer dans une minute"}).encode()
             self.send_response(429)
             self.send_header("Retry-After", str(auth.retry_after(self.client_key())))
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(data)))
+            self.send_header("Connection", "close")
             self.end_headers()
             self.wfile.write(data)
             return False
+        self.drain()
         self.send_response(401)
         self.send_header("WWW-Authenticate", 'Basic realm="AudioPiTx"')
         self.send_header("Content-Length", "0")
+        if self.close_connection:
+            self.send_header("Connection", "close")
         self.end_headers()
         return False
 
@@ -1335,6 +1390,9 @@ class H(BaseHTTPRequestHandler):
         return True
 
     def do_GET(self):
+        self.answer(self.serve_get)
+
+    def serve_get(self):
         if self.captive() or not self.guard():
             return
         path = self.path.split("?", 1)[0]
@@ -1471,10 +1529,14 @@ class H(BaseHTTPRequestHandler):
             MONITOR_HUB.unsubscribe(q)
 
     def do_POST(self):
+        self.answer(self.serve_post)
+
+    def serve_post(self):
         if not self.guard():
             return
         if self.headers.get("X-AudioPiTx") != "1":       # bloque les requêtes venues d'un autre site
             self.close_connection = True
+            self.drain()
             return self.send(403, {"error": "en-tête X-AudioPiTx manquant"})
         if self.path == "/api/plugins/upload":           # archive ZIP d'un plugin, envoyée telle quelle
             return self.plugin_upload()
@@ -1487,7 +1549,9 @@ class H(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(max(length, 0)) or b"{}")
             if not isinstance(body, dict):
                 raise ValueError
+            json.dumps(body, ensure_ascii=False, allow_nan=False).encode()   # ni moitié de caractère, ni NaN, ni infini
         except (ValueError, RecursionError):            # RecursionError : JSON imbriqué trop profond
+            self.close_connection = True                # Content-Length illisible : corps peut-être pas lu
             return self.send(400, {"error": "JSON invalide"})
 
         if self.path == "/api/config":
@@ -1797,7 +1861,11 @@ class H(BaseHTTPRequestHandler):
                 on = body.get("on")
                 if on not in (0, 1, True, False):
                     return self.send(400, {"error": "on : 0 ou 1"})
-                wifi.set_radio(bool(on), int(body.get("minutes") or 0))
+                try:
+                    minutes = int(body.get("minutes") or 0)
+                except (TypeError, ValueError, OverflowError):
+                    return self.send(400, {"error": "minutes : nombre entier attendu"})
+                wifi.set_radio(bool(on), minutes)
                 return self.send(202, {"ok": True})
             if action in ("ap_up", "ap_down", "retry"):
                 wifi.request(action)

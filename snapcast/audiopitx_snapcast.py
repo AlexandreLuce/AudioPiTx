@@ -40,7 +40,7 @@ import termios
 import threading
 import time
 
-VERSION = "1.1.0"
+VERSION = "1.1.1"
 CONF = os.environ.get("AUDIOPITX_SNAPCAST_CONF", "/etc/default/audiopitx-snapcast")
 EMITTER_CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 RUN_DIR = os.environ.get("RUNTIME_DIRECTORY", "/run/audiopitx-snapcast").split(":")[0]
@@ -83,7 +83,7 @@ STOP = threading.Event()
 def read_kv(path):
     kv = {}
     try:
-        with open(path, encoding="utf-8") as f:
+        with open(path, encoding="utf-8", errors="replace") as f:
             for line in f:
                 m = re.match(r"^\s*([A-Z][A-Z0-9_]*)=(.*)$", line)
                 if m:
@@ -111,9 +111,9 @@ def read_level():
     try:
         with open(LEVEL, encoding="utf-8") as f:
             d = json.load(f)
-    except (OSError, ValueError):
+        return d if time.time() - d["t"] < 2.5 else None
+    except (OSError, ValueError, KeyError, TypeError):
         return None
-    return d if isinstance(d, dict) and time.time() - d.get("t", 0) < 2.5 else None
 
 
 def source_format():
@@ -523,7 +523,14 @@ class Gateway:
                 continue
             if reader is None:
                 reader = apbus.Reader(BUS_PATH)
-            blk = reader.read(secs=BLOCK_S, timeout=0.25)
+            try:
+                blk = reader.read(secs=BLOCK_S, timeout=0.25)
+            except Exception as e:              # flux commun illisible : rouvert, ce fil ne s'arrête jamais
+                log.warning("Flux commun illisible : %s", e)
+                reader.close()
+                reader = None
+                STOP.wait(1)
+                continue
             if blk is None:
                 continue                        # moteur arrêté ou sans horloge : fin de séance vue par run()
             now = time.monotonic()
@@ -768,7 +775,7 @@ class Gateway:
             if self.rpc_logged:
                 log.info("API de contrôle Snapcast de nouveau joignable (%s:%d)", host, port)
                 self.rpc_logged = False
-        except (OSError, RuntimeError, ValueError, AttributeError) as e:
+        except (OSError, RuntimeError, ValueError, AttributeError, TypeError) as e:    # réponse inattendue comprise
             st.update(ok=False, error=str(e) or e.__class__.__name__, clients=[], stream=None, found=None,
                       expected=None)
             if not self.rpc_logged and (not self.local or self.server_since and time.time() - self.server_since > 5):

@@ -479,7 +479,8 @@ function drawHist() {
   path(hs.pl, COL.L, 1, .35); path(hs.pr, COL.R, 1, .35);
   path(hs.l, COL.L, 2, 1); path(hs.r, COL.R, 2, 1);
   const hline = (db, col, dash) => { if (db === null || db === undefined) return; const y = Y(db); g.strokeStyle = col; g.setLineDash(dash); g.lineWidth = 1.2; g.beginPath(); g.moveTo(PL, y); g.lineTo(W - PR, y); g.stroke(); g.setLineDash([]); };
-  if (D.snr) hline(Math.max(...D.snr.noise.filter(v => v !== null)), "#94a3b8", [6, 4]);
+  const nz = D.snr ? D.snr.noise.filter(v => v !== null) : [];          // vide : bruit pas encore connu, pas de trait
+  if (nz.length) hline(Math.max(...nz), "#94a3b8", [6, 4]);
   hline(D.settings.threshold, COL.warn, [2, 4]);
 }
 

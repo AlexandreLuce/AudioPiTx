@@ -1,7 +1,7 @@
 {
   "id": "delay",
   "name": "Délai analogique",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "AudioPiTx",
   "description": "Ajoute à la console un délai de studio façon analogique : écho à bande (pleurage, saturation douce) ou à BBD (répétitions plus sombres, chorus), avec temps, répétitions jusqu'à l'auto-oscillation, mélange du son direct et des répétitions, tonalité, coupe-bas, saturation et modulation, tap tempo et trois préréglages. Pilotable par la surface MIDI. Le traitement est fait par le moteur audio, tant que ce plugin est activé.",
   "exec": ["python3", "main.py"],

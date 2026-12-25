@@ -29,6 +29,8 @@ ALGO = "pbkdf2_sha256"
 ITER = 100_000
 MIN_LEN, MAX_LEN = 8, 128
 FAIL_MAX, FAIL_WINDOW = 5, 60
+VIA_PLUGIN = "plugin:"            # adresse d'un visiteur donnée par la page d'un plugin (voir client_key de la page)
+FAIL_MAX_PLUGINS = 30             # échecs admis dans la même fenêtre pour toutes ces adresses réunies
 LEGACY_VAR = "AUDIOPITX_WEB_PASSWORD"
 
 _lock = threading.Lock()
@@ -58,7 +60,7 @@ def check_hash(pw, stored):
 
 def _read():
     try:
-        with open(PATH, encoding="utf-8") as f:
+        with open(PATH, encoding="utf-8", errors="replace") as f:
             m = re.search(r'^WEB_AUTH="?([^"\n]*)"?\s*$', f.read(), re.M)
     except FileNotFoundError:
         return None
@@ -133,6 +135,16 @@ def _parse_basic(h):
     return raw.split(":", 1)[1] if ":" in raw else None
 
 
+def _blocked(addr, now):
+    """Trop d'échecs récents (sous _lock) : de cette adresse, ou de tous les visiteurs des pages de plugins réunis.
+    Un plugin donne lui-même l'adresse de son visiteur : en en inventant une par essai, il devinerait le mot de passe
+    sans limite."""
+    if len([t for t in _fails.get(addr, ()) if now - t < FAIL_WINDOW]) >= FAIL_MAX:
+        return True
+    return addr.startswith(VIA_PLUGIN) and FAIL_MAX_PLUGINS <= sum(
+        now - t < FAIL_WINDOW for a, f in _fails.items() if a.startswith(VIA_PLUGIN) for t in f)
+
+
 def verify(header, addr):
     """True : accès permis ; False : mot de passe absent ou faux (401) ; None : trop d'essais (429)."""
     if not required():
@@ -145,25 +157,39 @@ def verify(header, addr):
         gen, stored = _st["gen"], _st["hash"]
         if _ok.get(key) == gen:
             return True
-        recent = [t for t in _fails.get(addr, ()) if now - t < FAIL_WINDOW]
-        if len(recent) >= FAIL_MAX:
-            _fails[addr] = recent
+        if _blocked(addr, now):
             return None
     pw = _parse_basic(header)
-    good = False
-    if pw is not None and stored:
-        with _calc:
-            good = check_hash(pw, stored)
+    if pw is None or not stored:
+        _count(False, key, addr, gen)
+        return False
+    with _calc:
+        # d'autres essais ont pu finir pendant l'attente du calcul : sans ce second contrôle, une rafale d'essais
+        # envoyés à la fois passait tout entière avant la limite
+        now = time.monotonic()
+        with _lock:
+            if _ok.get(key) == gen:
+                return True
+            if _blocked(addr, now):
+                return None
+        good = check_hash(pw, stored)
+        _count(good, key, addr, gen)
+    return good
+
+
+def _count(good, key, addr, gen):
+    """Résultat d'un essai : en-tête gardé comme vérifié, ou échec compté pour cette adresse."""
+    now = time.monotonic()
     with _lock:
         if good and _st["gen"] == gen:
             if len(_ok) >= 64:
                 _ok.clear()
             _ok[key] = gen
         elif not good:
-            if len(_fails) > 1000:
-                _fails.clear()
+            if len(_fails) > 1000:             # adresses sans échec récent oubliées ; les autres restent comptées
+                for a in [a for a, f in _fails.items() if now - f[-1] >= FAIL_WINDOW]:
+                    del _fails[a]
             _fails[addr] = [t for t in _fails.get(addr, ()) if now - t < FAIL_WINDOW] + [now]
-    return good
 
 
 def retry_after(addr):
@@ -224,7 +250,7 @@ def migrate_dropins(d):
     found, removed = "", 0
     for n in names:
         p = os.path.join(d, n)
-        with open(p, encoding="utf-8") as f:
+        with open(p, encoding="utf-8", errors="replace") as f:
             lines = f.readlines()
         keep, changed = [], False
         for line in lines:

@@ -1,12 +1,21 @@
 #!/bin/sh
 # Contrôles automatiques d'AudioPiTx (non-régression), les mêmes sur GitHub Actions et sur un Pi :
-#   sh tools/verifier.sh [c] [python] [api] [page] [liens] [contrat] [plugins] [shell] [release]      (rien : tout)
+#   sh tools/verifier.sh [c] [strict] [python] [api] [fuzz] [services] [html] [page] [liens] [contrat] [plugins] [shell]
+#                        [release]      (rien : tout)
 # c       : moteur audio et flux VBAN compilés avec les options d'install.sh, avertissements bloquants ; overlays
 #           de la carte ADC (dtc) ; test_dsp et test_bus. Réglables par l'environnement : CC (compilateur, croisé ou
 #           non), CPU_FLAGS (sinon ceux d'install.sh), RUN (lanceur des tests, par exemple « qemu-arm -L / »).
-# python  : compilation de tous les fichiers Python, tests sans matériel (flux commun, rapport anonyme, Bluetooth,
-#           infrarouge).
+# strict  : test_dsp et test_bus avec le détecteur de comportements indéfinis du compilateur (débordements, décalages,
+#           accès mal alignés) : arrêt à la première faute.
+# python  : compilation de tous les fichiers Python, noms inconnus et imports inutiles (pyflakes, s'il est là), tests
+#           sans matériel (flux commun, rapport anonyme, Bluetooth, infrarouge, attaques, robustesse : pannes et demandes
+#           simultanées).
 # api     : la page web démarrée sur une fausse arborescence, chaque route essayée (tools/test_api.py, sans root).
+#           Puis les données de l'utilisateur (tools/test_donnees.py) : sauvegarde, clé USB, config.txt.
+# fuzz    : données abîmées envoyées au hasard à toutes les routes de la page (tools/test_fuzz.py, 20 s).
+# services : chaque plugin et chaque flux (DLNA, Snapcast, Sendspin) lancé avec un faux moteur audio : actions, pannes du
+#           moteur, son comparé au bit près (tools/test_services.py, 45 s).
+# html    : balises, identifiants, étiquettes et variables CSS des pages (tools/test_html.py).
 # page    : la même page dans un navigateur sans écran (Chromium, Chrome ou Edge) : chaque onglet, chaque carte, aucune
 #           erreur JavaScript (tools/test_page.py ; CAPTURES=dossier : une image par onglet). Sauté sans navigateur.
 # liens   : liens du wiki, de la page et des fichiers du dépôt : pages, ancres, fichiers (tools/test_liens.py ;
@@ -18,10 +27,13 @@
 # release : release.json identique au manifeste régénéré (avant une release ; RELEASE_TAG=v… : tag = version).
 set -eu
 cd "$(dirname "$0")/.."
-STEPS=${*:-"c python api page liens contrat plugins shell release"}
+STEPS=${*:-"c strict python api fuzz services html page liens contrat plugins shell release"}
 CC=${CC:-gcc}
 RUN=${RUN:-}
-OUT=${OUT:-$(mktemp -d)}
+if [ -z "${OUT:-}" ]; then
+  OUT=$(mktemp -d)
+  trap 'rm -rf "$OUT"' EXIT             # OUT donné par l'appelant : gardé (journaux, programmes compilés)
+fi
 FAIL=0
 
 step() { printf '\n== %s\n' "$1"; }
@@ -75,6 +87,19 @@ for s in $STEPS; do
       tail -n 1 "$OUT/test_bus.log"
     fi
     ;;
+  strict)
+    step "Comportements indéfinis (test_dsp, test_bus)"
+    # Compilateur de la machine, sans CPU_FLAGS : le code C ordinaire est vérifié (celui de NEON l'est par l'étape c)
+    for t in test_dsp test_bus; do
+      if gcc -O1 -g -Wall -fsanitize=undefined -fno-sanitize-recover=all -o "$OUT/$t-strict" "engine/$t.c" -lasound -lm \
+         && (cd "$OUT" && "./$t-strict") > "$OUT/$t-strict.log" 2>&1; then
+        printf '%-36s OK\n' "$t"
+      else
+        grep 'runtime error\|ÉCHEC' "$OUT/$t-strict.log" 2>/dev/null || true
+        bad "$t (strict)"
+      fi
+    done
+    ;;
   python)
     step "Python : compilation de tous les fichiers"
     files '*.py' | python3 -c '
@@ -87,9 +112,17 @@ for p in sys.stdin.read().split("\n"):
         except SyntaxError as e:
             print(f"{p}:{e.lineno}: {e.msg}"); bad = 1
 sys.exit(bad)' || bad "fichier Python invalide"
+    if python3 -c 'import pyflakes' 2>/dev/null; then
+      files '*.py' > "$OUT/py.lst"
+      # shellcheck disable=SC2046  # un fichier par mot
+      python3 -m pyflakes $(cat "$OUT/py.lst") || bad "pyflakes"
+    else
+      echo "pyflakes absent : noms inconnus non cherchés (sudo apt install python3-pyflakes)"
+    fi
     step "Python : tests sans matériel"
     for t in engine/test_bus.py tools/test_rapport.py tools/test_bt_codec.py tools/test_bt_connexion.py \
-             tools/ir/test_irproto.py tools/test_signature.py tools/test_wifi.py; do
+             tools/ir/test_irproto.py tools/test_signature.py tools/test_wifi.py tools/test_robustesse.py \
+             tools/test_securite.py; do
       if python3 "$t" > "$OUT/py.log" 2>&1; then
         printf '%-36s OK\n' "$t"
       else
@@ -100,6 +133,19 @@ sys.exit(bad)' || bad "fichier Python invalide"
   api)
     step "API de la page web"
     python3 tools/test_api.py || bad "API de la page web"
+    python3 tools/test_donnees.py || bad "données de l'utilisateur"
+    ;;
+  fuzz)
+    step "Données abîmées"
+    python3 tools/test_fuzz.py || bad "données abîmées"
+    ;;
+  services)
+    step "Plugins et flux, avec un faux moteur audio"
+    python3 tools/test_services.py || bad "plugins et flux"
+    ;;
+  html)
+    step "Pages HTML"
+    python3 tools/test_html.py || bad "pages HTML"
     ;;
   page)
     step "Page web dans un navigateur"

@@ -21,7 +21,7 @@ ne passent pas pour un silence. Plus long silence d'un tour, hors passage au tou
 comptant le sinus à −70 dBFS de l'escalier (sous −76 dBFS RMS avec une chaîne de gain −2,5 dB).
 Python 3 seul, sans module à installer.
 """
-import collections, math, struct, sys, time, urllib.request
+import math, struct, sys, time, urllib.request
 
 RATES = (6000, 12000, 24000, 48000, 96000, 192000, 384000, 8000, 16000, 32000, 64000, 128000, 256000, 512000,
          11025, 22050, 44100, 88200, 176400, 352800, 705600)

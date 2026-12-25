@@ -1287,9 +1287,13 @@ const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&
 const nf = (v, d = 1) => typeof v === "number" ? v.toLocaleString("fr-FR", {minimumFractionDigits: d, maximumFractionDigits: d}) : "—";
 
 async function api(path, body) {
-  const opt = body === undefined ? {cache: "no-store"}
+  // Pi injoignable (Wi-Fi perdu) : abandon et nouvel essai, au lieu d'un relevé qui attend sans fin
+  const wait = path === "/api/wifi/scan" ? 60000 : path.startsWith("/api/status") ? 8000 : 20000;
+  const opt = body === undefined ? {cache: "no-store", signal: AbortSignal.timeout?.(wait)}
     : {method: "POST", headers: {"Content-Type": "application/json", "X-AudioPiTx": "1"}, body: JSON.stringify(body)};
-  const r = await fetch(path, opt);
+  let r;
+  try { r = await fetch(path, opt); }
+  catch (e) { throw e.name === "TimeoutError" ? new Error("le Raspberry Pi ne répond pas") : e; }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || "HTTP " + r.status);
   return j;
@@ -1591,15 +1595,22 @@ function connectLevel() {
   esBands = b;
   es = new EventSource(b ? "/api/level?bands=1" : "/api/level");
   es.onmessage = e => { try { onLevel(JSON.parse(e.data)); } catch (_) {} };
-  es.onerror = () => onLevel({error: "Connexion au vumètre perdue, nouvelle tentative…"});
+  const src = es;
+  es.onerror = () => {
+    onLevel({error: "Connexion au vumètre perdue, nouvelle tentative…"});
+    // réponse en erreur (page qui redémarre, trop de connexions) : le navigateur abandonne pour de bon, on rouvre
+    if (src.readyState === EventSource.CLOSED) setTimeout(() => { if (es === src) { es = null; connectLevel(); } }, 3000);
+  };
 }
 window.lvTabHook = connectLevel;
 function drawMeters(t) {
+  const shown = CON.classList.contains("on");                           // autre onglet : crêtes suivies, rien de dessiné
   for (const k in MTR) {
     const m = MTR[k], p = m.d ? m.d[0] : MIN_DB;
     m.peak = p > m.peak ? p : Math.max(p, m.peak - 0.4);                // retombée ~24 dB/s
     if (m.peak >= m.hold || t - m.holdT > 1500) { m.hold = m.peak; m.holdT = t; }
     if (m.d && m.d[2]) m.clipT = t;
+    if (!shown) continue;
     m.mask.style.width = (100 - pct(m.peak)) + "%";
     m.rms.style.width = (m.d ? pct(m.d[1]) : 0) + "%";
     m.holdEl.style.left = `calc(${pct(m.hold)}% - 2px)`;
@@ -3634,6 +3645,7 @@ async function plPoll() {
   clearTimeout(plT);
   try { renderPl(await api("/api/plugins")); }
   catch (e) { if (plOn) toast("Plugins illisibles", e.message, "err"); }
+  clearTimeout(plT);                                                    // appels croisés : un seul relevé programmé
   if (plOn) plT = setTimeout(plPoll, PLUG && PLUG.job && PLUG.job.state === "running" ? 1000 : document.hidden ? 8000 : 2500);
 }
 async function plLog() {
@@ -3735,6 +3747,7 @@ async function recPoll() {
   clearTimeout(recT);
   if (!recOn || document.hidden) return;
   try { const c = await api("/api/console"); recRender(c.recorder); ["echo", "peq", "eq10", "filter", "delay", "siren"].forEach(k => presetRender(k, c[k])); } catch (_) {}
+  clearTimeout(recT);
   if (recOn && !document.hidden) recT = setTimeout(recPoll, $("#recCard").hidden ? 3000 : 1000);
 }
 async function recCmd(c, what) {
@@ -3834,6 +3847,7 @@ $("#wfEn").onclick = async e => {
 async function wfPoll() {
   clearTimeout(wfT);
   try { wfRender(await api("/api/wifi")); } catch (_) {}
+  clearTimeout(wfT);
   if (wfOn) wfT = setTimeout(wfPoll, document.hidden ? 15000 : 5000);
 }
 window.sysTabHook = on => { wfOn = on; if (on) { wfPoll(); poll(); } else clearTimeout(wfT); };   // poll : journal tout de suite

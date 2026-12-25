@@ -271,6 +271,7 @@ def _show_bus(units, props):
     loaded = {row[0]: row for row in first[0][1][0]}      # (nom, description, chargement, état, sous-état, …, chemin, …)
     wanted = [p for p in props if p in PROPS]
     now = time.monotonic()
+    files = dict(_FILES)                    # copie : un autre fil peut vider _FILES (invalidate) entre-temps
     reqs, keys = [], []
     for u in pats:
         row = loaded.get(u)
@@ -278,7 +279,7 @@ def _show_bus(units, props):
             for iface, p in [(UNIT_IF, "UnitFileState")] + [(PROPS[p][0], p) for p in wanted]:
                 reqs.append((row[6], PROPS_IF, "Get", "ss", (iface, p)))
                 keys.append((u, p))
-        elif "UnitFileState" in props and not (u in _FILES and now - _FILES[u][0] < FILE_TTL):
+        elif "UnitFileState" in props and not (u in files and now - files[u][0] < FILE_TTL):
             reqs.append((OBJ, MGR, "GetUnitFileState", "s", (u,)))
             keys.append((u, "file"))
     vals = dict(zip(keys, _BUS.calls(reqs))) if reqs else {}
@@ -293,8 +294,8 @@ def _show_bus(units, props):
         elif "UnitFileState" in props:
             if (u, "file") in vals:
                 err, v = vals[(u, "file")]
-                _FILES[u] = (now, "" if err or not v else v[0])     # erreur : pas de fichier de service
-            d["UnitFileState"] = _FILES[u][1]
+                files[u] = _FILES[u] = (now, "" if err or not v else v[0])     # erreur : pas de fichier de service
+            d["UnitFileState"] = files[u][1]
         for p in wanted:
             err, v = vals.get((u, p), ("absent", None))
             d[p] = PROPS[p][2] if err or not v else PROPS[p][1](v[0])
@@ -335,7 +336,7 @@ def show(units, props):
 
 
 if __name__ == "__main__":                          # essai : python3 audiopitx_systemd.py UNITÉ…
-    import sys, json
+    import sys
     u = sys.argv[1:] or ["audiopitx-engine", "audiopitx-web", "audiopitx-dlna"]
     p = ["ActiveState", "SubState", "UnitFileState", "MainPID", "NRestarts", "Result", "ActiveEnterTimestamp",
          "ActiveEnterTimestampMonotonic"]

@@ -30,7 +30,7 @@
 
 #include "../engine/audiobus.h"
 
-#define VERSION          "1.0"
+#define VERSION          "1.0.1"
 #define VBAN_HEADER      28
 #define VBAN_MAX_PACKET  1464
 #define VBAN_MAX_DATA    (VBAN_MAX_PACKET - VBAN_HEADER)

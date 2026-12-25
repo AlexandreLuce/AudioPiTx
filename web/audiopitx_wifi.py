@@ -31,8 +31,8 @@ COUNTRIES = {
     "DZ": "Algérie", "SN": "Sénégal", "CI": "Côte d'Ivoire", "RE": "La Réunion", "AU": "Australie",
     "NZ": "Nouvelle-Zélande", "JP": "Japon",
 }
-SSID_RX = re.compile(r"^[^\x00-\x1f\x7f]{1,32}$")
-PSK_RX = re.compile(r"^([\x20-\x7e]{8,63}|[0-9A-Fa-f]{64})$")
+SSID_RX = re.compile(r"^[^\x00-\x1f\x7f]{1,32}\Z")
+PSK_RX = re.compile(r"^([\x20-\x7e]{8,63}|[0-9A-Fa-f]{64})\Z")
 _LOCK = threading.Lock()
 _COUNTRY = []                                    # [pays, heure de lecture]
 HOLD_MAX_S = 180                                 # surveillance suspendue pendant une connexion : jamais plus longtemps
@@ -104,7 +104,7 @@ def wifi_device():
 
 def _mac_suffix(dev):
     try:
-        with open(f"/sys/class/net/{dev}/address") as f:
+        with open(f"/sys/class/net/{dev}/address", encoding="utf-8", errors="replace") as f:
             return f.read().strip().replace(":", "")[-4:].upper()
     except OSError:
         return secrets.token_hex(2).upper()
@@ -120,7 +120,7 @@ def defaults(dev=None):
 def _parse():
     kv = {}
     try:
-        with open(CONF, encoding="utf-8") as f:
+        with open(CONF, encoding="utf-8", errors="replace") as f:
             for line in f:
                 m = re.match(r'^([A-Z][A-Z0-9_]*)=(?:"((?:[^"\\]|\\.)*)"|(.*))\s*$', line.rstrip("\n"))
                 if m:
@@ -239,7 +239,7 @@ def radio_on():
 def off_until():
     """Fin d'une coupure pour un temps (CLOCK_MONOTONIC, s), ou 0."""
     try:
-        with open(OFF_UNTIL) as f:
+        with open(OFF_UNTIL, encoding="utf-8", errors="replace") as f:
             t = float(f.read().strip() or 0)
         return t if t > time.monotonic() else 0.0
     except (OSError, ValueError):
@@ -374,7 +374,8 @@ def _country():
 def read_state():
     try:
         with open(STATE) as f:
-            return json.load(f)
+            st = json.load(f)
+        return st if isinstance(st, dict) else {}
     except (OSError, ValueError):
         return {}
 
@@ -595,8 +596,29 @@ def set_country(code):
 
 
 def request(cmd):
-    """Demande au service de surveillance : ap_up, ap_down, retry, hold, release, release_ap (échec : rouvrir), reload, radio."""
-    write_atomic(CMD, cmd + "\n")
+    """Demande au service de surveillance : ap_up, ap_down, retry, hold, release, release_ap (échec : rouvrir), reload,
+    radio. Ajoutée à la suite de celles qu'il n'a pas encore lues : aucune n'efface la précédente."""
+    os.makedirs(os.path.dirname(CMD), mode=0o755, exist_ok=True)
+    fd = os.open(CMD, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)
+    try:
+        os.write(fd, (cmd + "\n").encode())
+    finally:
+        os.close(fd)
+
+
+def take_requests():
+    """Demandes en attente, dans l'ordre (la même deux fois de suite : une seule). Fichier d'abord renommé : une
+    demande qui arrive pendant la lecture va dans un nouveau fichier."""
+    mine = CMD + ".lu"
+    try:
+        os.replace(CMD, mine)
+        time.sleep(0.02)                                     # demande en train de s'écrire dans le fichier renommé
+        with open(mine, encoding="utf-8", errors="replace") as f:
+            cmds = f.read().split()
+        os.unlink(mine)
+    except OSError:
+        return []
+    return [c for i, c in enumerate(cmds) if not i or c != cmds[i - 1]][-20:]
 
 
 # ---------------------------------------------------------------- service de surveillance
@@ -673,14 +695,8 @@ class Watchdog:
         log("Aucun réseau connu ne répond")
         self.ap_up(dev, reason)
 
-    def step(self, dev):
-        cmd = ""
-        try:
-            with open(CMD) as f:
-                cmd = f.read().strip()
-            os.unlink(CMD)
-        except OSError:
-            pass
+    def handle(self, cmd, dev):
+        """Une demande de la page ("" : aucune, état du point d'accès relu seulement)."""
         if cmd == "hold":
             self.hold = time.monotonic() + HOLD_MAX_S         # page arrêtée en pleine connexion : reprise seule
         elif cmd in ("release", "release_ap"):
@@ -709,6 +725,10 @@ class Watchdog:
                 ap_profile(read_conf(), dev)
             except RuntimeError as e:
                 self.msg = str(e)
+
+    def step(self, dev):
+        for cmd in take_requests() or [""]:
+            self.handle(cmd, dev)
         conf = read_conf()
         want = radio_wanted(conf)
         if want != radio_on():                             # Wi-Fi coupé ou rallumé depuis la page

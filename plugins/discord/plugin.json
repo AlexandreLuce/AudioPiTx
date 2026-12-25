@@ -1,7 +1,7 @@
 {
   "id": "discord",
   "name": "Discord",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "author": "AudioPiTx",
   "description": "Diffuse l'entrée ligne (après l'égaliseur) dans un salon vocal Discord, par un bot : en permanence, quand le son arrive, ou à la demande. Le bot se tait pendant les silences.",
   "exec": ["python3", "main.py"],

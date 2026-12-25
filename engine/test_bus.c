@@ -174,6 +174,25 @@ int main(void)
         fails += bus_open(&r, PATH) == 0;
         unlink(PATH);
     }
+    {   /* moteur tué net au milieu d'une mise à jour : verrou impair, le lecteur doit rendre la main */
+        bus_t w;
+        busr_t r;
+        bus_snap_t sn;
+        int64_t t;
+        if (bus_create(&w, PATH, RATE, 2) < 0 || bus_open(&r, PATH) < 0)
+            return 1;
+        bus_publish(&w, 100, bus_now_ns(CLOCK_MONOTONIC));
+        w.h->seq++;
+        alarm(10);                                   /* boucle sans fin : test tué, donc en échec */
+        t = bus_now_ns(CLOCK_MONOTONIC);
+        bus_snapshot(r.h, &sn);
+        t = bus_now_ns(CLOCK_MONOTONIC) - t;
+        alarm(0);
+        printf("verrou resté impair : état %u rendu en %.0f ms\n", sn.state, t / 1e6);
+        fails += sn.state != BUS_STOPPED || sn.wpos != 100 || t > 2000000000LL;
+        bus_unmap(&r);
+        bus_close(&w);
+    }
     printf("\n%s\n", fails ? "*** ÉCHECS ***" : "Tous les tests passent.");
     return fails != 0;
 }

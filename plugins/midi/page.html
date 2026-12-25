@@ -149,7 +149,9 @@ let ST = null, picker = null;
 $("#home").href = `${location.protocol}//${location.hostname}/`;
 
 async function post(body) {
-  const r = await fetch("api/cmd", {method: "POST", headers: {"X-Midi": "1", "Content-Type": "application/json"}, body: JSON.stringify(body)});
+  let r;
+  try { r = await fetch("api/cmd", {method: "POST", headers: {"X-Midi": "1", "Content-Type": "application/json"}, body: JSON.stringify(body)}); }
+  catch (_) { alert("Plugin injoignable"); return false; }
   const d = await r.json().catch(() => ({}));
   if (!r.ok) alert(d.error || "Erreur");
   poll(true);
@@ -304,10 +306,11 @@ let pt = null;
 async function poll(now) {
   clearTimeout(pt);
   try {
-    const r = await fetch("api/state", {cache: "no-store"});
+    const r = await fetch("api/state", {cache: "no-store", signal: AbortSignal.timeout(8000)});       // Pi injoignable : nouvel essai
     ST = await r.json();
     if (!picker) draw(); else { drawRows(); drawProgs(); }
   } catch (_) {}
+  clearTimeout(pt);                                                     // appels croisés : un seul relevé programmé
   pt = setTimeout(poll, document.hidden ? 3000 : 400);
 }
 $("#defBtn").onclick = () => confirm(`Remettre les correspondances par défaut du profil ${ST.pname} ?`) && post({action: "default"});

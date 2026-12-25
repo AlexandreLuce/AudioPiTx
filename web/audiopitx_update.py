@@ -21,7 +21,7 @@ Ligne de commande :
   audiopitx_update.py --install | --rollback travail du service audiopitx-update (root)
 Bibliothèque standard uniquement.
 """
-import glob, json, os, re, shutil, subprocess, sys, tarfile, time, urllib.error, urllib.request
+import glob, http.client, json, os, re, shutil, subprocess, sys, tarfile, time, urllib.error, urllib.request
 
 REPO = "AlexandreLuce/AudioPiTx"
 API = os.environ.get("AUDIOPITX_UPDATE_API", "https://api.github.com")
@@ -107,7 +107,10 @@ def compare(local, remote):
 def local_manifest():
     try:
         with open(LOCAL, encoding="utf-8") as f:
-            return json.load(f)
+            loc = json.load(f)
+        if not isinstance(loc, dict):
+            raise ValueError("manifeste abîmé")
+        return loc
     except (OSError, ValueError):                      # installation d'avant le manifeste : la page seule
         web = os.path.join(HERE, "audiopitx_web.py")
         return {"format": 1, "release": _grep(web, r'^RELEASE = "([^"]+)"'), "repo": REPO,
@@ -118,7 +121,7 @@ def local_manifest():
 
 def enabled():
     try:
-        with open(CONF) as f:
+        with open(CONF, encoding="utf-8", errors="replace") as f:
             m = re.search(r'^UPDATE_CHECK="?([01])"?', f.read(), re.M)
         return m is None or m.group(1) == "1"
     except OSError:
@@ -143,9 +146,16 @@ def _write(path, text):
 def read_state():
     try:
         with open(STATE, encoding="utf-8") as f:
-            return json.load(f)
+            st = json.load(f)
     except (OSError, ValueError):
         return {}
+    if not isinstance(st, dict):
+        return {}
+    # Fichier abîmé (coupure de courant) : un champ d'un autre type est écarté, la prochaine vérification le réécrit
+    for k, kind in (("remote", dict), ("latest", dict), ("checked", (int, float)), ("error", str)):
+        if k in st and not isinstance(st[k], kind):
+            st[k] = None
+    return st
 
 
 def job():
@@ -154,7 +164,12 @@ def job():
             j = json.load(f)
     except (OSError, ValueError):
         return None
-    if j.get("state") == "running" and _unit_state() not in ("active", "activating"):
+    if not isinstance(j, dict):
+        return None
+    started = j.get("started") if isinstance(j.get("started"), (int, float)) else 0
+    # les premières secondes, le service n'est pas encore lancé : pas une interruption
+    if j.get("state") == "running" and not 0 <= time.time() - started < 15 \
+            and _unit_state() not in ("active", "activating"):
         j["state"], j["error"] = "error", j.get("error") or "installation interrompue"
     return j
 
@@ -171,7 +186,10 @@ def summary():
     """Ce que la page affiche : installation, dernière vérification, travail en cours, retour possible."""
     st, loc = read_state(), local_manifest()
     rem = st.get("remote")
-    changes = compare(loc, rem) if rem else []
+    try:
+        changes = compare(loc, rem) if rem else []
+    except (AttributeError, KeyError, TypeError, ValueError):       # contenu abîmé : comme sans vérification
+        changes = []
     newer = [c for c in changes if c["kind"] in ("up", "new")]
     latest = st.get("latest") or {}
     release_up = bool(latest) and vkey(latest.get("release")) > vkey(loc.get("release"))
@@ -217,7 +235,7 @@ def check():
                         "body": (rel.get("body") or "")[:6000], "release": release,
                         "archive": ok(assets.get(arch, "")), "signature": ok(assets.get(arch + ".sig", ""))}
         st["remote"] = remote
-    except (OSError, ValueError, KeyError, RuntimeError, urllib.error.URLError) as e:
+    except (OSError, ValueError, KeyError, RuntimeError, http.client.HTTPException, AttributeError, TypeError) as e:
         old = read_state()                             # on garde la dernière réponse connue
         st.update({k: old[k] for k in ("latest", "remote") if k in old})
         st["error"] = _err(e)

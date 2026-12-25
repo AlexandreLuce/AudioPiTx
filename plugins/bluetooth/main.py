@@ -391,16 +391,23 @@ class Pipeline:
         else:                                       # aptX HD (S24_LE) : 32 bits, ramenés à 24 par le greffon plug
             af = f"aresample=osr={bt_rate}:osf=s32:resampler={QUALITY}"
             fmt, alsa, dev = "s32le", "S32_LE", f"plug:'{dev}'"
-        with open(self.log, "wb") as lf:
-            self.aplay = subprocess.Popen(
-                ["aplay", "-D", dev, "-t", "raw", "-f", alsa, "-r", str(bt_rate), "-c", "2",
-                 f"--buffer-time={BUFFER_MS * 1000}"], stdin=r, stdout=subprocess.DEVNULL, stderr=lf, env=ENV)
-        self.ff = subprocess.Popen(
-            ["ffmpeg", "-hide_banner", "-loglevel", "error", "-fflags", "nobuffer", "-f", "s32le",
-             "-ar", str(eng_rate), "-ac", "2", "-i", "pipe:0", "-af", af, "-f", fmt, "-flush_packets", "1",
-             "pipe:1"], stdin=subprocess.PIPE, stdout=w, stderr=subprocess.DEVNULL, env=ENV)
-        os.close(r)
-        os.close(w)
+        try:
+            with open(self.log, "wb") as lf:
+                self.aplay = subprocess.Popen(
+                    ["aplay", "-D", dev, "-t", "raw", "-f", alsa, "-r", str(bt_rate), "-c", "2",
+                     f"--buffer-time={BUFFER_MS * 1000}"], stdin=r, stdout=subprocess.DEVNULL, stderr=lf, env=ENV)
+            try:
+                self.ff = subprocess.Popen(
+                    ["ffmpeg", "-hide_banner", "-loglevel", "error", "-fflags", "nobuffer", "-f", "s32le",
+                     "-ar", str(eng_rate), "-ac", "2", "-i", "pipe:0", "-af", af, "-f", fmt, "-flush_packets", "1",
+                     "pipe:1"], stdin=subprocess.PIPE, stdout=w, stderr=subprocess.DEVNULL, env=ENV)
+            except Exception:                       # ffmpeg pas lancé (mémoire…) : aplay ne reste pas seul
+                self.aplay.kill()
+                self.aplay.wait()
+                raise
+        finally:                                    # le tube n'appartient plus qu'aux deux programmes
+            os.close(r)
+            os.close(w)
         _pipe_small(self.ff.stdin.fileno())
 
     def write(self, data):

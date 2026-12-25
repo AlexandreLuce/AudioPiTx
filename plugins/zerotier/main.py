@@ -8,7 +8,7 @@ que la page lui passe (AUDIOPITX_ZT_TOKEN, AUDIOPITX_ZT_PORT) :
 - quitte les réseaux qu'il a lui-même rejoints quand l'identifiant change (jamais un réseau rejoint à la main) ;
 - publie l'état : nœud à autoriser, adresse obtenue, liaison directe ou relayée, pairs joignables.
 """
-import json, os, re, time, urllib.error, urllib.request
+import http.client, json, os, re, time, urllib.error, urllib.request
 
 import audiopitx_plugin as ap
 
@@ -46,7 +46,7 @@ def zt(method, path, body=None):
             return json.loads(r.read() or b"null")
     except urllib.error.HTTPError as e:
         raise ZtError("jeton refusé : redémarrer le plugin" if e.code == 401 else f"HTTP {e.code}") from None
-    except (OSError, ValueError) as e:
+    except (OSError, ValueError, http.client.HTTPException) as e:
         raise ZtError(str(getattr(e, "reason", e))) from None
 
 
@@ -55,7 +55,8 @@ def load_state():
         with open(STATE, encoding="utf-8") as f:
             st = json.load(f)
         if isinstance(st, dict):
-            return {"joined": [n for n in st.get("joined", []) if isinstance(n, str) and NWID_RX.match(n)],
+            joined = st.get("joined") if isinstance(st.get("joined"), list) else []
+            return {"joined": [n for n in joined if isinstance(n, str) and NWID_RX.match(n)],
                     "left": st.get("left") if isinstance(st.get("left"), str) else None}
     except (OSError, ValueError):
         pass

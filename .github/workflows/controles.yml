@@ -62,13 +62,13 @@ jobs:
     name: Page web, navigateur, liens, appli, Python, plugins, scripts
     runs-on: ubuntu-24.04
     container: debian:trixie
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - name: Outils
         run: |
           apt-get update -qq
           apt-get install -y -qq --no-install-recommends ca-certificates git python3 shellcheck openssh-client \
-            chromium fonts-dejavu-core
+            chromium fonts-dejavu-core python3-pyflakes python3-numpy flac gcc libc6-dev libasound2-dev
           useradd -m controle
       - uses: actions/checkout@v4
       # Wiki (liens) et appli Companion (contrat de l'API), tous deux publics : à côté du dépôt, comme sur un poste
@@ -87,7 +87,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/captures" && chown controle "$RUNNER_TEMP/captures"
           runuser -u controle -- env RELEASE_TAG="$RELEASE_TAG" AUDIOPITX_WIKI="$RUNNER_TEMP/wiki" \
             AUDIOPITX_APPLI="$RUNNER_TEMP/appli" CAPTURES="$RUNNER_TEMP/captures" \
-            sh tools/verifier.sh python api page liens contrat plugins shell release
+            sh tools/verifier.sh strict python api fuzz services html page liens contrat plugins shell release
       # Images de chaque onglet (ordinateur et téléphone), pour voir ce que le navigateur a affiché
       - name: Captures de la page
         if: always()

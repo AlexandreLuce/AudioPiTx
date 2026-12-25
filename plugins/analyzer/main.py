@@ -1224,11 +1224,15 @@ class Page(BaseHTTPRequestHandler):
         if not ap.web_guard(self):
             return
         if self.headers.get("X-Analyzer") != "1" or self.path != "/api/cmd":
+            self.close_connection = True                     # corps pas lu : il serait pris pour la requête suivante
             return self._send(403, b'{"error":"refus"}', "application/json")
         try:
-            n = int(self.headers.get("Content-Length") or 0)
+            n = max(0, int(self.headers.get("Content-Length") or 0))
+            if n > 1000:
+                self.close_connection = True
             cmd = json.loads(self.rfile.read(min(n, 1000)) or b"{}").get("cmd")
         except (ValueError, AttributeError, RecursionError):   # JSON abîmé, ou imbriqué à l'excès
+            self.close_connection = True
             cmd = None
         if cmd not in ("reset", "noise", "noise_auto"):
             return self._send(400, b'{"error":"commande inconnue"}', "application/json")
@@ -1240,6 +1244,8 @@ class Page(BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
+        if self.close_connection:
+            self.send_header("Connection", "close")
         for k, v in ap.SEC_HEADERS:
             self.send_header(k, v)
         self.end_headers()
@@ -1248,7 +1254,10 @@ class Page(BaseHTTPRequestHandler):
 
 def serve():
     try:
-        srv = ThreadingHTTPServer(("0.0.0.0", WEB_PORT), Page)
+        if hasattr(ap, "web_server"):
+            srv = ap.web_server(WEB_PORT, Page)
+        else:                               # SDK d'avant 1.4.2
+            srv = ThreadingHTTPServer(("0.0.0.0", WEB_PORT), Page)
     except OSError as e:
         ap.log(f"Page d'analyse impossible sur le port {WEB_PORT} : {e}")
         return

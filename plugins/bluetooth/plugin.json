@@ -1,7 +1,7 @@
 {
   "id": "bluetooth",
   "name": "Émetteur Bluetooth (expérimental)",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "author": "AudioPiTx",
   "description": "Envoie l'entrée ligne (après l'égaliseur) vers une enceinte, un casque ou un PC Bluetooth (A2DP : aptX HD, aptX ou SBC selon l'appareil) : recherche, appairage, reconnexion automatique. Expérimental : Bluetooth intégré du Pi 3 ou clé USB ; sur un Pi en Wi-Fi, le Bluetooth gêne les flux réseau (même puce, même bande des 2,4 GHz).",
   "exec": ["python3", "main.py"],

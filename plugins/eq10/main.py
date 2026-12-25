@@ -34,6 +34,8 @@ def load():
     try:
         with open(FILE, encoding="utf-8") as f:
             saved = json.load(f)
+        if not isinstance(saved, list):
+            raise ValueError("fichier abîmé")
         for i, p in enumerate(saved[:NP]):
             if isinstance(p, dict) and isinstance(p.get("values"), dict):
                 vals = {k: float(p["values"][k]) for k in KEYS if isinstance(p["values"].get(k), (int, float))}

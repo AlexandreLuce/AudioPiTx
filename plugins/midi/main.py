@@ -11,7 +11,7 @@ tout est gardé dans STATE_DIR, un jeu d'associations par profil. Le retour vers
 curseurs motorisés, écran Mackie) montre l'état des réglages, même changés ailleurs (page web, appli).
 Pour un Akai MPK mini mk2, la page lit ses 4 programmes et peut écrire un préréglage « AudioPiTx » (SysEx).
 """
-import errno, glob, json, math, os, re, select, threading, time, unicodedata
+import errno, glob, json, math, os, queue, re, select, threading, time, unicodedata
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import audiopitx_plugin as ap
@@ -322,6 +322,8 @@ def rebuild():
     CTL = {(c["type"], c["ch"], c["num"]): c for s in S["sections"] for c in s["controls"]}
     MIDX = {mkey(m): m for m in e["mapping"]}
     FB_SENT.clear()
+    if SIREN["held"] and MIDX.get(SIREN["key"], {}).get("fn") != "sir_play":   # associée ailleurs pendant l'appui :
+        siren_hold(False)                                    # son relâchement ne serait plus reconnu
 
 
 def load_map():
@@ -705,7 +707,7 @@ def press(fn):
         note(fn, names[t])
         return
     if fn == "sir_latch":
-        threading.Thread(target=siren, args=({"toggle": 1},), daemon=True).start()
+        SIREN_Q.put((time.monotonic(), {"toggle": 1}))
         return
     if fn == "flat":
         eq_set({f"b{n}_{k}": 0 for n in range(1, 5) for k in ("gain", "kill", "byp")})
@@ -722,7 +724,7 @@ def button(m, fn, pressed):
     est en marche tant que la commande est enfoncée (ou que l'interrupteur du contrôleur est sur marche)."""
     f = FUNCS[fn]
     if fn == "sir_play":                                 # sirène : sonne tant que le pad est tenu
-        siren_hold(pressed)
+        siren_hold(pressed, mkey(m))
         return
     if f["kind"] == "toggle" and m.get("btn") == "follow":
         key = f["key"] if "key" in f else f"b{S['sel']}_{f['part']}"
@@ -745,7 +747,8 @@ def note(fn, text, key=None):
 
 
 # ------------------------------------------------------------------ sirène dub (autre plugin)
-SIREN = {"held": False, "gate": False, "t": 0.0}
+SIREN = {"held": False, "gate": False, "key": None}       # key : commande qui la tient
+SIREN_Q = queue.SimpleQueue()                            # (instant, demande), envoyées dans l'ordre par siren_keeper
 
 
 def siren(body):
@@ -758,18 +761,29 @@ def siren(body):
         S["last"] = (time.time(), f"Sirène refusée : {e} (plugin « Sirène dub » installé et activé ?)")
 
 
-def siren_hold(on):
-    """Pad tenu : déclenchement renouvelé chaque seconde (sirene_keeper) ; le Pi la relâche seul 2,5 s après le dernier
+def siren_hold(on, key=None):
+    """Pad tenu : déclenchement renouvelé chaque seconde (siren_keeper) ; le Pi la relâche seul 2,5 s après le dernier
     renouvellement si ce plugin s'arrête."""
     if on == SIREN["held"]:
         return
-    SIREN["held"] = on
-    threading.Thread(target=siren, args=({"gate": 1, "mode": "hold"} if on else {"gate": 0},), daemon=True).start()
+    SIREN["held"], SIREN["key"] = on, key
+    SIREN_Q.put((time.monotonic(), {"gate": 1, "mode": "hold"} if on else {"gate": 0}))
 
 
 def siren_keeper():
-    n = 0
-    while not ap.stopping.wait(1.0):
+    """Seul fil qui commande la sirène : un relâchement part toujours après l'appui et son dernier renouvellement
+    (un fil par demande pouvait les inverser, et la sirène restait en marche)."""
+    n, tick = 0, time.monotonic() + 1
+    while not ap.stopping.is_set():
+        try:
+            t, body = SIREN_Q.get(timeout=max(0.0, tick - time.monotonic()))
+            if "gate" in body and not body["gate"] or time.monotonic() - t < 2:   # appui en retard (page web lente) : oublié
+                siren(body)
+        except queue.Empty:
+            pass
+        if time.monotonic() < tick:
+            continue
+        tick = time.monotonic() + 1
         n += 1
         if SIREN["held"]:
             siren({"gate": 1, "mode": "hold"})
@@ -1012,6 +1026,7 @@ class Midi:
                         pass
                     self.fd = None
                 S["device"], S["model"], S["programs"] = None, "", {}
+                siren_hold(False)                         # débranché pendant l'appui : relâchement jamais reçu
                 continue
             for ev in pair14(parser.feed(buf)):
                 if ev[0] == "sysex":
@@ -1453,7 +1468,7 @@ def fn_text(fn, e):
 
 def surface(e, now):
     """Dessin du contrôleur : sections du profil, puis les commandes reçues ou apprises qu'il ne connaît pas."""
-    flash = {k: now - t for k, t in S["flash"].items() if now - t < 1.5}
+    flash = {k: now - t for k, t in list(S["flash"].items()) if now - t < 1.5}
 
     def item(key, label, kind):
         m = find(key, MIDX) if key[1] >= 0 else MIDX.get(key)
@@ -1501,7 +1516,7 @@ def state_json():
                          "value": fn_text(fid, e),
                          "modekind": mk, "mode": (m.get("mode") or "abs") if mk == "knob" else (m.get("btn") or "toggle") if mk else None})
         now = time.time()
-        recent = [x for x in S["monitor"] if now - x[0] < 60 and "relâchée" not in x[1]]
+        recent = [x for x in list(S["monitor"]) if now - x[0] < 60 and "relâchée" not in x[1]]
         hint = ""
         pid, p = S["active"], profile()
         if len(recent) >= 3 and not any(x[2] for x in recent) and pid != "generic":
@@ -1730,7 +1745,10 @@ class Page(BaseHTTPRequestHandler):
 
 def serve():
     try:
-        srv = ThreadingHTTPServer(("0.0.0.0", WEB_PORT), Page)
+        if hasattr(ap, "web_server"):
+            srv = ap.web_server(WEB_PORT, Page)
+        else:                               # SDK d'avant 1.4.2
+            srv = ThreadingHTTPServer(("0.0.0.0", WEB_PORT), Page)
     except OSError as e:
         ap.log(f"Page de configuration impossible sur le port {WEB_PORT} : {e}")
         return

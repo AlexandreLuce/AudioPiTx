@@ -41,7 +41,7 @@ def run(*cmd, timeout=30):
 
 def read(path, default=""):
     try:
-        with open(path) as f:
+        with open(path, encoding="utf-8", errors="replace") as f:
             return f.read().strip()
     except OSError:
         return default
@@ -138,22 +138,26 @@ def free_space():
         return None, None
 
 
-def publish(**kw):
-    """Nouvel état, écrit dans /run/audiopitx/usb.json (lisible par tous : les plugins y lisent l'état)."""
+def publish(only_if=None, **kw):
+    """Nouvel état, écrit dans /run/audiopitx/usb.json (lisible par tous : les plugins y lisent l'état). only_if :
+    seulement si l'état est encore celui-ci (la surveillance et une éjection peuvent se croiser) ; False sinon."""
     with LOCK:
+        if only_if and ST.get("state") != only_if:
+            return False
         ST.clear()
         ST.update(kw, t=time.time(), path=MOUNT if kw.get("state") in ("mounted", "ejecting") else None,
                   dir=os.path.join(MOUNT, FOLDER) if kw.get("state") == "mounted" else None)
         txt = json.dumps(ST, ensure_ascii=False)
-    try:
-        os.makedirs(os.path.dirname(STATE_FILE), mode=0o755, exist_ok=True)
-        tmp = STATE_FILE + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            f.write(txt)
-        os.chmod(tmp, 0o644)
-        os.replace(tmp, STATE_FILE)
-    except OSError as e:
-        print("Clé USB : état non publié :", e, flush=True)
+        try:                                          # sous LOCK : fichiers écrits dans l'ordre des états
+            os.makedirs(os.path.dirname(STATE_FILE), mode=0o755, exist_ok=True)
+            tmp = STATE_FILE + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                f.write(txt)
+            os.chmod(tmp, 0o644)
+            os.replace(tmp, STATE_FILE)
+        except OSError as e:
+            print("Clé USB : état non publié :", e, flush=True)
+    return True
 
 
 def info():
@@ -190,10 +194,19 @@ def do_mount(c, g):
             return out.splitlines()[-1] if out else f"erreur {code}"
     d = os.path.join(MOUNT, FOLDER)
     try:
-        os.makedirs(d, exist_ok=True)
-        if c["fs"] not in ("vfat", "exfat"):
-            os.chown(d, 0, g)
-            os.chmod(d, 0o2770)
+        try:
+            os.mkdir(d)
+        except FileExistsError:
+            pass
+        # O_NOFOLLOW : sur une clé ext4, ce nom peut être un lien vers un dossier du système (/etc), dont root
+        # changerait alors le groupe et les droits
+        fd = os.open(d, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            if c["fs"] not in ("vfat", "exfat"):
+                os.fchown(fd, 0, g)
+                os.fchmod(fd, 0o2770)
+        finally:
+            os.close(fd)
     except OSError as e:
         run("umount", MOUNT)
         return f"dossier {FOLDER} impossible à créer ({e.strerror}) : support en lecture seule ?"
@@ -214,7 +227,9 @@ def scan(g):
         if disk in keys and keys[disk] == cur.get("key") and mounted_dev():
             if time.time() - cur.get("t", 0) > 10:   # place libre rafraîchie pour les plugins
                 total, free = free_space()
-                publish(**dict(cur, total=total, free=free))
+                publish(only_if="mounted", **dict(cur, total=total, free=free))
+            return
+        if info().get("state") != "mounted":          # éjection demandée entre-temps : c'est elle qui démonte
             return
         run("umount", "-l", MOUNT)                    # retirée sans éjecter : montage abandonné
         print(f"Clé USB {cur.get('label') or cur.get('device')} retirée sans être éjectée", flush=True)
@@ -285,9 +300,9 @@ def eject():
     """Démonte le support, après avoir laissé aux plugins le temps de fermer leurs fichiers."""
     with LOCK:
         cur = dict(ST)
-        if cur.get("state") != "mounted":
-            raise ValueError("aucune clé USB montée")
-    publish(**dict(cur, state="ejecting", msg="fermeture des fichiers en cours…"))
+    if cur.get("state") != "mounted" or not publish(
+            only_if="mounted", **dict(cur, state="ejecting", msg="fermeture des fichiers en cours…")):
+        raise ValueError("aucune clé USB montée")
     end, out = time.monotonic() + EJECT_WAIT, ""
     time.sleep(0.6)                                   # les plugins relisent l'état 4 fois par seconde
     while True:
