@@ -27,35 +27,117 @@ fois avec Snapcast, dans le navigateur, sur le téléphone, dans un salon Discor
 
 ## Points forts
 
+*[Highlights in English](#highlights) · [Highlights auf Deutsch](#highlights-auf-deutsch)*
+
 - 🔀 **Une entrée, tous les lecteurs, en même temps** : VBAN et Sendspin pour Music Assistant, DLNA pour les PC
-  Windows, Volumio, amplis réseau et TV, Snapcast pour jouer au même instant dans toutes les pièces (serveur intégré
-  au Pi ou serveur existant), écoute dans le navigateur et sur Android, diffusion Discord.
-- 🎚️ **Haute résolution sans compromis** : jusqu'à 96 kHz / 24 bits, transmis sans conversion ; traitements en
-  bypass, le son est **identique au bit près** à ce que fournit la carte, et le voyant **BitPerfect** le confirme.
-- 📈 **Mesuré** : avec une WM8782, réponse plate à 0,7 dB près de 20 Hz à 19 kHz, THD de −90 dB, diaphonie de −88 dB,
-  aucun paquet perdu ([bilan sonore](https://github.com/AlexandreLuce/AudioPiTx/wiki/Bilan-WM8782)) ; avec une PCM1802,
-  THD de −92 à −99 dB de 1 à 4 kHz et gigue de 5 à 9 ps ([bilan sonore](https://github.com/AlexandreLuce/AudioPiTx/wiki/Bilan-PCM1802)).
-- 🎛️ **Le son en main** : gain d'entrée et vumètres, puis, en plugins, égaliseur paramétrique 4 bandes (kill et
-  bypass par bande), égaliseur graphique 10 bandes et **deux filtres résonants** en série (passe-bas, passe-haut,
-  passe-bande, 12 ou 24 dB, jusqu'à +21,6 dB de résonance, un **kill** chacun), chacun avec trois préréglages et Rec,
-  **délai analogique** à bande ou à BBD (tap tempo, répétitions jusqu'à l'auto-oscillation), **écho et réverbération**
-  (ping-pong, cinq préréglages, traîne qui s'éteint d'elle-même au bypass) et une **sirène dub** jouable au pad, qui
-  part dans les répétitions ; tout se règle en direct, sans clic, depuis le navigateur, le téléphone ou un
-  **contrôleur MIDI** (balayage de filtre « DJ » sur un seul bouton).
-- 🩺 **L'état des flux d'un coup d'œil** : en tête de la page, une pastille par flux, la **santé** des flux (incidents
-  de la dernière minute) et la **qualité de la connexion** du Pi (signal Wi-Fi, temps de réponse de la box).
-- 🧩 **Extensible** : enregistreur FLAC (sur la carte SD ou une clé USB), analyse audio (spectre, rapport signal/bruit, distorsion, ronflement,
-  diaphonie), télécommande infrarouge (l'ampli s'allume quand le son arrive, entités Home Assistant), alerte vers
-  Home Assistant, rubans LED WLED au rythme de la musique, Discord, émetteur Bluetooth (expérimental), accès à
-  distance par un réseau privé ZeroTier… ou vos propres plugins, chacun dans un service isolé.
+  Windows, Volumio, les amplis réseau et les TV, Snapcast pour jouer au même instant dans toutes les pièces (serveur
+  intégré au Pi ou serveur existant), écoute dans le navigateur et sur Android.
+- 🎚️ **Haute résolution sans compromis** : jusqu'à 96 kHz / 24 bits, sans conversion. Sans traitement, le son est
+  **identique au bit près** à ce que fournit la carte ADC : le voyant **BitPerfect** le confirme.
+- 📈 **Mesuré** : avec une WM8782, réponse plate à 0,7 dB près de 20 Hz à 19 kHz, THD de −90 dB, diaphonie de −88 dB
+  ([bilan sonore](https://github.com/AlexandreLuce/AudioPiTx/wiki/Bilan-WM8782)) ; avec une PCM1802, THD de −92 à
+  −99 dB de 1 à 4 kHz, gigue de 5 à 9 ps ([bilan sonore](https://github.com/AlexandreLuce/AudioPiTx/wiki/Bilan-PCM1802)).
+- 🎛️ **Le son en main** : gain d'entrée, gain de sortie et vumètres, puis, en plugins :
+  - **égaliseurs** paramétrique 4 bandes et graphique 10 bandes ;
+  - **deux filtres résonants** en série (passe-bas, passe-haut ou passe-bande, 12 ou 24 dB par octave) ;
+  - **délai analogique** à bande ou à BBD, **écho et réverbération**, **sirène dub** jouable en direct.
+
+  Tout se règle sans clic pendant l'écoute et se rappelle par préréglages, depuis le navigateur, le téléphone ou un
+  **contrôleur MIDI**.
+- 🧩 **Extensible** : enregistreur FLAC ou WAV (carte SD ou clé USB), analyse audio (spectre, bruit, distorsion,
+  ronflement), télécommande infrarouge (l'ampli s'allume quand le son arrive), alertes et entités Home Assistant,
+  rubans LED WLED au rythme de la musique, salon vocal Discord, émetteur Bluetooth (expérimental), accès à distance
+  par ZeroTier… ou vos propres plugins, chacun dans un service isolé.
+- 🩺 **L'état du Pi d'un coup d'œil** : une pastille par flux, les incidents de la dernière minute et la qualité de la
+  connexion, en tête de la page.
 - 🌍 **En trois langues** : la page web s'affiche en français, en anglais ou en allemand.
+- 📱 **Dans la poche** : l'appli Android [AudioPiTx Companion](https://github.com/AlexandreLuce/AudioPiTx-AndroidCompanion)
+  écoute et règle tous vos émetteurs.
 - 🛟 **Robuste et sans entretien** : point d'accès Wi-Fi de secours si le Pi perd son réseau, service figé relancé tout
-  seul, sauvegarde de la configuration en un fichier, environ 5 Mo écrits par jour sur la carte SD, services exposés
-  sans droits.
-- 🪶 **Léger** : moteur audio en C, environ 15 % d'un cœur d'un Raspberry Pi 2, égaliseur compris (VBAN : 4 % de plus) ; 2,7 ms de retard de
-  capture.
-- 🔌 **Simple à monter** : cinq fils, carte ADC reconnue automatiquement (WM8782 avec quartz ou PCM1802 sans quartz),
-  un script d'installation.
+  seul, configuration sauvegardée en un fichier, environ 5 Mo écrits par jour sur la carte SD.
+- 🔒 **Sûr** : mises à jour signées, installées d'un clic, avec retour à la version précédente ; page protégée par mot
+  de passe si vous le souhaitez ; flux réseau sans droits d'administration.
+- 🪶 **Léger** : moteur audio en C, environ 15 % d'un cœur de Raspberry Pi 2, égaliseur compris (4 % de plus pour
+  VBAN) ; son capté par blocs de 2,7 ms.
+- 🔌 **Simple à monter** : cinq fils (six pour une PCM1802), carte ADC reconnue automatiquement, un script
+  d'installation.
+
+<details>
+<summary><b id="highlights">🇬🇧 Highlights</b></summary>
+
+- 🔀 **One input, every player, at the same time**: VBAN and Sendspin for Music Assistant, DLNA for Windows PCs,
+  Volumio, network amplifiers and TVs, Snapcast for synchronized playback in every room (server built into the Pi or
+  an existing one), listening in the browser and on Android.
+- 🎚️ **High resolution, no compromise**: up to 96 kHz / 24-bit, with no conversion. With no processing, the sound is
+  **bit-identical** to what the ADC board delivers, and the **BitPerfect** indicator confirms it.
+- 📈 **Measured**: with a WM8782, flat within 0.7 dB from 20 Hz to 19 kHz, −90 dB THD, −88 dB crosstalk
+  ([audio report](https://github.com/AlexandreLuce/AudioPiTx/wiki/Bilan-WM8782), in French); with a PCM1802, −92 to
+  −99 dB THD from 1 to 4 kHz, 5 to 9 ps of jitter
+  ([audio report](https://github.com/AlexandreLuce/AudioPiTx/wiki/Bilan-PCM1802), in French).
+- 🎛️ **Hands on the sound**: input gain, output gain and level meters, then, as plugins:
+  - 4-band parametric and 10-band graphic **equalizers**;
+  - **two resonant filters** in series (low-pass, high-pass or band-pass, 12 or 24 dB per octave);
+  - tape or BBD **analog-style delay**, **echo and reverb**, and a **dub siren** you can play live.
+
+  Everything can be adjusted click-free while listening and recalled from presets, from the browser, the phone or a
+  **MIDI controller**.
+- 🧩 **Extensible**: FLAC or WAV recorder (SD card or USB drive), audio analyzer (spectrum, noise, distortion, hum),
+  infrared remote (the amplifier turns on when sound arrives), Home Assistant alerts and entities, WLED LED strips
+  moving to the music, Discord voice channel, Bluetooth transmitter (experimental), remote access through ZeroTier…
+  or your own plugins, each in an isolated service.
+- 🩺 **The Pi's status at a glance**: one badge per stream, the incidents of the last minute and the connection
+  quality, at the top of the page.
+- 🌍 **In three languages**: the web page is available in English, French and German.
+- 📱 **In your pocket**: the [AudioPiTx Companion](https://github.com/AlexandreLuce/AudioPiTx-AndroidCompanion) Android
+  app plays and controls all your transmitters.
+- 🛟 **Robust and maintenance-free**: fallback Wi-Fi access point if the Pi loses its network, frozen services restarted
+  automatically, configuration backed up in a single file, about 5 MB written to the SD card per day.
+- 🔒 **Secure**: signed updates, installed in one click, with a way back to the previous version; optional password for
+  the web page; network streams run without administrator rights.
+- 🪶 **Lightweight**: audio engine written in C, about 15 % of one Raspberry Pi 2 core, equalizer included (4 % more for
+  VBAN); sound captured in 2.7 ms blocks.
+- 🔌 **Easy to build**: five wires (six for a PCM1802), ADC board detected automatically, one install script.
+
+</details>
+
+<details>
+<summary><b id="highlights-auf-deutsch">🇩🇪 Highlights auf Deutsch</b></summary>
+
+- 🔀 **Ein Eingang, alle Player, gleichzeitig**: VBAN und Sendspin für Music Assistant, DLNA für Windows-PCs, Volumio,
+  Netzwerkverstärker und Fernseher, Snapcast für synchrone Wiedergabe in allen Räumen (Server auf dem Pi oder ein
+  vorhandener), Mithören im Browser und unter Android.
+- 🎚️ **Hohe Auflösung ohne Kompromisse**: bis zu 96 kHz / 24 Bit, ohne Umwandlung. Ohne Klangbearbeitung ist der Ton
+  **bitgenau identisch** mit dem, was die ADC-Karte liefert; die Anzeige **BitPerfect** bestätigt es.
+- 📈 **Gemessen**: mit einem WM8782 linear auf 0,7 dB genau von 20 Hz bis 19 kHz, THD −90 dB, Übersprechen −88 dB
+  ([Messbericht](https://github.com/AlexandreLuce/AudioPiTx/wiki/Bilan-WM8782), auf Französisch); mit einem PCM1802
+  THD −92 bis −99 dB von 1 bis 4 kHz, Jitter 5 bis 9 ps
+  ([Messbericht](https://github.com/AlexandreLuce/AudioPiTx/wiki/Bilan-PCM1802), auf Französisch).
+- 🎛️ **Der Klang in Ihrer Hand**: Eingangspegel, Ausgangspegel und Pegelanzeigen, dazu als Plugins:
+  - parametrischer 4-Band- und grafischer 10-Band-**Equalizer**;
+  - **zwei resonante Filter** in Reihe (Tiefpass, Hochpass oder Bandpass, 12 oder 24 dB pro Oktave);
+  - **Delay im Analogstil** (Band oder BBD), **Echo und Hall** sowie eine live spielbare **Dub-Sirene**.
+
+  Alles lässt sich beim Hören knackfrei einstellen und über Presets abrufen: im Browser, auf dem Smartphone oder mit
+  einem **MIDI-Controller**.
+- 🧩 **Erweiterbar**: FLAC- oder WAV-Rekorder (SD-Karte oder USB-Stick), Audioanalyse (Spektrum, Rauschen, Verzerrung,
+  Brummen), Infrarot-Fernbedienung (der Verstärker schaltet sich ein, sobald Ton anliegt), Meldungen und Entitäten für
+  Home Assistant, WLED-LED-Streifen im Takt der Musik, Discord-Sprachkanal, Bluetooth-Sender (experimentell),
+  Fernzugriff über ZeroTier… oder Ihre eigenen Plugins, jedes in einem isolierten Dienst.
+- 🩺 **Der Zustand des Pi auf einen Blick**: eine Anzeige pro Stream, die Störungen der letzten Minute und die Qualität
+  der Verbindung, oben auf der Seite.
+- 🌍 **In drei Sprachen**: Die Webseite gibt es auf Deutsch, Englisch und Französisch.
+- 📱 **Für die Hosentasche**: Die Android-App
+  [AudioPiTx Companion](https://github.com/AlexandreLuce/AudioPiTx-AndroidCompanion) spielt und steuert alle Ihre Sender.
+- 🛟 **Robust und wartungsfrei**: WLAN-Notfall-Zugangspunkt, wenn der Pi sein Netzwerk verliert, automatischer Neustart
+  hängender Dienste, Sicherung der Konfiguration in einer Datei, etwa 5 MB Schreibvolumen pro Tag auf der SD-Karte.
+- 🔒 **Sicher**: signierte Updates, mit einem Klick installiert, mit Rückkehr zur vorherigen Version; auf Wunsch
+  Passwortschutz für die Webseite; die Netzwerk-Streams laufen ohne Administratorrechte.
+- 🪶 **Sparsam**: Audio-Engine in C, etwa 15 % eines Kerns eines Raspberry Pi 2, Equalizer inbegriffen (4 % mehr für
+  VBAN); Tonaufnahme in Blöcken von 2,7 ms.
+- 🔌 **Einfach aufzubauen**: fünf Drähte (sechs für einen PCM1802), automatisch erkannte ADC-Karte, ein
+  Installationsskript.
+
+</details>
 
 ## Formats pris en charge
 
@@ -158,7 +240,7 @@ DLNA/UPnP player. It streams the analog input at up to **96 kHz / 24-bit**, bit-
 Audio goes through an **input gain** and, as plugins, a 4-band **parametric equalizer**, a **10-band graphic
 equalizer**, two **resonant filters** in series (low-pass, high-pass, band-pass, 12 or 24 dB/octave, each with a kill,
 MIDI "DJ" sweep), a tape or BBD **analog delay**, **echo and reverb** and a playable **dub siren**; a
-**BitPerfect** indicator lights up when the output is bit-identical to the ADC. A built-in web interface (in French) shows level meters, lets you **listen in the browser**, turns each
+**BitPerfect** indicator lights up when the output is bit-identical to the ADC. A built-in web interface (in English, French or German) shows level meters, lets you **listen in the browser**, turns each
 stream on and off, manages Wi-Fi with a **fallback access point**, backs up the configuration and installs sandboxed
 **plugins**: WAV/FLAC recorder, audio analyzer (SNR, THD, FFT, mains hum, crosstalk), Home Assistant webhook, WLED Audio Sync for LED strips, Discord
 voice channel bot, MIDI control surface (Akai MPK mini), infrared remote (turns the amplifier on when sound
