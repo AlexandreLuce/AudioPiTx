@@ -468,12 +468,13 @@ def _check_after(jb, before):
         now = _health_new()
         bad = _problems(before, now, reboot)
         cur = {u: n.get("run") for u, n in now["units"].items() if n.get("state") == "active" and not (reboot and u == UNITS[0])}
-        good = 0 if bad else good + 1 if cur == runs else 1
-        runs = cur
+        moved = not bad and runs is not None and cur != runs   # un service a redémarré depuis le relevé sain d'avant
+        good = 0 if bad else 1 if moved else good + 1
+        runs = None if bad else cur
         if good >= CHECK_GOOD:
             jb.say("contrôle : tout marche comme avant l'installation")
             return ""
-        if time.monotonic() > end and good < 2:       # relevés sains en cours : ils vont à leur terme
+        if time.monotonic() > end and (bad or moved):  # relevés sains en cours : ils vont à leur terme
             return " ; ".join(bad) or "un service redémarre sans cesse"
         time.sleep(CHECK_EVERY)
 

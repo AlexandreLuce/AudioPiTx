@@ -934,6 +934,8 @@ publiée dans la 0.9.1) :
 - clé USB virtuelle (USB/IP), en FAT32, exFAT et ext4 : montage, enregistrement, éjection, clé arrachée. Trouvé et corrigé
   (page 2.37.1, publiée dans la 0.9.2) : page redémarrée clé branchée, puis clé éjectée, « Monter de nouveau » échouait au
   premier appui. Reste à essayer : une clé physique.
+- vu par les contrôles de GitHub, corrigé (page 2.37.2, pas encore publiée) : sur un Pi très lent, une version saine pouvait
+  être annulée après 150 s, « un service redémarre sans cesse », sans qu'aucun n'ait redémarré.
 
 ## 32. Page web en français, anglais ou allemand
 

@@ -4,7 +4,7 @@ signée par une autre clé, sans signature, d'une autre version ou plus ancienne
 fausse API GitHub sur 127.0.0.1, une clé de test faite par ssh-keygen, un install.sh qui ne fait qu'écrire une ligne.
 
 Usage : python3 tools/test_signature.py      (-v : chaque essai)"""
-import http.server, importlib, io, json, os, shutil, subprocess, sys, tarfile, tempfile, threading
+import http.server, importlib, io, json, os, shutil, subprocess, sys, tarfile, tempfile, threading, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 VERBOSE = "-v" in sys.argv[1:]
@@ -229,6 +229,21 @@ def main():
         j = json.load(f)
     check("Panne qui reste après le retour : dite, sources gardées", "toujours pas" in (j.get("error") or "")
           and kept() == {"current": "9.1.0", "previous": "9.0.0"}, f"{j.get('error')} {kept()}")
+    # Pi lent : premier relevé sain une fois le délai passé ; les relevés suivants tranchent, rien n'a redémarré
+    pi({"current": "9.1.0", "previous": "9.0.0"})
+    late, limit = iter([state(page=False)]), up.CHECK_S
+    up.CHECK_S = 0.3
+
+    def slow():
+        s = next(late, None)
+        time.sleep(0 if s else 0.4)
+        return s or state()
+    up._health_new = slow
+    up.do_rollback()
+    up.CHECK_S = limit
+    with open(os.environ["AUDIOPITX_UPDATE_JOB"], encoding="utf-8") as f:
+        j = json.load(f)
+    check("Pi lent, sain après le délai : version gardée", j.get("state") == "ok", str(j.get("error")))
     up.health, up._health_new = real_health, real_new
     h = up._health_new()                                 # vrai relevé, par « --health », comme sur le Pi
     check("--health : relevé lisible", set(h) == {"page", "audio", "units"} and isinstance(h["page"], bool), str(h))
