@@ -6,9 +6,9 @@ chantier est publié dans une version.
 Objectif : la **version 1.0**, prête pour la production, quand cette liste sera terminée et que le projet aura été
 essayé par d'autres sur diverses configurations. D'ici là, les versions sont numérotées 0.9.x.
 
-**Version publiée : 0.9.1** (2026-12-26 ; appli Companion : 0.9.0). La numérotation a été
-reprise à 0.9.0 et les versions précédentes ont été supprimées. Les numéros 0.9.2 à 0.9.8 cités plus bas sont ceux de
-ces anciennes versions ; tout leur contenu est dans la 0.9.0.
+**Version publiée : 0.9.2** (2026-12-26 ; appli Companion : 0.9.0). La numérotation a été
+reprise à 0.9.0 et les versions précédentes ont été supprimées. Les numéros 0.9.2 à 0.9.8 cités plus bas pour des travaux d'avant le
+26 décembre sont ceux de ces anciennes versions ; tout leur contenu est dans la 0.9.0.
 
 Les chantiers 17 à 22 rassemblent ce qu'il manque pour passer en production ; ils ne demandent pas de nouvelle
 fonction.
@@ -932,7 +932,7 @@ publiée dans la 0.9.1) :
 - trois mises à jour cassées exprès (compilation, page qui plante, moteur muet) : version d'avant remise en place à chaque
   fois, réglages et services identiques ; vraie release installée depuis la page, signature et contrôle passés, en 78 s ;
 - clé USB virtuelle (USB/IP), en FAT32, exFAT et ext4 : montage, enregistrement, éjection, clé arrachée. Trouvé et corrigé
-  (page 2.37.1, **pas encore publiée**) : page redémarrée clé branchée, puis clé éjectée, « Monter de nouveau » échouait au
+  (page 2.37.1, publiée dans la 0.9.2) : page redémarrée clé branchée, puis clé éjectée, « Monter de nouveau » échouait au
   premier appui. Reste à essayer : une clé physique.
 
 ## 32. Page web en français, anglais ou allemand
