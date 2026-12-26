@@ -46,6 +46,10 @@ Passage en production (1.0), évalué le 2026-12-23 :
 - [x] **30. Non-régression, suite : la page dans un navigateur, liens du wiki, contrat de l'API avec l'appli** (2026-12-24 ; fait, publié en 0.9.6)
 - [x] **31. Relecture complète et audit de sécurité** (2026-12-25 ; fait, publié dans la 0.9.8 rafraîchie)
 
+Après ces chantiers :
+- [x] **32. Page web en français, anglais ou allemand** (2026-12-26 ; fait, publié en 0.9.1)
+- [ ] **33. Prise en charge du protocole AirPlay** (ajouté le 2026-12-26, demande de l'utilisateur)
+
 Hors chantiers :
 - [x] **Appli Companion en 0.9.6** : build 19 signé, release v0.9.6 du dépôt Companion (2026-12-24).
 - [x] **Gain général déplacé dans la carte Niveaux** (2026-12-24, demande de l'utilisateur ; publié en 0.9.6) : gain de sortie appliqué en
@@ -935,3 +939,22 @@ publiée dans la 0.9.1) :
 
 Reste à faire : pages propres des plugins (MIDI, Télécommande, Analyse audio, Enregistreur), noms des préréglages rangés par
 l'utilisateur laissés tels quels ; traductions à faire relire par des personnes de langue anglaise et allemande.
+
+## 33. Prise en charge du protocole AirPlay
+
+Envoyer l'entrée ligne vers les enceintes, amplis et TV compatibles AirPlay de la maison, comme le flux DLNA le fait pour
+ses lecteurs : appareils trouvés tout seuls sur le réseau, lecture, arrêt et volume depuis la page.
+
+À étudier d'abord :
+- **AirPlay 1 ou 2** : la première version (RAOP) est la plus simple et reste acceptée par beaucoup d'appareils ; les plus
+  récents peuvent demander un appairage, voire AirPlay 2, dont le protocole n'est pas publié par Apple ;
+- **programme** : bibliothèques libres existantes à comparer (pyatv, libraop, OwnTone) : appareils pris en charge, licence,
+  paquet Debian, charge sur un Pi 2 ;
+- **forme** : flux intégré comme DLNA, ou plugin comme l'émetteur Bluetooth.
+
+Limites attendues, à vérifier : son ramené à 44,1 kHz / 16 bits en AirPlay 1 (pas de BitPerfect, conversion soxr comme pour
+DLNA) et environ 2 s de retard, comme les autres flux à grande réserve.
+
+À faire ensuite : lecture sur un ou plusieurs appareils, reprise après une coupure, état dans *Statut* et *Santé*, mesure du
+retard et de la charge (Pi 2 et Pi 3), page en trois langues, page du wiki. Il faudra au moins un appareil AirPlay sur le
+banc d'essai.
