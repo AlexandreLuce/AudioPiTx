@@ -112,6 +112,31 @@ def config_path():
     return None
 
 
+MANAGED_RX = re.compile(r"\s*(\[all\]|dtoverlay=(gpio-ir-tx|pwm-ir-tx|gpio-ir)(,.*)?)?\s*")
+
+
+def _without_block(txt):
+    """Lignes de config.txt sans le bloc géré ici. Un repère de début sans fin (fichier modifié à la main) n'emporte
+    que les lignes du bloc qui le suivent : effacer jusqu'au bout du fichier ôterait la carte son du Pi."""
+    lines, keep, i = txt.splitlines(keepends=True), [], 0
+    marks = [l.strip() for l in lines]
+    while i < len(lines):
+        if marks[i] == BEGIN:
+            end = next((j for j in range(i + 1, len(lines)) if marks[j] in (BEGIN, END)), None)
+            i += 1
+            if end is not None and marks[end] == END:
+                i = end + 1
+            else:
+                while i < len(lines) and MANAGED_RX.fullmatch(lines[i]):
+                    i += 1
+        elif marks[i] == END:                # fin orpheline
+            i += 1
+        else:
+            keep.append(lines[i])
+            i += 1
+    return keep
+
+
 def _write_block(wanted):
     """Bloc de config.txt à jour ; renvoie True s'il a changé. Fichier remplacé d'un coup (copie, puis renommage)."""
     path = config_path()
@@ -119,16 +144,7 @@ def _write_block(wanted):
         raise OSError("config.txt introuvable")
     with open(path, encoding="utf-8", errors="surrogateescape") as f:
         old = f.read()
-    keep, inside = [], False
-    for line in old.splitlines(keepends=True):
-        s = line.strip()
-        if s == BEGIN:
-            inside = True
-        elif inside:
-            inside = s != END
-        else:
-            keep.append(line)
-    new = "".join(keep).rstrip("\n") + "\n"
+    new = "".join(_without_block(old)).rstrip("\n") + "\n"
     if wanted:
         # [all] : le bloc vaut pour tous les modèles, même placé après une section [pi4], [cm5]…
         new += "\n" + BEGIN + "\n[all]\n" + "".join(_line(n, p) + "\n" for n, p in wanted) + END + "\n"

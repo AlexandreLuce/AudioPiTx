@@ -1,7 +1,7 @@
 {
   "id": "analyzer",
   "name": "Analyse audio",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "author": "AudioPiTx",
   "description": "Mesure l'entrée ligne sur une page dédiée : niveaux RMS et crête, sonie EBU R128 (momentanée, court terme, intégrée, LRA) et crête vraie, rapport signal/bruit et plage dynamique (AES17, pondération A), saturation, déséquilibre et corrélation gauche/droite, goniomètre et écart de temps entre voies, composante continue, spectre FFT, ronflement secteur (50 Hz et harmoniques) et diaphonie entre canaux.",
   "exec": ["python3", "main.py"],

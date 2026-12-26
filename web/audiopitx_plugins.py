@@ -15,7 +15,7 @@ Un plugin est un dossier avec un fichier plugin.json (voir le README) :
 
 Bibliothèque standard uniquement ; les opérations longues (téléchargement, pip) tournent en tâche de fond.
 """
-import hmac, io, ipaddress, json, os, re, secrets, shutil, signal, stat, subprocess, tempfile, threading, time
+import hmac, io, ipaddress, json, math, os, re, secrets, shutil, signal, stat, subprocess, tempfile, threading, time
 import urllib.error, urllib.parse, urllib.request, zipfile
 
 import audiopitx_hardware as hardware
@@ -694,15 +694,40 @@ def cached_apt_missing(pkgs):
     return val
 
 
+def _finite(s):
+    v = float(s)
+    return v if math.isfinite(v) else None
+
+
+def parse_state(txt):
+    """État JSON publié par un service ou un plugin : dictionnaire, ou None s'il est illisible (vide, tronqué, imbriqué
+    trop profond). NaN et infinis, que les navigateurs refusent, deviennent null : une seule valeur abîmée rendait
+    toute la réponse de la page illisible."""
+    try:
+        st = json.loads(txt, parse_float=_finite, parse_constant=lambda _: None)
+    except (ValueError, RecursionError):
+        return None
+    return st if isinstance(st, dict) else None
+
+
+def state_age(st):
+    """Âge en secondes d'un état publié (clé « t », heure du Pi) ; infini s'il n'est pas daté, ou daté du futur."""
+    t = st.get("t")
+    if isinstance(t, bool) or not isinstance(t, (int, float)):
+        return math.inf
+    try:
+        age = time.time() - t
+    except OverflowError:                    # entier démesuré
+        return math.inf
+    return age if age > -60 else math.inf
+
+
 def read_status(pid):
     raw = read_from_plugin(f"{RUN_ROOT}/{PREFIX}{pid}/status.json")
-    try:
-        st = json.loads(raw.decode("utf-8")) if raw else None
-    except ValueError:
+    st = parse_state(raw.decode("utf-8", "replace")) if raw else None
+    if st is None:
         return None
-    if not isinstance(st, dict):
-        return None
-    age = time.time() - st["t"] if isinstance(st.get("t"), (int, float)) else float("inf")   # écrit par le plugin
+    age = state_age(st)                      # écrit par le plugin
     items = st.get("items") if isinstance(st.get("items"), list) else []
     data = st.get("data") if isinstance(st.get("data"), dict) else {}
     data = {str(k)[:40]: (v[:200] if isinstance(v, str) else v) for k, v in list(data.items())[:20]

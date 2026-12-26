@@ -162,6 +162,13 @@ class Proc:
     def __init__(self, name, cmd, env, cwd):
         self.name, self.logf = name, os.path.join(cwd, "journal.log")
         self.out = open(self.logf, "wb")
+        self.beats = None
+        if name in ("dlna", "snapcast", "sendspin"):     # chien de garde, comme avec WatchdogSec=4 : un signe par seconde
+            path = os.path.join(cwd, "notify")
+            self.beats = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+            self.beats.bind(path)
+            self.beats.setblocking(False)
+            env = dict(env, NOTIFY_SOCKET=path, WATCHDOG_USEC="4000000")
         self.p = subprocess.Popen(cmd, cwd=cwd, env=env, stdout=self.out, stderr=subprocess.STDOUT)
 
     def log(self):
@@ -175,6 +182,15 @@ class Proc:
         """Arrêt comme systemd ; vérifie qu'il est rapide, propre, et le journal sans erreur Python."""
         was = self.alive()
         check(f"{self.name} : en marche jusqu'au bout", was, self.log())
+        if self.beats:
+            got = []
+            try:
+                while True:
+                    got.append(self.beats.recv(100))
+            except BlockingIOError:
+                pass
+            self.beats.close()
+            check(f"{self.name} : signe de vie au chien de garde", len(got) >= 2 and set(got) == {b"WATCHDOG=1"}, got[:5])
         if was:
             self.p.send_signal(signal.SIGTERM)
             try:

@@ -1,0 +1,44 @@
+{
+ "programme de la page : sélecteurs, touches, noms d'erreurs, réglages techniques": [
+  "\\.tabs button|button, a, input, select, label|b small|[bw]\\w* (bwarn|bok|bmut|bbad|rstate|ok|err)|zone plz",
+  "#.*",
+  "\\.\\w.*",
+  "Arrow(Up|Down)|Enter|End|Escape|Model|AbortError|TimeoutError|Content-Type|use strict",
+  "apx_lang=.*",
+  "\\(prefers-reduced-motion.*",
+  "calc\\(.*|translate\\(.*"
+ ],
+ "commandes, chemins et noms de programmes, les mêmes partout": [
+  "sudo [^é]*",
+  "\\[stream\\]|/etc/snapserver\\.conf|source =",
+  "audiopitx-\\w+ \\{0\\}",
+  "AudioPiTx\\{0\\} · page .*",
+  "(zerotier-one|rfkill|bluez-alsa|config\\.txt) : \\{0\\}",
+  "WLED Audio Sync|UDP Sound Sync|Audio Source|\\{0\\} \\(multicast\\)|\\(code \\{0\\}\\)|\\{0\\} dBm|\\d+ kbit/s",
+  "usage : .*|release\\.json n'est pas à jour.*"
+ ],
+ "valeurs des réglages des plugins (jamais affichées : la page montre leur libellé)": [
+  "auto|medium|high|low|soxr|swr|always|signal|manual|direct|pickup|multicast|targets|fast|slow|[Nn]ormal|aptX-HD|POST|GET"
+ ],
+ "fichiers et services écrits sur le Pi": [
+  "# .*",
+  "AudioPiTx, plugin \\(bus D-Bus\\)|AudioPiTx : mise à jour",
+  "AF_UNIX .*|AUDIOPITX_\\w+=.*|-f=\\$.*|\\$ apt-get update|--tag=.*|doc_root = .*|\\[tcp\\] .*"
+ ],
+ "protocoles : HTTP, UPnP, D-Bus, dialogue avec bluetoothctl": [
+  "[\\w/]+; ?charset=.*|; charset=.*|default-src .*|Basic realm=.*|attachment; .*|Accept-Encoding, .*|<\\?xml.*|<(item|container|res) .*|Linux/\\{0\\} .*|(NOTIFY|M-SEARCH) .*|(HOST|NTS?|USN|CACHE-CONTROL|LOCATION|SERVER|DATE|ST): .*|No such object|Invalid .*|%.*|\\^.*|\\(\\?m\\).*|could not be found|[0-9A-F]{4}( [0-9A-F]{4})+|BEGIN PGP .*",
+  "Transport endpoint .*|In Progress|Already Connected|(No )?[Aa]gent.*|Failed to .*|\\(répondu\\)|\\(code donné\\)|Enter PIN code|scan .*|(pair|trust|connect) \\{0\\}|Pairing successful|(Paired|Trusted|Connected): yes|not available|trust succeeded|Connection successful"
+ ],
+ "réponses de l'API aux programmes (autres plugins, appli) et erreurs internes, jamais dans la page": [
+  "jeton de plugin invalide.*|(gate|enabled|on) : 0 ou 1|un plugin peut seulement .*|\\{\\\"ok\\\":false.*",
+  "type (non prévu|D-Bus inconnu) :|bus fermé|authentification refusée par systemd|ordre des octets non prévu",
+  "Flux indisponible|Trop de lecteurs à la fois|Entrée ligne · .*"
+ ],
+ "pages des plugins Télécommande infrarouge et Enregistreur, en français": [
+  "attente : nombre de secondes attendu|configuration de télécommande invalide|imposé|Télécommande infrarouge \\(AudioPiTx\\)|Allumage automatique|touche inconnue dans la bibliothèque|nom (de la touche |de l'appareil )?manquant|\\{0\\} (appareils au plus|touches au plus par appareil)|pas de récepteur infrarouge .*|en-tête X-IR: 1 manquant|requête trop grande|séquence on ou off",
+  "<(tr|b|button|h2|p|!DOCTYPE)[ >].*"
+ ],
+ "phrases que le programme compose de plusieurs morceaux : traduites d'un bloc, absentes telles quelles du code": [
+  "Délai bande \\{0\\}|BitPerfect éteint : .*\\(transition en cours\\)|Version d'avant remise en place(,| et vérifiée).*"
+ ]
+}

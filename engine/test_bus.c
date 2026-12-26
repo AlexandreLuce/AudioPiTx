@@ -3,6 +3,7 @@
  * (nouveau fichier), arrêt vu par les lecteurs. Sans carte son :
  *   gcc -O2 -Wall -o test_bus engine/test_bus.c && ./test_bus */
 #include "audiobus.h"
+#include "watchdog.h"
 #include <signal.h>
 #include <stdlib.h>
 #include <sys/wait.h>
@@ -131,12 +132,58 @@ static int reader(int slow, const char *name)
              && (slow ? overruns >= 1 : overruns == 0) && wakes > 1000);
 }
 
+/* Signe de vie au chien de garde de systemd (watchdog.h), reçu par une fausse adresse NOTIFY_SOCKET. Nombre de fautes. */
+static int test_watchdog(void)
+{
+    static const char *const names[] = { "/tmp/test_audiopitx_notify", "@test_audiopitx_notify" };
+    int fails = 0, k;
+    wd_ping(1);                                      /* hors de systemd : sans effet */
+    fails += wd.every != 0;
+    for (k = 0; k < 2; k++) {                        /* adresse ordinaire, puis abstraite */
+        struct sockaddr_un a;
+        char buf[64];
+        size_t n = strlen(names[k]);
+        int s = socket(AF_UNIX, SOCK_DGRAM | SOCK_NONBLOCK, 0), got = 0, i;
+        memset(&a, 0, sizeof a);
+        a.sun_family = AF_UNIX;
+        memcpy(a.sun_path, names[k], n);
+        unlink(names[k]);
+        if (k)
+            a.sun_path[0] = 0;
+        if (bind(s, (struct sockaddr *)&a, (socklen_t)(offsetof(struct sockaddr_un, sun_path) + n + !k)) < 0)
+            return 1;
+        setenv("NOTIFY_SOCKET", names[k], 1);
+        setenv("WATCHDOG_USEC", "4000000", 1);
+        setenv("WATCHDOG_PID", "1", 1);              /* pour un autre programme : sans effet */
+        wd.every = wd.next = 0;
+        wd_init();
+        fails += wd.every != 0;
+        unsetenv("WATCHDOG_PID");
+        wd_init();
+        for (i = 0; i <= 40; i++)                    /* 4 s, dix appels par seconde : un envoi par seconde */
+            wd_ping(1000000000 + (int64_t)i * 100000000);
+        while ((i = (int)recv(s, buf, sizeof buf, 0)) > 0) {
+            got++;
+            fails += i != 10 || memcmp(buf, "WATCHDOG=1", 10);
+        }
+        fails += got != 5;
+        close(s);
+        unlink(names[k]);
+        wd_ping(100000000000);                       /* plus personne au bout : ni attente, ni arrêt */
+        fails += wd.next != 101000000000;
+        close(wd.fd);
+    }
+    printf("chien de garde : %s\n", fails ? "ÉCHEC" : "OK");
+    return fails;
+}
+
 int main(void)
 {
     pid_t fast, slow;
-    int st1, st2, fails = 0;
+    int st1, st2, fails = test_watchdog();
     bus_t b;
 
+    fflush(stdout);                                  /* avant fork() : pas de texte écrit trois fois */
     unlink(PATH);
     if ((fast = fork()) == 0)
         return reader(0, "lecteur");

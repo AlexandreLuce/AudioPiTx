@@ -24,6 +24,9 @@ RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
 LockPersonality=yes
 Restart=always
 RestartSec=5
+# Service figé (verrou jamais rendu, boucle bloquée) : sans signe de vie pendant ce délai,
+# systemd le relance (engine/audiopitx_watchdog.py, engine/watchdog.h)
+WatchdogSec=60
 Nice=-5
 
 [Install]

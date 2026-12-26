@@ -21,6 +21,9 @@ LockPersonality=yes
 NoNewPrivileges=yes
 Restart=always
 RestartSec=5
+# Service figé (délai long : essayer un réseau prend jusqu'à 45 s) : sans signe de vie pendant ce délai,
+# systemd le relance (engine/audiopitx_watchdog.py, engine/watchdog.h)
+WatchdogSec=180
 
 [Install]
 WantedBy=multi-user.target

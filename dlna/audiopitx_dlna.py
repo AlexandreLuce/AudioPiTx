@@ -45,8 +45,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from xml.sax.saxutils import escape as _xesc
 
 import audiopitx_bus as apbus
+import audiopitx_watchdog as watchdog
 
-VERSION = "1.3.2"
+VERSION = "1.3.3"
 CONF = os.environ.get("AUDIOPITX_DLNA_CONF", "/etc/default/audiopitx-dlna")
 EMITTER_CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 STATE_DIR = os.environ.get("STATE_DIRECTORY", "/var/lib/audiopitx-dlna").split(":")[0]
@@ -881,7 +882,7 @@ class Manager:
             log.info("Lecteur DLNA trouvé : %s (%s %s, %s)", r.name, r.manufacturer, r.model, r.ip)
         if resume:
             log.info("Reprise de la lecture sur %s", r.name)
-            threading.Thread(target=self._relaunch, args=(r.udn, False), daemon=True).start()
+            threading.Thread(target=self._relaunch, args=(r.udn,), daemon=True).start()
 
     def search(self):
         self.last_search = time.time()
@@ -889,7 +890,8 @@ class Manager:
 
     # -------------------------------------------------------- commandes
 
-    def play(self, udn, pref=None, length=None):
+    def play(self, udn, pref=None, length=None, after=None):
+        """Lecture du flux ; after : relance, sans effet si l'envoi portant ce jeton a été arrêté ou remplacé."""
         with self.lock:
             r = self.r.get(udn)
             if not r:
@@ -909,8 +911,10 @@ class Manager:
         token = secrets.token_hex(4)
         url = stream_url(local_ip_for(ip), t, ln, mi, token)
         meta = didl([didl_item("1", "0", "Entrée ligne", [(t, url, mi)])])
-        old = r.token
         with self.lock:
+            if after is not None and (not r.desired or r.token != after):
+                return ""
+            old, r.relaunch_pending = r.token, False
             r.token, r.desired, r.key, r.length_used = token, True, key, ln
             r.cmd_t = time.monotonic()
             r.error = r.note = ""
@@ -927,6 +931,8 @@ class Manager:
                     pass
                 time.sleep(0.5)
                 soap(avt, "SetAVTransportURI", args)
+            if r.token != token:                 # arrêté ou relancé autrement pendant l'échange
+                return ""
             soap(avt, "Play", [("InstanceID", 0), ("Speed", "1")])
         except SoapError as e:
             with self.lock:
@@ -945,6 +951,7 @@ class Manager:
             if not r:
                 return "lecteur inconnu"
             token, r.desired, r.token, r.note, r.error = r.token, False, None, "", ""
+            r.relaunch_pending = False
             avt = r.avt
         if token:
             stop_streams(token)
@@ -986,14 +993,16 @@ class Manager:
         self.save()
         return self.play(udn) if playing else ""
 
-    def _relaunch(self, udn, count=True):
+    def _relaunch(self, udn, token=None):
+        """Reprise au démarrage (sans jeton), ou relance de l'envoi « token » une seconde après sa fin : abandonnée si
+        l'utilisateur a arrêté ou relancé la lecture entre-temps."""
         with self.lock:
             r = self.r.get(udn)
-            if not r:
+            if not r or (token is not None and (not r.desired or r.token != token)):
                 return
-            if count:
+            if token is not None:
                 r.relaunches += 1
-        err = self.play(udn)
+        err = self.play(udn, after=token)
         with self.lock:
             r.relaunch_pending = False
             if err:
@@ -1008,7 +1017,7 @@ class Manager:
             if reason in ("format", "length") or (declared and sent >= declared * 0.98):
                 r.relaunch_pending = True
                 log.info("Relance de %s (%s)", r.name, "format modifié" if reason == "format" else "fin de la taille annoncée")
-                tm = threading.Timer(1.0, self._relaunch, args=(r.udn,))
+                tm = threading.Timer(1.0, self._relaunch, args=(r.udn, token))
                 tm.daemon = True
                 tm.start()
 
@@ -1146,26 +1155,49 @@ class Manager:
 class Ssdp:
     def __init__(self, udn):
         self.udn = udn
+        self.ip = local_ip_for(SSDP_GROUP)
         self.answers = threading.Semaphore(ANSWERS_MAX)
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
-        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        if hasattr(socket, "SO_REUSEPORT"):
-            try:
-                self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
-            except OSError:
-                pass
-        self.sock.bind(("", SSDP_PORT))
-        self.sock.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP,
-                             socket.inet_aton(SSDP_GROUP) + socket.inet_aton("0.0.0.0"))
-        self.sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 2)
-        self.sock.settimeout(1.0)
         self.search_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
-        self.search_sock.bind(("", 0))
-        self.search_sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 2)
-        self.search_sock.settimeout(1.0)
+        try:
+            self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            if hasattr(socket, "SO_REUSEPORT"):
+                try:
+                    self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
+                except OSError:
+                    pass
+            self.sock.bind(("", SSDP_PORT))
+            self._join("0.0.0.0")
+            self.search_sock.bind(("", 0))
+            for s in (self.sock, self.search_sock):
+                s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 2)
+                s.settimeout(1.0)
+        except OSError:
+            self.sock.close()
+            self.search_sock.close()
+            raise
         for target_, args in ((self._listen, (self.sock, True)), (self._listen, (self.search_sock, False)),
                               (self._notify_loop, ()), (self._search_loop, ())):
             threading.Thread(target=target_, args=args, daemon=True).start()
+
+    def _join(self, ip):
+        self.sock.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP,
+                             socket.inet_aton(SSDP_GROUP) + socket.inet_aton(ip))
+
+    def follow(self):
+        """Adresse du Pi changée (câble branché ou débranché, autre réseau Wi-Fi) : écoute sur la nouvelle interface,
+        nouvelle annonce et nouvelle recherche."""
+        ip = local_ip_for(SSDP_GROUP)
+        if ip == self.ip or ip.startswith("127."):
+            return
+        log.info("Adresse du Pi : %s (avant : %s), annonce et recherche relancées", ip, self.ip)
+        self.ip = ip
+        try:
+            self._join(ip)
+        except OSError as e:                     # interface déjà écoutée
+            log.debug("Écoute SSDP sur %s : %s", ip, e)
+        self.notify("ssdp:alive")
+        MANAGER.search()
 
     def types(self):
         u = f"uuid:{self.udn}"
@@ -1688,6 +1720,7 @@ def write_status():
 def status_loop():
     while True:
         write_status()
+        watchdog.ping()                     # l'état demande les verrous des lecteurs et des flux : bloqués = service figé
         if STOP.wait(1.0):
             return
 
@@ -1712,8 +1745,30 @@ def on_stop(*_):
     _thread.start_new_thread(STOP.set, ())
 
 
+SSDP_ERR = ""
+
+
+def keep_ssdp():
+    """Annonces et découverte, démarrées dès que possible : sans réseau au démarrage du Pi, l'abonnement au groupe est
+    refusé ; sans nouvel essai, aucun lecteur n'était trouvé jusqu'au redémarrage du service."""
+    global SSDP, SSDP_ERR
+    if SSDP:
+        return SSDP.follow()
+    try:
+        SSDP = Ssdp(UDN)
+    except OSError as e:
+        if str(e) != SSDP_ERR:
+            log.error("SSDP indisponible (pas encore de réseau, ou port %d occupé par un autre serveur DLNA), nouvel essai "
+                      "toutes les 10 s : %s", SSDP_PORT, e)
+        SSDP_ERR = str(e)
+    else:
+        if SSDP_ERR:
+            log.info("SSDP disponible")
+        SSDP_ERR = ""
+
+
 def main():
-    global CFG, BUS, MANAGER, UDN, SSDP
+    global CFG, BUS, MANAGER, UDN
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     CFG = load_conf()
     os.makedirs(STATE_DIR, exist_ok=True)
@@ -1722,10 +1777,7 @@ def main():
     MANAGER = Manager()
     srv = Server(("0.0.0.0", CFG["port"]), Handler)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    try:
-        SSDP = Ssdp(UDN)
-    except OSError as e:
-        log.error("SSDP indisponible (port %d occupé par un autre serveur DLNA ?) : %s", SSDP_PORT, e)
+    keep_ssdp()
     threading.Thread(target=MANAGER.poll_loop, daemon=True).start()
     threading.Thread(target=status_loop, daemon=True).start()
     log.info("Flux DLNA %s : « %s », port %d, serveur de médias %s, ffmpeg %s, identifiant uuid:%s", VERSION,
@@ -1733,8 +1785,8 @@ def main():
              "présent" if FFMPEG else "absent (WAV et LPCM natifs seulement)", UDN)
     for s in (signal.SIGTERM, signal.SIGINT):
         signal.signal(s, on_stop)
-    while not STOP.wait(1.0):
-        pass
+    while not STOP.wait(10.0):
+        keep_ssdp()
     log.info("Arrêt du flux DLNA")
     if SSDP:
         SSDP.notify("ssdp:byebye")

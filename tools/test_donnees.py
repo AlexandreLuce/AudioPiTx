@@ -145,9 +145,13 @@ def test_usb():
     sys.path[:0] = [os.path.join(ROOT, "web"), os.path.join(ROOT, "engine")]
     import audiopitx_storage as st
     os.makedirs(st.MOUNT)
-    sim = types.SimpleNamespace(disks=[], fs="vfat", mounted=[], cmds=[], refuse=False, busy=0)
+    sim = types.SimpleNamespace(disks=[], fs="vfat", mounted=[], cmds=[], refuse=False, busy=0, host=0, own=[])
 
     def run(*cmd, timeout=30):
+        if cmd[0] == "systemd-run":                             # dans l'espace de montage du système
+            cmd, sim.host = cmd[cmd.index("--") + 1:], sim.host + 1
+        elif cmd[0] in ("mount", "umount"):
+            sim.own.append(cmd)                                 # dans celui de la page : invisible des plugins
         sim.cmds.append(cmd)
         if cmd[0] == "blkid":
             return (0, f"TYPE={sim.fs}\nLABEL=CLE\nUUID=1-2") if sim.fs else (2, "")
@@ -226,6 +230,7 @@ def test_usb():
     n = len(sim.cmds)
     s = scans()
     check("clé USB : disque du système laissé tel quel", s["state"] == "busy" and len(sim.cmds) == n, f"{s} {sim.cmds[n:]}")
+    check("clé USB : montages faits par systemd, visibles des plugins (pas dans l'espace de la page)", sim.host and not sim.own, sim.own)
     shutil.rmtree(T, ignore_errors=True)
 
 

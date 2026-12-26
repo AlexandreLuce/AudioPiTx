@@ -192,5 +192,16 @@ check("demandes rapprochées : aucune perdue, dans l'ordre", done == ["hold", "r
 d.step("wlan0")
 check("demandes lues une seule fois", done[4:] == [""], done)
 
+def refused(**body):
+    try:
+        w.clean_ap(body, dict(w.AP_DEFAULT) if hasattr(w, "AP_DEFAULT") else {})
+    except ValueError:
+        return True
+    return False
+
+
+check("mot de passe du point d'accès : retour à la ligne refusé, mot de passe normal accepté",
+      refused(password="12345678\n") and not refused(password="12345678 ~"))
+
 print("Wi-Fi : " + ("ÉCHEC" if BAD else "tout est bon"))
 sys.exit(1 if BAD else 0)

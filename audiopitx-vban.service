@@ -32,6 +32,9 @@ CPUSchedulingPolicy=fifo
 CPUSchedulingPriority=19
 Restart=always
 RestartSec=3
+# Service figé (délai long : la recherche du nom de la destination peut attendre un DNS muet) : sans signe de vie pendant ce délai,
+# systemd le relance (engine/audiopitx_watchdog.py, engine/watchdog.h)
+WatchdogSec=120
 
 [Install]
 WantedBy=multi-user.target

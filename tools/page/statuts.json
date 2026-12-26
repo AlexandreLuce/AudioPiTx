@@ -1,6 +1,6 @@
 {
  "analyzer": {
-  "text": "Analyse en cours : page ouverte",
+  "text": "Son présent",
   "ok": true,
   "items": [
    [
@@ -66,7 +66,7 @@
   }
  },
  "discord": {
-  "text": "Connecté au salon « Musique » (2 auditeurs)",
+  "text": "Diffusion dans le salon",
   "ok": true,
   "items": [
    [
@@ -164,7 +164,7 @@
   }
  },
  "ir": {
-  "text": "Émetteur prêt (GPIO12)",
+  "text": "Prêt · 2 appareils",
   "ok": true,
   "items": [
    [
@@ -237,7 +237,7 @@
     "12 sur la clé USB"
    ],
    [
-    "Place libre",
+    "Libre sur la carte SD",
     "27,4 Go"
    ],
    [
@@ -329,7 +329,7 @@
   }
  },
  "zerotier": {
-  "text": "En ligne sur le réseau 8056c2e21c000001",
+  "text": "Connecté à maison : 10.147.17.5",
   "ok": true,
   "items": [
    [

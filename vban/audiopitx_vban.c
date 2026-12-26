@@ -29,8 +29,9 @@
 #include <unistd.h>
 
 #include "../engine/audiobus.h"
+#include "../engine/watchdog.h"
 
-#define VERSION          "1.0.1"
+#define VERSION          "1.0.2"
 #define VBAN_HEADER      28
 #define VBAN_MAX_PACKET  1464
 #define VBAN_MAX_DATA    (VBAN_MAX_PACKET - VBAN_HEADER)
@@ -179,6 +180,7 @@ int main(int argc, char **argv)
     sigaction(SIGTERM, &sa, NULL);
     sigaction(SIGINT, &sa, NULL);
     signal(SIGPIPE, SIG_IGN);
+    wd_init();
 
     memset(&st, 0, sizeof st);
     memset(&r, 0, sizeof r);
@@ -211,6 +213,7 @@ int main(int argc, char **argv)
         if (now >= next_status) {
             write_status(status, &st, ip, port, stream);
             next_status = now + 500000000LL;
+            wd_ping(now);
         }
         if (!r.h) {                                  /* flux commun absent : moteur arrêté ou en démarrage */
             if (bus_open(&r, bus_path) < 0) {

@@ -6,7 +6,7 @@ chantier est publié dans une version.
 Objectif : la **version 1.0**, prête pour la production, quand cette liste sera terminée et que le projet aura été
 essayé par d'autres sur diverses configurations. D'ici là, les versions sont numérotées 0.9.x.
 
-**Version publiée : 0.9.0** (2026-12-25), la seule des deux dépôts (AudioPiTx et Companion) : la numérotation a été
+**Version publiée : 0.9.1** (2026-12-26 ; appli Companion : 0.9.0). La numérotation a été
 reprise à 0.9.0 et les versions précédentes ont été supprimées. Les numéros 0.9.2 à 0.9.8 cités plus bas sont ceux de
 ces anciennes versions ; tout leur contenu est dans la 0.9.0.
 
@@ -605,7 +605,10 @@ Critère : deux installations neuves sans aide extérieure, et un tableau de com
   (réglages, enregistreur sur clé USB, mises à jour) ;
 - **vraie mise à jour de bout en bout depuis GitHub** (chantier 16), puis retour à la version précédente ;
 - arrêt propre depuis la page et l'appli, redémarrage après une longue coupure du réseau.
-- **contrôle de santé après une mise à jour** (relecture du 2026-12-24) : après `install.sh`, le Pi vérifie que le
+- **chien de garde de systemd** : fait le 2026-12-26 (moteur 2.8.1, VBAN 1.0.2, page, DLNA, Snapcast, Sendspin, Wi-Fi) :
+  un service figé est relancé après 30 s à 3 min sans signe de vie. À essayer sur un Pi (`kill -STOP` du service) ;
+- **contrôle de santé après une mise à jour** (fait le 2026-12-26, page 2.36.0 ; à essayer sur un Pi avec une version
+  cassée exprès ; relecture du 2026-12-24) : après `install.sh`, le Pi vérifie que le
   moteur tourne, que le flux commun avance et que la page répond ; sinon il revient seul à la version précédente.
   Les mises à jour se font depuis l'appli ou par ZeroTier, sans SSH pour réparer à la main.
 Critère : 7 jours sans défaut, 10 coupures de courant sans perte de réglage ni carte abîmée.
@@ -901,3 +904,32 @@ Critère : une page cassée, un lien mort ou un champ de l'API renommé est vu a
   signalé et remplacé par un vrai (vérifié avec une enceinte B&W Zeppelin : reconnectée sans nouvel appairage) ;
 - nouveaux contrôles, dans `tools/verifier.sh` et sur GitHub : `test_securite`, `test_services`, `test_fuzz`,
   `test_donnees`, `test_html`, `test_robustesse`, étape `strict`.
+
+**Deuxième relecture, 2026-12-26** (page 2.36.0, DLNA 1.3.3, Sendspin 1.2.2, MIDI 1.6.5, Analyse audio 1.2.3 ;
+publiée dans la 0.9.1) :
+- clé USB : montée par la page depuis son service protégé, elle restait invisible des plugins ; montage confié à
+  systemd (`systemd-run`), relevés jamais deux à la fois. **À vérifier sur un Pi avec une vraie clé** ;
+- mise à jour ratée en route : la version qui marchait est réinstallée toute seule ;
+- `config.txt` : un bloc du plugin infrarouge sans repère de fin faisait effacer tout le reste du fichier ;
+- DLNA : arrêt demandé dans la seconde avant une relance, la lecture repartait ; sans réseau au démarrage du Pi, aucun
+  lecteur n'était plus trouvé ; adresse du Pi changée : annonce et recherche refaites ;
+- MIDI : curseur et bouton S d'un nanoKONTROL2 (ou deux potentiomètres d'un Launch Control XL) bougés ensemble pris
+  pour une seule commande de 14 bits ;
+- page web : état abîmé d'un service ou d'un plugin (NaN, imbrication) qui rendait la page illisible ; flux figé jamais
+  signalé dans *Santé* ; corps de requête par morceaux pris pour une autre requête ; réglages et sirène bloqués après
+  une coupure du Wi-Fi ; page cachée : vumètres coupés (charge du Pi) ;
+- Sendspin : un refus de l'appairage arrêtait la publication de l'état.
+
+## 32. Page web en français, anglais ou allemand
+
+**Fait le 2026-12-26** (page 2.37.0, publiée dans la 0.9.1) :
+- liste **Français / English / Deutsch** dans l'en-tête ; à la première visite, langue du navigateur ; choix retenu par le
+  navigateur (cookie `apx_lang`) ;
+- le français reste la langue du code : `web/lang/lang.js` traduit ce qui s'affiche, avec `web/lang/en.json` et `de.json`
+  (1 884 textes : page, cartes des plugins, messages du serveur et des flux). Rien n'est envoyé en plus à une page en français ;
+- contrôles : `tools/langues.py` (texte sans traduction, traduction périmée), `test_page` (page entière en anglais et en
+  allemand, sans texte français ni débordement), `test_api` (choix de la langue) ;
+- au passage, page trop large sur téléphone dans *Flux & réglages* (long avertissement de Snapcast) corrigée.
+
+Reste à faire : pages propres des plugins (MIDI, Télécommande, Analyse audio, Enregistreur), noms des préréglages rangés par
+l'utilisateur laissés tels quels ; traductions à faire relire par des personnes de langue anglaise et allemande.

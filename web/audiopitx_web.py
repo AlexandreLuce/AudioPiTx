@@ -18,10 +18,11 @@ import audiopitx_report as report
 import audiopitx_storage as storage
 import audiopitx_systemd as systemd
 import audiopitx_update as update
+import audiopitx_watchdog as watchdog
 import audiopitx_wifi as wifi
 
-RELEASE = "0.9.0"   # version du projet (tags GitHub) ; VERSION est celle de la page web
-VERSION = "2.35.2"
+RELEASE = "0.9.1"   # version du projet (tags GitHub) ; VERSION est celle de la page web
+VERSION = "2.37.0"
 CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 # Fichiers de commande lus par des services root (émetteur, Wi-Fi) : dans un dossier où seul root écrit. Dans
 # /dev/shm, partagé avec les services sans droits (plugins, DLNA, Sendspin), ils pourraient être créés par eux.
@@ -44,8 +45,8 @@ SS_CMD = os.path.join(RUN, "sendspin-cmd")              # demandes à la passere
 SS_PYTHON = "/opt/audiopitx-sendspin/venv/bin/python"   # présent si la bibliothèque Sendspin est installée
 SS_FIELDS = {
     "SENDSPIN_ENABLED":   r"^(0|1)$",
-    "SENDSPIN_NAME":      r'^[^\x00-\x1f"\\=]{1,64}$',
-    "SENDSPIN_SIGNAL_DB": r"^-\d{1,2}$",
+    "SENDSPIN_NAME":      r'^[^\x00-\x1f\x7f-\x9f\u2028\u2029"\\=]{1,64}$',
+    "SENDSPIN_SIGNAL_DB": r"^-[0-9]{1,2}$",
     "SENDSPIN_UNPAIRED":  r"^(0|1)$",
 }
 DL_SERVICE = "audiopitx-dlna"
@@ -56,7 +57,7 @@ DL_PROFILES = ("wav", "wav16", "lpcm", "l16", "flac", "mp3")
 DL_LENGTHS = ("none", "chunked", "u32", "huge")
 DL_FIELDS = {
     "DLNA_ENABLED": r"^(0|1)$",
-    "DLNA_NAME":    r'^[^\x00-\x1f"\\=<>&]{1,64}$',
+    "DLNA_NAME":    r'^[^\x00-\x1f\x7f-\x9f\u2028\u2029"\\=<>&]{1,64}$',
     "DLNA_SERVER":  r"^(0|1)$",
     "DLNA_PROFILE": r"^(" + "|".join(DL_PROFILES) + r")$",
     "DLNA_LENGTH":  r"^(" + "|".join(DL_LENGTHS) + r")$",
@@ -72,12 +73,14 @@ SC_FIELDS = {
     "SNAPCAST_MODE":    r"^(local|remote)$",
     "SNAPCAST_NAME":    r"^[A-Za-z0-9_.\-]{1,32}$",
     "SNAPCAST_CODEC":   r"^(flac|pcm|opus)$",
-    "SNAPCAST_BUFFER":  r"^[1-9]\d{2,3}$",
+    "SNAPCAST_BUFFER":  r"^[1-9][0-9]{2,3}$",
     "SNAPCAST_CONTROL": r"^(0|1)$",
     "SNAPCAST_HOST":    r"^([A-Za-z0-9][A-Za-z0-9.\-]{0,252}|[0-9A-Fa-f:]{2,39})?$",
-    "SNAPCAST_PORT":    r"^[1-9]\d{0,4}$",
+    "SNAPCAST_PORT":    r"^[1-9][0-9]{0,4}$",
 }
 HTML = os.path.join(os.path.dirname(os.path.abspath(__file__)), "index.html")
+LANG_DIR = os.path.join(os.path.dirname(HTML), "lang")
+LANGS = ("fr", "en", "de")      # langues de la page : le français est dans le code, les autres dans lang/<langue>.json
 PORT = int(os.environ.get("AUDIOPITX_WEB_PORT", "80"))
 # Ancien réglage du mot de passe (variable du service, lisible par tous) : repris une fois sous forme d'empreinte
 # par audiopitx_auth.py, qui garde le choix de l'utilisateur dans un fichier lisible par root seul
@@ -97,7 +100,7 @@ CLK_TCK = os.sysconf("SC_CLK_TCK")
 
 FIELDS = {
     "VBAN_IP":       r"^[A-Za-z0-9.\-]{1,253}$",
-    "VBAN_PORT":     r"^\d{1,5}$",
+    "VBAN_PORT":     r"^[0-9]{1,5}$",
     "VBAN_STREAM":   r"^[A-Za-z0-9_\-]{1,16}$",
     "VBAN_DEVICE":   r"^[A-Za-z0-9:=,_.\-]{1,100}$",
     "VBAN_RATE":     r"^(44100|48000|88200|96000)$",
@@ -367,47 +370,35 @@ _CONF_LOCK = threading.Lock()              # deux enregistrements à la fois (pa
 def write_conf(new, path=CONF):
     with _CONF_LOCK:
         lines, seen = [], set()
-        for line in read_file(path).splitlines(keepends=True):
+        txt = read_file(path)
+        # « \n » seulement : splitlines couperait aussi un nom contenant U+0085 ou U+2028, et doublerait sa ligne
+        for line in txt.removesuffix("\n").split("\n") if txt else ():
             m = re.match(r"^\s*([A-Z][A-Z0-9_]*)=", line)
             if m and m.group(1) in new:
                 lines.append(f"{m.group(1)}={new[m.group(1)]}\n")
                 seen.add(m.group(1))
             else:
-                if not line.endswith("\n"):       # fichier modifié à la main, sans fin de ligne
-                    line += "\n"
-                lines.append(line)
+                lines.append(line + "\n")
         lines += [f"{k}={v}\n" for k, v in new.items() if k not in seen]
         write_atomic(path, "".join(lines))
 
 
-def fresh(d, max_age):
-    """État publié (JSON lu) bien formé et daté de moins de max_age secondes ?"""
-    t = d.get("t") if isinstance(d, dict) else None
-    return isinstance(t, (int, float)) and time.time() - t <= max_age
+def read_state(path, max_age, limit=256 * 1024):
+    """État JSON publié par un service, ou None s'il est absent, abîmé ou daté de plus de max_age secondes."""
+    d = plugins.parse_state(read_shared(path, limit))
+    return d if d is not None and plugins.state_age(d) <= max_age else None
 
 
 def sendspin_info(svc):
     """Réglages, service et état de la passerelle Sendspin."""
-    try:
-        st = json.loads(read_shared(SS_STATUS))
-        if not fresh(st, 4):
-            st = None
-    except ValueError:
-        st = None
     return {"installed": os.path.exists(SS_PYTHON), "conf": read_kv(SS_CONF),
-            "service": svc.get("ActiveState", "inactive"), "status": st}
+            "service": svc.get("ActiveState", "inactive"), "status": read_state(SS_STATUS, 4)}
 
 
 def dlna_info(svc):
     """Réglages, service et état du flux DLNA."""
-    try:
-        st = json.loads(read_shared(DL_STATUS))
-        if not fresh(st, 4):
-            st = None
-    except ValueError:
-        st = None
     return {"installed": os.path.exists(DL_SCRIPT), "conf": read_kv(DL_CONF),
-            "service": svc.get("ActiveState", "inactive"), "status": st}
+            "service": svc.get("ActiveState", "inactive"), "status": read_state(DL_STATUS, 4)}
 
 
 def dlna_cmd(cmd, timeout=20):
@@ -446,15 +437,9 @@ def sc_fields(body):
 
 def snapcast_info(svc, debian):
     """Réglages, service et état du flux Snapcast (serveur intégré ou envoi vers un serveur existant)."""
-    try:
-        st = json.loads(read_shared(SC_STATUS))
-        if not fresh(st, 4):
-            st = None
-    except ValueError:
-        st = None
     return {"installed": os.path.exists(SC_SCRIPT), "server_installed": os.path.exists(SC_SERVER),
             "conf": read_kv(SC_CONF), "service": svc.get("ActiveState", "inactive"),
-            "debian_server": debian.get("ActiveState") == "active", "status": st}
+            "debian_server": debian.get("ActiveState") == "active", "status": read_state(SC_STATUS, 4)}
 
 
 def snapcast_rpc(method, params, timeout=3.0):
@@ -751,25 +736,14 @@ MONITOR_HUB = None
 
 def vban_status():
     """État publié par le service VBAN (format transmis, compteurs), ou None s'il est arrêté."""
-    try:
-        d = json.loads(read_shared(VB_STATUS, 4096))
-    except ValueError:
-        return None
-    if not fresh(d, 2.5):
-        return None
-    return d
+    return read_state(VB_STATUS, 2.5, 4096)
 
 
 def read_level(vban=True):
     """Dernier relevé du moteur audio, ou None s'il est absent ou périmé (moteur arrêté). rate, bits, ch : format
     du flux commun. vban : compteurs du flux VBAN ajoutés (pk, err, drop, vban), comme avant la séparation."""
-    try:
-        d = json.loads(read_shared(LEVEL))
-    except ValueError:
-        return None
-    if not fresh(d, 2.5):
-        return None
-    if vban:
+    d = read_state(LEVEL, 2.5)
+    if d and vban:
         vb = vban_status() or {}
         d.update(vban=1 if vb else 0, pk=vb.get("pk", 0), err=vb.get("err", 0), drop=vb.get("drop", 0))
     return d
@@ -910,6 +884,19 @@ def host_info():
 HEALTH_WINDOW = 60                          # s : les incidents comptent pendant une minute
 _health = deque()                           # (instant, compteurs) relevés à chaque /api/status
 _health_lock = threading.Lock()
+SILENT_S = 15                               # s : flux en marche qui ne publie plus son état (service figé)
+_silent = {}                                # flux -> (muet depuis, dernier relevé où il l'était)
+
+
+def silent(fid, mute, now):
+    """Flux dont le service tourne sans publier d'état depuis plus de SILENT_S ? (démarrage : quelques secondes)"""
+    since, last = _silent.pop(fid, (now, now))
+    if not mute:
+        return False
+    if now - last > SILENT_S:               # page fermée entre-temps : ce qui s'est passé depuis n'est pas connu
+        since = now
+    _silent[fid] = since, now
+    return now - since > SILENT_S
 
 
 def _health_counters(st):
@@ -988,8 +975,8 @@ def flow_health(st):
             add(fid, "bad", ["service arrêté"])
             continue
         iss = incidents(fid)
-        if stat_ and time.time() - (stat_.get("t") or 0) > 15:
-            iss.append("état non publié depuis plus de 15 s")
+        if silent(fid, not stat_, now):
+            iss.append(f"état non publié depuis plus de {SILENT_S} s")
         if fid == "snapcast" and stat_:
             ctl = stat_.get("control") or {}
             if ctl and not ctl.get("ok", True):
@@ -1047,7 +1034,7 @@ class NetProbe:
         gw, dev = self.route()
         out = {"interface": dev, "gateway": gw}
         if not dev:
-            ap = os.path.exists("/sys/class/net/wlan0") and "10.42.0.1" in run("hostname", "-I")
+            ap = os.path.exists("/sys/class/net/wlan0") and wifi.AP_ADDR in cached("addrs", 5, lambda: run("hostname", "-I")).split()
             out["link"] = "ap" if ap else "none"
         elif dev.startswith(("eth", "en")):
             out["link"] = "ethernet"
@@ -1199,16 +1186,51 @@ def status(log=True):
 _PAGE = {}
 
 
-def page():
-    """index.html et sa version compressée, relues seulement si le fichier change (mise à jour)."""
-    st = os.stat(HTML)
-    key = (st.st_mtime_ns, st.st_size)
-    pg = _PAGE.get("pg")
+def packed(name, files, build):
+    """Contenu fait à partir de fichiers, et sa version compressée : refait seulement si l'un d'eux change (mise à jour)."""
+    key = tuple((st.st_mtime_ns, st.st_size) for st in map(os.stat, files))
+    pg = _PAGE.get(name)
     if not pg or pg["key"] != key:
-        raw = read_file(HTML).encode()
-        pg = {"key": key, "raw": raw, "gz": gzip.compress(raw, 9, mtime=0), "etag": '"%x-%x"' % key}
-        _PAGE["pg"] = pg
+        raw = build().encode()
+        pg = {"key": key, "raw": raw, "gz": gzip.compress(raw, 9, mtime=0),
+              "etag": '"%s-%s"' % (name, "-".join("%x-%x" % k for k in key))}
+        _PAGE[name] = pg
     return pg
+
+
+def page():
+    return packed("page", [HTML], lambda: read_file(HTML))
+
+
+def language(cookie, accept):
+    """Langue de la page : celle choisie (cookie apx_lang), sinon la première du navigateur que la page connaît, sinon
+    l'anglais. Sans en-tête Accept-Language (programme, pas un navigateur) : le français."""
+    m = re.search(r"(?:^|;)\s*apx_lang=([a-z]{2})\s*(?:;|$)", cookie or "")
+    if m and m.group(1) in LANGS:
+        return m.group(1)
+    wanted = []
+    for i, part in enumerate((accept or "").split(",")[:20]):
+        tag, _, q = part.strip().partition(";")
+        try:
+            weight = float(q.strip().removeprefix("q=")) if q else 1.0
+        except ValueError:
+            weight = 0.0
+        if tag and weight > 0:
+            wanted.append((-weight, i, tag[:2].lower()))
+    return next((t for _, _, t in sorted(wanted) if t in LANGS), "en" if wanted else "fr")
+
+
+def lang_js(lang):
+    """/lang.js : rien à faire en français ; sinon le dictionnaire, puis le programme qui traduit la page."""
+    if lang != "fr":
+        files = [os.path.join(LANG_DIR, f"{lang}.json"), os.path.join(LANG_DIR, "lang.js")]
+        try:
+            return packed(lang, files, lambda: "window.APX_LANG=" + json.dumps(
+                {"lang": lang, "t": json.loads(read_file(files[0]))}, ensure_ascii=False, separators=(",", ":"))
+                + ";\n" + read_file(files[1]))
+        except (OSError, ValueError) as e:             # fichier absent ou abîmé : page en français
+            print(f"Langue « {lang} » indisponible : {e}", flush=True)
+    return packed("fr", [], lambda: 'window.APX_LANG={"lang":"fr"};\n')
 
 
 def power_later(action):
@@ -1229,6 +1251,9 @@ class Server(ThreadingHTTPServer):
     def __init__(self, *a, **k):
         self.slots = threading.BoundedSemaphore(self.MAX_CONN)
         super().__init__(*a, **k)
+
+    def service_actions(self):              # appelé par la boucle d'accueil, au plus tard toutes les 0,5 s
+        watchdog.ping()
 
     def process_request(self, request, client_address):
         if not self.slots.acquire(blocking=False):
@@ -1323,24 +1348,24 @@ class H(BaseHTTPRequestHandler):
         else:
             self.close_connection = True
 
-    def send_page(self):
-        """index.html compressée (gzip : 50 Ko au lieu de 210), gardée en mémoire tant que le fichier ne change pas ;
-        le navigateur la garde aussi et vérifie seulement qu'elle n'a pas changé (ETag, réponse 304 sans contenu)."""
-        pg = page()
+    def send_page(self, pg, ctype="text/html", vary="Accept-Encoding"):
+        """La page (ou /lang.js) compressée (gzip : 50 Ko au lieu de 210), gardée en mémoire tant que le fichier ne change
+        pas ; le navigateur la garde aussi et vérifie seulement qu'elle n'a pas changé (ETag, réponse 304 sans contenu)."""
         if self.headers.get("If-None-Match") == pg["etag"]:
             self.send_response(304)
             self.send_header("ETag", pg["etag"])
             self.send_header("Cache-Control", "no-cache")
+            self.send_header("Vary", vary)
             self.end_headers()
             return
         gz = "gzip" in (self.headers.get("Accept-Encoding") or "")
         data = pg["gz"] if gz else pg["raw"]
         self.send_response(200)
-        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Type", ctype + "; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-cache")
         self.send_header("ETag", pg["etag"])
-        self.send_header("Vary", "Accept-Encoding")
+        self.send_header("Vary", vary)
         if gz:
             self.send_header("Content-Encoding", "gzip")
         self.end_headers()
@@ -1359,6 +1384,10 @@ class H(BaseHTTPRequestHandler):
 
     def guard(self):
         self.plugin_api = None
+        if self.headers.get("Transfer-Encoding"):        # corps par morceaux, pas lu ici : il serait pris pour la requête
+            self.close_connection = True                 # suivante de la connexion
+            self.send(411, {"error": "Content-Length obligatoire"})
+            return False
         if not host_allowed(self.headers.get("Host")):
             self.close_connection = True
             self.drain()
@@ -1425,7 +1454,10 @@ class H(BaseHTTPRequestHandler):
         path = self.path.split("?", 1)[0]
         query = dict(p.split("=", 1) for p in self.path.partition("?")[2].split("&") if "=" in p)
         if path == "/":
-            self.send_page()
+            self.send_page(page())
+        elif path == "/lang.js":
+            self.send_page(lang_js(language(self.headers.get("Cookie"), self.headers.get("Accept-Language"))),
+                           "text/javascript", "Accept-Encoding, Accept-Language, Cookie")
         elif path == "/api/status":
             try:
                 self.send(200, status(log=query.get("log") != "0"))

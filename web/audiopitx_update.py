@@ -10,6 +10,8 @@ Vérification : au plus une fois par jour (et sur demande), si UPDATE_CHECK=1 (/
 la requête vers GitHub part du Pi, sans rien d'autre que l'en-tête « User-Agent: AudioPiTx ».
 Installation : service systemd à part (audiopitx-update), qui survit au redémarrage de la page par install.sh ;
 install.sh garde les sources installées (/var/lib/audiopitx/src/current) et les précédentes (…/previous).
+Contrôle après l'installation : la page répond, le son avance, les services qui marchaient avant marchent encore. Sinon,
+ou si install.sh échoue, la version en marche jusque-là est réinstallée : à distance, personne ne peut réparer le Pi.
 Signature : chaque release porte l'archive AudioPiTx-X.Y.Z.tar.gz et sa signature (.sig, `ssh-keygen -Y sign`, faite
 hors de GitHub par tools/signer_release.sh) ; le Pi la vérifie avec la clé publique de release-signers avant de
 lancer install.sh. Release sans signature, signature fausse, archive d'une autre version ou plus ancienne : refusée.
@@ -19,6 +21,7 @@ Ligne de commande :
   audiopitx_update.py --check-manifest       release.json du dépôt à jour ? (à lancer avant de publier)
   audiopitx_update.py --check                vérification immédiate (root)
   audiopitx_update.py --install | --rollback travail du service audiopitx-update (root)
+  audiopitx_update.py --health               état du Pi, pour le contrôle après l'installation (JSON)
 Bibliothèque standard uniquement.
 """
 import glob, http.client, json, os, re, shutil, subprocess, sys, tarfile, time, urllib.error, urllib.request
@@ -38,6 +41,9 @@ SIGNERS = os.environ.get("AUDIOPITX_UPDATE_SIGNERS", os.path.join(HERE, "release
 SIG_NS = SIG_ID = "audiopitx-release"                 # espace de noms et identité de la signature
 DOWNLOAD = os.environ.get("AUDIOPITX_UPDATE_DOWNLOAD", f"https://github.com/{REPO}/releases/download/")
 UNIT = "audiopitx-update"
+UNITS = tuple("audiopitx-" + n for n in ("engine", "web", "vban", "sendspin", "dlna", "snapcast", "wifi"))
+CHECK_S = 150                                         # s : délai laissé aux services pour marcher après l'installation
+CHECK_EVERY, CHECK_GOOD = 5.0, 4                      # sain : quatre relevés de suite à 5 s, sans redémarrage entre eux
 PERIOD_S = 24 * 3600
 UA = {"User-Agent": "AudioPiTx", "Accept": "application/vnd.github+json"}
 MAX_TAR = 200 << 20
@@ -277,7 +283,8 @@ def start(action):
     os.makedirs(os.path.dirname(JOB), exist_ok=True)
     _write(JOB, json.dumps({"state": "running", "action": action, "step": "démarrage", "started": time.time()}))
     subprocess.run(["systemctl", "reset-failed", UNIT], capture_output=True, timeout=10)
-    env = [f"--setenv={k}={os.environ[k]}" for k in ("AUDIOPITX_UPDATE_API", "AUDIOPITX_UPDATE_RAW") if k in os.environ]
+    env = [f"--setenv={k}={os.environ[k]}" for k in ("AUDIOPITX_UPDATE_API", "AUDIOPITX_UPDATE_RAW", "AUDIOPITX_WEB_PORT")
+           if k in os.environ]
     r = subprocess.run(["systemd-run", "--unit=" + UNIT, "--collect", "--quiet", "--description",
                         "AudioPiTx : mise à jour", *env, "/usr/bin/python3", os.path.abspath(__file__), "--" + action],
                        capture_output=True, text=True, timeout=20)
@@ -357,17 +364,159 @@ def _download(url, dest, limit, timeout=60):
     return size
 
 
-def _run_install(jb, root):
-    jb.step("installation (install.sh) : compilation du moteur, services, page web…")
+def _run_install(jb, root, step="installation (install.sh) : compilation du moteur, services, page web…"):
+    jb.step(step)
     p = subprocess.Popen(["/bin/bash", "install.sh"], cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                          text=True, errors="replace", env={**os.environ, "DEBIAN_FRONTEND": "noninteractive"})
     n = 0
+    jb.j["reboot"] = False
     for line in p.stdout:
         jb.say(line)
+        if "redémarrez (sudo reboot)" in line:        # overlay ou config.txt changé : lu au prochain démarrage
+            jb.j["reboot"] = True
         n += 1
         if n % 10 == 0:
             jb._save()
     return p.wait()
+
+
+# ---------------------------------------------------------------- contrôle après l'installation
+
+def _page_ok():
+    """La page web répond-elle à une vraie demande ? Protégée par un mot de passe, elle répond 401 (ou 429)."""
+    try:
+        c = http.client.HTTPConnection("127.0.0.1", int(os.environ.get("AUDIOPITX_WEB_PORT") or 80), timeout=10)
+        try:
+            c.request("GET", "/api/status?log=0")
+            r = c.getresponse()
+            body = r.read(1 << 20)
+        finally:
+            c.close()
+        return r.status in (401, 429) or r.status == 200 and "version" in json.loads(body)
+    except (OSError, ValueError, TypeError, http.client.HTTPException):
+        return False
+
+
+def _audio_ok():
+    """Le son avance-t-il dans le flux commun du moteur ? None : lecteur du flux absent (sources, hors du Pi)."""
+    try:
+        import audiopitx_bus as bus
+    except ImportError:
+        return None
+    rd = bus.Reader()
+    try:
+        return rd.read(secs=0.02, timeout=2) is not None
+    except (OSError, ValueError):
+        return False
+    finally:
+        rd.close()
+
+
+def health():
+    """État du Pi : page, son, services. Lu avant l'installation, puis comparé après (_problems)."""
+    units = {}
+    try:
+        out = subprocess.run(["systemctl", "show", "-p", "Id,LoadState,ActiveState,UnitFileState,MainPID,NRestarts",
+                              *(u + ".service" for u in UNITS)], capture_output=True, text=True, timeout=30).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        out = ""
+    for block in out.split("\n\n"):
+        kv = dict(line.split("=", 1) for line in block.splitlines() if "=" in line)
+        name = kv.get("Id", "").removesuffix(".service")
+        if name in UNITS:
+            units[name] = {"load": kv.get("LoadState"), "state": kv.get("ActiveState"), "enabled": kv.get("UnitFileState"),
+                           "run": f"{kv.get('MainPID')}/{kv.get('NRestarts')}"}
+    return {"page": _page_ok(), "audio": _audio_ok(), "units": units}
+
+
+def _health_new():
+    """État relevé par la version qui vient d'être installée (son flux commun peut avoir changé de format) ; version
+    ancienne, sans --health : relevé d'ici, sans juger le son."""
+    try:
+        r = subprocess.run([sys.executable, os.path.abspath(__file__), "--health"], capture_output=True, text=True, timeout=60)
+        h = json.loads(r.stdout)
+        if isinstance(h, dict) and isinstance(h.get("units"), dict):
+            return h
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        pass
+    return dict(health(), audio=None)
+
+
+def _problems(before, now, reboot=False):
+    """Ce qui marchait avant l'installation et ne marche plus. Un service déjà arrêté, une carte ADC débranchée avant
+    ne sont pas la faute de la version. reboot : le moteur attend peut-être le redémarrage, il n'est pas jugé."""
+    out = []
+    if before["page"] and not now.get("page"):
+        out.append("la page web ne répond pas")
+    if before["audio"] and now.get("audio") is False and not reboot:
+        out.append("le moteur audio ne livre plus de son")
+    for u, b in before["units"].items():
+        n = now["units"].get(u) or {}
+        if b["state"] != "active" or (reboot and u == UNITS[0]) or n.get("load") == "not-found" \
+                or n.get("enabled") == "disabled":    # service retiré par la nouvelle version, ou arrêté dans la page
+            continue
+        if n.get("state") != "active":
+            out.append(f"service {u} arrêté")
+    return out
+
+
+def _check_after(jb, before):
+    """Contrôle du Pi après une installation : « » s'il marche comme avant, sinon ce qui ne va pas."""
+    reboot, good, runs, end = jb.j.get("reboot"), 0, None, time.monotonic() + CHECK_S
+    jb.step("contrôle : la page répond, le son avance, les services tournent…")
+    while True:
+        now = _health_new()
+        bad = _problems(before, now, reboot)
+        cur = {u: n.get("run") for u, n in now["units"].items() if n.get("state") == "active" and not (reboot and u == UNITS[0])}
+        good = 0 if bad else good + 1 if cur == runs else 1
+        runs = cur
+        if good >= CHECK_GOOD:
+            jb.say("contrôle : tout marche comme avant l'installation")
+            return ""
+        if time.monotonic() > end and good < 2:       # relevés sains en cours : ils vont à leur terme
+            return " ; ".join(bad) or "un service redémarre sans cesse"
+        time.sleep(CHECK_EVERY)
+
+
+def _source(name):
+    """Repère d'un dossier de sources gardé (« current », « previous ») : il le suit quand install.sh le renomme."""
+    try:
+        return os.stat(os.path.join(SRC, name, "install.sh")).st_ino
+    except OSError:
+        return None
+
+
+def _apply(jb, root, got):
+    """install.sh de root, puis contrôle du Pi. Échec de l'un ou de l'autre : version en marche jusque-là réinstallée
+    (dans « current » si install.sh a échoué en route, dans « previous » s'il est allé au bout)."""
+    before, was = health(), _source("current")
+    rc = _run_install(jb, root)
+    why = f"install.sh a échoué (code {rc})" if rc else _check_after(jb, before)
+    if not why:
+        return jb.end(None, installed=got)
+    if not rc:
+        why = "la version installée ne marche pas sur ce Pi : " + why
+        try:                                          # ce que disaient les services, avant de les remplacer
+            jb.say(subprocess.run(["journalctl", *(a for u in UNITS for a in ("-u", u)), "--since", "-3min", "-n", "25",
+                                   "--no-pager", "-o", "short-iso"], capture_output=True, text=True, timeout=30).stdout)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    keep = next((d for d in ("current", "previous") if was and _source(d) == was), None)
+    if not keep:
+        return jb.end(why + " ; pas de version d'avant gardée sur ce Pi : voir le journal")
+    with open(jb.path, encoding="utf-8", errors="replace") as f:
+        tail = f.read()[-2500:]
+    jb.say("ERREUR : " + why)
+    back = _run_install(jb, os.path.join(SRC, keep), "retour à la version en marche avant l'essai (install.sh)…")
+    still = "" if back else _check_after(jb, before)
+    if keep == "previous" and not back and not still:  # version fautive : plus proposée comme « version précédente »
+        shutil.rmtree(os.path.join(SRC, "previous"), ignore_errors=True)
+    jb.say(f"---- fin du journal de l'installation ratée ----\n{tail}")
+    if back:
+        return jb.end(f"{why}, et la remise en place de la version d'avant aussi (code {back}) : voir le journal, puis "
+                      "relancer sudo ./install.sh sur le Pi")
+    jb.end(f"{why}. Version d'avant remise en place" + (f", mais le Pi ne marche toujours pas comme avant : {still}" if still
+                                                       else " et vérifiée : le Pi marche comme avant. Voir le journal"))
 
 
 def do_install():
@@ -406,14 +555,11 @@ def do_install():
                                "(« Réinstaller la version précédente » sert à revenir en arrière)")
         jb.say("version reçue : " + ", ".join(f"{k} {v}" for k, v in got["components"].items()
                                               if not k.startswith("plugin:")))
-        rc = _run_install(jb, root)
-        shutil.rmtree(new, ignore_errors=True)          # install.sh en a gardé une copie (src/current)
-        if rc:
-            return jb.end(f"install.sh a échoué (code {rc}) : voir le journal ; « Réinstaller la version "
-                          f"précédente » revient à la version d'avant")
-        jb.end(None, installed=got)
+        _apply(jb, root, got)
     except Exception as e:                              # tout est rapporté à la page
         jb.end(_err(e))
+    finally:
+        shutil.rmtree(os.path.join(WORK, "new"), ignore_errors=True)   # install.sh en a gardé une copie (src/current)
 
 
 def do_rollback():
@@ -423,10 +569,7 @@ def do_rollback():
         got = manifest(prev)
         jb.step("réinstallation de la version précédente : " + ", ".join(
             f"{LABELS.get(k, k)} {v}" for k, v in got["components"].items() if not k.startswith("plugin:")))
-        rc = _run_install(jb, prev)
-        if rc:
-            return jb.end(f"install.sh a échoué (code {rc}) : voir le journal")
-        jb.end(None, installed=got)
+        _apply(jb, prev, got)
     except Exception as e:
         jb.end(_err(e))
 
@@ -457,6 +600,8 @@ def main():
         do_install()
     elif a == ["--rollback"]:
         do_rollback()
+    elif a == ["--health"]:
+        print(json.dumps(health()))
     else:
         sys.exit(__doc__)
 

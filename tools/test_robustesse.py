@@ -222,6 +222,21 @@ sto.scan(0)
 state = json.load(open(sto.STATE_FILE, encoding="utf-8"))["state"]
 check("éjection pendant le relevé de la place : « ejecting » reste annoncé aux plugins", state == "ejecting", state)
 
+real_scan, inside, most = sto._scan, [], []
+
+
+def one_scan(g):
+    inside.append(1)
+    most.append(len(inside))
+    time.sleep(0.02)
+    inside.pop()
+
+
+sto._scan = one_scan
+errs = together(8, lambda i: sto.scan(None))
+sto._scan = real_scan
+check("clé USB : relevés demandés ensemble faits l'un après l'autre", not errs and len(most) == 8 and max(most) == 1, (errs, most))
+
 # ---------------------------------------------------------------- état des services
 import audiopitx_systemd as sd  # noqa: E402
 
@@ -409,6 +424,196 @@ for name, srv, limit in (("DLNA", dl.Server(("127.0.0.1", 0), Hello), dl.Server.
         got = c.recv(100)
     check(f"{name} : connexions muettes en surnombre refusées, puis service normal", n <= limit and b"204" in got, f"{n} {got}")
     srv.shutdown()
+
+# ---- DLNA : arrêt demandé pendant la seconde qui précède une relance, réseau absent au démarrage ou changé
+SOAP = []
+dl.soap = lambda url, action, args, **k: (SOAP.append(action), {})[1]
+dl.target = lambda key, native: {"key": key, "label": key, "mimes": ["audio/wav"], "ffmpeg": False}
+dl.stream_url = lambda ip, t, ln, mi, token: f"http://127.0.0.1/s/{token}"
+dl.didl_item, dl.didl, dl.mime_index = (lambda *a, **k: ""), (lambda *a: ""), (lambda t, s: 0)
+dl.BUS = type("B", (), {"current_format": staticmethod(lambda: (96000, 24, 2))})()
+man = dl.Manager()
+man.save = lambda: None
+rd = man.r["u"] = dl.Renderer("u")
+rd.avt, rd.ip, rd.pref = "http://127.0.0.1/avt", "127.0.0.1", "wav"
+man.play("u")
+man.stream_ended(rd.token, "format", 1000, 0)        # relance prévue une seconde plus tard
+man.stop("u")
+SOAP.clear()
+time.sleep(1.5)
+check("DLNA : arrêt demandé juste avant une relance : la lecture ne repart pas", not SOAP and not rd.desired and not rd.relaunch_pending,
+      (SOAP, rd.desired))
+man.play("u")
+man.stream_ended(rd.token, "format", 1000, 0)
+SOAP.clear()
+time.sleep(1.5)
+check("DLNA : relance normale", SOAP == ["SetAVTransportURI", "Play"] and rd.desired and rd.relaunches == 1, (SOAP, rd.relaunches))
+
+
+class NoNet:
+    """Interface absente au démarrage, puis présente."""
+    tries, followed = 0, 0
+
+    def __init__(self, udn):
+        NoNet.tries += 1
+        if NoNet.tries < 3:
+            raise OSError(19, "No such device")
+
+    def follow(self):
+        NoNet.followed += 1
+
+
+real_ssdp, dl.Ssdp = dl.Ssdp, NoNet
+for _ in range(4):
+    dl.keep_ssdp()
+check("DLNA : sans réseau au démarrage, annonces et découverte reprises ensuite", isinstance(dl.SSDP, NoNet) and NoNet.followed == 1,
+      (dl.SSDP, NoNet.tries))
+dl.Ssdp, dl.SSDP = real_ssdp, None
+JOINED, SENT_S = [], []
+ssdp.ip, ssdp._join = "192.0.2.1", JOINED.append
+ssdp.notify = SENT_S.append
+dl.MANAGER.search_evt.clear()
+local_ip, dl.local_ip_for = dl.local_ip_for, lambda peer: "192.0.2.9"
+ssdp.follow()
+ssdp.follow()
+dl.local_ip_for = local_ip
+check("DLNA : adresse du Pi changée : écoute, annonce et recherche une seule fois",
+      JOINED == ["192.0.2.9"] and SENT_S == ["ssdp:alive"] and dl.MANAGER.search_evt.is_set(), (JOINED, SENT_S))
+
+# ---- surfaces MIDI : deux commandes bougées ensemble ne font pas un CC de 14 bits
+cc = lambda ch, n, v: (0xB0, ch, n, v)               # noqa: E731
+md.CTL, md.MIDX = {("cc", 0, 0): {"ch": 0}, ("cc", 0, 32): {"ch": 0}, ("cc", -1, 49): {"ch": -1}}, {}
+md.HI14.clear()
+two = [cc(0, 0, 100), cc(0, 32, 127), cc(5, 17, 3), cc(5, 49, 9)]
+check("MIDI : curseur et bouton S du nanoKONTROL2 ensemble : deux messages", md.pair14(two) == two and not md.HI14, md.pair14(two))
+check("MIDI : vrai CC de 14 bits reconnu", md.pair14([cc(1, 7, 64), cc(1, 39, 5), cc(1, 39, 6)])
+      == [("cc14", 1, 7, 64 << 7 | 5), ("cc14", 1, 7, 64 << 7 | 6)])
+p = md.Parser()
+p.feed(b"\xf0" + b"\x01" * 100000)
+check("MIDI : SysEx sans fin abandonné, messages suivants lus", not p.sysex and p.feed(b"\xb0\x07\x40") == [(0xB0, 0, 7, 0x40)], p.sysex)
+
+# ---------------------------------------------------------------- page web : états abîmés, réglages, connexions
+import audiopitx_hardware as hw                      # noqa: E402
+import audiopitx_web as web                          # noqa: E402
+
+now_ = time.time()
+STATES = {"imbriqué trop profond": "[" * 100000, "entier démesuré": '{"t": 1' + "0" * 400 + "}", "vide": "", "liste": "[1]",
+          "daté NaN": '{"t": NaN}', "daté du futur": '{"t": 1e300}', "tronqué": '{"t": 12'}
+path = f"{T}/etat.json"
+got = {}
+for name, txt in STATES.items():
+    with open(path, "w") as f:
+        f.write(txt)
+    got[name] = attempt(web.read_state, path, 4)
+check("état abîmé d'un service : pris pour absent, la page répond", all(v is None for v in got.values()), got)
+with open(path, "w") as f:
+    f.write('{"t": %f, "a": NaN, "b": [1e999, 2.5]}' % now_)
+st = web.read_state(path, 60)
+check("NaN et infini d'un état : null, le navigateur lit la réponse", st and st["a"] is None and st["b"] == [None, 2.5], st)
+pl.read_from_plugin = lambda p: ('{"t": %f, "text": "x", "data": {"a": NaN, "b": 1}}' % now_).encode()
+st = attempt(pl.read_status, "demo")
+check("NaN dans l'état d'un plugin : null", isinstance(st, dict) and st["data"] == {"a": None, "b": 1} and not st["stale"], st)
+
+path = f"{T}/reglages"
+with open(path, "w", encoding="utf-8", newline="\n") as f:
+    f.write("# note\nDLNA_NAME=avant\u2028après\nDLNA_ENABLED=1")
+web.write_conf({"DLNA_ENABLED": "0", "DLNA_SERVER": "1"}, path)
+check("réglages : ligne contenant un séparateur Unicode gardée entière",
+      open(path, encoding="utf-8").read() == "# note\nDLNA_NAME=avant\u2028après\nDLNA_ENABLED=0\nDLNA_SERVER=1\n", open(path, encoding="utf-8").read())
+
+SOUND = "dtparam=i2s=on\n" + hw.BEGIN + "\n[all]\ndtoverlay=gpio-ir,gpio_pin=27\n%sdtoverlay=i2s-adc-slave\ngpu_mem=16\n"
+for name, mid in (("sans fin de bloc", ""), ("bloc entier", hw.END + "\n")):
+    with open(f"{T}/config.txt", "w", newline="\n") as f:
+        f.write(SOUND % mid)
+    hw._write_block([])
+    txt = open(f"{T}/config.txt").read()
+    check(f"config.txt, {name} : seules les lignes du plugin ôtées", txt == "dtparam=i2s=on\ndtoverlay=i2s-adc-slave\ngpu_mem=16\n", txt)
+
+srv = web.Server(("127.0.0.1", 0), web.H)
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+with socket.create_connection(("127.0.0.1", srv.server_address[1]), timeout=5) as c:
+    inner = b"POST /api/inconnue HTTP/1.1\r\nHost: 127.0.0.1\r\nX-AudioPiTx: 1\r\nContent-Length: 2\r\n\r\n{}"
+    c.sendall(b"POST /api/inconnue HTTP/1.1\r\nHost: 127.0.0.1\r\nX-AudioPiTx: 1\r\nTransfer-Encoding: chunked\r\n\r\n" + inner)
+    raw = b""
+    try:
+        while True:
+            buf = c.recv(65536)
+            if not buf:
+                break
+            raw += buf
+    except OSError:
+        pass
+check("page web : corps par morceaux refusé, jamais pris pour une autre requête", raw.count(b"HTTP/1.1 ") == 1 and b" 411 " in raw, raw[:300])
+srv.shutdown()
+
+# ---------------------------------------------------------------- chien de garde de systemd
+class NotifySock:
+    """Fausse adresse de systemd : note les envois ; occupée (« busy ») : refuse."""
+    AF_UNIX, SOCK_DGRAM, sent, busy = 1, 2, [], False
+
+    def __init__(self, *a):
+        pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        pass
+
+    def setblocking(self, on):
+        assert not on
+
+    def sendto(self, msg, addr):
+        if NotifySock.busy:
+            raise BlockingIOError
+        NotifySock.sent.append((msg, addr))
+
+
+def watchdog_with(**env):
+    os.environ.update(env)
+    m = load("wd_essai", os.path.join(ROOT, "engine", "audiopitx_watchdog.py"))
+    for k in env:
+        os.environ.pop(k, None)
+    clock = [100.0]
+    m.time = type("T", (), {"monotonic": staticmethod(lambda: clock[0])})
+    m.socket = type("S", (), {"socket": NotifySock, "AF_UNIX": 1, "SOCK_DGRAM": 2})
+    return m, clock
+
+
+m, clock = watchdog_with(NOTIFY_SOCKET="@essai", WATCHDOG_USEC="40000000", WATCHDOG_PID=str(os.getpid()))
+check("chien de garde : adresse de systemd retirée pour les programmes lancés", "NOTIFY_SOCKET" not in os.environ and m.EVERY == 10)
+for _ in range(100):                                 # 50 s
+    m.ping()
+    clock[0] += 0.5
+check("chien de garde : un signe par quart de délai", NotifySock.sent == [(b"WATCHDOG=1", "\0essai")] * 5, NotifySock.sent)
+NotifySock.sent.clear()
+NotifySock.busy = True
+r = attempt(m.ping)
+NotifySock.busy = False
+clock[0] += 1
+m.ping()
+check("chien de garde : systemd occupé : nouvel essai une seconde après, sans erreur", r is None and len(NotifySock.sent) == 1, r)
+NotifySock.sent.clear()
+for env in ({}, {"NOTIFY_SOCKET": "/x"}, {"NOTIFY_SOCKET": "/x", "WATCHDOG_USEC": "40000000", "WATCHDOG_PID": "1"},
+            {"NOTIFY_SOCKET": "x", "WATCHDOG_USEC": "abc"}):
+    watchdog_with(**env)[0].ping()
+check("chien de garde : sans effet hors de systemd, sans délai, ou pour un autre programme", not NotifySock.sent, NotifySock.sent)
+
+
+def text(*p):
+    with open(os.path.join(ROOT, *p), encoding="utf-8") as f:
+        return f.read()
+
+
+SRC = {"engine": ("engine", "audiopitx_engine.c"), "vban": ("vban", "audiopitx_vban.c"), "web": ("web", "audiopitx_web.py"),
+       "wifi": ("web", "audiopitx_wifi.py"), "dlna": ("dlna", "audiopitx_dlna.py"), "sendspin": ("sendspin", "audiopitx_sendspin.py"),
+       "snapcast": ("snapcast", "audiopitx_snapcast.py")}
+bad = [n for n, p in SRC.items() if ("WatchdogSec=" in text(f"audiopitx-{n}.service")) != ("wd_ping(" in text(*p) or "atchdog.ping" in text(*p))]
+check("chien de garde : chaque service surveillé donne un signe de vie", not bad, bad)
+inst = text("install.sh").replace("\\\n", " ").split("\n")
+bad = [d for d in ("sendspin", "web", "dlna", "snapcast")
+       if not any("audiopitx_watchdog.py" in line and line.rstrip().endswith(f"/opt/audiopitx-{d}/") for line in inst)]
+check("chien de garde : installé à côté de chaque service", not bad, bad)
 
 # ---------------------------------------------------------------- signal d'arrêt reçu pendant une attente
 STORM = """

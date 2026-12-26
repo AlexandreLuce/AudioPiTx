@@ -72,11 +72,12 @@
 #include <unistd.h>
 
 #include "audiobus.h"
+#include "watchdog.h"
 #if defined(__ARM_NEON) || defined(__ARM_NEON__)
 #include <arm_neon.h>                                /* indicateurs de bandes : 4 filtres par instruction */
 #endif
 
-#define VERSION          "2.8.0"
+#define VERSION          "2.8.1"
 
 static volatile sig_atomic_t running = 1;
 static void on_signal(int s) { (void)s; running = 0; }
@@ -2584,6 +2585,7 @@ int main(int argc, char **argv)
     sigaction(SIGTERM, &sa, NULL);
     sigaction(SIGINT, &sa, NULL);
     signal(SIGPIPE, SIG_IGN);
+    wd_init();
 
     /* Mémoire verrouillée : un gros fichier écrit sur la carte SD (enregistrement, décodage) chasse du cache le code
      * du moteur, qui attend ensuite la carte SD occupée plus longtemps que le tampon de capture (débordement vu sur
@@ -2701,6 +2703,7 @@ int main(int argc, char **argv)
             stats.mclk = mclk_running;
             stats.adc = adc;
             bus_update(&bus, 0, 0, BUS_STALL, acted);   /* lecteurs : moteur en vie, pas de son */
+            wd_ping(bus_now_ns(CLOCK_MONOTONIC));    /* pas de carte : relancer le moteur n'y changerait rien */
             memset(&meters, 0, sizeof meters);
             write_levels(lvl, &meters, &dsp, &stats, rate, period, buffer, fmt);
             if (eq_poll(&watch, eq_live, eq_saved, rate, &eq, &stats.eq_src))
@@ -2760,6 +2763,7 @@ int main(int argc, char **argv)
             off += take;
         }
         bus_publish(&bus, (uint32_t)got, t_cap);
+        wd_ping(t_cap);                              /* seulement si le son avance : capture qui tourne à vide = figée */
         stats.frames = bus.h->wpos;
         if (dsp.blown) {                             /* état d'un filtre ou d'un effet devenu non fini : sans remise
                                                       * à zéro, le son resterait cassé jusqu'au redémarrage du moteur */

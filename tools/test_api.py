@@ -199,6 +199,15 @@ def test_get(p):
           all(x in csp for x in ("default-src 'self'", "object-src 'none'", "frame-ancestors 'none'")) and "http" not in csp, csp)
     st2, h2, _, gz = p.req("GET", "/", headers={"Accept-Encoding": "gzip"})
     check("GET / : page compressée (gzip)", st2 == 200 and h2.get("content-encoding") == "gzip" and gz[:2] == b"\x1f\x8b")
+    # langue de la page : cookie, sinon navigateur, sinon anglais ; sans Accept-Language (programme), français
+    for head, want in (({}, "fr"), ({"Accept-Language": "fr-CA,fr;q=0.9,en;q=0.8"}, "fr"), ({"Accept-Language": "de-DE,en;q=0.5"}, "de"),
+                       ({"Accept-Language": "it, en;q=0.5, de;q=0.9"}, "de"), ({"Accept-Language": "ja"}, "en"),
+                       ({"Accept-Language": "fr", "Cookie": "a=1; apx_lang=de"}, "de"), ({"Cookie": "apx_lang=../x"}, "fr"),
+                       ({"Accept-Language": ";q=x,,de;q=,-"}, "en"), ({"Accept-Language": "fr", "Cookie": "apx_lang=xx"}, "fr")):
+        stl, hl, _, js = p.req("GET", "/lang.js", headers=head)
+        check(f"GET /lang.js {head} : {want}", stl == 200 and js.startswith(b'window.APX_LANG={"lang":"%s"' % want.encode())
+              and hl.get("content-type", "").startswith("text/javascript") and "Cookie" in hl.get("vary", ""), js[:60])
+        check(f"GET /lang.js {head} : non modifiée (304)", p.req("GET", "/lang.js", headers=dict(head, **{"If-None-Match": hl.get("etag", "")}))[0] == 304)
     st3, _, _, b3 = p.req("GET", "/", headers={"If-None-Match": h.get("etag", "")})
     check("GET / : 304 si la page n'a pas changé (ETag)", st3 == 304 and b3 == b"")
 

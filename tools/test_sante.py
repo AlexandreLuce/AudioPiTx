@@ -87,5 +87,25 @@ nxt["pk"] = old["pk"] + int(2 * EXP)
 r = web.vban_pps(nxt, 702, s)
 check("… et débit récent dès le relevé suivant", r[1] == 2.0 and abs(r[0] - EXP) < 2, r)
 
+clock, now = web.time.monotonic, [5000.0]
+web.time.monotonic = lambda: now[0]
+
+
+def snap(status, step=2.0):
+    """Alertes du flux Snapcast, service en marche, relevé step secondes après le précédent."""
+    now[0] += step
+    st = {"service": {"ActiveState": "active"}, "conf": {}, "emitter": {"vban": 1, "resolved": 1},
+          "snapcast": {"conf": {"SNAPCAST_ENABLED": "1"}, "service": "active", "status": status}}
+    return next(f for f in web.flow_health(st)["flows"] if f["id"] == "snapcast")["issues"]
+
+
+web._health.clear()
+UP, mute = {"t": 1.0}, ["état non publié depuis plus de 15 s"]
+check("flux qui démarre (état pas encore publié) : pas d'alerte", not any(snap(None) for _ in range(7)))
+check("flux en marche mais figé : signalé après 15 s", [snap(None) for _ in range(3)][-1] == mute)
+check("… et plus rien dès qu'il publie de nouveau", snap(UP) == [] and snap(None) == [])
+check("page rouverte après dix minutes : pas d'alerte sur ce qu'elle n'a pas vu", snap(None, 600) == [])
+web.time.monotonic = clock
+
 print("Santé du flux VBAN : " + (f"{BAD} échec(s)" if BAD else "tout est bon"))
 sys.exit(1 if BAD else 0)

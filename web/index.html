@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0a0f1c">
 <title>AudioPiTx</title>
+<script src="/lang.js"></script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%232dd4bf'/%3E%3Cstop offset='1' stop-color='%2338bdf8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='url(%23g)'/%3E%3Cpath d='M7 16h3l2-6 4 13 3-10 2 3h4' fill='none' stroke='%2306231f' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <style>
 :root{--zpw:#fca5a5;--zwf:#38bdf8;--zbk:#c4b5fd;--zup:#4ade80;--zrp:#94a3b8;--zsrc:#fbbf24;--zvb:#2dd4bf;--zss:#a78bfa;--zdl:#f472b6;--zsc:#fb923c;--zpl:#60a5fa;--bg:#0a0f1c;--card:rgba(255,255,255,.045);--line:rgba(255,255,255,.09);--in:rgba(0,0,0,.25);--ink:#070b15;
@@ -25,7 +26,7 @@ header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;max-width:1080px;
 h1{font-size:21px;margin:0;letter-spacing:.2px;font-weight:800}
 h1 span{background:linear-gradient(135deg,var(--acc),var(--acc2));-webkit-background-clip:text;background-clip:text;color:transparent}.sub{color:var(--muted);font-size:13px}
 header h1{font-size:22px}
-.pills{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:flex-end;min-width:0}
+.pills{flex:1 1 0;display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:flex-end;min-width:0}
 .pill{display:flex;align-items:center;gap:7px;padding:6px 11px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-size:13px;white-space:nowrap}
 button.pill{font:inherit;font-size:13px;cursor:pointer;transition:.2s}button.pill:hover{border-color:var(--z,var(--acc))}
 .pill b{font-weight:700;color:var(--z,var(--text))}
@@ -298,7 +299,7 @@ details.pllog pre{margin-top:10px}
 pre{margin:0;font:12px/1.5 var(--mono);white-space:pre-wrap;word-break:break-all;color:#c4cad6;max-height:340px;overflow:auto;background:var(--in);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
 table.kv{width:100%;border-collapse:collapse;font-size:14px}
 .kv td{padding:6px 0;border-bottom:1px solid var(--line);vertical-align:top}.kv tr:last-child td{border-bottom:0}
-.kv td:first-child{color:var(--muted);padding-right:14px;white-space:nowrap}.kv td:last-child{text-align:right;font-weight:600;word-break:break-word}
+.kv td:first-child{color:var(--muted);padding-right:14px;white-space:nowrap}.kv td:last-child{text-align:right;font-weight:600;word-break:break-word}.kv td .b{white-space:normal}
 .b{display:inline-block;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
 .bmut{background:rgba(255,255,255,.07);color:var(--muted)}.bok{background:rgba(34,197,94,.14);color:#86efac}.bwarn{background:rgba(234,179,8,.15);color:#fde047}.bbad{background:rgba(239,68,68,.15);color:#fca5a5}
 
@@ -541,10 +542,10 @@ body.grabbing,body.grabbing *{cursor:grabbing!important}
   .g12{grid-template-columns:1fr}.rctl{padding-left:0}
   .wfgrid{grid-template-columns:1fr}.apgrid{grid-template-columns:1fr 1fr}
   .plgrid{grid-template-columns:1fr}}
+@media(max-width:900px){.brand{flex:1 1 0}.brand small{max-width:100%}.pills{order:3;flex:1 0 100%;justify-content:flex-start}}
 @media(max-width:520px){
   header{padding:14px 10px 0}main{padding:0 10px 32px}.card{padding:16px}.card.rec{padding:12px 16px}.grip{left:-16px;width:16px}
-  .pwr{margin-left:auto}
-  .pills{order:3;margin-left:0;width:100%;flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+  .pills{flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
   .pills::-webkit-scrollbar{display:none}.pill{flex:none}
   .tabs{gap:2px}.tabs button{padding:10px 9px;font-size:14px}.g3{grid-template-columns:1fr 1fr;gap:10px}.g3>:nth-child(3):last-child{grid-column:1/-1}
   .metric{padding:14px}.metric .v{font-size:24px}.metric .d{font-size:12px}
@@ -559,6 +560,7 @@ body.grabbing,body.grabbing *{cursor:grabbing!important}
 /* ---------- Présentation : en-tête, onglets toujours visibles, aides repliables, statut compact ---------- */
 .brand{display:flex;flex-direction:column;gap:2px;min-width:0}
 .brand small{font:500 12px/1.3 var(--mono);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:46ch}
+@media(max-width:900px){.brand small{max-width:100%}}
 .brand small:empty{display:none}
 .pill,button.pill{padding:5px 10px;font-size:12.5px}
 .tabs{position:sticky;top:8px;z-index:15;background:rgba(13,19,33,.84);-webkit-backdrop-filter:blur(14px) saturate(1.3);backdrop-filter:blur(14px) saturate(1.3);
@@ -584,14 +586,18 @@ details.help>.hint{margin:10px 0 0;padding:12px 14px;border-radius:12px;backgrou
 .zt.soff i{opacity:.45;box-shadow:none}
 .zt.soff+.grid{display:none}
 .zt.soff small::after{content:" · Régler ›";color:var(--acc);font-weight:600}
+html[lang=en] .zt.soff small::after{content:" · Set up ›"}html[lang=de] .zt.soff small::after{content:" · Einrichten ›"}
 .zt.soff:hover small::after{text-decoration:underline}
-@media(max-width:520px){.tabs{top:4px}.tabs button{gap:6px;font-size:13px}.tabs button svg{width:15px;height:15px}.brand small{max-width:60vw}}
+.lang{flex:none;width:auto;height:34px;padding:0 24px 0 11px;border-radius:999px;border:1px solid var(--line);font:600 12.5px system-ui,sans-serif;color:var(--muted);cursor:pointer;
+  background:var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238a94a8' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 10px center/9px;-webkit-appearance:none;appearance:none;transition:.2s}
+.lang:hover{color:var(--text);border-color:var(--acc)}.lang option{background:#0f1626;color:var(--text)}
+@media(max-width:520px){.tabs{top:4px}.tabs button{gap:6px;font-size:13px}.tabs button svg{width:15px;height:15px}}
 </style>
 </head>
 <body>
 <header>
   <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#06231f" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h2.5l2-5 3.5 11 3-8 2 4h5"/></svg></div>
-  <div class="brand"><h1>AudioPi<span>Tx</span></h1><small id="hostSub"></small></div>
+  <div class="brand"><h1>AudioPi<span>Tx</span></h1><small id="hostSub" translate="no"></small></div>
   <div class="pills">
     <button class="pill" type="button" id="pVb" data-go="zVban" style="--z:var(--zvb)" title="Flux VBAN : réglages"><i class="dot"></i><span>…</span></button>
     <button class="pill" type="button" id="pSs" data-go="zSs" style="--z:var(--zss)" title="Flux Sendspin : réglages"><i class="dot"></i><span>…</span></button>
@@ -602,6 +608,7 @@ details.help>.hint{margin:10px 0 0;padding:12px 14px;border-radius:12px;backgrou
     <button class="pill" type="button" id="pUpd" data-go="zUpd" style="--z:var(--zup)" title="Mise à jour d'AudioPiTx" hidden><i class="dot ok"></i><span>Mise à jour</span></button>
 
   </div>
+    <select class="lang" id="langSel" translate="no" aria-label="Langue / Language / Sprache" title="Langue / Language / Sprache"><option value="fr">Français</option><option value="en">English</option><option value="de">Deutsch</option></select>
     <button class="pwr" id="pwrBtn" type="button" title="Éteindre ou redémarrer le Raspberry Pi" aria-label="Éteindre ou redémarrer le Raspberry Pi">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg></button>
 </header>
@@ -746,7 +753,7 @@ details.help>.hint{margin:10px 0 0;padding:12px 14px;border-radius:12px;backgrou
       <div class="chead">
         <h2>Délai analogique<span class="byptag">BYPASS</span><span class="fxlive" id="dlyLive" hidden title="Le bypass coupe l'envoi : les répétitions déjà là s'éteignent d'elles-mêmes">TRAÎNE</span></h2>
         <div class="eqtools">
-          <div class="seg" role="group" aria-label="Type de délai" title="Bande : pleurage et saturation douce de la bande. BBD : puce à transfert de charges, répétitions plus sombres (d'autant plus que le temps est long), modulation façon chorus"><button type="button" data-dmode="0">Bande</button><button type="button" data-dmode="1">BBD</button></div>
+          <div class="seg" role="group" aria-label="Type de délai" title="Bande : pleurage et saturation douce de la bande. BBD : puce à transfert de charges, répétitions plus sombres (d'autant plus que le temps est long), modulation façon chorus"><button type="button" data-dmode="0" data-tr="Bande magnétique">Bande</button><button type="button" data-dmode="1">BBD</button></div>
           <button class="btn sm" type="button" id="dlyTap" aria-pressed="false" title="Taper au rythme de la musique (deux fois ou plus) : le temps du délai suit">Tap</button>
           <div class="hpre" role="group" data-pre="delay" aria-label="Préréglages du délai analogique"><button type="button" data-preset="1">1</button><button type="button" data-preset="2">2</button><button type="button" data-preset="3">3</button><button type="button" class="prerec" aria-pressed="false" title="Enregistrer : appuyer sur Rec, puis sur le numéro où ranger les réglages en cours (Rec de nouveau, ou Échap : annuler)"><i></i>Rec</button></div>
           <button class="rst" type="button" data-rst="delay" title="Réglages par défaut : bande, 350 ms, répétitions 35 %, mélange 30 %, tonalité, coupe-bas, saturation et modulation ; bypass conservé (deux appuis : le premier arme, le second remet)" aria-label="Réglages par défaut : bande, 350 ms, répétitions 35 %, mélange 30 %, tonalité, coupe-bas, saturation et modulation ; bypass conservé (deux appuis : le premier arme, le second remet)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5"/><path d="M3.5 3.5v5h5"/></svg></button>
@@ -1280,17 +1287,24 @@ details.help>.hint{margin:10px 0 0;padding:12px 14px;border-radius:12px;backgrou
 
 <script>
 "use strict";
+// Langue de la page (cookie apx_lang, sinon celle du navigateur) : /lang.js, qui traduit ce que ce programme affiche en français
+const LANG = window.APX_LANG || {lang: "fr"}, LOC = {en: "en-GB", de: "de-DE"}[LANG.lang] || "fr-FR";
+LANG.start?.();
 const $ = (s, e = document) => e.querySelector(s);
 const $$ = (s, e = document) => [...e.querySelectorAll(s)];
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
-const nf = (v, d = 1) => typeof v === "number" ? v.toLocaleString("fr-FR", {minimumFractionDigits: d, maximumFractionDigits: d}) : "—";
+const nf = (v, d = 1) => typeof v === "number" ? v.toLocaleString(LOC, {minimumFractionDigits: d, maximumFractionDigits: d}) : "—";
 
 async function api(path, body) {
   // Pi injoignable (Wi-Fi perdu) : abandon et nouvel essai, au lieu d'un relevé qui attend sans fin
   const wait = path === "/api/wifi/scan" ? 60000 : path.startsWith("/api/status") ? 8000 : 20000;
+  // commandes : seules celles des réglages en direct sont abandonnées (les suivantes attendent leur tour derrière elles) ;
+  // les autres peuvent être longues (installation, services)
+  const live = {"/api/eq": 10000, "/api/siren": 5000}[path];
   const opt = body === undefined ? {cache: "no-store", signal: AbortSignal.timeout?.(wait)}
-    : {method: "POST", headers: {"Content-Type": "application/json", "X-AudioPiTx": "1"}, body: JSON.stringify(body)};
+    : {method: "POST", headers: {"Content-Type": "application/json", "X-AudioPiTx": "1"}, body: JSON.stringify(body),
+       signal: live && AbortSignal.timeout?.(live)};
   let r;
   try { r = await fetch(path, opt); }
   catch (e) { throw e.name === "TimeoutError" ? new Error("le Raspberry Pi ne répond pas") : e; }
@@ -1337,6 +1351,12 @@ function dur(s) {
   const d = Math.floor(s / 86400), h = Math.floor(s / 3600) % 24, m = Math.floor(s / 60) % 60;
   return d ? `${d} j ${h} h` : h ? `${h} h ${String(m).padStart(2, "0")}` : m ? `${m} min` : `${s} s`;
 }
+
+$("#langSel").value = LANG.lang;
+$("#langSel").onchange = e => {
+  document.cookie = `apx_lang=${e.target.value}; path=/; max-age=31536000; SameSite=Lax`;
+  location.reload();
+};
 
 /* ---------- Onglets ---------- */
 const TABS = $$(".tabs button");
@@ -1549,7 +1569,7 @@ function onLevel(d) {
     m.r.textContent = x ? x[1].toFixed(1) : "";
   }
   if (LV) {
-    $("#lvlInfo").textContent = `crête · RMS en dBFS · ${(LV.rate / 1000).toLocaleString("fr-FR")} kHz`;
+    $("#lvlInfo").textContent = `crête · RMS en dBFS · ${(LV.rate / 1000).toLocaleString(LOC)} kHz`;
     if (LV.rate !== FS) { FS = LV.rate; drawCurve(); if (EQ.flt_on) drawFlt(); }
     fxLive();
     dlyLive();
@@ -1588,7 +1608,9 @@ function bandsWanted() {
   return CON.classList.contains("on") && [["eqCard", "eq_on"], ["geqCard", "geq_on"]]
     .some(([id, k]) => (!eqKnown || EQ[k]) && !$("#" + id).classList.contains("folded"));
 }
+// Page cachée (autre onglet du navigateur, téléphone en veille) : flux fermé, 20 relevés par seconde pour rien sur le Pi.
 function connectLevel() {
+  if (document.hidden) { if (es) es.close(); es = null; return; }
   const b = bandsWanted();
   if (es && b === esBands) return;
   if (es) es.close();
@@ -1603,6 +1625,7 @@ function connectLevel() {
   };
 }
 window.lvTabHook = connectLevel;
+document.addEventListener("visibilitychange", connectLevel);
 function drawMeters(t) {
   const shown = CON.classList.contains("on");                           // autre onglet : crêtes suivies, rien de dessiné
   for (const k in MTR) {
@@ -1762,7 +1785,7 @@ function ticks(zeroAt) {
   return s;
 }
 const fmtDb = v => [(v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(1), "dB"];
-const fmtHz = v => v >= 1000 ? [(v / 1000).toLocaleString("fr-FR", {maximumFractionDigits: v >= 10000 ? 1 : 2}), "kHz"] : [String(Math.round(v)), "Hz"];
+const fmtHz = v => v >= 1000 ? [(v / 1000).toLocaleString(LOC, {maximumFractionDigits: v >= 10000 ? 1 : 2}), "kHz"] : [String(Math.round(v)), "Hz"];
 const snapHz = v => { const s = v < 100 ? 1 : v < 1000 ? 5 : v < 10000 ? 50 : 100; return Math.round(v / s) * s; };
 const snapQ = v => v < 1 ? Math.round(v * 100) / 100 : Math.round(v * 20) / 20;
 
@@ -1836,7 +1859,7 @@ const KN = {};
     mk(b.p + "gain", {label: "Gain", aria: `Gain bande ${b.i}`, min: -12, max: 12, step: 0.5, bip: true, fmt: fmtDb});
     mk(b.p + "freq", {label: "Fréquence", aria: `Fréquence bande ${b.i}`, min: b.fmin, max: b.fmax, log: true, snap: snapHz, small: true, fmt: fmtHz});
     mk(b.p + "q", {label: "Q", aria: `Largeur Q bande ${b.i}`, min: 0.3, max: 5, log: true, snap: snapQ, small: true,
-      fmt: v => [v.toLocaleString("fr-FR", {minimumFractionDigits: 2, maximumFractionDigits: 2}), ""]});
+      fmt: v => [v.toLocaleString(LOC, {minimumFractionDigits: 2, maximumFractionDigits: 2}), ""]});
   }
   KN.in_gain = Knob($('[data-k="in_gain"]'), {label: "Gain d'entrée", min: -24, max: 12, step: 0.5, bip: true, fmt: fmtDb,
     def: 0, small: true, change: v => eqChange({in_gain: v})});
@@ -1999,8 +2022,8 @@ function renderFlt() {
 }
 
 /* ---------- Écho et réverbération : réponse dans le temps (son direct, échos, enveloppe de la traîne) ---------- */
-const fmtMs = v => v >= 1000 ? [(v / 1000).toLocaleString("fr-FR", {maximumFractionDigits: 2}), "s"] : [String(Math.round(v)), "ms"];
-const fmtS = v => [v.toLocaleString("fr-FR", {minimumFractionDigits: v < 1 ? 2 : 1, maximumFractionDigits: v < 1 ? 2 : 1}), "s"];
+const fmtMs = v => v >= 1000 ? [(v / 1000).toLocaleString(LOC, {maximumFractionDigits: 2}), "s"] : [String(Math.round(v)), "ms"];
+const fmtS = v => [v.toLocaleString(LOC, {minimumFractionDigits: v < 1 ? 2 : 1, maximumFractionDigits: v < 1 ? 2 : 1}), "s"];
 const fmtPct = v => [String(Math.round(v)), "%"];
 let XW = 640, XH = 150;                                 // suivent la largeur affichée (texte à 11 px comme les égaliseurs)
 const XL = 34, XR = 10, XT = 10, XB = 20, XDB = -60;
@@ -2058,7 +2081,7 @@ function drawFx() {
     let g = "";
     const step = span <= 1 ? 0.1 : span <= 3 ? 0.5 : span <= 8 ? 1 : 2;
     for (let t = 0; t <= span + 1e-9; t += step) {
-      const x = tx(t).toFixed(1), lab = t.toLocaleString("fr-FR", {maximumFractionDigits: 1}) + (t ? "" : " s");
+      const x = tx(t).toFixed(1), lab = t.toLocaleString(LOC, {maximumFractionDigits: 1}) + (t ? "" : " s");
       g += `<line class="gl" x1="${x}" x2="${x}" y1="${XT}" y2="${XH - XB}"/><text x="${x}" y="${XH - 6}" text-anchor="${t ? t >= span - 1e-9 ? "end" : "middle" : "start"}">${lab}</text>`;
     }
     for (const d of [0, -20, -40, -60]) {
@@ -2207,7 +2230,7 @@ function drawDly() {
     let g = "";
     const step = span <= 1 ? 0.1 : span <= 3 ? 0.5 : span <= 8 ? 1 : 2;
     for (let t = 0; t <= span + 1e-9; t += step) {
-      const x = tx(t).toFixed(1), lab = t.toLocaleString("fr-FR", {maximumFractionDigits: 1}) + (t ? "" : " s");
+      const x = tx(t).toFixed(1), lab = t.toLocaleString(LOC, {maximumFractionDigits: 1}) + (t ? "" : " s");
       g += `<line class="gl" x1="${x}" x2="${x}" y1="${XT}" y2="${DH - XB}"/><text x="${x}" y="${DH - 6}" text-anchor="${t ? t >= span - 1e-9 ? "end" : "middle" : "start"}">${lab}</text>`;
     }
     for (const d of [0, -20, -40, -60]) {
@@ -2247,11 +2270,12 @@ function renderDly() {
 
 /* ---------- Sirène dub : pad à tenir (renouvelé chaque seconde : le Pi la relâche seul si la page disparaît),
  * maintien, réglages ---------- */
-const SIR = {held: false, latch: false, t: 0, lt: -1e9, busy: Promise.resolve()};   // lt : dernier geste ici
+const SIR = {held: false, latch: false, t: 0, lt: -1e9, n: 0, busy: Promise.resolve()};   // lt : dernier geste ici ; n : envois en attente
 const fmtSt = v => [(v > 0 ? "+" : v < 0 ? "−" : "") + nf(Math.abs(v), Math.abs(v) < 10 && v % 1 ? 1 : 0), "dt"];
 function sirSend(body) {                                 // dans l'ordre d'appui, jamais deux à la fois
+  SIR.n++;
   SIR.busy = SIR.busy.then(() => api("/api/siren", body)).then(r => { if (r) { SIR.latch = r.mode === "latch"; sirLive(); } },
-    e => toast("Sirène", e.message, "err"));
+    e => toast("Sirène", e.message, "err")).finally(() => SIR.n--);
   return SIR.busy;
 }
 function sirPress(on) {
@@ -2262,7 +2286,7 @@ function sirPress(on) {
   if (on) {
     SIR.latch = false;
     sirSend({gate: 1, mode: "hold"});
-    SIR.t = setInterval(() => SIR.held && sirSend({gate: 1, mode: "hold"}), 1000);
+    SIR.t = setInterval(() => SIR.held && !SIR.n && sirSend({gate: 1, mode: "hold"}), 1000);   // réseau lent : pas d'empilement
   } else sirSend({gate: 0});
   sirLive();
 }
@@ -2492,7 +2516,7 @@ function lsInfo() {
   if (!LS) return;
   const ago = performance.now() - LS.lastAudio;
   $("#lsInfo").textContent = !LS.rate || ago > 1500 ? "Écoute : en attente du flux (moteur audio arrêté ou sans signal I2S ?)"
-    : `Écoute : ${(LS.rate / 1000).toLocaleString("fr-FR")} kHz · ${LS.bits} bits · ${LS.ch === 1 ? "mono" : "stéréo"} · retard ≈ ${nf(Math.max(0, LS.next - LS.ctx.currentTime) + (LS.ctx.baseLatency || 0) + (LS.ctx.outputLatency || 0), 2)} s`
+    : `Écoute : ${(LS.rate / 1000).toLocaleString(LOC)} kHz · ${LS.bits} bits · ${LS.ch === 1 ? "mono" : "stéréo"} · retard ≈ ${nf(Math.max(0, LS.next - LS.ctx.currentTime) + (LS.ctx.baseLatency || 0) + (LS.ctx.outputLatency || 0), 2)} s`
       + (LS.under ? ` · ${LS.under} coupure(s)` : "") + (LS.drop ? ` · ${LS.drop} bloc(s) sauté(s)` : "");
 }
 
@@ -2652,7 +2676,7 @@ function render(s) {
   renderHealth(s);
   // format du flux commun (24 bits stéréo), celui que reçoivent tous les flux ; VBAN a le sien (tableau Système)
   const rate = em ? em.rate : +c.VBAN_RATE, bits = em && em.bus_bits ? em.bus_bits : 24, ch = em && em.bus_ch ? em.bus_ch : 2;
-  const fmtTxt = rate ? `${(rate / 1000).toLocaleString("fr-FR")} kHz · ${bits} bits · ${ch === 1 ? "mono" : "stéréo"}` : "—";
+  const fmtTxt = rate ? `${(rate / 1000).toLocaleString(LOC)} kHz · ${bits} bits · ${ch === 1 ? "mono" : "stéréo"}` : "—";
   $("#fSrc").textContent = em && em.stall ? "pas de signal I2S" : fmtTxt;
   $("#zSrcB").className = "b " + (em ? (em.stall ? "bwarn" : "bok") : "bbad");
   $("#zSrcB").textContent = em ? (em.stall ? "Pas de signal I2S" : `Capture ${esc(em.fmt)}`) : "Moteur audio arrêté";
@@ -2709,7 +2733,7 @@ function render(s) {
       : "alignée" + (em.lr_switches ? ` (corrigée ${em.lr_switches} fois depuis le démarrage)` : "")]]),
     ["Transmis en VBAN", (em.vban ? "" : "(arrêté) ") + `${em.bits} bits · ${em.ch === 1 ? "mono" : "stéréo"} · ${em.fpp} trames/paquet`],
     ["Tampon ALSA", `${em.buffer} trames · période ${em.period} (${nf(em.period / em.rate * 1000, 1)} ms)`],
-    ["Paquets envoyés", em.pk.toLocaleString("fr-FR")],
+    ["Paquets envoyés", em.pk.toLocaleString(LOC)],
     ["Réglage égaliseur", {live: "en cours", saved: "enregistré", default: "par défaut"}[em.eq_src] || esc(em.eq_src)],
     ["Erreurs UDP du système", esc(s.udp_sndbuf_errors ?? "—")],
   ]) : kv([["État", "moteur audio arrêté"]]);
@@ -2728,7 +2752,7 @@ function render(s) {
     : (th & 0x50000) ? '<span class="b bwarn">Sous-tension constatée depuis le démarrage</span>' : '<span class="b bok">Correcte</span>';
   $("#sHost").innerHTML = kv([
     ["Modèle", esc(h.model)], ["Système", esc(h.os)], ["Noyau", esc(h.kernel)],
-    ["Nom · adresse", `${esc(h.hostname)} · ${esc(h.ip)}`],
+    ["Nom · adresse", `<span translate="no">${esc(h.hostname)}</span> · ${esc(h.ip)}`],
     ["Allumé depuis", dur(h.uptime_s)],
     ["Mémoire disponible", `${h.mem_avail_mb} / ${h.mem_total_mb} Mo`],
     ["Carte SD libre", `${nf(h.disk_free_gb, 1)} / ${nf(h.disk_total_gb, 1)} Go`],
@@ -2777,7 +2801,7 @@ function renderSs(ss) {
     cps = (chunks - ssPrev.chunks) * 1000 / (now - ssPrev.t);
   ssPrev = {t: now, chunks};
   const f = st && st.format;
-  const fmt = f ? `PCM ${(f[0] / 1000).toLocaleString("fr-FR")} kHz · ${f[1]} bits · ${f[2] === 1 ? "mono" : "stéréo"}` : "";
+  const fmt = f ? `PCM ${(f[0] / 1000).toLocaleString(LOC)} kHz · ${f[1]} bits · ${f[2] === 1 ? "mono" : "stéréo"}` : "";
 
   $("#ssKv").innerHTML = kv([
     ["État", badge(state[0] === "ok" || state[0] === "acc" ? "bok" : state[0] === "bad" ? "bbad" : "bwarn", state[1])],
@@ -2806,7 +2830,7 @@ function renderSs(ss) {
   $("#mSsConD").textContent = !on ? "flux Sendspin désactivé (Flux & réglages)" : live && st.connected
     ? `${st.server || "Music Assistant"}${st.synced ? " · horloge synchronisée" : " · synchronisation…"}` : live ? `en attente sur le port ${st.port}` : "—";
   $("#mSsRate").innerHTML = (live && st.streaming && cps !== null ? nf(cps, 1) : "—") + "<small>/ s</small>";
-  $("#mSsRateD").textContent = !on ? "—" : live && st.streaming ? `${fmt} · ${st.chunks.toLocaleString("fr-FR")} blocs depuis l'ouverture` : "au repos : aucun lecteur n'écoute l'entrée";
+  $("#mSsRateD").textContent = !on ? "—" : live && st.streaming ? `${fmt} · ${st.chunks.toLocaleString(LOC)} blocs depuis l'ouverture` : "au repos : aucun lecteur n'écoute l'entrée";
   $("#mSsSig").textContent = live ? (st.signal === "present" ? "Présent" : "Absent") : "—";
   $("#mSsSigD").textContent = live ? `seuil ${st.signal_db} dBFS (démarrage automatique dans Music Assistant)` : "—";
 }
@@ -2855,7 +2879,7 @@ const DL_PROF = {wav: "WAV natif", wav16: "WAV 16 bits", lpcm: "LPCM natif", l16
 const DL_LEN = {none: "sans taille (radio)", chunked: "par morceaux", u32: "4 Go (WAV classique)", huge: "très grande"};
 const DL_STATE = {PLAYING: "En lecture", TRANSITIONING: "Démarrage…", PAUSED_PLAYBACK: "En pause", STOPPED: "Arrêté", NO_MEDIA_PRESENT: "Disponible"};
 const RND_HTML = `<div class="rhead"><span class="zi">${$("#zDl .zi").innerHTML}</span>
-  <div class="rinfo"><b class="rname"></b><small class="rsub"></small><small class="rmsg"></small></div>
+  <div class="rinfo"><b class="rname" translate="no"></b><small class="rsub"></small><small class="rmsg"></small></div>
   <span class="b rstate"></span>
   <button class="btn sm rplay" type="button">Lire</button></div>
   <div class="rctl">
@@ -2881,7 +2905,7 @@ function rndBadge(r) {
   if (r.state === "PLAYING") return ["bwarn", "Autre source"];
   return ["bmut", DL_STATE[r.state] || r.state];
 }
-function dlFmt(n) { return n ? `${(n[0] / 1000).toLocaleString("fr-FR")} kHz · ${n[1]} bits · ${n[2] === 1 ? "mono" : "stéréo"}` : "—"; }
+function dlFmt(n) { return n ? `${(n[0] / 1000).toLocaleString(LOC)} kHz · ${n[1]} bits · ${n[2] === 1 ? "mono" : "stéréo"}` : "—"; }
 
 function renderDl(dl) {
   if (!dl) return;
@@ -2916,7 +2940,7 @@ function renderDl(dl) {
   const rows = [["État", badge(state[0] === "ok" || state[0] === "acc" ? "bok" : state[0] === "bad" ? "bbad" : state[0] ? "bwarn" : "bmut", state[1])]];
   if (live) {
     rows.push(["Serveur de médias", !st.server ? "masqué (envoi depuis cette page seulement)"
-      : st.ssdp ? `visible : « ${esc(st.name)} » <small>(${esc(st.ip)}:${st.port})</small>` : badge("bbad", "annonces impossibles (port 1900 occupé ?)")]);
+      : st.ssdp ? `visible : « ${esc(st.name)} » <small>(${esc(st.ip)}:${st.port})</small>` : badge("bbad", "annonces impossibles (pas de réseau, ou port 1900 occupé)")]);
     rows.push(["Source", dlFmt(st.native) + (clients.length && !st.live ? " · " + badge("bwarn", "moteur audio muet : silence envoyé") : "")]);
     rows.push(["ffmpeg", st.ffmpeg ? "présent : FLAC, MP3, 16 bits jusqu'à 48 kHz" + (st.soxr ? " · rééchantillonnage soxr" : "") + " · dither TPDF en 16 bits"
       : badge("bwarn", "absent") + " WAV et LPCM au format de la source seulement"]);
@@ -3075,7 +3099,7 @@ $("#dlForm").addEventListener("reset", e => { e.preventDefault(); markClean(e.ta
 /* ---------- Snapcast ---------- */
 const SC_CODEC = {flac: "FLAC", pcm: "PCM", opus: "Opus"};
 const SCC_HTML = `<div class="rhead"><span class="zi">${$("#zSc .zi").innerHTML}</span>
-  <div class="rinfo"><b class="rname"></b><small class="rsub"></small></div>
+  <div class="rinfo"><b class="rname" translate="no"></b><small class="rsub"></small></div>
   <span class="b rstate"></span>
   <button class="btn sm rmute" type="button">Couper</button></div>
   <div class="rctl"><input type="range" class="rvol" min="0" max="100" step="1" aria-label="Volume du lecteur"><span class="rvolv"></span>
@@ -3083,7 +3107,7 @@ const SCC_HTML = `<div class="rhead"><span class="zi">${$("#zSc .zi").innerHTML}
   <input type="number" class="rlatv" min="0" max="1000" step="5" aria-label="Retard propre du lecteur (ms)"> ms</label></div>`;
 let SC = null, SCEM = null, scBusy = false;
 const scTouch = {}, scTouched = id => Date.now() - (scTouch[id] || 0) < 4000;
-const scFmt = f => f ? `${(f[0] / 1000).toLocaleString("fr-FR")} kHz · ${f[1]} bits · ${f[2] === 1 ? "mono" : "stéréo"}` : "—";
+const scFmt = f => f ? `${(f[0] / 1000).toLocaleString(LOC)} kHz · ${f[1]} bits · ${f[2] === 1 ? "mono" : "stéréo"}` : "—";
 
 function scState(sc) {
   const c = sc.conf || {}, st = sc.status, live = sc.service === "active" && st;
@@ -3160,7 +3184,7 @@ function renderSc(sc, em) {
         : st.feeding ? badge("bok", "envoi en cours") : "en attente du serveur")]);
     }
     if (ses) rows.push(["Horloge de la carte", ses.drift_ppm == null ? "mesure… (1 min)"
-      : `${ses.drift_ppm > 0 ? "+" : ""}${nf(ses.drift_ppm, 1)} ppm · ${(st.dropped_frames + st.inserted_frames).toLocaleString("fr-FR")} trame(s) corrigée(s)`]);
+      : `${ses.drift_ppm > 0 ? "+" : ""}${nf(ses.drift_ppm, 1)} ppm · ${(st.dropped_frames + st.inserted_frames).toLocaleString(LOC)} trame(s) corrigée(s)`]);
     if (st.lost || st.overflows || st.jumps)
       rows.push(["Incidents", badge("bwarn", `${st.lost} paquet(s) perdu(s) · ${st.overflows} bloc(s) abandonné(s) · ${st.jumps} saut(s)`)]);
     if (sc.debian_server && st.mode !== "remote") rows.push(["Attention", badge("bwarn", "le service snapserver du paquet Debian tourne aussi (mêmes ports)")]);
@@ -3177,7 +3201,7 @@ function renderSc(sc, em) {
     : conn.length ? conn.map(k => k.name).join(" · ") : remote && !st.control.ok ? "inconnus (API du serveur injoignable)" : "aucun";
   $("#mScPpm").innerHTML = (ses && ses.drift_ppm != null ? (ses.drift_ppm > 0 ? "+" : "") + nf(ses.drift_ppm, 1) : "—") + "<small>ppm</small>";
   $("#mScPpmD").textContent = !live ? "—" : !ses ? "au repos : aucun son demandé" : ses.drift_ppm == null ? "mesure en cours (1 min)"
-    : `${(st.dropped_frames + st.inserted_frames).toLocaleString("fr-FR")} trame(s) retirée(s) ou doublée(s)`;
+    : `${(st.dropped_frames + st.inserted_frames).toLocaleString(LOC)} trame(s) retirée(s) ou doublée(s)`;
   $("#mScErr").textContent = live ? String(st.lost + st.overflows + st.jumps) : "—";
   $("#mScErrD").textContent = live ? `${st.lost} paquet(s) perdu(s) · ${st.overflows} bloc(s) abandonné(s) · ${st.jumps} saut(s)` : "—";
 }
@@ -3802,7 +3826,7 @@ function wfRender(w) {
   const st = (w.state || "").split(" ")[0];
   $("#wfKv").innerHTML = kv([
     ["Interface", `${esc(w.device)} · ${esc(STATE_TXT[st] || w.state)}`],
-    ["Réseau", w.ap_active ? `point d'accès « ${esc(ap.ssid)} »` : w.ssid ? `${esc(w.ssid)} <span class="sig">${sigTxt(w.signal)}${w.channel ? " · canal " + esc(w.channel) : ""}</span>` : "—"],
+    ["Réseau", w.ap_active ? `point d'accès « ${esc(ap.ssid)} »` : w.ssid ? `<span translate="no">${esc(w.ssid)}</span> <span class="sig">${sigTxt(w.signal)}${w.channel ? " · canal " + esc(w.channel) : ""}</span>` : "—"],
     ["Adresse", esc(w.ip || "—")],
     ["Ethernet", w.ethernet ? '<span class="b bok">branché</span>' : '<span class="b bmut">non branché</span>'],
     ["Pays", esc(w.country ? (w.countries[w.country] || w.country) + " (" + w.country + ")" : "non réglé")],
@@ -3813,7 +3837,7 @@ function wfRender(w) {
   $("#wfCount").textContent = w.known.length > 1 ? `(${w.known.length})` : "";
   $("#wfKnown").innerHTML = w.known.length ? w.known.map(n => `<div class="wnet${n.active ? " on" : ""}">
       <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 12.6a10 10 0 0 1 14 0"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><circle cx="12" cy="20" r=".9" fill="currentColor"/></svg></span>
-      <div class="rinfo"><b>${esc(n.ssid)}</b><small>${n.active ? "connecté" : n.autoconnect ? "connexion automatique" : "manuel"}${n.hidden ? " · masqué" : ""}</small></div>
+      <div class="rinfo"><b translate="no">${esc(n.ssid)}</b><small>${n.active ? "connecté" : n.autoconnect ? "connexion automatique" : "manuel"}${n.hidden ? " · masqué" : ""}</small></div>
       <div class="acts">${n.active ? '<span class="b bok">Connecté</span>' : `<button class="btn sm" type="button" data-wfgo="${esc(n.uuid)}">Se connecter</button>`}
       <button class="btn sm danger" type="button" data-wfdel="${esc(n.uuid)}" data-ssid="${esc(n.ssid)}">Oublier</button></div></div>`).join("")
     : '<p class="hint" style="margin-top:8px">Aucun réseau Wi-Fi enregistré.</p>';
@@ -3826,12 +3850,12 @@ function wfRender(w) {
   const box = $("#wfApBox");
   if (w.ap_active) {
     box.className = "wbox ok";
-    box.innerHTML = `Point d'accès <b>${esc(ap.ssid)}</b> ouvert${wd.ap_reason === "secours" ? " (secours : aucun réseau)" : ""} · ${wd.ap_clients ?? 0} appareil(s) connecté(s) · page : <code>http://${esc(ap.address)}</code>`
+    box.innerHTML = `Point d'accès <b translate="no">${esc(ap.ssid)}</b> ouvert${wd.ap_reason === "secours" ? " (secours : aucun réseau)" : ""} · ${wd.ap_clients ?? 0} appareil(s) connecté(s) · page : <code>http://${esc(ap.address)}</code>`
       + (wd.next_retry_s != null && !wd.ap_clients ? ` · réseaux connus retentés dans ${dur(wd.next_retry_s)}` : "");
   } else {
     box.className = "wbox";
     box.innerHTML = !ap.enabled ? "Secours désactivé : sans réseau, le Pi reste injoignable jusqu'au retour d'un réseau connu."
-      : w.online ? `Réseau présent : le point d'accès <b>${esc(ap.ssid)}</b> s'ouvrira après ${dur(ap.delay)} sans réseau.`
+      : w.online ? `Réseau présent : le point d'accès <b translate="no">${esc(ap.ssid)}</b> s'ouvrira après ${dur(ap.delay)} sans réseau.`
       : `Aucun réseau depuis ${dur(wd.offline_s)} : ouverture du point d'accès après ${dur(ap.delay)}.`;
     if (wd.msg) box.innerHTML += `<br><span style="color:#fca5a5">${esc(wd.msg)}</span>`;
   }
@@ -3882,7 +3906,7 @@ $("#wfScanBtn").onclick = async () => {
     wfScanList = (await api("/api/wifi/scan")).networks;
     const known = new Set((WF?.known || []).map(n => n.ssid));
     $("#wfScan").innerHTML = wfScanList.length ? '<div class="zsec">Réseaux à portée</div>' + wfScanList.map(n => `<button class="wnet" type="button" data-wfpick="${esc(n.ssid)}">
-        <div class="rinfo"><b>${esc(n.ssid)}</b><small>${esc(n.security || "ouvert")} · canal ${esc(n.channel)}${known.has(n.ssid) ? " · déjà enregistré" : ""}</small></div>
+        <div class="rinfo"><b translate="no">${esc(n.ssid)}</b><small>${esc(n.security || "ouvert")} · canal ${esc(n.channel)}${known.has(n.ssid) ? " · déjà enregistré" : ""}</small></div>
         <span class="sig">${sigTxt(n.signal)}</span></button>`).join("") : '<p class="hint">Aucun réseau trouvé.</p>';
   } catch (e) { toast("Recherche impossible", e.message, "err"); }
   b.textContent = "Rechercher les réseaux"; b.disabled = false;
@@ -3983,7 +4007,7 @@ $("#pwRemove").onclick = async () => {
 
 /* ---------- Mises à jour ---------- */
 let UPD = null, upT = 0, upWas = null;
-const upDate = t => t ? new Date(typeof t === "number" ? t * 1000 : t).toLocaleString("fr-FR", {dateStyle: "medium", timeStyle: "short"}) : "—";
+const upDate = t => t ? new Date(typeof t === "number" ? t * 1000 : t).toLocaleString(LOC, {dateStyle: "medium", timeStyle: "short"}) : "—";
 const upComp = m => m ? Object.entries(m.components || {}).filter(([k]) => ["page", "engine"].includes(k)).map(([k, v]) => `${m.names?.[k] || k} ${v}`).join(" · ") : "";
 function upRender() {
   const u = UPD; if (!u) return;
@@ -4010,7 +4034,7 @@ function upRender() {
   if (j) {
     const what = j.action === "rollback" ? "Réinstallation de la version précédente" : "Installation de la mise à jour";
     jb.className = "wbox" + (j.state === "error" ? " err" : "");
-    jb.innerHTML = (run ? `${what} : ${esc(j.step || "…")}` : j.state === "ok" ? `${what} : terminé${j.finished ? " (" + esc(upDate(j.finished)) + ")" : ""}.`
+    jb.innerHTML = (run ? `${what} : ${esc(j.step || "…")}` : j.state === "ok" ? `${what} : terminé${j.finished ? " (" + esc(upDate(j.finished)) + ")" : ""}.${j.reboot ? " <b>Redémarrez le Pi pour finir</b> (configuration de démarrage modifiée)." : ""}`
         : `${what} : <b>échec</b> — ${esc(j.error || "")}`)
       + (j.log ? `<details${j.state === "error" ? " open" : ""}><summary>Journal</summary><pre class="upnotes">${esc(j.log)}</pre></details>` : "");
   }

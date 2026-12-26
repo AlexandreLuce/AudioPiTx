@@ -15,9 +15,10 @@
 # fuzz    : données abîmées envoyées au hasard à toutes les routes de la page (tools/test_fuzz.py, 20 s).
 # services : chaque plugin et chaque flux (DLNA, Snapcast, Sendspin) lancé avec un faux moteur audio : actions, pannes du
 #           moteur, son comparé au bit près (tools/test_services.py, 45 s).
-# html    : balises, identifiants, étiquettes et variables CSS des pages (tools/test_html.py).
+# html    : balises, identifiants, étiquettes et variables CSS des pages (tools/test_html.py) ; chaque texte de la page
+#           traduit en anglais et en allemand (tools/langues.py).
 # page    : la même page dans un navigateur sans écran (Chromium, Chrome ou Edge) : chaque onglet, chaque carte, aucune
-#           erreur JavaScript (tools/test_page.py ; CAPTURES=dossier : une image par onglet). Sauté sans navigateur.
+#           erreur JavaScript, aucun texte français en anglais ni en allemand (tools/test_page.py ; CAPTURES=dossier : une image par onglet). Sauté sans navigateur.
 # liens   : liens du wiki, de la page et des fichiers du dépôt : pages, ancres, fichiers (tools/test_liens.py ;
 #           AUDIOPITX_WIKI=dossier du wiki, sinon AudioPiTx.wiki à côté du dépôt).
 # contrat : chaque champ lu par l'appli Companion existe dans les réponses de la page (tools/test_contrat.py ;
@@ -146,6 +147,7 @@ sys.exit(bad)' || bad "fichier Python invalide"
   html)
     step "Pages HTML"
     python3 tools/test_html.py || bad "pages HTML"
+    python3 tools/langues.py || bad "langues de la page"
     ;;
   page)
     step "Page web dans un navigateur"

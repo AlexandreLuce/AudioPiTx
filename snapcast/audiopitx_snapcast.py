@@ -41,7 +41,9 @@ import termios
 import threading
 import time
 
-VERSION = "1.1.2"
+import audiopitx_watchdog as watchdog
+
+VERSION = "1.1.3"
 CONF = os.environ.get("AUDIOPITX_SNAPCAST_CONF", "/etc/default/audiopitx-snapcast")
 EMITTER_CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 RUN_DIR = os.environ.get("RUNTIME_DIRECTORY", "/run/audiopitx-snapcast").split(":")[0]
@@ -848,6 +850,7 @@ class Gateway:
                 log.exception("Erreur de supervision")
             if now - last_status >= 1.0:
                 self.write_status()
+                watchdog.ping()
                 last_status = now
             STOP.wait(0.25)
         self.set_feeding(False)

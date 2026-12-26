@@ -7,7 +7,9 @@ Tourne dans la page web (root), sans paquet supplémentaire (mount, umount, blki
 - FAT32 et exFAT : fichiers donnés au groupe par les options de montage ; ext4 : dossier AudioPiTx du support
   au groupe, avec le bit setgid (ce qui y est créé garde le groupe) ;
 - jamais exécutable (noexec, nosuid, nodev), sans date de lecture (noatime) ;
-- un disque dont une partition est montée ailleurs (Pi démarré sur USB, montage à la main) n'est pas touché.
+- un disque dont une partition est montée ailleurs (Pi démarré sur USB, montage à la main) n'est pas touché ;
+- mount et umount lancés par systemd (systemd-run), pas par la page : les protections de son service (ProtectHome…)
+  lui donnent sa propre vue des montages, d'où rien ne ressort. Montée par elle, la clé serait invisible des plugins.
 
 État publié dans /run/audiopitx/usb.json (mémoire vive), relu par les plugins. Éjection : état « ejecting »
 publié, les plugins ferment leurs fichiers, démontage retenté pendant 15 s ; le support reste ensuite à l'écart
@@ -26,6 +28,7 @@ FS_NAMES = {"ntfs": "NTFS", "ntfs3": "NTFS", "hfsplus": "HFS+", "apfs": "APFS", 
 EJECT_WAIT = 15                             # s : temps laissé aux plugins pour fermer leurs fichiers
 
 LOCK = threading.Lock()
+SCANNING = threading.RLock()                # un seul passage à la fois : surveillance, « Monter de nouveau »
 ST = {"state": "none"}                      # état publié (voir info())
 _SEEN = {}                                  # clé du support (nom, taille, n° de série) -> instant où il est apparu
 _SET_ASIDE = set()                          # clés éjectées ou en échec : pas de nouvel essai tant qu'elles restent
@@ -37,6 +40,12 @@ def run(*cmd, timeout=30):
         return r.returncode, (r.stdout + r.stderr).strip()
     except (OSError, subprocess.TimeoutExpired) as e:
         return -1, str(e)
+
+
+def host(*cmd, timeout=30):
+    """Commande lancée par systemd dans l'espace de montage du système (voir en tête) : même résultat que run()."""
+    return run("systemd-run", "--wait", "--pipe", "--collect", "--quiet", "-p", f"RuntimeMaxSec={timeout}", "--", *cmd,
+               timeout=timeout + 15)
 
 
 def read(path, default=""):
@@ -188,11 +197,11 @@ def do_mount(c, g):
         opts += f",uid=0,gid={g},fmask=0117,dmask=0007"
         if c["fs"] == "vfat":
             opts += ",utf8,shortname=mixed,flush"      # flush : données écrites sur la clé sans tarder
-    code, out = run("mount", "-t", c["fs"], "-o", opts, dev, MOUNT, timeout=60)
+    code, out = host("mount", "-t", c["fs"], "-o", opts, dev, MOUNT, timeout=60)
     if code:
         if c["fs"] in ("ext4", "ext3", "ext2") and re.search(r"wrong fs type|bad superblock|needs journal", out):
             run("e2fsck", "-p", dev, timeout=600)       # journal à rejouer, ou retirée sans éjecter : réparation
-            code, out = run("mount", "-t", c["fs"], "-o", opts, dev, MOUNT, timeout=60)
+            code, out = host("mount", "-t", c["fs"], "-o", opts, dev, MOUNT, timeout=60)
         if code:
             return out.splitlines()[-1] if out else f"erreur {code}"
     d = os.path.join(MOUNT, FOLDER)
@@ -211,13 +220,18 @@ def do_mount(c, g):
         finally:
             os.close(fd)
     except OSError as e:
-        run("umount", MOUNT)
+        host("umount", MOUNT)
         return f"dossier {FOLDER} impossible à créer ({e.strerror}) : support en lecture seule ?"
     return None
 
 
 def scan(g):
     """Un passage de la surveillance (chaque seconde)."""
+    with SCANNING:
+        _scan(g)
+
+
+def _scan(g):
     with LOCK:
         cur = dict(ST)
     if cur.get("state") == "ejecting":
@@ -234,7 +248,7 @@ def scan(g):
             return
         if info().get("state") != "mounted":          # éjection demandée entre-temps : c'est elle qui démonte
             return
-        run("umount", "-l", MOUNT)                    # retirée sans éjecter : montage abandonné
+        host("umount", "-l", MOUNT)                   # retirée sans éjecter : montage abandonné
         print(f"Clé USB {cur.get('label') or cur.get('device')} retirée sans être éjectée", flush=True)
         publish(state="removed", label=cur.get("label"), fs=cur.get("fs"), model=cur.get("model"),
                 msg="retirée sans être éjectée : le dernier fichier écrit peut être incomplet")
@@ -253,7 +267,7 @@ def scan(g):
             continue
         mine = mounted_dev()
         if mine:                                      # montage resté d'une page web précédente
-            run("umount", "-l", MOUNT)
+            host("umount", "-l", MOUNT)
         busy = [mp for dv, mp, _ in mounts() if re.match(rf"^/dev/{disk}\d*$", dv)]
         if busy:
             _SET_ASIDE.add(k)
@@ -290,7 +304,7 @@ def adopt(g):
     part = os.path.basename(os.path.realpath(dev))
     disk = re.sub(r"\d+$", "", part)
     if disk not in usb_disks():
-        run("umount", "-l", MOUNT)
+        host("umount", "-l", MOUNT)
         publish(state="none")
         return
     kv = probe(part)
@@ -309,7 +323,7 @@ def eject():
     end, out = time.monotonic() + EJECT_WAIT, ""
     time.sleep(0.6)                                   # les plugins relisent l'état 4 fois par seconde
     while True:
-        code, out = run("umount", MOUNT, timeout=60)  # écrit ce qui reste en mémoire, puis démonte
+        code, out = host("umount", MOUNT, timeout=60)  # écrit ce qui reste en mémoire, puis démonte
         if code == 0 or not mounted_dev():
             break
         if time.monotonic() > end:
@@ -330,11 +344,13 @@ def remount():
     if cur.get("state") not in ("ejected", "error"):
         raise ValueError("rien à monter")
     g = gid()                               # avant de changer l'état : un échec le laisse tel quel
-    _SET_ASIDE.discard(cur.get("key"))
-    publish(state="none")
-    scan(g)
-    if info().get("state") != "mounted":
-        raise ValueError(info().get("msg") or "montage impossible")
+    with SCANNING:                          # la surveillance (chaque seconde) monterait la clé en même temps
+        _SET_ASIDE.discard(cur.get("key"))
+        publish(state="none")
+        _scan(g)
+        st = info()
+    if st.get("state") != "mounted":
+        raise ValueError(st.get("msg") or "montage impossible")
 
 
 def watch():

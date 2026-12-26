@@ -333,7 +333,7 @@ function tiles(d) {
   if (dc) {
     const al = dc.alert[0] || dc.alert[1];
     tile("tDc", al ? "warn" : "ok", al ? "décalage" : "normal", vLR(dc.db, "dBFS"),
-      `G ${pc(dc.v[0])} · D ${pc(dc.v[1])} de la pleine échelle (moyenne sur 1 s ; alerte à ${NF(d.settings.dc_alert, 0)} dBFS)`);
+      `G ${pc(dc.v[0])} · D ${pc(dc.v[1])} de la pleine échelle (moyenne sur 10 s ; alerte à ${NF(d.settings.dc_alert, 0)} dBFS)`);
   }
   // ronflement
   const h = d.hum;

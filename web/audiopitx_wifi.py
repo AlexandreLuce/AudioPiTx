@@ -41,7 +41,11 @@ JOB = {}                                         # dernière connexion demandée
 
 # ---------------------------------------------------------------- outils
 
+BEAT = [lambda: None]                            # signe de vie au chien de garde de systemd (service de surveillance seul)
+
+
 def run(*cmd, timeout=20):
+    BEAT[0]()                                    # essai de plusieurs réseaux : des minutes, mais chaque commande a un délai
     try:
         p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
         return p.returncode, p.stdout, p.stderr.strip()
@@ -180,7 +184,7 @@ def clean_ap(body, cur):
             errors.append("nom du point d'accès : 1 à 32 caractères")
     if body.get("password"):
         v = str(body["password"])
-        if re.match(r"^[\x20-\x7e]{8,63}$", v):
+        if re.fullmatch(r"[\x20-\x7e]{8,63}", v):
             c["WIFI_AP_PASSWORD"] = v
         else:
             errors.append("mot de passe du point d'accès : 8 à 63 caractères (sans accents)")
@@ -762,6 +766,8 @@ def log(msg):
 
 
 def watchdog():
+    import audiopitx_watchdog
+    BEAT[0] = audiopitx_watchdog.ping
     ensure_conf()
     changed = powersave_off()
     if changed:
@@ -769,6 +775,7 @@ def watchdog():
     w = Watchdog()
     log("Surveillance du réseau : point d'accès de secours")
     while True:
+        BEAT[0]()
         dev = wifi_device()
         if not dev:
             write_atomic(STATE, json.dumps({"t": time.time(), "device": None, "mode": "none"}))

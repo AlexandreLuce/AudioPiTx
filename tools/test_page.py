@@ -9,7 +9,8 @@ carte, puis le test vérifie :
 - chaque onglet affiché et rempli, sans « undefined », « NaN » ni « [object Object] » dans le texte ;
 - dans la console, chaque carte de traitement affichée, repliable et dépliable ;
 - dans l'onglet Plugins, une carte par plugin installé, et le catalogue des plugins fournis ;
-- la même chose sur un écran de téléphone (390 × 844).
+- la même chose sur un écran de téléphone (390 × 844) ;
+- la page en anglais (ordinateur) puis en allemand (téléphone) : plus aucun texte français à l'écran, rien qui déborde.
 Le navigateur est piloté par le protocole DevTools (WebSocket, sans module à installer).
 
 Usage : python3 tools/test_page.py [-v] [--captures DOSSIER] [--navigateur CHEMIN]
@@ -28,6 +29,7 @@ ARGS = sys.argv[1:]
 VERBOSE = "-v" in ARGS
 FAILS = 0
 SCREENS = [("ordinateur", 1280, 900, False), ("téléphone", 390, 844, True)]
+LANG_RUNS = [("en", SCREENS[0]), ("de", SCREENS[1])]
 BAD_TEXT = re.compile(r"\bundefined\b|\bNaN\b|\[object Object\]")
 MOJIBAKE = re.compile("Ã[\x80-\xbf]|Â[\x80-\xbf]|â€")      # UTF-8 lu comme du Latin-1 : « ProtÃ©ger »
 
@@ -347,6 +349,81 @@ def bad_words(text):
     return out
 
 
+# Textes encore en français, à l'écran ou dans les bulles d'aide, une autre langue choisie : lettres du français seul, ou mots
+# courants (absents de l'anglais et de l'allemand). Hors journaux et noms (translate="no").
+FRENCH_JS = r"""(s => /[éèêëàâçùûîïôœ«»]|(?:^|[^\p{L}])(?:le|la|les|du|un|une|est|sont|et|ou|sur|dans|avec|sans|pour|par|pas|aucun|aucune|qui|que|ce|cette|au|aux|depuis|arr[êe]ter|flux|lecteurs?|page web|canaux|envoi|son|seuil|voie|trames?|blocs?|niveau|bande|cours|Marche|Lire|libres?|vu|retard|erreur|réglages?|caractères|puis|mais|comme|avant|voir|depuis|capture en|journal ci|absente?|échec|Place|droite|gauche|dernière|suspendu)(?![\p{L}])/u.test(s.replace(/Réunion|Côte d'Ivoire|“Retour d'essai”|„Retour d'essai“|Installation et mise à jour|Enceinte du salon|Téléviseur du salon|Lecteur de la cuisine/g, "")))"""
+LEFT_JS = r"""(() => {
+  const out = new Set(), french = FRENCH, SKIP = "script,style,textarea,[translate=no]";
+  const put = s => { if (french(s)) out.add(s.replace(/\s+/g, " ").trim().slice(0, 160)); };
+  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (w.nextNode()) if (!w.currentNode.parentElement.closest(SKIP + ",details pre,#log")) put(w.currentNode.data);
+  for (const a of ["title", "aria-label", "placeholder"]) for (const e of document.querySelectorAll(`[${a}]`)) if (!e.closest(SKIP)) put(e.getAttribute(a));
+  return [...out];
+})()""".replace("FRENCH", FRENCH_JS)
+
+
+# Phrases composées par le serveur ou les plugins, jamais montrées par l'essai : LANG.T doit les traduire en entier
+COMPOSED = [
+    "BitPerfect éteint : le son est recalculé (puis arrondi à 24 bits). Pour l'allumer : gain d'entrée à 0 dB, égaliseurs, filtre et effets en bypass.",
+    "BitPerfect éteint : le son est recalculé (puis arrondi à 24 bits) (transition en cours). Pour l'allumer : gain d'entrée à 0 dB, égaliseurs, filtre et effets en bypass.",
+    "téléchargement impossible : <urlopen error [Errno -2] Name or service not known>",
+    "Connexion à « Freebox » impossible : mot de passe refusé",
+    "Point d'accès de secours : nom du point d'accès : 1 à 32 caractères",
+    "la version installée ne marche pas sur ce Pi : le moteur audio ne livre plus de son. Version d'avant remise en place et vérifiée : le Pi marche comme avant. Voir le journal",
+    "la version installée ne marche pas sur ce Pi : la page web ne répond pas ; un service redémarre sans cesse. Version d'avant remise en place, mais le Pi ne marche toujours pas comme avant : service audiopitx-vban arrêté",
+    "install.sh a échoué (code 1)", "Source audio et flux VBAN : 7 réglage(s) appliqué(s), moteur audio redémarré, flux VBAN en marche",
+    "Source audio et flux VBAN : valeurs refusées, ignorées : port", "Plugins : discord, midi en cours de restauration (installation éventuelle depuis le catalogue, réglages, marche / arrêt), voir l'onglet Plugins",
+    "Réseau « Freebox » : mot de passe Wi-Fi : 8 à 63 caractères (sans accents)", "débit 12,5 paquets/s au lieu de 401,7",
+    "Seuil : entre -90 et 0", "RMS : G −60,2 · D −61,0 dBFS",
+    "détecté : G −60,2 · D −61,0 dBFS (50,01 Hz)", "Déséquilibre : voie gauche plus forte de 3,2 dB (+2 alertes)",
+    "12 (dernière il y a 5 min)", "enregistre · automatique suspendu", "Akai MPK mini mk2 prêt : apprentissage en cours",
+    "« Enceinte » introuvable : appareil allumé, en mode appairage, et à portée ?", "3,2 Go libres sur 29,1 Go · retirée sans être éjectée",
+    "Adaptateur éteint : radio Bluetooth bloquée (rfkill) : désactiver puis réactiver le plugin", "Délai bande 350 ms",
+    "Désinstaller Discord ? Ses réglages et ses données (enregistrements…) seront effacés.",
+    "Le Wi-Fi est la seule connexion du Pi : cette page sera injoignable pendant la coupure.\nCouper le Wi-Fi pendant combien de minutes (1 à 60) ? Il revient seul ensuite.",
+]
+
+
+def run_lang(dt, url, code, shots, screen=SCREENS[0]):
+    """La page dans une autre langue (cookie apx_lang) : chargée sans erreur, plus aucun texte français dans les onglets."""
+    label, w, h, mobile = f"langue {code}, {screen[0]}", *screen[1:]
+    dt.call("Emulation.setDeviceMetricsOverride", width=w, height=h, deviceScaleFactor=1, mobile=mobile)
+    dt.call("Network.setCookie", name="apx_lang", value=code, url=url)
+    dt.call("Page.navigate", url="about:blank")
+    dt.call("Page.navigate", url=url)
+    for _ in range(100):
+        dt.pump(0.1)
+        if dt.js("document.readyState === 'complete' && typeof showTab === 'function'"):
+            break
+    dt.pump(2.5)
+    check(f"{label} : page dans cette langue", dt.js("[document.documentElement.lang, LANG.lang, document.getElementById('langSel').value].join()")
+          == ",".join([code] * 3))
+    dt.js("document.getElementById('pwDlg').close()")
+    left = set(dt.js(LEFT_JS))
+    for t in dt.js("[...document.querySelectorAll('.tabs button')].map(b => b.dataset.t)"):
+        dt.js(f"document.querySelector('.tabs button[data-t=\"{t}\"]').click()")
+        dt.pump(1.2)
+        dt.js(f"document.querySelectorAll('#t-{t} .zone.folded > .zhead').forEach(h => h.click())")
+        dt.pump(1.5)
+        left |= set(dt.js(LEFT_JS))
+        wide = dt.js("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+        check(f"{label} : onglet {t} : la page ne déborde pas en largeur", wide <= 0, f"{wide} px")
+        if shots:
+            dt.call("Emulation.setDeviceMetricsOverride", width=w, deviceScaleFactor=1, mobile=mobile,
+                    height=min(int(dt.js("document.documentElement.scrollHeight")), 12000))
+            with open(os.path.join(shots, f"{code}-{screen[0]}-{t}.png"), "wb") as f:
+                f.write(base64.b64decode(dt.call("Page.captureScreenshot", format="png")["data"]))
+            dt.call("Emulation.setDeviceMetricsOverride", width=w, height=h, deviceScaleFactor=1, mobile=mobile)
+    got = dt.js(f"{json.dumps(COMPOSED)}.map(s => LANG.T(s))")
+    if VERBOSE:
+        print("\n".join(got))
+    part = [g for g in got if dt.js(f"({FRENCH_JS})({json.dumps(g)})")]
+    check(f"{label} : phrases composées traduites en entier", not part, "\n    " + "\n    ".join(part))
+    err = dt.errors()
+    check(f"{label} : aucune erreur JavaScript", not err, "; ".join(err)[:600])
+    check(f"{label} : plus de texte français", not left, "\n    " + "\n    ".join(sorted(left)))
+
+
 def run_screen(dt, url, label, w, h, mobile, installed, shots):
     dt.call("Emulation.setDeviceMetricsOverride", width=w, height=h, deviceScaleFactor=1, mobile=mobile)
     dt.call("Emulation.setTouchEmulationEnabled", enabled=mobile)
@@ -431,10 +508,13 @@ def run_browser(url, installed):
         dt.errors()
         for label, w, h, mobile in SCREENS:
             # chaque essai part d'un navigateur sans réglages retenus (cartes repliées, ordre de la console)
+            dt.call("Network.setCookie", name="apx_lang", value="fr", url=url)
             dt.call("Page.navigate", url=url)
             dt.pump(0.5)
             dt.js("localStorage.clear(); sessionStorage.clear()")
             run_screen(dt, url, label, w, h, mobile, installed, shots)
+        for code, screen in LANG_RUNS:
+            run_lang(dt, url, code, shots, screen)
     finally:
         proc.terminate()
         try:

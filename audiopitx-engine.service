@@ -13,6 +13,9 @@ EnvironmentFile=/etc/default/audiopitx-emitter
 ExecStart=/usr/local/bin/audiopitx-engine -d ${VBAN_DEVICE} -r ${VBAN_RATE} -x ${VBAN_BUFSIZE} -P ${VBAN_PERIOD} -k ${ADC_MCLK}
 Restart=always
 RestartSec=3
+# Service figé (capture bloquée, ou qui ne livre plus rien) : sans signe de vie pendant ce délai,
+# systemd le relance (engine/audiopitx_watchdog.py, engine/watchdog.h)
+WatchdogSec=30
 # Priorité temps réel modérée : la capture ne déborde pas si le Pi est chargé
 CPUSchedulingPolicy=fifo
 CPUSchedulingPriority=20

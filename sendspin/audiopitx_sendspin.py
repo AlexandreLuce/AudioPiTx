@@ -30,8 +30,9 @@ from aiosendspin.models.types import AudioCodec, Roles, SignalState
 from aiosendspin.noise import FileClientPairingStore, Identity, b64url_decode, b64url_encode
 
 import audiopitx_bus as apbus
+import audiopitx_watchdog as watchdog
 
-VERSION = "1.2.1"
+VERSION = "1.2.2"
 CONF = os.environ.get("AUDIOPITX_SENDSPIN_CONF", "/etc/default/audiopitx-sendspin")
 EMITTER_CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 STATE_DIR = Path(os.environ.get("STATE_DIRECTORY", "/var/lib/audiopitx-sendspin"))
@@ -400,6 +401,9 @@ class Bridge:
                     self.pair_code = None
             except OSError:
                 pass
+            except Exception as err:        # refus de la bibliothèque : sans cela, l'état ne serait plus jamais publié
+                log.warning("Demande d'appairage sans effet : %s", err)
+                self.last_error = f"appairage : {err}"[:200]
             c = self.client
             info = c.server_info
             st = {
@@ -418,6 +422,7 @@ class Bridge:
                 write_atomic(STATUS, json.dumps(st))
             except OSError:
                 pass
+            watchdog.ping()                 # boucle asyncio en marche
             await asyncio.sleep(1.0)
 
 

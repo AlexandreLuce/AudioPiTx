@@ -891,6 +891,8 @@ class Parser:
     def __init__(self):
         self.status, self.data, self.sysex = None, [], None
 
+    SYSEX_MAX = 4096                      # octets : au-delà, message sans fin (appareil défaillant), abandonné
+
     def feed(self, buf):
         out = []
         for b in buf:
@@ -901,7 +903,7 @@ class Parser:
                     out.append(("sysex", self.sysex))
                     self.sysex = None
                     continue
-                if b < 0x80:
+                if b < 0x80 and len(self.sysex) < self.SYSEX_MAX:
                     self.sysex.append(b)
                     continue
                 self.sysex = None
@@ -924,22 +926,29 @@ HI14 = set()                              # (canal, CC 0-31) vus avec leur octet
 MSB14 = {}
 
 
+def own_cc(ch, cc):
+    """Ce CC est-il une commande à part entière (profil actif ou association) ? Celui d'un bouton S du nanoKONTROL2
+    (32 à 39) n'est pas l'octet de poids faible du curseur (0 à 7) bougé en même temps."""
+    return bool(find(("cc", ch, cc), CTL) or find(("cc", ch, cc), MIDX))
+
+
 def pair14(evs):
     """CC 14 bits : un CC 0-31 suivi aussitôt (même lecture) du CC + 32 sur le même canal -> ("cc14", canal, CC,
-    valeur 0-16383). Ensuite, un octet de poids faible seul garde le dernier octet de poids fort."""
+    valeur 0-16383). Ensuite, un octet de poids faible seul garde le dernier octet de poids fort. Un CC + 32 qui est une
+    commande de la surface n'est jamais réuni à un autre."""
     out, i = [], 0
     while i < len(evs):
         e = evs[i]
         if e[0] == 0xB0:
             ch, cc, v = e[1], e[2], e[3]
             nx = evs[i + 1] if i + 1 < len(evs) else None
-            if cc < 32 and nx and nx[0] == 0xB0 and nx[1] == ch and nx[2] == cc + 32:
+            if cc < 32 and nx and nx[0] == 0xB0 and nx[1] == ch and nx[2] == cc + 32 and not own_cc(ch, cc + 32):
                 HI14.add((ch, cc))
                 MSB14[(ch, cc)] = v
                 out.append(("cc14", ch, cc, v << 7 | nx[3]))
                 i += 2
                 continue
-            if 32 <= cc < 64 and (ch, cc - 32) in HI14:
+            if 32 <= cc < 64 and (ch, cc - 32) in HI14 and not own_cc(ch, cc):
                 out.append(("cc14", ch, cc - 32, MSB14.get((ch, cc - 32), 0) << 7 | v))
                 i += 1
                 continue
