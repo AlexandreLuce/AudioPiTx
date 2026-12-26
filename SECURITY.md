@@ -15,11 +15,11 @@ là.
 
 ## Signaler une faille
 
-**Ne publiez pas les détails.** Ouvrez une [issue](https://github.com/AlexandreLuce/AudioPiTx/issues/new) qui dit seulement
-que vous avez trouvé une faille et demande un contact privé : pas de méthode, pas de code, pas d'adresse de votre Pi. Les
-détails seront échangés hors du ticket public.
+**Utilisez le [formulaire de signalement privé](https://github.com/AlexandreLuce/AudioPiTx/security/advisories/new)**
+(onglet *Security* du dépôt, *Report a vulnerability* ; il faut un compte GitHub). Vous et le mainteneur êtes seuls à voir le
+signalement et la discussion. N'ouvrez pas d'issue publique pour une faille.
 
-Préparez, pour cet échange :
+Indiquez :
 - la version d'AudioPiTx et de la page web (pied de page) et le modèle de Pi ;
 - les étapes pour reproduire, et ce que la faille permet ;
 - d'où elle s'exploite : réseau local, plugin installé, clé USB, fichier de sauvegarde… ;
@@ -60,10 +60,10 @@ Le détail, port par port : page [Sécurité](https://github.com/AlexandreLuce/A
 **Supported versions**: only the [latest release](https://github.com/AlexandreLuce/AudioPiTx/releases/latest) receives
 security fixes. Please update first and check that the problem is still there.
 
-**Reporting a vulnerability**: do not publish the details. Open an
-[issue](https://github.com/AlexandreLuce/AudioPiTx/issues/new) that only says you found a vulnerability and asks for a
-private contact: no method, no code, no address of your Pi. Details will be exchanged outside the public issue. Have
-ready: the AudioPiTx and web page versions (page footer), the Pi model, the steps to reproduce, what the vulnerability
+**Reporting a vulnerability**: please use the
+[private reporting form](https://github.com/AlexandreLuce/AudioPiTx/security/advisories/new) (*Security* tab, *Report a
+vulnerability*; a GitHub account is required). Only you and the maintainer can see the report and the discussion. Do not
+open a public issue for a vulnerability. Include the AudioPiTx and web page versions (page footer), the Pi model, the steps to reproduce, what the vulnerability
 allows, where it can be exploited from (local network, plugin, USB drive, backup file…) and whether the page had a
 password. English is fine.
 

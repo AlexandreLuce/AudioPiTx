@@ -264,7 +264,7 @@ Essais sur votre matériel, problèmes, idées, plugins : voir
 [Participer](https://github.com/AlexandreLuce/AudioPiTx/wiki/Participer). La suite du projet est dans la
 [feuille de route](TODO.md).
 
-Une faille de sécurité ? Ne publiez pas les détails : voir [SECURITY.md](SECURITY.md).
+Une faille de sécurité ? Signalez-la en privé, pas dans une issue : voir [SECURITY.md](SECURITY.md).
 
 ## Licence
 
