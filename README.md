@@ -48,8 +48,10 @@ fois avec Snapcast, dans le navigateur, sur le téléphone, dans un salon Discor
   diaphonie), télécommande infrarouge (l'ampli s'allume quand le son arrive, entités Home Assistant), alerte vers
   Home Assistant, rubans LED WLED au rythme de la musique, Discord, émetteur Bluetooth (expérimental), accès à
   distance par un réseau privé ZeroTier… ou vos propres plugins, chacun dans un service isolé.
-- 🛟 **Robuste et sans entretien** : point d'accès Wi-Fi de secours si le Pi perd son réseau, sauvegarde de la
-  configuration en un fichier, environ 5 Mo écrits par jour sur la carte SD, services exposés sans droits.
+- 🌍 **En trois langues** : la page web s'affiche en français, en anglais ou en allemand.
+- 🛟 **Robuste et sans entretien** : point d'accès Wi-Fi de secours si le Pi perd son réseau, service figé relancé tout
+  seul, sauvegarde de la configuration en un fichier, environ 5 Mo écrits par jour sur la carte SD, services exposés
+  sans droits.
 - 🪶 **Léger** : moteur audio en C, environ 15 % d'un cœur d'un Raspberry Pi 2, égaliseur compris (VBAN : 4 % de plus) ; 2,7 ms de retard de
   capture.
 - 🔌 **Simple à monter** : cinq fils, carte ADC reconnue automatiquement (WM8782 avec quartz ou PCM1802 sans quartz),
