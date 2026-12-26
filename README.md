@@ -264,6 +264,8 @@ Essais sur votre matériel, problèmes, idées, plugins : voir
 [Participer](https://github.com/AlexandreLuce/AudioPiTx/wiki/Participer). La suite du projet est dans la
 [feuille de route](TODO.md).
 
+Une faille de sécurité ? Ne publiez pas les détails : voir [SECURITY.md](SECURITY.md).
+
 ## Licence
 
 [MIT](LICENSE). Bibliothèques utilisées, installées sur le Pi par `install.sh` (non incluses dans le dépôt) :
