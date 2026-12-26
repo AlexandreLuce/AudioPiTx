@@ -64,8 +64,10 @@ Hors chantiers :
   build 21) : un Pi en 0.9.6 à 0.9.8 refuse une version au numéro plus bas (protection contre un retour en arrière) ;
   il passe à la 0.9.0 **à la main, une fois** (wiki, Installation et mise à jour), puis les mises à jour d'un clic
   reprennent. Une version au numéro plus bas que l'installation n'est plus proposée. Corrigé aussi : à la surface
-  MIDI, un « Rec » laissé sans choix pendant 8 s demandait deux appuis pour être armé de nouveau. Reste à faire : passer
-  les deux Pi de test à la 0.9.0.
+  MIDI, un « Rec » laissé sans choix pendant 8 s demandait deux appuis pour être armé de nouveau. Pi 3 passé
+  de la 0.9.8 à la 0.9.1 par cette marche à suivre (2026-12-26 : une minute, réglages identiques).
+  Reste à faire : le Pi 2 ; après cette installation à la main, la page annonce encore la 0.9.8 jusqu'à la vérification
+  suivante (24 h au plus, ou *Vérifier maintenant*).
 
 ---
 
