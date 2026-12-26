@@ -914,7 +914,8 @@ Critère : une page cassée, un lien mort ou un champ de l'API renommé est vu a
 **Deuxième relecture, 2026-12-26** (page 2.36.0, DLNA 1.3.3, Sendspin 1.2.2, MIDI 1.6.5, Analyse audio 1.2.3 ;
 publiée dans la 0.9.1) :
 - clé USB : montée par la page depuis son service protégé, elle restait invisible des plugins ; montage confié à
-  systemd (`systemd-run`), relevés jamais deux à la fois. **À vérifier sur un Pi avec une vraie clé** ;
+  systemd (`systemd-run`), relevés jamais deux à la fois. Vérifié sur le Pi 3
+  (voir plus bas) ;
 - mise à jour ratée en route : la version qui marchait est réinstallée toute seule ;
 - `config.txt` : un bloc du plugin infrarouge sans repère de fin faisait effacer tout le reste du fichier ;
 - DLNA : arrêt demandé dans la seconde avant une relance, la lecture repartait ; sans réseau au démarrage du Pi, aucun
@@ -925,6 +926,14 @@ publiée dans la 0.9.1) :
   signalé dans *Santé* ; corps de requête par morceaux pris pour une autre requête ; réglages et sirène bloqués après
   une coupure du Wi-Fi ; page cachée : vumètres coupés (charge du Pi) ;
 - Sendspin : un refus de l'appairage arrêtait la publication de l'état.
+
+**Essais de la 0.9.1 sur le Pi 3, 2026-12-26** (détail dans le wiki, *Essais de robustesse*) :
+- services gelés un à un : les 7 relancés par le chien de garde, en 26 s (moteur) à 186 s (Wi-Fi) ;
+- trois mises à jour cassées exprès (compilation, page qui plante, moteur muet) : version d'avant remise en place à chaque
+  fois, réglages et services identiques ; vraie release installée depuis la page, signature et contrôle passés, en 78 s ;
+- clé USB virtuelle (USB/IP), en FAT32, exFAT et ext4 : montage, enregistrement, éjection, clé arrachée. Trouvé et corrigé
+  (page 2.37.1, **pas encore publiée**) : page redémarrée clé branchée, puis clé éjectée, « Monter de nouveau » échouait au
+  premier appui. Reste à essayer : une clé physique.
 
 ## 32. Page web en français, anglais ou allemand
 

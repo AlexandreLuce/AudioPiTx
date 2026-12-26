@@ -237,6 +237,17 @@ errs = together(8, lambda i: sto.scan(None))
 sto._scan = real_scan
 check("clé USB : relevés demandés ensemble faits l'un après l'autre", not errs and len(most) == 8 and max(most) == 1, (errs, most))
 
+# Page redémarrée avec une clé branchée (pas encore vue par la surveillance), clé éjectée : « Monter de nouveau »
+# la monte tout de suite, sans la prendre pour une clé tout juste branchée
+sto.gid, sto.mounted_dev, sto.mounts = lambda: 0, lambda: None, lambda: []
+sto.choose, sto.do_mount = lambda d: ({"device": "sda1", "fs": "ext4", "label": "", "uuid": ""}, None), lambda c, g: None
+sto.free_space = lambda: (100, 50)
+sto._SEEN.clear()
+sto._SET_ASIDE.add("cle")
+sto.publish(state="ejected", disk="sda", key="cle")
+r = attempt(sto.remount)
+check("clé éjectée après un redémarrage de la page : montée de nouveau au premier appui", sto.ST.get("state") == "mounted", (r, sto.ST))
+
 # ---------------------------------------------------------------- état des services
 import audiopitx_systemd as sd  # noqa: E402
 

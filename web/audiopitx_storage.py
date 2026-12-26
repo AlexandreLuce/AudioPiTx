@@ -346,6 +346,7 @@ def remount():
     g = gid()                               # avant de changer l'état : un échec le laisse tel quel
     with SCANNING:                          # la surveillance (chaque seconde) monterait la clé en même temps
         _SET_ASIDE.discard(cur.get("key"))
+        _SEEN[cur.get("key")] = time.monotonic() - 9   # branchée depuis longtemps, même si la page vient de redémarrer
         publish(state="none")
         _scan(g)
         st = info()
