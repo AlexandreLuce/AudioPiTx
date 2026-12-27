@@ -1,6 +1,6 @@
 #!/bin/sh
 # Contrôles automatiques d'AudioPiTx (non-régression), les mêmes sur GitHub Actions et sur un Pi :
-#   sh tools/verifier.sh [c] [strict] [python] [api] [fuzz] [services] [html] [page] [liens] [contrat] [plugins] [shell]
+#   sh tools/verifier.sh [c] [strict] [python] [api] [fuzz] [services] [airplay] [html] [page] [liens] [contrat] [plugins] [shell]
 #                        [release]      (rien : tout)
 # c       : moteur audio et flux VBAN compilés avec les options d'install.sh, avertissements bloquants ; overlays
 #           de la carte ADC (dtc) ; test_dsp et test_bus. Réglables par l'environnement : CC (compilateur, croisé ou
@@ -13,8 +13,10 @@
 # api     : la page web démarrée sur une fausse arborescence, chaque route essayée (tools/test_api.py, sans root).
 #           Puis les données de l'utilisateur (tools/test_donnees.py) : sauvegarde, clé USB, config.txt.
 # fuzz    : données abîmées envoyées au hasard à toutes les routes de la page (tools/test_fuzz.py, 20 s).
-# services : chaque plugin et chaque flux (DLNA, Snapcast, Sendspin) lancé avec un faux moteur audio : actions, pannes du
+# services : chaque plugin et chaque flux (DLNA, Snapcast, Sendspin, AirPlay) lancé avec un faux moteur audio : actions, pannes du
 #           moteur, son comparé au bit près (tools/test_services.py, 45 s).
+# airplay : protocole AirPlay contre des récepteurs d'essai : son au bit près, heure de lecture, paquets perdus, coupures,
+#           mot de passe, réponses abîmées (tools/test_airplay.py, 25 s).
 # html    : balises, identifiants, étiquettes et variables CSS des pages (tools/test_html.py) ; chaque texte de la page
 #           traduit en anglais et en allemand (tools/langues.py).
 # page    : la même page dans un navigateur sans écran (Chromium, Chrome ou Edge) : chaque onglet, chaque carte, aucune
@@ -28,7 +30,7 @@
 # release : release.json identique au manifeste régénéré (avant une release ; RELEASE_TAG=v… : tag = version).
 set -eu
 cd "$(dirname "$0")/.."
-STEPS=${*:-"c strict python api fuzz services html page liens contrat plugins shell release"}
+STEPS=${*:-"c strict python api fuzz services airplay html page liens contrat plugins shell release"}
 CC=${CC:-gcc}
 RUN=${RUN:-}
 if [ -z "${OUT:-}" ]; then
@@ -143,6 +145,10 @@ sys.exit(bad)' || bad "fichier Python invalide"
   services)
     step "Plugins et flux, avec un faux moteur audio"
     python3 tools/test_services.py || bad "plugins et flux"
+    ;;
+  airplay)
+    step "Flux AirPlay"
+    python3 tools/test_airplay.py || bad "flux AirPlay"
     ;;
   html)
     step "Pages HTML"

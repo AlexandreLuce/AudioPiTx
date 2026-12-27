@@ -27,7 +27,8 @@
  ],
  "protocoles : HTTP, UPnP, D-Bus, dialogue avec bluetoothctl": [
   "[\\w/]+; ?charset=.*|; charset=.*|default-src .*|Basic realm=.*|attachment; .*|Accept-Encoding, .*|<\\?xml.*|<(item|container|res) .*|Linux/\\{0\\} .*|(NOTIFY|M-SEARCH) .*|(HOST|NTS?|USN|CACHE-CONTROL|LOCATION|SERVER|DATE|ST): .*|No such object|Invalid .*|%.*|\\^.*|\\(\\?m\\).*|could not be found|[0-9A-F]{4}( [0-9A-F]{4})+|BEGIN PGP .*",
-  "Transport endpoint .*|In Progress|Already Connected|(No )?[Aa]gent.*|Failed to .*|\\(répondu\\)|\\(code donné\\)|Enter PIN code|scan .*|(pair|trust|connect) \\{0\\}|Pairing successful|(Paired|Trusted|Connected): yes|not available|trust succeeded|Connection successful"
+  "Transport endpoint .*|In Progress|Already Connected|(No )?[Aa]gent.*|Failed to .*|\\(répondu\\)|\\(code donné\\)|Enter PIN code|scan .*|(pair|trust|connect) \\{0\\}|Pairing successful|(Paired|Trusted|Connected): yes|not available|trust succeeded|Connection successful",
+  "Digest username=.*|\\{0\\} \\{1\\} RTSP/1\\.0|a=rtpmap:.*|v=0 o=.*|volume: \\{0\\}"
  ],
  "réponses de l'API aux programmes (autres plugins, appli) et erreurs internes, jamais dans la page": [
   "jeton de plugin invalide.*|(gate|enabled|on) : 0 ou 1|un plugin peut seulement .*|\\{\\\"ok\\\":false.*",

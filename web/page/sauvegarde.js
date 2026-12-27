@@ -19,6 +19,7 @@ $("#bkFile").onchange = async () => {
   if (d.sendspin) parts.push(`Sendspin (${d.sendspin.SENDSPIN_ENABLED === "1" ? "en marche" : "arrêté"})`);
   if (d.dlna) parts.push(`DLNA (${d.dlna.DLNA_ENABLED === "1" ? "en marche" : "arrêté"})`);
   if (d.snapcast) parts.push(`Snapcast (${d.snapcast.SNAPCAST_ENABLED === "1" ? "en marche" : "arrêté"})`);
+  if (d.airplay) parts.push(`AirPlay (${d.airplay.AIRPLAY_ENABLED === "1" ? "en marche" : "arrêté"})`);
   if (d.wifi) parts.push(`Wi-Fi : point d'accès de secours, ${(d.wifi.networks || []).length} réseau(x) connu(s)`);
   if ((d.plugins || []).length) parts.push("Plugins : " + d.plugins.map(p => esc(p.name || p.id) + (p.enabled ? " (en marche)" : "")).join(", "));
   box.hidden = false; box.className = "wbox";

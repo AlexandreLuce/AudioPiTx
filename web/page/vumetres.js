@@ -4,7 +4,7 @@ const GLO = -66, GHI = -6;                          // échelle des indicateurs 
 const MTR = {};
 (function buildMeters() {
   const marks = [-60, -48, -36, -24, -18, -12, -6, -3, 0].map(d => `<span${[-48, -18, -3].includes(d) ? ' class="n"' : ""} style="left:${pct(d)}%">${d}</span>`).join("");
-  $("#meters").innerHTML = [["in", "Entrée", "ADC"], ["out", "Sortie", "VBAN · Sendspin · DLNA · Snapcast"]].map(([io, name, what]) =>
+  $("#meters").innerHTML = [["in", "Entrée", "ADC"], ["out", "Sortie", "VBAN · Sendspin · DLNA · Snapcast · AirPlay"]].map(([io, name, what]) =>
     `<div class="mgroup"><h3>${name}<small>${what}</small></h3>` +
     [0, 1].map(c => `<div class="meter" id="m-${io}${c}"><b>${"GD"[c]}</b><div class="bar"><i class="rms"></i><i class="mask"></i><i class="hold"></i></div>
       <div class="mv"><span class="v">—</span><small class="r"></small><i class="clip" title="Saturation"></i></div></div>`).join("") +

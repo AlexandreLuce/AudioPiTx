@@ -634,11 +634,11 @@ def text(*p):
 
 SRC = {"engine": ("engine", "audiopitx_engine.c"), "vban": ("vban", "audiopitx_vban.c"), "web": ("web", "audiopitx_web.py"),
        "wifi": ("web", "audiopitx_wifi.py"), "dlna": ("dlna", "audiopitx_dlna.py"), "sendspin": ("sendspin", "audiopitx_sendspin.py"),
-       "snapcast": ("snapcast", "audiopitx_snapcast.py")}
+       "snapcast": ("snapcast", "audiopitx_snapcast.py"), "airplay": ("airplay", "audiopitx_airplay.py")}
 bad = [n for n, p in SRC.items() if ("WatchdogSec=" in text(f"audiopitx-{n}.service")) != ("wd_ping(" in text(*p) or "atchdog.ping" in text(*p))]
 check("chien de garde : chaque service surveillé donne un signe de vie", not bad, bad)
 inst = text("install.sh").replace("\\\n", " ").split("\n")
-bad = [d for d in ("sendspin", "web", "dlna", "snapcast")
+bad = [d for d in ("sendspin", "web", "dlna", "snapcast", "airplay")
        if not any("audiopitx_watchdog.py" in line and line.rstrip().endswith(f"/opt/audiopitx-{d}/") for line in inst)]
 check("chien de garde : installé à côté de chaque service", not bad, bad)
 
@@ -668,7 +668,8 @@ for i in range(1500):
 print("fini")
 """
 for mod, d, ev, fn in (("audiopitx_plugin", "plugins/sdk", "stopping", "_on_term"), ("audiopitx_dlna", "dlna", "STOP", "on_stop"),
-                       ("audiopitx_snapcast", "snapcast", "STOP", "on_stop")):
+                       ("audiopitx_snapcast", "snapcast", "STOP", "on_stop"),
+                       ("audiopitx_airplay", "airplay", "STOP", "on_stop")):
     try:
         r = subprocess.run([sys.executable, "-c", STORM % (mod, ev, fn), f"{ROOT}/{d}:{ROOT}/engine"], capture_output=True,
                            text=True, timeout=40)           # au-delà : SIGKILL (bloqué, il ignore SIGTERM)

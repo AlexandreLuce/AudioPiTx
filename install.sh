@@ -1,8 +1,8 @@
 #!/bin/bash
-# Installation et mise à jour d'AudioPiTx (moteur audio + flux VBAN, Sendspin, DLNA, Snapcast + plugins) sur
+# Installation et mise à jour d'AudioPiTx (moteur audio + flux VBAN, Sendspin, DLNA, Snapcast, AirPlay + plugins) sur
 # Raspberry Pi 2, 3, 4 ou 5 (et Pi 400, 500, Zero 2 W, modules CM3 à CM5), sous Raspberry Pi OS Lite trixie, 32 ou 64 bits.
 # Relancer ce script après un « git pull » met à jour le moteur, les flux et la page web ; les réglages
-# (/etc/default/audiopitx-emitter, -eq, -sendspin, -dlna, -snapcast) sont conservés.
+# (/etc/default/audiopitx-emitter, -eq, -sendspin, -dlna, -snapcast, -airplay) sont conservés.
 set -e
 [ "$(id -u)" = 0 ] || { echo "Lancer avec sudo"; exit 1; }
 cd "$(dirname "$0")"
@@ -46,10 +46,11 @@ fi
 # openssh-client : ssh-keygen vérifie la signature des mises à jour publiées
 PKGS="build-essential libasound2-dev alsa-utils device-tree-compiler python3 python3-venv iw dnsmasq-base openssh-client"
 dpkg -s $PKGS >/dev/null 2>&1 || { apt-get update; apt-get install -y $PKGS; }
-# ffmpeg : formats DLNA FLAC, MP3 et 16 bits / 48 kHz (facultatif : sans lui, WAV et LPCM au format de la source)
+# ffmpeg : formats DLNA FLAC, MP3 et 16 bits / 48 kHz (facultatif : sans lui, WAV et LPCM au format de la source), et
+# conversion en 44,1 kHz pour AirPlay
 if ! dpkg -s ffmpeg >/dev/null 2>&1; then
     { apt-get update -qq && apt-get install -y --no-install-recommends ffmpeg; } \
-        || echo "ATTENTION : ffmpeg non installé (accès internet ?) ; DLNA limité au WAV et au LPCM, relancer plus tard."
+        || echo "ATTENTION : ffmpeg non installé (accès internet ?) ; DLNA limité au WAV et au LPCM, AirPlay à une source en 44,1 kHz, relancer plus tard."
 fi
 # snapserver : serveur Snapcast intégré (flux Snapcast, mode « Intégré au Pi »), lancé par le service audiopitx-snapcast.
 # Le service du paquet est désactivé quand c'est ce script qui l'installe (mêmes ports) ; un snapserver déjà en place
@@ -128,6 +129,7 @@ fi
 [ -f /etc/default/audiopitx-sendspin ] || cp audiopitx-sendspin.conf /etc/default/audiopitx-sendspin
 [ -f /etc/default/audiopitx-dlna ] || cp audiopitx-dlna.conf /etc/default/audiopitx-dlna
 [ -f /etc/default/audiopitx-snapcast ] || cp audiopitx-snapcast.conf /etc/default/audiopitx-snapcast
+[ -f /etc/default/audiopitx-airplay ] || cp audiopitx-airplay.conf /etc/default/audiopitx-airplay
 # Seconde entrée abandonnée : services, réglages et noms ALSA retirés ; la carte est relue directement
 systemctl disable --now audiopitx-vban2 audiopitx-engine2 2>/dev/null || true
 rm -f /etc/systemd/system/audiopitx-engine2.service /etc/systemd/system/audiopitx-vban2.service \
@@ -160,9 +162,9 @@ if ! cmp -s sendspin/requirements.txt /opt/audiopitx-sendspin/requirements.txt; 
     fi
 fi
 
-# 7. Services, page web (port 80), flux DLNA (Python standard, port 8930 et SSDP 1900) et flux Snapcast (Python
-#    standard ; serveur intégré : ports 1704, 1705 et 1780)
-install -d /opt/audiopitx-web /opt/audiopitx-dlna /opt/audiopitx-snapcast
+# 7. Services, page web (port 80), flux DLNA (Python standard, port 8930 et SSDP 1900) flux Snapcast (Python
+#    standard ; serveur intégré : ports 1704, 1705 et 1780) et flux AirPlay (Python standard)
+install -d /opt/audiopitx-web /opt/audiopitx-dlna /opt/audiopitx-snapcast /opt/audiopitx-airplay
 install -m 644 web/audiopitx_web.py web/audiopitx_plugins.py web/audiopitx_wifi.py web/audiopitx_backup.py \
     web/audiopitx_storage.py web/audiopitx_hardware.py web/audiopitx_systemd.py web/audiopitx_update.py \
     web/audiopitx_report.py web/audiopitx_zerotier.py web/audiopitx_auth.py web/zerotier-archive-key.asc \
@@ -183,6 +185,7 @@ install -d -m 750 -g audiopitx-usb /media/audiopitx
 [ -d /media/audiopitx/usb ] || install -d -m 755 /media/audiopitx/usb    # jamais touché s'il est monté
 install -m 644 dlna/audiopitx_dlna.py engine/audiopitx_bus.py engine/audiopitx_watchdog.py /opt/audiopitx-dlna/
 install -m 644 snapcast/audiopitx_snapcast.py engine/audiopitx_bus.py engine/audiopitx_watchdog.py /opt/audiopitx-snapcast/
+install -m 644 airplay/audiopitx_airplay.py engine/audiopitx_bus.py engine/audiopitx_watchdog.py /opt/audiopitx-airplay/
 # Snapcast : utilisateur système sans droits (pas DynamicUser : snapserver annonce le serveur par Avahi, sur le bus
 # D-Bus du système, que les utilisateurs dynamiques ne peuvent pas joindre sur Raspberry Pi OS)
 getent passwd audiopitx-snapcast >/dev/null || useradd --system --no-create-home --home-dir /nonexistent \
@@ -200,7 +203,7 @@ done
 find /opt/audiopitx-web/plugins -name __pycache__ -prune -exec rm -rf {} +
 chmod -R u=rwX,go=rX /opt/audiopitx-web/plugins
 cp audiopitx-engine.service audiopitx-vban.service audiopitx-web.service audiopitx-sendspin.service \
-   audiopitx-dlna.service audiopitx-snapcast.service audiopitx-wifi.service /etc/systemd/system/
+   audiopitx-dlna.service audiopitx-snapcast.service audiopitx-airplay.service audiopitx-wifi.service /etc/systemd/system/
 # Mot de passe de la page réglé à l'ancienne (variable AUDIOPITX_WEB_PASSWORD de `systemctl edit`, lisible par tous) :
 # repris sous forme d'empreinte (/etc/default/audiopitx-web-auth, root seul), ligne retirée du service
 python3 /opt/audiopitx-web/audiopitx_auth.py --migrate-dropins /etc/systemd/system/audiopitx-web.service.d
@@ -237,6 +240,13 @@ if grep -q '^SNAPCAST_ENABLED=1' /etc/default/audiopitx-snapcast; then
     systemctl restart audiopitx-snapcast
 else
     systemctl disable --now audiopitx-snapcast 2>/dev/null || true
+fi
+# AirPlay : actif seulement si activé (page web, onglet Flux & réglages)
+if grep -q '^AIRPLAY_ENABLED=1' /etc/default/audiopitx-airplay; then
+    systemctl enable audiopitx-airplay
+    systemctl restart audiopitx-airplay
+else
+    systemctl disable --now audiopitx-airplay 2>/dev/null || true
 fi
 
 # Wi-Fi (Pi 3, 4, 5, Zero 2 W ; NetworkManager) : point d'accès de secours quand le Pi n'a plus de réseau.

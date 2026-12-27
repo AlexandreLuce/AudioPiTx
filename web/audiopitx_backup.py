@@ -1,12 +1,12 @@
 """Sauvegarde et restauration de la configuration d'AudioPiTx (onglet Système de la page web).
 
 Le fichier exporté (JSON) contient les réglages de la source audio et du flux VBAN, de l'égaliseur, de Sendspin, du DLNA,
-de Snapcast, du Wi-Fi (point d'accès de secours, pays, réseaux connus) et des plugins installés. Sans l'option « mots de passe »,
+de Snapcast, d'AirPlay, du Wi-Fi (point d'accès de secours, pays, réseaux connus) et des plugins installés. Sans l'option « mots de passe »,
 les mots de passe (réglages de type mot de passe des plugins, Wi-Fi) n'y figurent pas : à la restauration, les
 valeurs déjà présentes sur le Pi sont alors gardées.
 
 Ce qui est propre à un Pi n'est pas exporté : nom d'hôte, identité Sendspin (appairages Music Assistant),
-identifiant DLNA, préférences par lecteur DLNA, lecteurs Snapcast (volume, retard : gardés par snapserver).
+identifiant DLNA, préférences par lecteur DLNA, volume et mot de passe des appareils AirPlay, lecteurs Snapcast (volume, retard : gardés par snapserver).
 
 À la restauration, chaque valeur est vérifiée avec les mêmes règles que la page ; une valeur refusée est
 signalée et ignorée, le reste est appliqué. Les plugins absents sont installés depuis le catalogue fourni
@@ -39,6 +39,7 @@ def export(web, with_secrets=False):
         "sendspin": {k: v for k, v in web.read_kv(web.SS_CONF).items() if k in web.SS_FIELDS},
         "dlna": {k: v for k, v in web.read_kv(web.DL_CONF).items() if k in web.DL_FIELDS},
         "snapcast": {k: v for k, v in web.read_kv(web.SC_CONF).items() if k in web.SC_FIELDS},
+        "airplay": {k: v for k, v in web.read_kv(web.AP_CONF).items() if k in web.AP_FIELDS},
         "plugins": [],
     }
     lst = plugins.listing()
@@ -114,10 +115,11 @@ def restore(web, d):
         web.EQSTORE.flush()
         rep.append(("ok", "Égaliseur appliqué"))
 
-    # Sendspin, DLNA et Snapcast : réglages, puis service en marche ou arrêté
+    # Sendspin, DLNA, AirPlay et Snapcast : réglages, puis service en marche ou arrêté
     for name, key, fields, conf, svc, script in (
             ("Sendspin", "sendspin", web.SS_FIELDS, web.SS_CONF, web.SS_SERVICE, web.SS_PYTHON),
             ("DLNA", "dlna", web.DL_FIELDS, web.DL_CONF, web.DL_SERVICE, web.DL_SCRIPT),
+            ("AirPlay", "airplay", web.AP_FIELDS, web.AP_CONF, web.AP_SERVICE, web.AP_SCRIPT),
             ("Snapcast", "snapcast", web.SC_FIELDS, web.SC_CONF, web.SC_SERVICE, web.SC_SCRIPT)):
         sec = d.get(key)
         if not isinstance(sec, dict) or not sec:

@@ -1,0 +1,39 @@
+[Unit]
+Description=AudioPiTx : flux AirPlay (envoi vers les enceintes, amplis et TV AirPlay)
+After=network-online.target audiopitx-engine.service
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 /opt/audiopitx-airplay/audiopitx_airplay.py
+# Volume, mot de passe et lecture en cours de chaque appareil (/var/lib/audiopitx-airplay), état lu par la page web
+# (/run/audiopitx-airplay) : dossiers fermés aux autres utilisateurs
+StateDirectory=audiopitx-airplay
+StateDirectoryMode=0700
+RuntimeDirectory=audiopitx-airplay
+RuntimeDirectoryMode=0700
+UMask=0077
+# Échange avec des appareils du réseau : utilisateur sans droits, créé à la volée, système en lecture seule
+DynamicUser=yes
+ProtectHome=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+LockPersonality=yes
+Restart=always
+RestartSec=5
+TimeoutStopSec=15
+# Service figé (verrou jamais rendu, boucle bloquée) : sans signe de vie pendant ce délai,
+# systemd le relance (engine/audiopitx_watchdog.py)
+WatchdogSec=60
+Nice=-5
+
+[Install]
+WantedBy=multi-user.target

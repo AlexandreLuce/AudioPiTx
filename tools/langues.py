@@ -24,7 +24,7 @@ INLINE = {"b", "i", "em", "strong", "code", "a", "small", "br", "kbd", "sub", "s
 ATTRS = ("title", "aria-label", "placeholder", "data-confirm", "data-tr")
 VOID = {"br", "input", "img", "meta", "link", "hr", "path", "circle", "rect", "line", "source"}
 # Mots qui s'écrivent pareil partout : un texte fait seulement de ces mots, de nombres et de repères n'est pas relevé
-SAME = set("""audiopitx audiopi tx vban sendspin dlna snapcast snapserver snapweb music assistant wi-fi wifi ethernet raspberry pi bluetooth zerotier
+SAME = set("""audiopitx audiopi tx vban sendspin dlna snapcast airplay homepod apple snapserver snapweb music assistant wi-fi wifi ethernet raspberry pi bluetooth zerotier
  wled discord midi usb sd cpu ip udp tcp ssdp mdns http https url ssid ssh github pcm wav flac opus mp3 lpcm l16 aptx ldac sbc aac hd bit bits khz hz db dbfs dbtp lufs lu
  lra thd ms mhz ppm bpm mbit s mo go ko mio rms eq fx dsp led pwm gpio adc i2s bypass kill rec a b c d g l h q hp lp bp bbd wpa wpa2 wpa3 dhcp dns rtc ntp os web api bitperfect
  volumio foobar2000 vlc voicemeeter home android companion mqtt json zip x y z on off ok uuid mac min max""".split())
@@ -338,7 +338,8 @@ def collect():
     for q in sorted(glob.glob(os.path.join(ROOT, "plugins", "*", "plugin.json"))):
         put(json_texts(q), os.path.relpath(q, ROOT).replace(os.sep, "/"))
     for q in sorted(glob.glob(os.path.join(ROOT, "web", "*.py"))) + sorted(glob.glob(os.path.join(ROOT, "plugins", "*", "main.py"))) \
-            + [os.path.join(ROOT, x) for x in ("plugins/sdk/audiopitx_plugin.py", "dlna/audiopitx_dlna.py", "snapcast/audiopitx_snapcast.py", "sendspin/audiopitx_sendspin.py")]:
+            + [os.path.join(ROOT, x) for x in ("plugins/sdk/audiopitx_plugin.py", "dlna/audiopitx_dlna.py", "snapcast/audiopitx_snapcast.py", "airplay/audiopitx_airplay.py",
+                                                "sendspin/audiopitx_sendspin.py")]:
         put(py_texts(q), os.path.relpath(q, ROOT).replace(os.sep, "/"))
     return found
 
@@ -352,7 +353,8 @@ def excluded():
 
 def source():
     """Tout le code d'où viennent les textes, espaces réduits : une traduction dont le texte n'y est plus est périmée."""
-    paths = [os.path.join(ROOT, x) for x in ("plugins/sdk/audiopitx_plugin.py", "dlna/audiopitx_dlna.py", "snapcast/audiopitx_snapcast.py", "sendspin/audiopitx_sendspin.py")]
+    paths = [os.path.join(ROOT, x) for x in ("plugins/sdk/audiopitx_plugin.py", "dlna/audiopitx_dlna.py", "snapcast/audiopitx_snapcast.py", "airplay/audiopitx_airplay.py",
+                                                "sendspin/audiopitx_sendspin.py")]
     paths += glob.glob(os.path.join(ROOT, "web", "*.py")) + glob.glob(os.path.join(ROOT, "plugins", "*", "main.py")) \
         + glob.glob(os.path.join(ROOT, "plugins", "*", "plugin.json"))
     out = [web_page.build()]

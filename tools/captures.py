@@ -52,10 +52,10 @@ WRAP = """(() => {
           ping: {count: 60, loss_pct: 0, avg_ms: 3.1, max_ms: 7.8}},
         health: {state: "ok", window_s: 60, flows: rows}, events: {rev: "demo", count: 1}});
       Object.assign(j.service, {ActiveEnterTimestamp: D.started, MainPID: "812"});
-      j.dlna.installed = j.sendspin.installed = j.snapcast.installed = true;
+      j.dlna.installed = j.sendspin.installed = j.snapcast.installed = j.airplay.installed = true;
       j.dlna.conf.DLNA_ENABLED = "1";
-      j.sendspin.status = j.snapcast.status = null;
-      j.sendspin.service = j.snapcast.service = "inactive";
+      j.sendspin.status = j.snapcast.status = j.airplay.status = null;
+      j.sendspin.service = j.snapcast.service = j.airplay.service = "inactive";
     }
     return new Response(JSON.stringify(j), {status: 200, headers: {"Content-Type": "application/json"}});
   };

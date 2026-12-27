@@ -16,7 +16,7 @@ import test_page  # noqa: E402
 
 VALUES = [None, True, False, 0, -1, 1e308, float("inf"), float("nan"), 10 ** 400, "", " ", "a" * 5000, "\0", "é\ud800",
           "../../etc/passwd", "1\nINJECTE=2", "$(id)", [], [[]], {}, {"a": {}}, [1, None, {}], "0", "1", "9" * 20]
-SECTIONS = ("emitter", "eq", "sendspin", "dlna", "snapcast", "wifi", "plugins")
+SECTIONS = ("emitter", "eq", "sendspin", "dlna", "snapcast", "airplay", "wifi", "plugins")
 
 
 def read(path):
@@ -34,7 +34,7 @@ def main():
     quoted = re.findall(r'action (?:==|in|not in) \(?((?:"[a-z_]+"(?:, )?)+)', src)
     actions = sorted({a for g in quoted for a in re.findall(r'"([a-z_]+)"', g)})
     fields = sorted(set(re.findall(r'body(?:\.get\(|\[)"(\w+)"', src)) - {"action"})
-    keys = sorted(set(re.findall(r'"((?:VBAN|ADC|SENDSPIN|DLNA|SNAPCAST|WIFI|UPDATE)_[A-Z_]+)"',
+    keys = sorted(set(re.findall(r'"((?:VBAN|ADC|SENDSPIN|DLNA|SNAPCAST|AIRPLAY|WIFI|UPDATE)_[A-Z_]+)"',
                                  src + read(os.path.join(test_api.ROOT, "web", "audiopitx_wifi.py")))))
     gets = sorted(set(re.findall(r' path == "(/api/[^"]+)"', src)) - {"/api/level", "/api/listen"})   # en continu
     params = sorted(set(re.findall(r'query\.get\("(\w+)"', src)))

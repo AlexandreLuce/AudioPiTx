@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Plugins et flux (DLNA, Snapcast, Sendspin) lancés pour de vrai, avec un faux moteur audio, sans matériel ni root.
+"""Plugins et flux (DLNA, Snapcast, Sendspin, AirPlay) lancés pour de vrai, avec un faux moteur audio, sans matériel ni root.
 
 Un faux moteur écrit le flux audio commun en temps réel (contenu connu, trame par trame) et ses niveaux ; la vraie page
 web tourne sur la fausse arborescence de tools/test_api.py. Chaque plugin est lancé comme par systemd, puis :
@@ -8,11 +8,12 @@ web tourne sur la fausse arborescence de tools/test_api.py. Chaque plugin est la
 - sa page web répond, refuse les requêtes d'un autre site et encaisse des requêtes abîmées ;
 - il s'arrête proprement (SIGTERM) ;
 - relancé avec des fichiers enregistrés abîmés (coupure de courant), il démarre quand même.
-Le son enregistré par l'Enregistreur, envoyé à un lecteur DLNA, à un serveur Snapcast et à Sendspin est comparé à
+Le son enregistré par l'Enregistreur, envoyé à un lecteur DLNA, à un serveur Snapcast, à Sendspin et à une
+enceinte AirPlay est comparé à
 celui du moteur, au bit près. Rien ne sort de la machine : adresses 127.0.0.1, commandes système remplacées par des
 leurres, pas d'annonce SSDP, WLED et webhook vers 127.0.0.1.
 
-Usage : python3 tools/test_services.py [-v] [NOM...]     (NOM : un plugin, dlna, snapcast, sendspin ou fichiers ;
+Usage : python3 tools/test_services.py [-v] [NOM...]     (NOM : un plugin, dlna, snapcast, sendspin, airplay ou fichiers ;
         rien : tout)
 Linux. Un plugin dont un module manque (numpy, discord) est sauté, et le test le dit."""
 import json, mmap, os, random, re, shutil, signal, socket, struct, subprocess, sys, threading, time
@@ -163,7 +164,7 @@ class Proc:
         self.name, self.logf = name, os.path.join(cwd, "journal.log")
         self.out = open(self.logf, "wb")
         self.beats = None
-        if name in ("dlna", "snapcast", "sendspin"):     # chien de garde, comme avec WatchdogSec=4 : un signe par seconde
+        if name in ("dlna", "snapcast", "sendspin", "airplay"):     # chien de garde, comme avec WatchdogSec=4 : un signe par seconde
             path = os.path.join(cwd, "notify")
             self.beats = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
             self.beats.bind(path)
@@ -623,6 +624,72 @@ def sendspin(b, restarted):
     p.end()
 
 
+# ---------------------------------------------------------------- AirPlay : enceinte d'essai (tools/test_airplay.py)
+
+# lance le vrai service sans recherche sur le réseau, avec une enceinte « découverte » sur cette machine
+AIRPLAY_RUN = """import sys, threading, time
+sys.path[:0] = [%r, %r]
+import audiopitx_airplay as a
+class NoSearch:
+    def run(self):
+        while a.MANAGER is None: time.sleep(0.05)
+        a.MANAGER.seen("ESSAI", "Enceinte d'essai", "127.0.0.1", %d, {"et": "0,1", "cn": "0,1", "am": "Essai1,1"})
+a.Browser = NoSearch
+a.main()
+"""
+
+
+def airplay(b, restarted):
+    import test_airplay
+    rx, port = test_airplay.Receiver(), test_api.free_port()
+    conf = os.path.join(b.T, "etc/default/airplay-essai")
+    with open(conf, "w") as f:
+        f.write(f"AIRPLAY_ENABLED=1\nAIRPLAY_NAME=Essai\nAIRPLAY_DELAY=2000\nAIRPLAY_PORT={port}\n")
+    d, env = b.env("airplay", AUDIOPITX_AIRPLAY_CONF=conf)
+    ff = shutil.which("ffmpeg")
+    if ff:                                                    # la conversion depuis 48 kHz en a besoin
+        env["PATH"] += os.pathsep + os.path.dirname(ff)
+    p = Proc("airplay", [sys.executable, "-c", AIRPLAY_RUN % (os.path.join(ROOT, "engine"), os.path.join(ROOT, "airplay"), rx.port)], env, d)
+
+    def device():
+        try:
+            with open(os.path.join(d, "run", "status.json"), encoding="utf-8") as f:
+                return next(iter(json.load(f)["devices"]), {})
+        except (OSError, ValueError):
+            return {}
+
+    def cmd(**k):
+        return http(port, "POST", "/local/cmd", json.dumps(k).encode())
+    if check("airplay : appareil vu", wait_for(device, 20), p.log()):
+        st, body = cmd(action="play", id="ESSAI")
+        check("airplay : lecture demandée", st == 200, f"{st} {body}")
+        if ff:
+            ok = wait_for(lambda: len(rx.pk) > 1000, 25)
+            _, pcm, holes = rx.pcm()
+            loud = sum(abs(x) > 1000 for x in struct.unpack(f"<{len(pcm) // 2}h", pcm)[-20000:])
+            check("airplay : son reçu, sans trou", ok and not holes and loud > 10000 and device()["state"] == "playing", f"{len(rx.pk)} {holes} {loud} {p.log()}")
+            check("airplay : volume", cmd(action="volume", id="ESSAI", volume=100)[0] == 200
+                  and wait_for(lambda: float(rx.volume) == 0, 5), rx.volume)
+        else:
+            check("airplay : sans ffmpeg, raison donnée", wait_for(lambda: "ffmpeg" in device().get("error", ""), 15), p.log())
+    for body in NASTY:
+        check(f"airplay : commande {body[:30]!r} : une réponse", http(port, "POST", "/local/cmd", body)[0] in (400, 409, 413))
+    for path in ("/", "/local/cmd", "/..%2f"):
+        check(f"airplay : GET {path} : 404", http(port, "GET", path)[0] == 404)
+    n = rx.sessions
+    restarted.wait(60)
+    t = len(rx.pk)
+    if ff:
+        check("airplay : panne du moteur et nouvelle fréquence : même connexion, le son continue",
+              wait_for(lambda: len(rx.pk) > t + 500, 15) and rx.sessions == n == 1, f"{rx.sessions} {len(rx.pk) - t} {p.log()}")
+        check("airplay : arrêt", cmd(action="stop", id="ESSAI")[0] == 200 and rx.calls[-1][0] == "TEARDOWN", rx.calls[-1])
+        cmd(action="play", id="ESSAI")                        # en lecture à l'arrêt du service : l'appareil est libéré
+        wait_for(lambda: rx.sessions == 2 and device().get("state") == "playing", 10)
+    p.end()
+    if ff:
+        check("airplay : appareil libéré à l'arrêt du service", rx.calls[-1][0] == "TEARDOWN", rx.calls[-3:])
+
+
 # ---------------------------------------------------------------- déroulement
 
 def main():
@@ -633,7 +700,7 @@ def main():
     cat = os.path.join(ROOT, "plugins")
     pids = sorted(n for n in os.listdir(cat) if os.path.isfile(os.path.join(cat, n, "plugin.json")))
     jobs = {pid: (lambda b, r, pid=pid: plugin(b, pid, r)) for pid in pids}
-    jobs.update(dlna=dlna, snapcast=snapcast, sendspin=sendspin, fichiers=broken_state)
+    jobs.update(dlna=dlna, snapcast=snapcast, sendspin=sendspin, airplay=airplay, fichiers=broken_state)
     if ONLY:
         jobs = {k: v for k, v in jobs.items() if k in ONLY}
     b, restarted, sem = Bench(), threading.Event(), threading.Semaphore(len(jobs))

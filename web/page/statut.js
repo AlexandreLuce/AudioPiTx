@@ -146,10 +146,12 @@ function render(s) {
   const ssv = s.sendspin && s.sendspin.status && s.sendspin.status.version;
   const dlv = s.dlna && s.dlna.status && s.dlna.status.version;
   const scv = s.snapcast && s.snapcast.status && s.snapcast.status.version;
+  const apv = s.airplay && s.airplay.status && s.airplay.status.version;
   upFromStatus(s.update);
-  $("#foot").textContent = `AudioPiTx${s.release ? " " + s.release : ""} · page ${s.version} · ${em ? "audiopitx-engine " + em.version : "moteur audio arrêté"}${ssv ? " · passerelle Sendspin " + ssv : ""}${dlv ? " · DLNA " + dlv : ""}${scv ? " · Snapcast " + scv : ""} · ${h.model || "Raspberry Pi"}`;
+  $("#foot").textContent = `AudioPiTx${s.release ? " " + s.release : ""} · page ${s.version} · ${em ? "audiopitx-engine " + em.version : "moteur audio arrêté"}${ssv ? " · passerelle Sendspin " + ssv : ""}${dlv ? " · DLNA " + dlv : ""}${scv ? " · Snapcast " + scv : ""}${apv ? " · AirPlay " + apv : ""} · ${h.model || "Raspberry Pi"}`;
   renderSs(s.sendspin);
   renderDl(s.dlna);
   renderSc(s.snapcast, em);
+  renderAp(s.airplay);
 }
 

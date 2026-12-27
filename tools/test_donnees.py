@@ -13,7 +13,7 @@ import test_api  # noqa: E402
 import test_page  # noqa: E402
 from test_api import ROOT, check, kv, wait_for  # noqa: E402
 
-SECTIONS = ("emitter", "eq", "sendspin", "dlna", "snapcast")
+SECTIONS = ("emitter", "eq", "sendspin", "dlna", "snapcast", "airplay")
 
 
 def export(p, secrets=False):
@@ -99,7 +99,7 @@ def test_broken_files():
         os.makedirs(env["AUDIOPITX_UPDATE_LIB"])
         os.makedirs(env["AUDIOPITX_PLUGIN_RUN"] + "/recorder")
         targets = [os.path.join(T, "etc/default", n) for n in
-                   ("audiopitx-emitter", "audiopitx-eq", "audiopitx-sendspin", "audiopitx-dlna", "audiopitx-snapcast",
+                   ("audiopitx-emitter", "audiopitx-eq", "audiopitx-sendspin", "audiopitx-dlna", "audiopitx-snapcast", "audiopitx-airplay",
                     "audiopitx-wifi", "audiopitx-web-auth", "audiopitx-plugin-recorder", "audiopitx-plugin-ir")]
         targets += [env[k] for k in env if k.endswith(("_STATUS", "_LEVEL", "_JOB"))] + [
             env["AUDIOPITX_UPDATE_LIB"] + "/update.json", env["AUDIOPITX_PLUGIN_RUN"] + "/recorder/status.json",

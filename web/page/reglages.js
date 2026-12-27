@@ -11,7 +11,7 @@ $("#vbEn").onclick = async () => {
   $("#vbEn").disabled = true;
   try {
     await api("/api/vban", {enabled: on ? 1 : 0});
-    toast(on ? "Flux VBAN en marche" : "Flux VBAN arrêté", on ? "Envoi vers Music Assistant repris." : "Le moteur audio, l'écoute, Sendspin, DLNA, Snapcast et les plugins continuent.", "ok");
+    toast(on ? "Flux VBAN en marche" : "Flux VBAN arrêté", on ? "Envoi vers Music Assistant repris." : "Le moteur audio, l'écoute, Sendspin, DLNA, Snapcast, AirPlay et les plugins continuent.", "ok");
   } catch (err) { setVbSwitch(!on); toast("Commande refusée", err.message, "err"); }
   $("#vbEn").disabled = false;
   setTimeout(() => { vbBusy = false; poll(); }, 600);
@@ -25,7 +25,7 @@ function markClean(form) {
   form.classList.remove("dirty");
   $("button[type=submit]", form).disabled = true;
 }
-for (const f of $$("#cfgSrc, #cfgVban, #ssForm, #dlForm, #scForm"))
+for (const f of $$("#cfgSrc, #cfgVban, #ssForm, #dlForm, #scForm, #apForm"))
   f.addEventListener("input", () => { f.classList.add("dirty"); $("button[type=submit]", f).disabled = false; });
 
 let pollT = 0;

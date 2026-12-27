@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Page web d'AudioPiTx (moteur audio + flux VBAN, Sendspin, DLNA, Snapcast) : configuration, égaliseur, vumètre,
+"""Page web d'AudioPiTx (moteur audio + flux VBAN, Sendspin, DLNA, Snapcast, AirPlay) : configuration, égaliseur, vumètre,
 écoute, Sendspin, DLNA, Snapcast, plugins, Wi-Fi (point d'accès de secours), sauvegarde de la configuration, statut,
 extinction.
 
@@ -24,7 +24,7 @@ import audiopitx_watchdog as watchdog
 import audiopitx_wifi as wifi
 
 RELEASE = "0.9.2"   # version du projet (tags GitHub) ; VERSION est celle de la page web
-VERSION = "2.38.0"
+VERSION = "2.39.0"
 CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 # Fichiers de commande lus par des services root (émetteur, Wi-Fi) : dans un dossier où seul root écrit. Dans
 # /dev/shm, partagé avec les services sans droits (plugins, DLNA, Sendspin), ils pourraient être créés par eux.
@@ -63,6 +63,15 @@ DL_FIELDS = {
     "DLNA_SERVER":  r"^(0|1)$",
     "DLNA_PROFILE": r"^(" + "|".join(DL_PROFILES) + r")$",
     "DLNA_LENGTH":  r"^(" + "|".join(DL_LENGTHS) + r")$",
+}
+AP_SERVICE = "audiopitx-airplay"
+AP_CONF = os.environ.get("AUDIOPITX_AIRPLAY_CONF", "/etc/default/audiopitx-airplay")
+AP_STATUS = os.environ.get("AUDIOPITX_AIRPLAY_STATUS", "/run/audiopitx-airplay/status.json")      # état publié par le service AirPlay
+AP_SCRIPT = "/opt/audiopitx-airplay/audiopitx_airplay.py"
+AP_FIELDS = {
+    "AIRPLAY_ENABLED": r"^(0|1)$",
+    "AIRPLAY_NAME":    DL_FIELDS["DLNA_NAME"],
+    "AIRPLAY_DELAY":   r"^([5-9][0-9]{2}|[1-3][0-9]{3}|4000)$",
 }
 SC_SERVICE = "audiopitx-snapcast"
 SC_CONF = os.environ.get("AUDIOPITX_SNAPCAST_CONF", "/etc/default/audiopitx-snapcast")
@@ -293,7 +302,7 @@ SVC_PROPS = "ActiveState,SubState,UnitFileState,MainPID,NRestarts,ActiveEnterTim
 def services():
     """État des services, demandé directement à systemd (audiopitx_systemd : sans lancer systemctl, qui coûtait
     ~0,3 s de processeur par relevé sur un Pi 2) ; mêmes propriétés et mêmes textes que `systemctl show`."""
-    return systemd.show((SERVICE, VB_SERVICE, SS_SERVICE, DL_SERVICE, SC_SERVICE, SC_DEBIAN), SVC_PROPS.split(","))
+    return systemd.show((SERVICE, VB_SERVICE, SS_SERVICE, DL_SERVICE, SC_SERVICE, AP_SERVICE, SC_DEBIAN), SVC_PROPS.split(","))
 
 
 def read_file(path, default=""):
@@ -407,12 +416,26 @@ def dlna_info(svc):
             "service": svc.get("ActiveState", "inactive"), "status": read_state(DL_STATUS, 4)}
 
 
+def airplay_info(svc):
+    """Réglages, service et état du flux AirPlay."""
+    return {"installed": os.path.exists(AP_SCRIPT), "conf": read_kv(AP_CONF),
+            "service": svc.get("ActiveState", "inactive"), "status": read_state(AP_STATUS, 4)}
+
+
 def dlna_cmd(cmd, timeout=20):
-    """Commande au service DLNA (lecture, arrêt, volume, recherche) ; renvoie (code HTTP, réponse)."""
+    return flow_cmd("DLNA", DL_CONF, 8930, cmd, timeout)
+
+
+def airplay_cmd(cmd, timeout=20):
+    return flow_cmd("AirPlay", AP_CONF, 8931, cmd, timeout)
+
+
+def flow_cmd(name, conf, default, cmd, timeout):
+    """Commande au service d'un flux (lecture, arrêt, volume, recherche) ; renvoie (code HTTP, réponse)."""
     try:
-        port = int(read_kv(DL_CONF).get("DLNA_PORT") or 8930)
+        port = int(read_kv(conf).get(name.upper() + "_PORT") or default)
     except ValueError:
-        port = 8930
+        port = default
     req = urllib.request.Request(f"http://127.0.0.1:{port}/local/cmd", data=json.dumps(cmd).encode(),
                                  headers={"Content-Type": "application/json"}, method="POST")
     try:
@@ -424,7 +447,7 @@ def dlna_cmd(cmd, timeout=20):
         except ValueError:
             return e.code, {"error": f"HTTP {e.code}"}
     except (OSError, ValueError) as e:
-        return 503, {"error": f"service DLNA injoignable ({getattr(e, 'reason', e)})"}
+        return 503, {"error": f"service {name} injoignable ({getattr(e, 'reason', e)})"}
 
 
 def sc_fields(body):
@@ -891,7 +914,7 @@ def host_info():
 EVENTS = events.Events(os.path.join(update.LIB, "events.json"), os.path.join(RUN, "events-run.json"),
                        lambda path, txt: write_atomic(path, txt))
 UNIT_NAMES = {SERVICE: "Moteur audio", VB_SERVICE: "Flux VBAN", "audiopitx-web": "Page web", SS_SERVICE: "Sendspin",
-              DL_SERVICE: "DLNA", SC_SERVICE: "Snapcast"}
+              DL_SERVICE: "DLNA", SC_SERVICE: "Snapcast", AP_SERVICE: "AirPlay"}
 
 
 def events_read():
@@ -947,14 +970,19 @@ def _health_counters(st):
     dl = (st.get("dlna") or {}).get("status") or {}
     if dl:
         c["dlna"] = {"relaunches": sum(r.get("relaunches") or 0 for r in dl.get("renderers") or [])}
+    ap = (st.get("airplay") or {}).get("status") or {}
+    if ap:
+        c["airplay"] = {"relaunches": sum(d.get("relaunches") or 0 for d in ap.get("devices") or []),
+                        "missed": sum(d.get("missed") or 0 for d in ap.get("devices") or []), "gaps": ap.get("gaps") or 0}
     return c
 
 
 HEALTH_TXT = {"xrun": "débordement de la capture", "blown": "calcul instable, traitements remis à zéro", "lost": "son perdu", "err": "erreur d'envoi", "drop": "paquet sauté",
               "sndbuf": "tampon d'envoi UDP plein", "overflows": "serveur en retard (son sauté)",
               "jumps": "saut dans le flux", "wrong_format": "format refusé", "dropped": "bloc sauté",
-              "resyncs": "recalage", "relaunches": "lecteur relancé"}
-FLOW_NAMES = {"engine": "Moteur audio", "vban": "VBAN", "snapcast": "Snapcast", "sendspin": "Sendspin", "dlna": "DLNA"}
+              "resyncs": "recalage", "relaunches": "lecteur relancé", "missed": "paquet perdu", "gaps": "trou dans le son"}
+FLOW_NAMES = {"engine": "Moteur audio", "vban": "VBAN", "snapcast": "Snapcast", "sendspin": "Sendspin", "dlna": "DLNA",
+              "airplay": "AirPlay"}
 
 
 def flow_health(st):
@@ -997,7 +1025,7 @@ def flow_health(st):
         add("vban", "warn" if iss else "ok", iss)
     elif (st.get("conf") or {}).get("VBAN_ENABLED") != "0":
         add("vban", "bad", ["service VBAN arrêté"])
-    for fid in ("snapcast", "sendspin", "dlna"):
+    for fid in ("snapcast", "sendspin", "dlna", "airplay"):
         info = st.get(fid) or {}
         conf = info.get("conf") or {}
         if conf.get(f"{fid.upper()}_ENABLED") != "1":
@@ -1015,6 +1043,8 @@ def flow_health(st):
                 iss.append("serveur Snapcast injoignable")
         if fid == "dlna" and stat_:
             iss += [f"{r.get('name')} : {r['error']}" for r in stat_.get("renderers") or [] if r.get("error") and r.get("desired")]
+        if fid == "airplay" and stat_:
+            iss += [f"{d.get('name')} : {d['error']}" for d in stat_.get("devices") or [] if d.get("error") and d.get("desired")]
         add(fid, "warn" if iss else "ok", iss)
     worst = "bad" if any(f["state"] == "bad" for f in flows) else "warn" if any(f["state"] == "warn" for f in flows) else "ok"
     return {"state": worst, "window_s": round(now - t0), "flows": flows}
@@ -1199,6 +1229,7 @@ def status(log=True):
         "listeners": MONITOR_HUB.listeners() if MONITOR_HUB else 0,
         "sendspin": sendspin_info(allsvc[SS_SERVICE]),
         "dlna": dlna_info(allsvc[DL_SERVICE]),
+        "airplay": airplay_info(allsvc[AP_SERVICE]),
         "snapcast": snapcast_info(allsvc[SC_SERVICE], allsvc[SC_DEBIAN]),
         "conf": read_conf(),
         "host": host,
@@ -1787,6 +1818,40 @@ class H(BaseHTTPRequestHandler):
                 except (TypeError, ValueError):
                     return self.send(400, {"error": "volume invalide"})
             code, res = dlna_cmd(cmd)
+            return self.send(code, res)
+
+        if self.path == "/api/airplay":
+            new = {k: str(body.get(k, "")).strip() for k in AP_FIELDS}
+            errors = [k for k, rx in AP_FIELDS.items() if not re.match(rx, new[k]) or len(new[k].encode()) > 64]
+            if errors:
+                return self.send(400, {"error": "Valeurs invalides : " + ", ".join(errors)})
+            if new["AIRPLAY_ENABLED"] == "1" and not os.path.exists(AP_SCRIPT):
+                return self.send(400, {"error": "Service AirPlay non installé : relancer install.sh"})
+            if new["AIRPLAY_ENABLED"] == "0" and read_kv(AP_CONF).get("AIRPLAY_ENABLED") == "1":
+                airplay_cmd({"action": "stopall"}, timeout=10)   # désactivé : les appareils s'arrêtent, sans reprise
+            write_conf(new, AP_CONF)
+            if new["AIRPLAY_ENABLED"] == "1":
+                run("systemctl", "enable", AP_SERVICE)
+                run("systemctl", "restart", AP_SERVICE)
+            else:
+                run("systemctl", "disable", "--now", AP_SERVICE)
+            return self.send(200, {"ok": True})
+
+        if self.path == "/api/airplay/cmd":
+            action = body.get("action")
+            if action not in ("search", "play", "stop", "volume"):
+                return self.send(400, {"error": "action inconnue"})
+            cmd = {"action": action, "id": str(body.get("id", ""))[:64]}
+            if action == "volume":
+                try:
+                    cmd["volume"] = max(0, min(100, int(body.get("volume"))))
+                except (TypeError, ValueError, OverflowError):
+                    return self.send(400, {"error": "volume invalide"})
+            if action == "play" and "password" in body:          # absent : mot de passe déjà donné
+                if not isinstance(body["password"], str) or not re.match(r"^[^\x00-\x1f\x7f]{0,64}\Z", body["password"]):
+                    return self.send(400, {"error": "mot de passe invalide"})
+                cmd["password"] = body["password"]
+            code, res = airplay_cmd(cmd)
             return self.send(code, res)
 
         if self.path == "/api/snapcast":

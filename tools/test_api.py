@@ -51,6 +51,7 @@ class Page:
                    AUDIOPITX_BUS=f"{T}/run/audiopitx/audio",
                    AUDIOPITX_SENDSPIN_CONF=f"{T}/etc/default/audiopitx-sendspin",
                    AUDIOPITX_DLNA_CONF=f"{T}/etc/default/audiopitx-dlna",
+                   AUDIOPITX_AIRPLAY_CONF=f"{T}/etc/default/audiopitx-airplay",
                    AUDIOPITX_SNAPCAST_CONF=f"{T}/etc/default/audiopitx-snapcast",
                    AUDIOPITX_WIFI_CONF=f"{T}/etc/default/audiopitx-wifi",
                    AUDIOPITX_PLUGINS=f"{T}/opt/audiopitx-plugins", AUDIOPITX_PLUGIN_CATALOG=os.path.join(ROOT, "plugins"),
@@ -122,7 +123,7 @@ def make_tree():
     for d in ("bin", "etc/default", "etc/systemd/system", "run/audiopitx", "shm", "opt/audiopitx-plugins",
               "media/audiopitx", "boot", "var/lib"):
         os.makedirs(os.path.join(T, d), exist_ok=True)
-    for name in ("audiopitx-emitter", "audiopitx-eq", "audiopitx-sendspin", "audiopitx-dlna", "audiopitx-snapcast"):
+    for name in ("audiopitx-emitter", "audiopitx-eq", "audiopitx-sendspin", "audiopitx-dlna", "audiopitx-snapcast", "audiopitx-airplay"):
         shutil.copy(os.path.join(ROOT, name + ".conf"), os.path.join(T, "etc/default", name))
     with open(os.path.join(T, "boot/config.txt"), "w") as f:
         f.write("[all]\ndtparam=i2s=on\ndtoverlay=i2s-adc-slave\n")
@@ -321,6 +322,16 @@ def test_post(p, T):
     check("POST /api/dlna/cmd, action inconnue : 400", st == 400, str(st))
     st, _, _, _ = p.req("POST", "/api/dlna/cmd", {"action": "play", "profile": "ogg"})
     check("POST /api/dlna/cmd, format inconnu : 400", st == 400, str(st))
+    for body in ({"AIRPLAY_ENABLED": "1"}, {"AIRPLAY_ENABLED": "0", "AIRPLAY_NAME": "x", "AIRPLAY_DELAY": "499"},
+                 {"AIRPLAY_ENABLED": "0", "AIRPLAY_NAME": 'a"b', "AIRPLAY_DELAY": "2000"}):
+        st, _, _, _ = p.req("POST", "/api/airplay", body)
+        check(f"POST /api/airplay {body} : 400", st == 400, str(st))
+    for body in ({"action": "rm"}, {"action": "volume", "id": "a", "volume": "x"}, {"action": "play", "id": "a", "password": 5},
+                 {"action": "play", "id": "a", "password": "a\r\nb"}):
+        st, _, _, _ = p.req("POST", "/api/airplay/cmd", body)
+        check(f"POST /api/airplay/cmd {body} : 400", st == 400, str(st))
+    st, _, _, _ = p.req("POST", "/api/airplay/cmd", {"action": "search"})
+    check("POST /api/airplay/cmd, service arrêté : 503", st == 503, str(st))
     st, _, _, _ = p.req("POST", "/api/snapcast", {"SNAPCAST_ENABLED": "x"})
     check("POST /api/snapcast invalide : 400", st == 400, str(st))
     st, _, _, _ = p.req("POST", "/api/snapcast/client", {"id": 5})

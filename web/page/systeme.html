@@ -8,7 +8,7 @@
           <button class="btn" type="button" data-svc="stop">Arrêter</button>
           <button class="btn" type="button" data-svc="restart">Redémarrer</button>
         </div>
-        <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>Rôle du moteur audio</summary><p class="hint">Le moteur écrit le flux audio commun que lisent tous les flux (VBAN, Sendspin, DLNA, Snapcast), l'écoute et les plugins : l'arrêter les coupe tous, ils reprennent seuls à son retour. Pour n'arrêter que l'envoi VBAN : interrupteur de la carte Flux VBAN.</p></details>
+        <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>Rôle du moteur audio</summary><p class="hint">Le moteur écrit le flux audio commun que lisent tous les flux (VBAN, Sendspin, DLNA, Snapcast, AirPlay), l'écoute et les plugins : l'arrêter les coupe tous, ils reprennent seuls à son retour. Pour n'arrêter que l'envoi VBAN : interrupteur de la carte Flux VBAN.</p></details>
       </div>
       <div class="card pwrcard">
         <h2>Raspberry Pi</h2>
@@ -149,7 +149,7 @@
         </div>
         <div class="wbox" id="bkSum" hidden></div>
         <ul id="bkRep" hidden></ul>
-        <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>Contenu de la sauvegarde</summary><p class="hint">Le fichier contient les réglages de la source audio, des flux VBAN, Sendspin, DLNA et Snapcast, de l'égaliseur, du Wi-Fi (point d'accès de secours, pays, réseaux connus) et des plugins installés. Sans l'option, les mots de passe n'y sont pas : à la restauration, ceux déjà présents sur le Pi sont gardés. Le nom du Pi, son identité Sendspin (appairages Music Assistant), son identifiant DLNA et les réglages des lecteurs Snapcast ne sont pas exportés. Les plugins absents sont installés depuis ceux fournis avec AudioPiTx. Gardez un fichier avec mots de passe en lieu sûr.</p></details>
+        <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>Contenu de la sauvegarde</summary><p class="hint">Le fichier contient les réglages de la source audio, des flux VBAN, Sendspin, DLNA, Snapcast et AirPlay, de l'égaliseur, du Wi-Fi (point d'accès de secours, pays, réseaux connus) et des plugins installés. Sans l'option, les mots de passe n'y sont pas : à la restauration, ceux déjà présents sur le Pi sont gardés. Le nom du Pi, son identité Sendspin (appairages Music Assistant), son identifiant DLNA et les réglages des lecteurs Snapcast ne sont pas exportés. Les plugins absents sont installés depuis ceux fournis avec AudioPiTx. Gardez un fichier avec mots de passe en lieu sûr.</p></details>
       </div>
     </section>
     <div class="grid g12">

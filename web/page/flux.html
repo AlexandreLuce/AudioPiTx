@@ -9,6 +9,7 @@
         <button class="fnode" type="button" data-go="zSs" id="fSsN" style="--z:var(--zss)"><span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 13a8.5 8.5 0 0 1-15.1 4.6M3.5 11a8.5 8.5 0 0 1 15.1-4.6"/><path d="M19 2.5v4.2h-4.2M5 21.5v-4.2h4.2"/></svg></span><span><b>Sendspin</b><small id="fSs">—</small></span><i class="dot"></i></button>
         <button class="fnode" type="button" data-go="zDl" id="fDlN" style="--z:var(--zdl)"><span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2.5"/><circle cx="12" cy="14" r="3.2"/><path d="M12 7h.01"/></svg></span><span><b>DLNA</b><small id="fDl">—</small></span><i class="dot"></i></button>
         <button class="fnode" type="button" data-go="zSc" id="fScN" style="--z:var(--zsc)"><span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="8" height="16" rx="2"/><circle cx="6.5" cy="14" r="2.2"/><path d="M6.5 8h.01"/><rect x="13.5" y="4" width="8" height="16" rx="2"/><circle cx="17.5" cy="14" r="2.2"/><path d="M17.5 8h.01"/></svg></span><span><b>Snapcast</b><small id="fSc">—</small></span><i class="dot"></i></button>
+        <button class="fnode" type="button" data-go="zAp" id="fApN" style="--z:var(--zap)"><span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 17H5a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h14a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3h-1"/><path d="m12 14 5 6.5H7Z"/></svg></span><span><b>AirPlay</b><small id="fAp">—</small></span><i class="dot"></i></button>
       </div>
     </nav>
 
@@ -69,7 +70,7 @@
             <div class="zstat"><small>Débit</small><b id="zvRate">—</b></div>
             <div class="zstat"><small>Incidents</small><b id="zvErr">—</b></div>
           </div>
-          <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>Marche, arrêt et réglages du flux VBAN</summary><p class="hint"><b>Marche / Arrêt</b> et <b>Appliquer</b> ne touchent que le flux VBAN (son propre service) : le moteur audio, l'écoute, Sendspin, DLNA, Snapcast et les plugins continuent sans coupure. Résolution et canaux ne valent que pour VBAN : les autres flux reçoivent le flux commun en 24 bits stéréo. Le nom du flux (16 caractères max) doit être identique dans le plugin VBAN Receiver.</p></details>
+          <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>Marche, arrêt et réglages du flux VBAN</summary><p class="hint"><b>Marche / Arrêt</b> et <b>Appliquer</b> ne touchent que le flux VBAN (son propre service) : le moteur audio, l'écoute, Sendspin, DLNA, Snapcast, AirPlay et les plugins continuent sans coupure. Résolution et canaux ne valent que pour VBAN : les autres flux reçoivent le flux commun en 24 bits stéréo. Le nom du flux (16 caractères max) doit être identique dans le plugin VBAN Receiver.</p></details>
         </form>
       </section>
 
@@ -173,6 +174,33 @@
           <div class="zsec">En direct</div>
           <table class="kv" id="scKv"></table>
           <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>Serveur intégré ou existant, retard de lecture</summary><p class="hint"><b>Intégré au Pi</b> : le Pi est le serveur ; installez snapclient sur les autres appareils (Raspberry Pi, PC Linux, appli Snapcast sur Android), ils le trouvent seuls sur le réseau. Le flux audio commun n'est lu que tant qu'un lecteur est connecté ; le son part en 24 bits stéréo, quel que soit le format choisi pour VBAN. <b>Serveur existant</b> : le Pi envoie le son à votre serveur Snapcast (Home Assistant, NAS…), qui le joue sur ses lecteurs. Le retard de lecture est le même pour tous les lecteurs : plus grand, il résiste mieux au Wi-Fi. Le retard propre d'un lecteur compense son ampli ou ses enceintes. Appliquer redémarre le service : coupure de quelques secondes chez les lecteurs.</p></details>
+        </div>
+      </section>
+
+      <!-- Flux AirPlay -->
+      <section class="zone wide" id="zAp" style="--z:var(--zap)">
+        <div class="zhead">
+          <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 17H5a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h14a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3h-1"/><path d="m12 14 5 6.5H7Z"/></svg></span>
+          <div class="ztit"><h2>Flux <em>AirPlay</em></h2><p>Enceintes, amplis et TV AirPlay du réseau, ensemble d'une pièce à l'autre</p></div>
+          <button class="sw go" type="button" role="switch" aria-checked="false" id="apEn" title="Mettre en marche ou arrêter le flux AirPlay (appliqué immédiatement)"><i></i><span>Arrêt</span></button>
+          <button class="zfold" type="button" aria-expanded="true" title="Réduire ou déplier"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+        </div>
+        <div class="zbody">
+          <form id="apForm" autocomplete="off">
+            <div class="zsec">Envoi</div>
+            <div class="apgrid">
+              <div><label for="apName">Nom affiché par les appareils</label><input id="apName" name="AIRPLAY_NAME" maxlength="64" required></div>
+              <div><label for="apDelay">Retard de lecture (ms)</label><input id="apDelay" name="AIRPLAY_DELAY" type="number" min="500" max="4000" step="50" required></div>
+            </div>
+            <div class="zact"><span class="dirty">Modifications non enregistrées</span>
+              <button class="btn sm" type="reset">Annuler</button>
+              <button class="btn primary" type="submit" disabled>Appliquer</button></div>
+          </form>
+          <div class="zsec dlhead"><span>Appareils AirPlay du réseau</span><button class="btn sm" type="button" id="apSearch">Rechercher</button></div>
+          <div id="apList"></div>
+          <div class="zsec">En direct</div>
+          <table class="kv" id="apKv"></table>
+          <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>Appareils compatibles, retard et volume</summary><p class="hint"><b>Lire</b> envoie le son à l'appareil choisi ; plusieurs appareils jouent ensemble. Le protocole est AirPlay 1 : 44,1 kHz, 16 bits, sans perte. Il convient aux bornes AirPort Express, à la plupart des amplis et enceintes AirPlay, et à beaucoup d'appareils AirPlay 2 ; les HomePod et les Apple TV récentes exigent AirPlay 2, pas encore pris en charge. Le retard entre l'entrée et les enceintes est le même pour tous : 2000 ms par défaut ; plus court, le son résiste moins bien au Wi-Fi, et certains appareils le refusent. Le volume est celui de l'appareil. Après une coupure, la lecture reprend seule ; si l'appareil est arrêté ou pris par une autre source, non. Appliquer redémarre le service ; les appareils en cours reprennent seuls.</p></details>
         </div>
       </section>
     </div>

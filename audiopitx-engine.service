@@ -6,7 +6,7 @@ After=sound.target
 # Source audio : VBAN_DEVICE, VBAN_RATE, VBAN_BUFSIZE, VBAN_PERIOD, ADC_MCLK (les réglages VBAN_IP, VBAN_PORT,
 # VBAN_STREAM, VBAN_CHANNELS, VBAN_FORMAT et VBAN_ENABLED du même fichier sont ceux du service audiopitx-vban)
 EnvironmentFile=/etc/default/audiopitx-emitter
-# Flux audio commun, lu par VBAN, Sendspin, DLNA, Snapcast, l'écoute et les plugins : /run/audiopitx/audio
+# Flux audio commun, lu par VBAN, Sendspin, DLNA, Snapcast, AirPlay, l'écoute et les plugins : /run/audiopitx/audio
 # Égaliseur : /run/audiopitx/eq (réglage en cours) sinon /etc/default/audiopitx-eq (réglage enregistré)
 # Niveaux et compteurs pour la page web : /dev/shm/audiopitx-level
 # ADC_MCLK=auto : carte ADC détectée ; sans quartz (PCM1802), le moteur produit son horloge SCKI sur GPIO4 (root : /dev/mem)

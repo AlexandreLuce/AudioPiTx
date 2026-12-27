@@ -68,7 +68,7 @@ jobs:
         run: |
           apt-get update -qq
           apt-get install -y -qq --no-install-recommends ca-certificates git python3 shellcheck openssh-client \
-            chromium fonts-dejavu-core python3-pyflakes python3-numpy flac gcc libc6-dev libasound2-dev
+            chromium fonts-dejavu-core python3-pyflakes python3-numpy flac ffmpeg gcc libc6-dev libasound2-dev
           useradd -m controle
       - uses: actions/checkout@v7
       # Wiki (liens) et appli Companion (contrat de l'API), tous deux publics : à côté du dépôt, comme sur un poste
@@ -87,7 +87,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/captures" && chown controle "$RUNNER_TEMP/captures"
           runuser -u controle -- env RELEASE_TAG="$RELEASE_TAG" AUDIOPITX_WIKI="$RUNNER_TEMP/wiki" \
             AUDIOPITX_APPLI="$RUNNER_TEMP/appli" CAPTURES="$RUNNER_TEMP/captures" \
-            sh tools/verifier.sh strict python api fuzz services html page liens contrat plugins shell release
+            sh tools/verifier.sh strict python api fuzz services airplay html page liens contrat plugins shell release
       # Images de chaque onglet (ordinateur et téléphone), pour voir ce que le navigateur a affiché
       - name: Captures de la page
         if: always()
@@ -109,3 +109,22 @@ jobs:
         run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends flac dosfstools exfatprogs
       - name: Enregistreur sur FAT32, exFAT et ext4, disque copié en pleine écriture
         run: sudo python3 tools/test_coupure.py
+
+  airplay:
+    # Vrai récepteur AirPlay (shairport-sync de Debian), trouvé sur le réseau de la machine par avahi
+    name: AirPlay vers shairport-sync
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    timeout-minutes: 15
+    steps:
+      - name: Outils
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends ca-certificates git python3 ffmpeg shairport-sync avahi-daemon dbus
+      - uses: actions/checkout@v7
+      - name: Son envoyé, restitué et comparé
+        run: |
+          mkdir -p /run/dbus && dbus-daemon --system --fork
+          avahi-daemon --daemonize --no-drop-root --no-chroot
+          shairport-sync -V
+          python3 tools/test_airplay.py -v --shairport

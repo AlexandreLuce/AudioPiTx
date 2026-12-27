@@ -41,7 +41,7 @@ SIGNERS = os.environ.get("AUDIOPITX_UPDATE_SIGNERS", os.path.join(HERE, "release
 SIG_NS = SIG_ID = "audiopitx-release"                 # espace de noms et identité de la signature
 DOWNLOAD = os.environ.get("AUDIOPITX_UPDATE_DOWNLOAD", f"https://github.com/{REPO}/releases/download/")
 UNIT = "audiopitx-update"
-UNITS = tuple("audiopitx-" + n for n in ("engine", "web", "vban", "sendspin", "dlna", "snapcast", "wifi"))
+UNITS = tuple("audiopitx-" + n for n in ("engine", "web", "vban", "sendspin", "dlna", "snapcast", "airplay", "wifi"))
 CHECK_S = 150                                         # s : délai laissé aux services pour marcher après l'installation
 CHECK_EVERY, CHECK_GOOD = 5.0, 4                      # sain : quatre relevés de suite à 5 s, sans redémarrage entre eux
 PERIOD_S = 24 * 3600
@@ -49,7 +49,8 @@ UA = {"User-Agent": "AudioPiTx", "Accept": "application/vnd.github+json"}
 MAX_TAR = 200 << 20
 
 LABELS = {"page": "page web", "engine": "moteur audio", "vban": "flux VBAN", "sendspin": "passerelle Sendspin",
-          "dlna": "flux DLNA", "snapcast": "flux Snapcast", "sdk": "SDK des plugins"}
+          "dlna": "flux DLNA", "snapcast": "flux Snapcast", "airplay": "flux AirPlay",
+          "sdk": "SDK des plugins"}
 
 
 # ---------------------------------------------------------------- manifeste
@@ -73,6 +74,7 @@ def manifest(root):
         "sendspin": _grep(j("sendspin", "audiopitx_sendspin.py"), r'^VERSION = "([^"]+)"'),
         "dlna": _grep(j("dlna", "audiopitx_dlna.py"), r'^VERSION = "([^"]+)"'),
         "snapcast": _grep(j("snapcast", "audiopitx_snapcast.py"), r'^VERSION = "([^"]+)"'),
+        "airplay": _grep(j("airplay", "audiopitx_airplay.py"), r'^VERSION = "([^"]+)"'),
         "sdk": _grep(j("plugins", "sdk", "audiopitx_plugin.py"), r'^__version__ = "([^"]+)"'),
     }
     names = {k: LABELS[k] for k in comps}

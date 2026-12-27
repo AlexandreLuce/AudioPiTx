@@ -18,6 +18,8 @@ st = {
     "conf": {"VBAN_ENABLED": "1", "VBAN_FORMAT": "24I", "VBAN_IP": "10.0.0.9", "VBAN_STREAM": "MonFlux"},
     "sendspin": {"conf": {"SENDSPIN_ENABLED": "1", "SENDSPIN_NAME": "Salon du bas"}},
     "dlna": {"conf": {"DLNA_ENABLED": "1", "DLNA_NAME": "Ampli-Cuisine", "DLNA_PROFILE": "flac"}},
+    "airplay": {"conf": {"AIRPLAY_ENABLED": "1", "AIRPLAY_NAME": "Ampli-Salon"},
+                "status": {"devices": [{"name": "Enceinte de Paul", "ip": "192.168.7.43"}]}},
     "snapcast": {"conf": {"SNAPCAST_ENABLED": "1", "SNAPCAST_MODE": "remote", "SNAPCAST_CODEC": "flac",
                           "SNAPCAST_HOST": "192.168.7.42"}},
     "network": {"link": "ethernet", "interface": "eth0", "gateway": "192.168.7.42", "ssid": "MaBox_5G"},
@@ -41,7 +43,7 @@ for s in SECRETS:
         print("FUITE :", s)
 
 want = ["Raspberry Pi 4 Model B Rev 1.5", "4 Go", "aarch64", "carte sans quartz", "96 kHz", "VBAN en marche (24I)",
-        "Sendspin en marche", "DLNA en marche (flac)", "Snapcast en marche (remote, flac)", "discord 1.0.1",
+        "Sendspin en marche", "DLNA en marche (flac)", "Snapcast en marche (remote, flac)", "AirPlay en marche", "discord 1.0.1",
         "bluetooth 0.1.1 (arrêté)", "Réseau : Ethernet", "3 débordement(s)", "redémarré 1 fois",
         "sous-tension, processeur bridé en ce moment; sous-tension, processeur bridé vu(s)", "51 °C", "USB Audio Device (USB-Audio)", "2,3 j"]
 for w in want:

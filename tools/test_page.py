@@ -254,6 +254,7 @@ def fixture_env(fix):
     return {"AUDIOPITX_PLUGIN_RUN": os.path.join(fix, "plugins"), "AUDIOPITX_LEVEL": os.path.join(fix, "level"),
             "AUDIOPITX_VBAN_STATUS": os.path.join(fix, "vban.json"), "AUDIOPITX_DLNA_STATUS": os.path.join(fix, "dlna.json"),
             "AUDIOPITX_SNAPCAST_STATUS": os.path.join(fix, "snapcast.json"),
+            "AUDIOPITX_AIRPLAY_STATUS": os.path.join(fix, "airplay.json"),
             "AUDIOPITX_SENDSPIN_STATUS": os.path.join(fix, "sendspin.json"),
             "AUDIOPITX_UPDATE_LIB": os.path.join(fix, "update"), "AUDIOPITX_UPDATE_JOB": os.path.join(fix, "update-job.json")}
 
@@ -295,7 +296,7 @@ def update_fixture(env):
 
 class Statuses(threading.Thread):
     """Publie chaque seconde, comme les vrais services, les états de tools/page : celui de chaque plugin (status.json
-    du SDK, tools/page/statuts.json), le relevé du moteur audio et l'état des flux VBAN, DLNA, Snapcast et Sendspin
+    du SDK, tools/page/statuts.json), le relevé du moteur audio et l'état des flux VBAN, DLNA, Snapcast, Sendspin et AirPlay
     (tools/page/services.json). Jamais périmés (la page les juge morts au bout de 2,5 à 30 s)."""
 
     def __init__(self, fix):
@@ -327,7 +328,7 @@ class Statuses(threading.Thread):
             self.put(os.path.join(d, "status.json"), dict(st, t=now))
         # « t » en tête, comme le moteur : la page lit alors le relevé sans le décoder
         self.put(self.env["AUDIOPITX_LEVEL"], dict({"t": now}, **{k: v for k, v in self.svc["level"].items() if k != "t"}))
-        for k in ("vban", "dlna", "snapcast", "sendspin"):
+        for k in ("vban", "dlna", "snapcast", "sendspin", "airplay"):
             self.put(self.env[f"AUDIOPITX_{k.upper()}_STATUS"], dict(self.svc[k], t=now))
 
     def run(self):

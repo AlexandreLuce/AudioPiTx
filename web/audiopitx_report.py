@@ -10,7 +10,7 @@ import urllib.parse
 FORMAT = 1
 REPO = "AlexandreLuce/AudioPiTx"
 ISSUE_TEMPLATE = "retour-essai.yml"
-NAMES = {"vban": "flux VBAN", "sendspin": "Sendspin", "dlna": "DLNA", "snapcast": "Snapcast", "sdk": "SDK des plugins"}
+NAMES = {"vban": "flux VBAN", "sendspin": "Sendspin", "dlna": "DLNA", "snapcast": "Snapcast", "airplay": "AirPlay", "sdk": "SDK des plugins"}
 # vcgencmd get_throttled : bits « en ce moment » (0-3) et « vu depuis le démarrage » (16-19)
 THROTTLED = {0: "sous-tension", 1: "fréquence plafonnée", 2: "processeur bridé", 3: "limite de température"}
 
@@ -54,7 +54,8 @@ def build(st, plugin_list, installed):
                     "quartz": {1: True, 2: False}.get(em.get("adc")),
                     "lr_fix_seen": bool(em.get("lr_switches"))},
         "cards": _cards(st.get("cards")),
-        "flows": {"vban": {"on": _on(conf, "VBAN_ENABLED"), "format": conf.get("VBAN_FORMAT")},
+        "flows": {"airplay": {"on": _on((st.get("airplay") or {}).get("conf"), "AIRPLAY_ENABLED")},
+                  "vban": {"on": _on(conf, "VBAN_ENABLED"), "format": conf.get("VBAN_FORMAT")},
                   "sendspin": {"on": _on(ss.get("conf"), "SENDSPIN_ENABLED")},
                   "dlna": {"on": _on(dl.get("conf"), "DLNA_ENABLED"),
                            "profile": (dl.get("conf") or {}).get("DLNA_PROFILE")},
@@ -109,7 +110,8 @@ def text(r):
              f"Sendspin {_yes(fl['sendspin']['on'])}",
              f"DLNA {_yes(fl['dlna']['on'])}" + (f" ({fl['dlna']['profile']})" if fl["dlna"]["on"] and fl["dlna"].get("profile") else ""),
              f"Snapcast {_yes(fl['snapcast']['on'])}" + (f" ({fl['snapcast']['mode']}, {fl['snapcast']['codec']})"
-                                                          if fl["snapcast"]["on"] else "")]
+                                                          if fl["snapcast"]["on"] else ""),
+             f"AirPlay {_yes(fl['airplay']['on'])}"]
     plugins = ", ".join(f"{p['id']} {p['version']}{'' if p['active'] else ' (arrêté)'}" for p in r["plugins"]) or "aucun"
     cards = ", ".join(c["name"] if c["name"] == c["driver"] else f"{c['name']} ({c['driver']})" for c in r["cards"]) or "?"
     lines = [
