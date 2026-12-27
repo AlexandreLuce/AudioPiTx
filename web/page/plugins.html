@@ -1,0 +1,26 @@
+  <section class="tab" id="t-plugins">
+    <div class="card" id="plEmpty" hidden><h2>Aucun plugin installé</h2><p class="hint" style="margin:0">Un plugin ajoute une fonction à AudioPiTx : alerte quand le son arrive, enregistrement, envoi vers un autre service… Choisissez-en un ci-dessous.</p></div>
+    <div class="zones" id="plList"></div>
+    <section class="zone" id="zPlAdd" style="--z:var(--zpl);margin-top:16px">
+      <div class="zhead">
+        <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4.5a2.5 2.5 0 0 1 5 0V6h4a1 1 0 0 1 1 1v4h-1.5a2.5 2.5 0 0 0 0 5H19v4a1 1 0 0 1-1 1h-4v-1.5a2.5 2.5 0 0 0-5 0V21H5a1 1 0 0 1-1-1v-4h1.5a2.5 2.5 0 0 0 0-5H4V7a1 1 0 0 1 1-1h4z"/></svg></span>
+        <div class="ztit"><h2>Ajouter un <em>plugin</em></h2><p>Fournis avec AudioPiTx, archive ZIP ou adresse web (dépôt GitHub)</p></div>
+        <button class="zfold" type="button" aria-expanded="true" title="Réduire ou déplier"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+      </div>
+      <div class="zbody">
+        <div class="zsec">Fournis avec AudioPiTx</div>
+        <div id="plCat"></div>
+        <div class="zsec">Depuis un fichier ou une adresse</div>
+        <div class="pladd">
+          <label class="btn sm" for="plFile" style="margin:0">Envoyer une archive ZIP…</label>
+          <input type="file" id="plFile" accept=".zip,application/zip" hidden>
+          <input id="plUrl" type="url" placeholder="https://github.com/compte/plugin ou https://…/plugin.zip" aria-label="Adresse du plugin">
+          <button class="btn sm" type="button" id="plUrlBtn">Installer</button>
+        </div>
+        <div id="plJob" hidden><p id="plJobMsg"></p><pre id="plJobLog" hidden></pre></div>
+        <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>Sécurité et fonctionnement des plugins</summary><p class="hint">Chaque plugin tourne dans son propre service, sous un utilisateur sans droits : il ne peut modifier ni le système, ni AudioPiTx, ni les autres plugins, sauf ce que son <code>plugin.json</code> déclare (indiqué « Pilote … » ci-dessus). Il reçoit une copie du son (après l'égaliseur) sans retarder les flux. Installez seulement des plugins de confiance, et protégez la page par un mot de passe si le réseau est partagé (README). Une nouvelle version d'un plugin déjà installé le met à jour en gardant ses réglages. Pour écrire un plugin : README, partie « Plugins ».</p></details>
+      </div>
+    </section>
+  </section>
+
+  <!-- ============ Système ============ -->

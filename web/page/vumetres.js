@@ -1,0 +1,104 @@
+/* ---------- Vumètres ---------- */
+const MIN_DB = -60, pct = db => clamp((db - MIN_DB) / -MIN_DB * 100, 0, 100);
+const GLO = -66, GHI = -6;                          // échelle des indicateurs du 10 bandes (RMS d'une octave, dBFS)
+const MTR = {};
+(function buildMeters() {
+  const marks = [-60, -48, -36, -24, -18, -12, -6, -3, 0].map(d => `<span${[-48, -18, -3].includes(d) ? ' class="n"' : ""} style="left:${pct(d)}%">${d}</span>`).join("");
+  $("#meters").innerHTML = [["in", "Entrée", "ADC"], ["out", "Sortie", "VBAN · Sendspin · DLNA · Snapcast"]].map(([io, name, what]) =>
+    `<div class="mgroup"><h3>${name}<small>${what}</small></h3>` +
+    [0, 1].map(c => `<div class="meter" id="m-${io}${c}"><b>${"GD"[c]}</b><div class="bar"><i class="rms"></i><i class="mask"></i><i class="hold"></i></div>
+      <div class="mv"><span class="v">—</span><small class="r"></small><i class="clip" title="Saturation"></i></div></div>`).join("") +
+    `<div class="scale"><i></i><div>${marks}</div><i></i></div></div>`).join("");
+  for (const io of ["in", "out"]) for (const c of [0, 1]) {
+    const el = $(`#m-${io}${c}`);
+    MTR[io + c] = {peak: MIN_DB, hold: MIN_DB, holdT: 0, clipT: -1e9, mask: $(".mask", el), rms: $(".rms", el),
+      holdEl: $(".hold", el), clip: $(".clip", el), v: $(".v", el), r: $(".r", el), d: null};
+  }
+})();
+
+let LV = null;
+function onLevel(d) {
+  LV = d.in ? d : null;
+  $("#vuErr").textContent = d.in ? (d.stall ? "Aucun échantillon reçu : carte ADC branchée et alimentée ? (à quartz : mode maître ; PCM1802 : maître 256 fs, POW à 3,3 V, SCKI sur la broche 7)" : "") : (d.error || "");
+  for (const io of ["in", "out"]) for (const c of [0, 1]) {
+    const m = MTR[io + c], x = LV && LV[io][c];
+    m.d = x;
+    m.v.textContent = x ? x[0].toFixed(1) : "—";
+    m.r.textContent = x ? x[1].toFixed(1) : "";
+  }
+  if (LV) {
+    $("#lvlInfo").textContent = `crête · RMS en dBFS · ${(LV.rate / 1000).toLocaleString(LOC)} kHz`;
+    if (LV.rate !== FS) { FS = LV.rate; drawCurve(); if (EQ.flt_on) drawFlt(); }
+    fxLive();
+    dlyLive();
+    sirLive();
+    syncEq(LV.eq);
+  }
+  bpRender();
+}
+// Voyant bit-perfect (moteur 2.1 ou plus) : allumé quand rien ne touche au son (gain d'entrée à 0 dB, égaliseurs et
+// filtre en bypass ou neutres) ; sinon, les traitements en cause dans l'infobulle
+function bpRender() {
+  const el = $("#bpLed"), on = LV && LV.bitperfect;
+  el.hidden = !LV || LV.bitperfect === undefined || !!LV.stall;
+  if (el.hidden) return;
+  el.classList.toggle("on", !!on);
+  el.textContent = "BitPerfect";                           // voyant allumé ou éteint, la raison dans l'infobulle
+  const why = [];
+  if (EQ.in_gain) why.push(`gain d'entrée ${EQ.in_gain > 0 ? "+" : ""}${nf(EQ.in_gain, 1)} dB`);
+  if (EQ.eq_on && !EQ.bypass) why.push("égaliseur paramétrique en service");
+  if (geqOn()) why.push("égaliseur 10 bandes en service");
+  if (fltOn()) why.push("filtre résonant en service");
+  if (dlyOn()) why.push("délai analogique en service");
+  else if (dlyTrail()) why.push("répétitions du délai en cours");
+  if (fxOn()) why.push("écho ou réverbération en service");
+  else if (fxTrail()) why.push("traîne de l'écho ou de la réverbération en cours");
+  el.title = on
+    ? "BitPerfect : sortie du moteur identique au bit près aux 24 bits de la carte ADC, rien ne touche au son. Les flux en 24 bits "
+      + "sans perte (VBAN 24 bits, Snapcast FLAC ou PCM, DLNA WAV ou FLAC, Sendspin, écoute) le transmettent tel quel."
+    : "BitPerfect éteint : le son est recalculé (puis arrondi à 24 bits)" + (why.length ? " : " + why.join(", ") : " (transition en cours)")
+      + ". Pour l'allumer : gain d'entrée à 0 dB, égaliseurs, filtre et effets en bypass.";
+}
+// bands=1 : le moteur calcule les indicateurs des bandes. Demandé seulement si un égaliseur est déplié dans la console
+// affichée (avant le premier relevé : on le suppose présent) ; sinon le flux est rouvert sans.
+let es = null, esBands = null, eqKnown = false;
+function bandsWanted() {
+  return CON.classList.contains("on") && [["eqCard", "eq_on"], ["geqCard", "geq_on"]]
+    .some(([id, k]) => (!eqKnown || EQ[k]) && !$("#" + id).classList.contains("folded"));
+}
+// Page cachée (autre onglet du navigateur, téléphone en veille) : flux fermé, 20 relevés par seconde pour rien sur le Pi.
+function connectLevel() {
+  if (document.hidden) { if (es) es.close(); es = null; return; }
+  const b = bandsWanted();
+  if (es && b === esBands) return;
+  if (es) es.close();
+  esBands = b;
+  es = new EventSource(b ? "/api/level?bands=1" : "/api/level");
+  es.onmessage = e => { try { onLevel(JSON.parse(e.data)); } catch (_) {} };
+  const src = es;
+  es.onerror = () => {
+    onLevel({error: "Connexion au vumètre perdue, nouvelle tentative…"});
+    // réponse en erreur (page qui redémarre, trop de connexions) : le navigateur abandonne pour de bon, on rouvre
+    if (src.readyState === EventSource.CLOSED) setTimeout(() => { if (es === src) { es = null; connectLevel(); } }, 3000);
+  };
+}
+window.lvTabHook = connectLevel;
+document.addEventListener("visibilitychange", connectLevel);
+function drawMeters(t) {
+  const shown = CON.classList.contains("on");                           // autre onglet : crêtes suivies, rien de dessiné
+  for (const k in MTR) {
+    const m = MTR[k], p = m.d ? m.d[0] : MIN_DB;
+    m.peak = p > m.peak ? p : Math.max(p, m.peak - 0.4);                // retombée ~24 dB/s
+    if (m.peak >= m.hold || t - m.holdT > 1500) { m.hold = m.peak; m.holdT = t; }
+    if (m.d && m.d[2]) m.clipT = t;
+    if (!shown) continue;
+    m.mask.style.width = (100 - pct(m.peak)) + "%";
+    m.rms.style.width = (m.d ? pct(m.d[1]) : 0) + "%";
+    m.holdEl.style.left = `calc(${pct(m.hold)}% - 2px)`;
+    m.holdEl.style.opacity = m.hold > MIN_DB ? 1 : 0;
+    m.clip.classList.toggle("on", t - m.clipT < 2000);
+  }
+  drawGeq(t);
+  requestAnimationFrame(drawMeters);
+}
+

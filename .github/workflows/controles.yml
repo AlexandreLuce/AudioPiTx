@@ -50,7 +50,7 @@ jobs:
           apt-get update -qq
           apt-get install -y -qq --no-install-recommends ca-certificates git gcc-${{ matrix.triplet }} \
             libc6-dev:${{ matrix.arch }} libasound2-dev:${{ matrix.arch }} qemu-user device-tree-compiler
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Compilation (avertissements bloquants), overlays, test_dsp et test_bus
         env:
           CC: ${{ matrix.triplet }}-gcc
@@ -70,7 +70,7 @@ jobs:
           apt-get install -y -qq --no-install-recommends ca-certificates git python3 shellcheck openssh-client \
             chromium fonts-dejavu-core python3-pyflakes python3-numpy flac gcc libc6-dev libasound2-dev
           useradd -m controle
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Wiki (liens) et appli Companion (contrat de l'API), tous deux publics : à côté du dépôt, comme sur un poste
       - name: Wiki et appli Companion
         run: |
@@ -91,9 +91,21 @@ jobs:
       # Images de chaque onglet (ordinateur et téléphone), pour voir ce que le navigateur a affiché
       - name: Captures de la page
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: captures-page
           path: ${{ runner.temp }}/captures
           retention-days: 7
           if-no-files-found: ignore
+
+  coupure:
+    # Disques virtuels montés pour de vrai : machine sans conteneur, avec les droits root
+    name: Coupure de courant pendant un enregistrement
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Outils
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends flac dosfstools exfatprogs
+      - name: Enregistreur sur FAT32, exFAT et ext4, disque copié en pleine écriture
+        run: sudo python3 tools/test_coupure.py

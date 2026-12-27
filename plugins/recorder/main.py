@@ -12,8 +12,11 @@ Commandes, depuis la carte du plugin ou sa page, sans arrêter le plugin :
 
 Sur clé USB, si elle est éjectée ou retirée pendant un enregistrement, le fichier est fermé et l'enregistreur
 revient à l'arrêt (automatique suspendu) ; rien n'est alors écrit sur la carte SD à sa place.
+
+Toutes les 5 secondes, ce qui est enregistré est écrit pour de bon sur la carte ou la clé (classe Safe) : une coupure de
+courant ou une clé arrachée ne coûte que les dernières secondes.
 """
-import collections, html, os, re, shutil, struct, subprocess, threading, time
+import collections, errno, html, os, re, shutil, struct, subprocess, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import audiopitx_plugin as ap
@@ -31,6 +34,7 @@ MIN_FREE = int(ap.setting("MIN_FREE_MB", 500.0, float) * 1e6)
 # Taille d'un fichier : sous 4 Gio, limite d'un fichier WAV (tailles sur 32 bits) et des clés en FAT32 ; au-delà,
 # l'enregistrement continue dans un nouveau fichier (720 min en WAV 96 kHz · 24 bits : près de 25 Go)
 FILE_MAX = 4_000_000_000
+SAFE_S = 5.0                                # s entre deux écritures forcées sur le support
 WEB_PORT = ap.setting("WEB_PORT", 8940, int)
 SD_DIR = os.path.join(ap.STATE_DIR, "enregistrements")
 USB_SUB = "Enregistrements"                 # dans le dossier AudioPiTx de la clé
@@ -95,8 +99,48 @@ def new_name(d, ext):
     return name
 
 
+class Safe:
+    """Écrit pour de bon le fichier en cours, à intervalles réguliers. Sans cela, Linux garde jusqu'à 30 s de son en
+    mémoire, et le nom du fichier avec : après une clé arrachée, il ne restait rien. Dans un fil à part : une clé lente
+    peut mettre plusieurs secondes, et le son continue d'arriver. Le fichier est ouvert le temps de l'écriture seulement :
+    rien ne retient la clé quand on l'éjecte."""
+    FATAL = (errno.EIO, errno.ENOSPC, errno.EROFS, errno.ENODEV, errno.ENXIO)
+
+    def __init__(self):
+        self.jobs, self.job = collections.deque(), threading.Event()
+        self.error = None                   # (fichier, exception), lue par la boucle d'enregistrement
+        self.named = None                   # fichier dont le nom est déjà écrit dans le dossier
+        threading.Thread(target=self.run, daemon=True).start()
+
+    def ask(self, rec):
+        if rec not in self.jobs:            # clé lente : la demande d'avant attend encore
+            self.jobs.append(rec)
+        self.job.set()
+
+    def run(self):
+        while True:
+            self.job.wait()
+            self.job.clear()
+            while self.jobs:
+                rec = self.jobs.popleft()
+                try:
+                    self.force(rec)
+                except OSError as e:
+                    if e.errno in self.FATAL:   # support plein, arraché ou en panne ; le reste (fichier effacé…) est sans suite
+                        self.error = rec, e
+
+    def force(self, rec):
+        for path in [rec.path] + ([rec.dir] if self.named != rec.path else []):
+            fd = os.open(path, os.O_RDONLY)
+            try:
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+        self.named = rec.path
+
+
 class Wav:
-    """Fichier WAV dont l'en-tête est mis à jour toutes les 10 s : lisible même après une coupure de courant."""
+    """Fichier WAV dont l'en-tête est mis à jour toutes les 5 s : lisible même après une coupure de courant."""
     kind = "WAV"
 
     def __init__(self, rate, bits, ch, sup):
@@ -106,7 +150,6 @@ class Wav:
         self.path = os.path.join(self.dir, self.name)
         self.f = open(self.path, "wb", buffering=1 << 16)
         self.size = 0
-        self.t0 = self.synced = time.monotonic()
         self._header()
 
     def _header(self):
@@ -118,11 +161,9 @@ class Wav:
     def write(self, pcm):
         self.f.write(pcm)
         self.size += len(pcm)
-        if time.monotonic() - self.synced > 10:
-            self.sync()
 
     def sync(self):
-        self.synced = time.monotonic()
+        """Donne au système tout ce qui est enregistré, en-tête à jour (avant l'écriture forcée)."""
         self.f.seek(0)
         self._header()
         self.f.seek(0, 2)
@@ -167,6 +208,9 @@ class Flac:
     def write(self, pcm):
         self.p.stdin.write(pcm)
         self.size += len(pcm)
+
+    def sync(self):
+        pass                                # flac écrit au fil de l'eau
 
     def seconds(self):
         return self.size / (self.rate * self.ch * self.bits // 8)
@@ -424,12 +468,15 @@ def main():
     pre = collections.deque()                # pré-enregistrement : derniers paquets reçus hors enregistrement
     pre_bytes = 0
     split = False
+    safe = Safe()
+    saved = 0.0
 
     def finish():
         nonlocal rec
         if rec:
             try:
                 rec.close()
+                safe.ask(rec)               # la fin du fichier aussi, tout de suite
             finally:
                 rec = None
                 STATE["current"] = None
@@ -451,7 +498,7 @@ def main():
     # Boucle dans sa propre fonction : l'arrêt (exception levée par le signal) peut tomber au retour en haut d'une boucle,
     # et Python 3.13 saute alors le « finally » écrit dans la même fonction : le fichier en cours n'était pas refermé
     def listen(audio):
-        nonlocal checked, cleaned, cond, last_loud, next_seq, note, pre_bytes, rec, shown, split, want
+        nonlocal checked, cleaned, cond, last_loud, next_seq, note, pre_bytes, rec, saved, shown, split, want
         while not ap.stopping.is_set():
             pkt = audio.read()
             now = time.monotonic()
@@ -549,6 +596,12 @@ def main():
                             rec.write(bytes(gap * len(pkt.pcm)))
                     next_seq = (pkt.seq + 1) & 0xFFFFFFFF
                     rec.write(pkt.pcm)
+                    if safe.error and safe.error[0] is rec:     # refusé par le support : sans cela, vu au mieux plus tard
+                        raise safe.error[1]
+                    if now - saved >= SAFE_S:
+                        saved = now
+                        rec.sync()
+                        safe.ask(rec)
                 except OSError as e:                    # support plein ou disparu, flac arrêté…
                     # clé arrachée : l'écriture échoue en général avant que la page web ne voie le retrait
                     lost("clé USB retirée sans être éjectée ? Écriture impossible, enregistrement arrêté"

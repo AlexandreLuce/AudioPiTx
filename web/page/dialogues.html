@@ -1,0 +1,31 @@
+<dialog id="dlg">
+  <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg><span id="dlgT">Raspberry Pi</span></h3>
+  <p>Les flux VBAN, Sendspin, DLNA et Snapcast seront interrompus.</p>
+  <p id="dlgP2">Après l'extinction, attendez que la LED verte du Pi ne clignote plus avant de débrancher l'alimentation. Pour le rallumer : rebrancher l'alimentation.</p>
+  <div class="actions">
+    <button class="btn" type="button" id="dlgNo">Annuler</button>
+    <button class="btn" type="button" id="dlgReboot">Redémarrer</button>
+    <button class="btn danger" type="button" id="dlgOff">Éteindre</button>
+  </div>
+</dialog>
+
+<dialog id="pwDlg" aria-labelledby="pwDlgT">
+  <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/></svg><span id="pwDlgT">Protéger la page par un mot de passe ?</span></h3>
+  <p id="pwRisk">Sans mot de passe, tout appareil du réseau local peut changer les réglages, installer un plugin, couper le Wi-Fi ou éteindre le Pi depuis cette page ou l'appli.</p>
+  <div class="pwfield"><label for="pwNew1">Mot de passe (8 caractères au moins)</label><input id="pwNew1" type="password" minlength="8" maxlength="128" autocomplete="new-password"><button type="button" class="pwshow" title="Afficher ou masquer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+  <div class="pwfield" style="margin-top:10px"><label for="pwNew2">Encore une fois</label><input id="pwNew2" type="password" minlength="8" maxlength="128" autocomplete="new-password"><button type="button" class="pwshow" title="Afficher ou masquer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+  <p class="hint" style="margin-top:10px">Le navigateur le demandera ensuite (nom d'utilisateur au choix). Notez-le : sans lui, seul un accès au Pi (SSH) permet de le retirer.</p>
+  <p id="pwErr" role="alert" style="color:#fca5a5"></p>
+  <div class="actions">
+    <button class="btn" type="button" id="pwLater">Plus tard</button>
+    <button class="btn" type="button" id="pwOpen">Laisser la page ouverte</button>
+    <button class="btn primary" type="button" id="pwSet">Protéger</button>
+  </div>
+</dialog>
+
+<div id="halt" hidden><div>
+  <div class="ring"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg></div>
+  <h2 id="haltT">Arrêt en cours…</h2>
+  <p id="haltP"></p>
+</div></div>
+<div id="toast" role="status" aria-live="polite"></div>

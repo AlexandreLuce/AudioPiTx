@@ -166,7 +166,10 @@ install -d /opt/audiopitx-web /opt/audiopitx-dlna /opt/audiopitx-snapcast
 install -m 644 web/audiopitx_web.py web/audiopitx_plugins.py web/audiopitx_wifi.py web/audiopitx_backup.py \
     web/audiopitx_storage.py web/audiopitx_hardware.py web/audiopitx_systemd.py web/audiopitx_update.py \
     web/audiopitx_report.py web/audiopitx_zerotier.py web/audiopitx_auth.py web/zerotier-archive-key.asc \
-    web/release-signers web/index.html engine/audiopitx_bus.py engine/audiopitx_watchdog.py /opt/audiopitx-web/
+    web/audiopitx_page.py web/audiopitx_events.py web/release-signers engine/audiopitx_bus.py engine/audiopitx_watchdog.py /opt/audiopitx-web/
+# La page, en un seul fichier rassemblé à partir de web/page
+python3 web/audiopitx_page.py /opt/audiopitx-web/index.html
+chmod 644 /opt/audiopitx-web/index.html
 # Langues de la page (anglais, allemand) : dictionnaires et programme qui traduit la page dans le navigateur
 install -d /opt/audiopitx-web/lang
 install -m 644 web/lang/lang.js web/lang/en.json web/lang/de.json /opt/audiopitx-web/lang/

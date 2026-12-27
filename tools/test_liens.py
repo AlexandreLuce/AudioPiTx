@@ -5,7 +5,7 @@ quelque part. Sans réseau : les liens vers d'autres sites ne sont pas suivis.
 Liens lus :
 - dans le wiki (dossier AudioPiTx.wiki à côté du dépôt, ou --wiki DOSSIER) : [texte](Page#ancre), (#ancre),
   et les adresses complètes ci-dessous ;
-- dans le dépôt : fichiers Markdown, page web (web/index.html), plugin.json et sources Python ou Kotlin :
+- dans le dépôt : fichiers Markdown, page web (web/page), plugin.json et sources Python ou Kotlin :
   adresses https://github.com/AlexandreLuce/AudioPiTx/wiki/…, …/blob/main/…, …/tree/main/…,
   https://raw.githubusercontent.com/AlexandreLuce/AudioPiTx/main/…, et liens relatifs des fichiers Markdown.
 Les ancres suivent la règle de GitHub (titre en minuscules, ponctuation retirée, espaces en tirets, -1, -2… pour
@@ -23,7 +23,7 @@ GH = re.compile(r"https://github\.com/" + REPO + r"(/wiki|/blob/main|/tree/main)
 RAW = re.compile(r"https://raw\.githubusercontent\.com/" + REPO + r"/main(/[^\s\"'`)<>\]…]*)")
 MD_LINK = re.compile(r"!?\[(?:[^\[\]]|\[[^\]]*\])*\]\(\s*<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\s*\)")
 HTML_LINK = re.compile(r"""(?:href|src)\s*=\s*["']([^"']+)["']""")
-SCANNED = (".md", ".html", ".py", ".json", ".kt", ".sh", ".txt", ".conf", ".service")
+SCANNED = (".md", ".html", ".js", ".py", ".json", ".kt", ".sh", ".txt", ".conf", ".service")
 
 
 def arg(name):
@@ -106,7 +106,7 @@ class Checker:
                 if n.endswith(".md"):
                     self.pages[n[:-3]] = n
         self.cache = {}
-        self.fails = []
+        self.fails, self.notes = [], []
         self.count = 0
 
     def anchors_of(self, kind, name):
@@ -119,8 +119,13 @@ class Checker:
                 self.cache[key] = anchors_html(text) if name.endswith(".html") else anchors_md(text)
         return self.cache[key]
 
-    def bad(self, where, link, why):
-        self.fails.append(f"{where} : {link} : {why}")
+    def bad(self, where, link, why, across=False):
+        """across : lien d'un dépôt à l'autre. Le wiki n'a pas de version : comparé à une release d'hier, il parle déjà des
+        fichiers d'aujourd'hui. Sur une étiquette (RELEASE_TAG), ces liens sont signalés sans faire échouer."""
+        (self.notes if across and os.environ.get("RELEASE_TAG") else self.fails).append(f"{where} : {link} : {why}")
+
+    def in_wiki(self, where):
+        return "/" not in where and where in self.pages.values() and where not in self.files
 
     def wiki_page(self, where, link, page, frag):
         if not self.wiki or link.endswith("/"):         # …/wiki/ : exemple d'adresse (documentation), pas une page
@@ -133,7 +138,7 @@ class Checker:
         if page not in self.pages:
             low = {p.lower(): p for p in self.pages}
             hint = f" (voulu : {low[page.lower()]} ?)" if page.lower() in low else ""
-            return self.bad(where, link, "page du wiki introuvable" + hint)
+            return self.bad(where, link, "page du wiki introuvable" + hint, not self.in_wiki(where))
         self.fragment(where, link, ("wiki", page), frag)
 
     def fragment(self, where, link, target, frag):
@@ -141,12 +146,12 @@ class Checker:
             return
         frag = urllib.parse.unquote(frag)
         if frag.lower() not in {a.lower() for a in self.anchors_of(*target)}:
-            self.bad(where, link, f"ancre #{frag} absente de {target[1]}")
+            self.bad(where, link, f"ancre #{frag} absente de {target[1]}", self.in_wiki(where) != (target[0] == "wiki"))
 
     def repo_path(self, where, link, path, frag):
         path = urllib.parse.unquote(path).strip("/")
         if path and path not in self.files and path not in self.dirs:
-            return self.bad(where, link, "fichier absent du dépôt")
+            return self.bad(where, link, "fichier absent du dépôt", self.in_wiki(where))
         if frag and path in self.files and path.endswith((".md", ".html")):
             self.fragment(where, link, ("repo", path), frag)
 
@@ -217,6 +222,8 @@ def main():
     if wiki:
         for page, name in sorted(c.pages.items()):
             c.scan(name, read(os.path.join(wiki, name)), "", True, True)
+    for line in c.notes:
+        print("À noter (release comparée au wiki du jour)", line)
     for line in c.fails:
         print("ÉCHEC", line)
     pages = f", {len(c.pages)} pages du wiki" if wiki else ""

@@ -59,7 +59,7 @@ class Page:
                    AUDIOPITX_BLUEALSA_DROPIN=f"{T}/etc/bluealsa-audiopitx.conf",
                    AUDIOPITX_ZT_KEYRING=f"{T}/etc/zerotier.asc", AUDIOPITX_ZT_SOURCES=f"{T}/etc/zerotier.sources",
                    AUDIOPITX_ZT_HOME=f"{T}/var/lib/zerotier-one",
-                   AUDIOPITX_UPDATE_API="http://127.0.0.1:9", AUDIOPITX_UPDATE_RAW="http://127.0.0.1:9")
+                   AUDIOPITX_UPDATE_LIB=f"{T}/var/lib", AUDIOPITX_UPDATE_API="http://127.0.0.1:9", AUDIOPITX_UPDATE_RAW="http://127.0.0.1:9")
         env.update(extra_env or {})             # tools/test_page.py : plugins en marche
         self.log = open(os.path.join(T, f"page-{self.port}.log"), "w+")
         self.proc = subprocess.Popen([sys.executable, WEB], cwd=T, env=env, stdout=self.log, stderr=subprocess.STDOUT,

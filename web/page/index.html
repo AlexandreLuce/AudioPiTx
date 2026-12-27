@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a0f1c">
+<title>AudioPiTx</title>
+<script src="/lang.js"></script>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%232dd4bf'/%3E%3Cstop offset='1' stop-color='%2338bdf8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='url(%23g)'/%3E%3Cpath d='M7 16h3l2-6 4 13 3-10 2 3h4' fill='none' stroke='%2306231f' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+<!-- inclure : base.css -->
+<!-- inclure : egaliseur.css -->
+<!-- inclure : flux.css -->
+<!-- inclure : plugins.css -->
+<!-- inclure : dialogues.css -->
+<!-- inclure : effets.css -->
+<!-- inclure : console.css -->
+<!-- inclure : presentation.css -->
+</style>
+</head>
+<body>
+<!-- inclure : entete.html -->
+<main>
+  <nav class="tabs" role="tablist">
+    <button type="button" role="tab" data-t="console"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg><span>Console</span></button>
+    <button type="button" role="tab" data-t="status"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span>Statut</span></button>
+    <button type="button" role="tab" data-t="config"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19.1 4.9a10 10 0 0 1 0 14.2M4.9 19.1a10 10 0 0 1 0-14.2"/></svg><span>Flux &amp; réglages</span></button>
+    <button type="button" role="tab" data-t="plugins"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M17.5 14v7M14 17.5h7"/></svg><span>Plugins</span></button>
+    <button type="button" role="tab" data-t="system"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg><span>Système</span></button>
+  </nav>
+  <div id="offline" hidden>Page web injoignable : nouvelle tentative…</div>
+
+  <!-- ============ Console ============ -->
+<!-- inclure : console.html -->
+<!-- inclure : statut.html -->
+<!-- inclure : flux.html -->
+<!-- inclure : plugins.html -->
+<!-- inclure : systeme.html -->
+  <footer id="foot">AudioPiTx</footer>
+</main>
+
+<!-- inclure : dialogues.html -->
+
+<script>
+<!-- inclure : base.js -->
+<!-- inclure : cartes.js -->
+<!-- inclure : vumetres.js -->
+<!-- inclure : courbe.js -->
+<!-- inclure : filtre.js -->
+<!-- inclure : echo.js -->
+<!-- inclure : delai.js -->
+<!-- inclure : sirene.js -->
+<!-- inclure : reglage-son.js -->
+<!-- inclure : ecoute.js -->
+<!-- inclure : statut.js -->
+<!-- inclure : evenements.js -->
+<!-- inclure : sendspin.js -->
+<!-- inclure : dlna.js -->
+<!-- inclure : snapcast.js -->
+<!-- inclure : reglages.js -->
+<!-- inclure : plugins.js -->
+<!-- inclure : enregistreur.js -->
+<!-- inclure : wifi.js -->
+<!-- inclure : mot-de-passe.js -->
+<!-- inclure : mises-a-jour.js -->
+<!-- inclure : rapport.js -->
+<!-- inclure : sauvegarde.js -->
+/* ---------- Démarrage ---------- */
+api("/api/eq").then(e => { EQ = {...EQDEF, ...e}; renderEq(); }).catch(() => renderEq());
+loadConfig();
+connectLevel();
+requestAnimationFrame(drawMeters);
+poll();
+</script>
+</body>
+</html>

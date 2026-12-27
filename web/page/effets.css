@@ -1,0 +1,155 @@
+/* égaliseur 10 bandes : un bouton de gain et un indicateur de niveau par bande, pas de courbe */
+.geqb{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:8px;margin-top:14px}
+.gb{--c:var(--acc);display:flex;flex-direction:column;align-items:center;gap:8px;min-width:0;padding:12px 2px 10px;border-radius:14px;
+  background:linear-gradient(180deg,color-mix(in srgb,var(--c) 7%,transparent),transparent 70%);border:1px solid color-mix(in srgb,var(--c) 22%,var(--line))}
+.gb h3{margin:0;font:700 12px/1 var(--mono);color:var(--c);white-space:nowrap}
+.glv{position:relative;width:12px;height:92px;border-radius:3px;overflow:hidden;flex:none;
+  background:linear-gradient(0deg,#15803d 0%,#22c55e 45%,#84cc16 68%,#eab308 82%,#f97316 91%,#ef4444 97%)}
+.glv::after{content:"";position:absolute;inset:0;z-index:3;background:repeating-linear-gradient(0deg,transparent 0 4px,rgba(7,11,21,.9) 4px 5px)}
+.glv .gm{position:absolute;left:0;right:0;top:0;height:100%;background:#0c1220}
+.glv .gh{position:absolute;left:0;right:0;bottom:0;height:2px;background:#fff;box-shadow:0 0 5px #fff;z-index:2;opacity:0}
+.gb .kw .klab{display:none}
+.pkrow{display:flex;align-items:flex-start;gap:10px}
+.pkrow .glv{height:96px;margin-top:2px}
+.band.off .pkrow .glv,.eq.byp .band .glv{opacity:.7}
+.geq.byp .gb .kw{opacity:.45;filter:saturate(.3)}
+/* filtre résonant double (plugin) : courbe commune, un point par filtre, une section de réglages par filtre */
+.flt{--c:#f472b6}
+#fltsvg{display:block;width:100%;height:auto;margin-top:2px;background:var(--ink);border:1px solid var(--line);border-radius:14px;touch-action:none;user-select:none;
+  -webkit-user-select:none;box-shadow:inset 0 2px 10px rgba(0,0,0,.6);cursor:crosshair}
+#fltsvg .gl{stroke:rgba(255,255,255,.055);stroke-width:1}
+#fltsvg .gl.z{stroke:rgba(255,255,255,.2)}
+#fltsvg text{fill:var(--faint);font:11px var(--mono)}
+#fltCurve{fill:none;stroke:#f5f3ff;stroke-width:2.6;filter:drop-shadow(0 0 4px rgba(244,114,182,.5));transition:opacity .3s}
+#fltArea{fill:rgba(244,114,182,.08);transition:opacity .3s}
+#fltsvg .fone{fill:none;stroke-width:1.4;stroke-dasharray:4 4;opacity:.75}
+#fltsvg .fone[data-fc="1"]{stroke:#f472b6}#fltsvg .fone[data-fc="2"]{stroke:#22d3ee}
+.fdot circle{stroke:var(--ink);stroke-width:2.5;cursor:grab}
+.fdot text{fill:var(--ink);font:800 12px system-ui,sans-serif;pointer-events:none}
+.fdot line{stroke-width:1.2;stroke-dasharray:2 3}
+.fdot[data-fd="1"] circle{fill:#f472b6}.fdot[data-fd="1"] line{stroke:#f472b6}
+.fdot[data-fd="2"] circle{fill:#22d3ee}.fdot[data-fd="2"] line{stroke:#22d3ee}
+.fdot.off{opacity:.35}.fdot.kill circle{stroke:var(--bad);stroke-width:3.5}
+.flt.byp #fltCurve,.flt.byp #fltArea{opacity:.25}
+.fltu{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}
+.fu{border:1px solid var(--line);border-top:3px solid var(--fc);border-radius:14px;padding:10px 12px 12px;background:rgba(255,255,255,.015);min-width:0}
+.fuh{display:flex;align-items:center;gap:8px 10px;flex-wrap:wrap}
+.fuh .sw{margin-left:auto;font-size:13px}
+.fuh .seg{width:auto;max-width:none}.fuh .seg button{padding:5px 9px}
+.fun{display:grid;place-items:center;width:24px;height:24px;border-radius:7px;background:var(--fc);color:var(--ink);font:800 13px/1 system-ui,sans-serif;flex:none}
+.fuk{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px}
+.fuk .fkill{width:64px;max-width:none;align-self:stretch;margin:4px 0;letter-spacing:.14em}
+.fu.off .fuk .kw{opacity:.45;filter:saturate(.3)}.fu.off .fkill{opacity:.5}
+#fltInfo{margin-top:8px;color:#fde047;font:500 12px/1.4 var(--mono)}
+@media(max-width:1100px){.fltu{grid-template-columns:1fr}}
+/* sirène dub (plugin) : pad à tenir, maintien, oscillateur et modulation */
+.sir{--c:#fb7185}.sir .hpre{--c:#fb7185}
+.sirlive{margin-left:10px;padding:2px 8px;border-radius:999px;font:700 10px/1.6 var(--mono);letter-spacing:.08em;color:#fff;
+  background:var(--c);box-shadow:0 0 12px rgba(251,113,133,.6);vertical-align:middle}
+.sirrow{display:grid;grid-template-columns:auto minmax(0,1fr);gap:18px;align-items:center}
+.sirplay{display:flex;flex-direction:column;align-items:center;gap:12px}
+.sirpad{width:132px;height:132px;border-radius:50%;border:2px solid rgba(251,113,133,.55);cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none;
+  background:radial-gradient(circle at 50% 35%,#3a1d27,#170c11 70%);color:#fecdd3;font:800 14px/1 system-ui,sans-serif;letter-spacing:.2em;
+  box-shadow:inset 0 2px 12px rgba(0,0,0,.7),0 0 0 6px rgba(251,113,133,.06);transition:background .08s,box-shadow .08s}
+.sirpad:hover{border-color:var(--c)}
+.sirpad[aria-pressed="true"]{background:radial-gradient(circle at 50% 35%,#ffe4e6,#fb7185 55%,#be123c);color:#4c0519;
+  box-shadow:0 0 34px rgba(251,113,133,.75),0 0 0 6px rgba(251,113,133,.18)}
+.sirk{display:flex;flex-direction:column;gap:10px;min-width:0}
+.sirsel{display:flex;align-items:center;gap:10px}
+.sirsel .klab{width:96px;flex:none;letter-spacing:.08em}
+.seg.wav{width:auto;max-width:none}.seg.wav button{padding:4px 10px;display:grid;place-items:center}
+.seg.wav svg{width:24px;height:12px}
+.sirknobs{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start}
+@media(max-width:700px){.sirrow{grid-template-columns:1fr}.sirsel .klab{width:auto}}
+/* bouton « réglages par défaut », le même sur toutes les cartes : deux appuis (le premier arme) */
+.rst{display:inline-grid;place-items:center;width:32px;height:32px;padding:0;border-radius:9px;border:1px solid var(--line);
+  background:rgba(255,255,255,.05);color:var(--muted);cursor:pointer;transition:.15s;flex:none}
+.rst svg{width:16px;height:16px}
+.rst:hover{color:var(--text);background:rgba(255,255,255,.1)}
+.rst.arm{color:#1b1300;background:var(--warn);border-color:var(--warn);box-shadow:0 0 12px rgba(234,179,8,.5);animation:rstarm 1s ease-in-out infinite}
+@keyframes rstarm{50%{box-shadow:0 0 2px rgba(234,179,8,.2)}}
+/* écho et réverbération (plugin) : réponse dans le temps, une section de boutons par effet */
+.fx{--c:#a78bfa}
+.fxlive{margin-left:10px;padding:2px 8px;border-radius:999px;font:600 10px/1.6 var(--mono);letter-spacing:.06em;color:#c4b5fd;
+  border:1px solid rgba(167,139,250,.45);vertical-align:middle}
+#fxsvg{display:block;width:100%;height:auto;margin-top:14px;background:var(--ink);border:1px solid var(--line);border-radius:14px;
+  box-shadow:inset 0 2px 10px rgba(0,0,0,.6)}
+#fxsvg .gl{stroke:rgba(255,255,255,.055);stroke-width:1}
+#fxsvg .gl.z{stroke:rgba(255,255,255,.2)}
+#fxsvg text{fill:var(--faint);font:11px var(--mono)}
+#fxRev{fill:rgba(167,139,250,.14);stroke:#a78bfa;stroke-width:1.6;transition:opacity .3s}
+#fxRevHf{fill:none;stroke:#a78bfa;stroke-width:1.2;stroke-dasharray:4 4;opacity:.7}
+#fxTaps line{stroke-width:3;stroke-linecap:round;transition:opacity .3s}
+#fxTaps line.l{stroke:#38bdf8}#fxTaps line.r{stroke:#f472b6}#fxTaps line.d{stroke:rgba(255,255,255,.35)}
+.fx.byp #fxRev,.fx.byp #fxTaps,.fx.byp #fxRevHf{opacity:.25}
+.fxrow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:14px}
+.fxsec{border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:linear-gradient(180deg,rgba(255,255,255,.035),rgba(0,0,0,.18));
+  border-top:2px solid var(--c);min-width:0}
+.fxsec.echo{--c:#38bdf8}.fxsec.rev{--c:#a78bfa}
+.fxh{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.fxh h3{margin:0;font-size:14px;flex:1}
+.fxh .seg{width:auto;max-width:none}.fxh .seg button{padding:5px 10px}
+.fxk{display:flex;gap:12px;flex-wrap:wrap;justify-content:space-around;align-items:flex-start;transition:opacity .3s,filter .3s}
+.fxsec.off .fxk>div:not(:first-child){opacity:.45;filter:saturate(.3)}
+.fx.byp .fxk .kw{opacity:.45;filter:saturate(.3)}
+#fxTap[aria-pressed="true"]{background:var(--c);color:var(--ink)}
+/* préréglages (écho : 5, sous les réglages ; égaliseurs et filtre : 3, dans l'en-tête) et « Rec » : armé, le prochain numéro
+   enregistre le réglage en cours */
+.fxpre{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px}
+.fxpre>span{color:var(--muted);font:600 11px/1 var(--mono);letter-spacing:.06em;margin-right:2px}
+.fxpre button[data-preset]{min-width:40px;font-weight:700}
+[data-pre] button[data-preset][aria-current="true"]{background:var(--c);color:var(--ink);border-color:var(--c)}
+.prerec{display:inline-flex;align-items:center;gap:6px}
+.prerec i{width:9px;height:9px;border-radius:50%;background:#ef4444;opacity:.55}
+.prerec[aria-pressed="true"]{border-color:#ef4444;color:#fecaca;box-shadow:0 0 0 2px rgba(239,68,68,.25)}
+.prerec[aria-pressed="true"] i{opacity:1;animation:fxblink .8s steps(2) infinite}
+[data-pre].arm button[data-preset]{border-color:#ef4444}
+@keyframes fxblink{50%{opacity:.2}}
+.prename{color:var(--muted);font:500 12px/1.4 var(--mono);margin-left:4px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+/* en-tête des égaliseurs et du filtre : 1 2 3 et Rec collés, comme un sélecteur */
+.hpre{--c:var(--acc);display:flex;align-items:center;padding:2px;gap:2px;border-radius:9px;background:var(--in);border:1px solid var(--line)}
+.hpre button{border:1px solid transparent;background:none;padding:5px 0;min-width:28px;border-radius:7px;cursor:pointer;
+  font:700 12px/1.2 system-ui,sans-serif;color:var(--muted);transition:.15s;justify-content:center}
+.hpre button:hover:not(:disabled){color:var(--text);background:rgba(255,255,255,.06)}
+.hpre button:disabled{opacity:.45;cursor:default}
+.hpre .prerec{padding:5px 9px;margin-left:2px;font-size:11px;letter-spacing:.04em}
+.hpre .prerec i{width:7px;height:7px}
+.hpre .prerec[aria-pressed="true"]{box-shadow:none;background:rgba(239,68,68,.15)}
+.hpre.arm button[data-preset]{animation:prearm 1.6s ease-in-out infinite}
+@keyframes prearm{50%{border-color:transparent}}
+.flt .hpre{--c:#f472b6}.fx [data-pre]{--c:#a78bfa}
+#fxInfo{margin-top:8px;color:var(--muted);font:500 12px/1.4 var(--mono)}
+#fxInfo.warn{color:#fde047}
+@media(max-width:900px){.fxrow{grid-template-columns:1fr}}
+/* délai analogique (plugin) : répétitions dans le temps, son direct et répétitions selon le mélange */
+.dly{--c:#fbbf24}.dly .hpre{--c:#fbbf24}
+#dlysvg{display:block;width:100%;height:auto;margin-top:14px;background:var(--ink);border:1px solid var(--line);border-radius:14px;
+  box-shadow:inset 0 2px 10px rgba(0,0,0,.6)}
+#dlysvg .gl{stroke:rgba(255,255,255,.055);stroke-width:1}
+#dlysvg .gl.z{stroke:rgba(255,255,255,.2)}
+#dlysvg text{fill:var(--faint);font:11px var(--mono)}
+#dlyTaps line{stroke-width:3;stroke-linecap:round;stroke:#fbbf24;transition:opacity .3s}
+#dlyTaps line.d{stroke:rgba(255,255,255,.35)}#dlyTaps line.h{stroke:#f97316}
+.dly.byp #dlyTaps{opacity:.25}
+.dlyk{display:flex;gap:12px;flex-wrap:wrap;justify-content:space-around;align-items:flex-start;margin-top:14px;transition:opacity .3s,filter .3s}
+.dly.byp .dlyk .kw{opacity:.45;filter:saturate(.3)}
+.dly .eqtools .seg{width:auto;max-width:none}.dly .eqtools .seg button{padding:5px 10px}
+#dlyTap[aria-pressed="true"]{background:var(--c);color:var(--ink)}
+#dlyInfo{margin-top:8px;color:var(--muted);font:500 12px/1.4 var(--mono)}
+#dlyInfo.warn{color:#fde047}
+/* enregistreur (plugin) : une ligne au-dessus des niveaux, tant qu'il est en marche */
+.card.rec{padding:12px 20px}.rec .chead{margin:0;gap:10px 16px}
+.recst{display:flex;align-items:center;gap:8px 16px;flex:1 1 320px;min-width:0}
+.rec h2{flex:none}
+#recSt{display:inline-flex;align-items:center;gap:6px;flex:none}
+.recdot{width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
+.rec.on .recdot{background:var(--bad);box-shadow:0 0 7px var(--bad);animation:recblink 1.6s infinite}
+@keyframes recblink{50%{opacity:.35}}
+.rec.on{border-color:rgba(239,68,68,.35);box-shadow:inset 0 2px 18px -10px rgba(239,68,68,.6)}
+#recTxt{min-width:0;font:500 13px/1.3 var(--mono);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#recTxt b{font-weight:700;color:#fca5a5;margin-right:4px}
+#recTxt.warn{color:#fde047}
+.recico{width:10px;height:10px;border-radius:50%;background:var(--bad);flex:none}
+#recGo.stop{background:rgba(239,68,68,.15);color:#fca5a5;border-color:rgba(239,68,68,.4)}
+#recGo.stop .recico{border-radius:2px;background:#fca5a5}
+#recWeb{font-size:13px;font-weight:700;white-space:nowrap}

@@ -6,6 +6,10 @@ import collections, glob, os, re, sys
 from html.parser import HTMLParser
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "web"))
+import audiopitx_page as web_page  # noqa: E402
+
+PAGE = os.path.join(ROOT, "web", "page", "index.html")
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
 
 
@@ -45,8 +49,11 @@ class Doc(HTMLParser):
 
 
 def faults(path):
-    with open(path, encoding="utf-8") as f:
-        s = f.read()
+    if path == PAGE:
+        s = web_page.build()                                    # numéros de ligne : ceux du morceau de web/page
+    else:
+        with open(path, encoding="utf-8") as f:
+            s = f.read()
     d = Doc()
     d.feed(s)
     d.close()
@@ -65,14 +72,16 @@ def faults(path):
     css = "".join(re.findall(r"<style>(.*?)</style>", s, re.S))
     if css.count("{") != css.count("}"):
         out.append("accolades CSS non appariées")
+    if path == PAGE:
+        out = [re.sub(r"\bligne (\d+)", lambda m: web_page.where(int(m.group(1))), x) for x in out]
     return out
 
 
 def main():
-    paths = sys.argv[1:] or [os.path.join(ROOT, "web", "index.html"), *sorted(glob.glob(os.path.join(ROOT, "plugins", "*", "*.html")))]
+    paths = sys.argv[1:] or [PAGE, *sorted(glob.glob(os.path.join(ROOT, "plugins", "*", "*.html")))]
     bad = 0
     for p in paths:
-        f = faults(p)
+        f = faults(os.path.abspath(p))
         bad += len(f)
         print(f"{os.path.relpath(p, ROOT).replace(os.sep, '/'):<32} {'OK' if not f else 'ÉCHEC'}")
         for x in f:

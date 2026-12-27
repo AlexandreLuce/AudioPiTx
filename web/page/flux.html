@@ -1,0 +1,181 @@
+  <section class="tab" id="t-config">
+    <nav class="flow" aria-label="Chaîne audio : cliquer pour aller aux réglages">
+      <button class="fnode" type="button" data-go="zSrc" style="--z:var(--zsrc)"><span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3 12h1M7 8v8M11 4v16M15 7v10M19 10v4"/></svg></span><span><b>Entrée ligne</b><small id="fSrc">—</small></span></button>
+      <span class="farrow"></span>
+      <button class="fnode" type="button" data-go="eq" id="fEqN"><span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 21v-6M5 11V3M12 21v-8M12 9V3M19 21v-4M19 13V3M2 15h6M9 9h6M16 17h6"/></svg></span><span><b>Traitements</b><small id="fEq">—</small></span></button>
+      <span class="farrow"></span>
+      <div class="fsplit">
+        <button class="fnode" type="button" data-go="zVban" id="fVbN" style="--z:var(--zvb)"><span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19.1 4.9a10 10 0 0 1 0 14.2M4.9 19.1a10 10 0 0 1 0-14.2"/></svg></span><span><b>VBAN</b><small id="fVb">—</small></span><i class="dot"></i></button>
+        <button class="fnode" type="button" data-go="zSs" id="fSsN" style="--z:var(--zss)"><span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 13a8.5 8.5 0 0 1-15.1 4.6M3.5 11a8.5 8.5 0 0 1 15.1-4.6"/><path d="M19 2.5v4.2h-4.2M5 21.5v-4.2h4.2"/></svg></span><span><b>Sendspin</b><small id="fSs">—</small></span><i class="dot"></i></button>
+        <button class="fnode" type="button" data-go="zDl" id="fDlN" style="--z:var(--zdl)"><span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2.5"/><circle cx="12" cy="14" r="3.2"/><path d="M12 7h.01"/></svg></span><span><b>DLNA</b><small id="fDl">—</small></span><i class="dot"></i></button>
+        <button class="fnode" type="button" data-go="zSc" id="fScN" style="--z:var(--zsc)"><span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="8" height="16" rx="2"/><circle cx="6.5" cy="14" r="2.2"/><path d="M6.5 8h.01"/><rect x="13.5" y="4" width="8" height="16" rx="2"/><circle cx="17.5" cy="14" r="2.2"/><path d="M17.5 8h.01"/></svg></span><span><b>Snapcast</b><small id="fSc">—</small></span><i class="dot"></i></button>
+      </div>
+    </nav>
+
+    <!-- Source commune -->
+    <section class="zone" id="zSrc" style="--z:var(--zsrc)">
+      <div class="zhead">
+        <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3 12h1M7 8v8M11 4v16M15 7v10M19 10v4"/></svg></span>
+        <div class="ztit"><h2>Source audio</h2><p>Entrée ligne I2S (carte ADC WM8782 ou PCM1802) et format transmis, communs à tous les flux</p></div>
+        <span class="b" id="zSrcB">—</span>
+        <button class="zfold" type="button" aria-expanded="true" title="Réduire ou déplier"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+      </div>
+      <form class="zbody" id="cfgSrc" autocomplete="off">
+        <div class="srcgrid">
+          <div><label for="fDev">Carte de capture</label><input id="fDev" name="VBAN_DEVICE" list="devices" required><datalist id="devices"></datalist></div>
+          <div><label for="fAdc">Carte ADC</label>
+            <select id="fAdc" name="ADC_MCLK"><option value="auto">Automatique</option><option value="0">Avec quartz (WM8782…)</option><option value="1">Sans quartz (PCM1802)</option></select></div>
+          <div><label for="fRate">Fréquence</label>
+            <select id="fRate" name="VBAN_RATE"><option value="96000">96 kHz</option><option value="48000">48 kHz</option><option value="88200">88,2 kHz</option><option value="44100">44,1 kHz</option></select></div>
+          <div><label for="fBuf">Tampon ALSA</label>
+            <select id="fBuf" name="VBAN_BUFSIZE"><option value="256">256 trames</option><option value="512">512 trames</option><option value="1024">1024 trames</option><option value="2048">2048 trames</option><option value="4096">4096 trames</option></select></div>
+          <div><label for="fPer">Période</label>
+            <select id="fPer" name="VBAN_PERIOD"><option value="0">Auto (256)</option><option value="128">128 trames</option><option value="256">256 trames</option><option value="512">512 trames</option><option value="1024">1024 trames</option></select></div>
+        </div>
+        <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>Carte ADC, fréquence, tampon et période</summary><p class="hint">Carte ADC reconnue au démarrage (Automatique). Avec quartz (WM8782…) : elle fournit ses horloges, la fréquence doit correspondre à son quartz et à ses cavaliers (24,576 MHz : 48 ou 96 kHz). Sans quartz (PCM1802) : le Pi lui fournit son horloge système (256 × la fréquence, GPIO4, broche 7), toutes les fréquences conviennent ; Pi 2, 3 et 4 (README). Tampon : marge contre les débordements (plus grand = plus robuste, sans retard ajouté). Période : audio lu à chaque réveil du moteur audio, c'est le retard de capture (256 trames = 2,7 ms à 96 kHz) ; au plus la moitié du tampon. Le moteur écrit le son (24 bits, stéréo) une seule fois dans le flux audio commun ; VBAN, Sendspin, DLNA, Snapcast, l'écoute et les plugins le lisent chacun de leur côté et le convertissent au besoin. <b>Appliquer</b> redémarre le moteur : coupure d'une à deux secondes pour tous les flux, qui reprennent seuls.</p></details>
+        <div class="zact"><span class="dirty">Non appliqué : le moteur redémarrera (son coupé 1 à 2 s sur tous les flux)</span>
+          <button class="btn sm" type="reset">Annuler</button>
+          <button class="btn primary" type="submit" disabled>Appliquer</button></div>
+      </form>
+    </section>
+
+    <div class="zones">
+      <!-- Flux VBAN -->
+      <section class="zone" id="zVban" style="--z:var(--zvb)">
+        <div class="zhead">
+          <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19.1 4.9a10 10 0 0 1 0 14.2M4.9 19.1a10 10 0 0 1 0-14.2"/></svg></span>
+          <div class="ztit"><h2>Flux <em>VBAN</em></h2><p>UDP vers le plugin VBAN Receiver de Music Assistant</p></div>
+          <span class="b" id="zVbB">—</span>
+          <button class="sw go" type="button" role="switch" aria-checked="true" id="vbEn" title="Mettre en marche ou arrêter l'envoi VBAN, immédiatement (les autres flux continuent)"><i></i><span>Marche</span></button>
+          <button class="zfold" type="button" aria-expanded="true" title="Réduire ou déplier"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+        </div>
+        <form class="zbody" id="cfgVban" autocomplete="off">
+          <div class="zsec">Destination</div>
+          <div class="vbgrid">
+            <div><label for="fIp">Adresse de Music Assistant</label><input id="fIp" name="VBAN_IP" required pattern="[A-Za-z0-9.\-]{1,253}"></div>
+            <div><label for="fPort">Port UDP</label><input id="fPort" name="VBAN_PORT" type="number" min="1" max="65535" required></div>
+            <div><label for="fStream">Nom du flux</label><input id="fStream" name="VBAN_STREAM" maxlength="16" pattern="[A-Za-z0-9_\-]{1,16}" required title="16 caractères max, identique dans le plugin VBAN Receiver"></div>
+            <div><label for="fFmt">Résolution</label>
+              <select id="fFmt" name="VBAN_FORMAT"><option value="24I">24 bits</option><option value="16I">16 bits</option></select></div>
+            <div><label for="fCh">Canaux</label>
+              <select id="fCh" name="VBAN_CHANNELS"><option value="2">Stéréo</option><option value="1">Mono (G+D)</option></select></div>
+          </div>
+          <div class="zact"><span class="dirty">Modifications non enregistrées</span>
+            <button class="btn sm" type="reset">Annuler</button>
+            <button class="btn primary" type="submit" disabled>Appliquer</button></div>
+          <div class="zsec">En direct</div>
+          <div class="zstats">
+            <div class="zstat"><small>Paquets / s</small><b id="zvPps">—</b></div>
+            <div class="zstat"><small>Débit</small><b id="zvRate">—</b></div>
+            <div class="zstat"><small>Incidents</small><b id="zvErr">—</b></div>
+          </div>
+          <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>Marche, arrêt et réglages du flux VBAN</summary><p class="hint"><b>Marche / Arrêt</b> et <b>Appliquer</b> ne touchent que le flux VBAN (son propre service) : le moteur audio, l'écoute, Sendspin, DLNA, Snapcast et les plugins continuent sans coupure. Résolution et canaux ne valent que pour VBAN : les autres flux reçoivent le flux commun en 24 bits stéréo. Le nom du flux (16 caractères max) doit être identique dans le plugin VBAN Receiver.</p></details>
+        </form>
+      </section>
+
+      <!-- Flux Sendspin -->
+      <section class="zone" id="zSs" style="--z:var(--zss)">
+        <div class="zhead">
+          <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 13a8.5 8.5 0 0 1-15.1 4.6M3.5 11a8.5 8.5 0 0 1 15.1-4.6"/><path d="M19 2.5v4.2h-4.2M5 21.5v-4.2h4.2"/></svg></span>
+          <div class="ztit"><h2>Flux <em>Sendspin</em></h2><p>Entrée ligne native de Music Assistant (liaison chiffrée)</p></div>
+          <button class="sw go" type="button" role="switch" aria-checked="false" id="ssEn" title="Mettre en marche ou arrêter le flux Sendspin (appliqué immédiatement)"><i></i><span>Arrêt</span></button>
+          <button class="zfold" type="button" aria-expanded="true" title="Réduire ou déplier"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+        </div>
+        <form class="zbody" id="ssForm" autocomplete="off">
+          <div class="zsec">Présentation dans Music Assistant</div>
+          <div class="ssgrid">
+            <div><label for="ssName">Nom de l'appareil</label><input id="ssName" name="SENDSPIN_NAME" maxlength="64" required></div>
+            <div><label for="ssThr">Seuil de présence du signal</label>
+              <select id="ssThr" name="SENDSPIN_SIGNAL_DB"><option value="-70">−70 dBFS</option><option value="-60">−60 dBFS</option><option value="-50">−50 dBFS</option><option value="-40">−40 dBFS</option><option value="-30">−30 dBFS</option></select></div>
+            <div><label for="ssUnp">Accès</label>
+              <select id="ssUnp" name="SENDSPIN_UNPAIRED"><option value="1">Sans appairage</option><option value="0">Appairage obligatoire</option></select></div>
+          </div>
+          <div class="zact"><span class="dirty">Modifications non enregistrées</span>
+            <button class="btn sm" type="reset">Annuler</button>
+            <button class="btn primary" type="submit" disabled>Appliquer</button></div>
+          <div class="zsec">En direct</div>
+          <table class="kv" id="ssKv"></table>
+          <div id="ssPairBox">
+            <p id="ssPairTxt"></p>
+            <div id="ssCode" hidden></div>
+            <button class="btn sm" type="button" id="ssPair">Appairer avec Music Assistant</button>
+            <button class="btn sm" type="button" id="ssCancel" hidden>Annuler</button>
+          </div>
+          <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>Mise en service avec Music Assistant</summary><p class="hint">Le Pi s'annonce sur le réseau (mDNS) et Music Assistant s'y connecte seul. Approuvez l'entrée dans Music Assistant, puis choisissez-la comme source d'un lecteur. Le seuil sert au démarrage automatique sur signal proposé par Music Assistant. Le flux VBAN continue en parallèle.</p></details>
+        </form>
+      </section>
+
+      <!-- Flux DLNA -->
+      <section class="zone wide" id="zDl" style="--z:var(--zdl)">
+        <div class="zhead">
+          <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2.5"/><circle cx="12" cy="14" r="3.2"/><path d="M12 7h.01"/></svg></span>
+          <div class="ztit"><h2>Flux <em>DLNA</em></h2><p>Lecteurs DLNA/UPnP du réseau (PC Windows, Volumio, amplis…), sans Music Assistant</p></div>
+          <button class="sw go" type="button" role="switch" aria-checked="false" id="dlEn" title="Mettre en marche ou arrêter le flux DLNA (appliqué immédiatement)"><i></i><span>Arrêt</span></button>
+          <button class="zfold" type="button" aria-expanded="true" title="Réduire ou déplier"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+        </div>
+        <div class="zbody">
+          <form id="dlForm" autocomplete="off">
+            <div class="zsec">Serveur de médias</div>
+            <div class="dlgrid">
+              <div><label for="dlName">Nom sur le réseau</label><input id="dlName" name="DLNA_NAME" maxlength="64" required></div>
+              <div><label for="dlSrv">Serveur de médias</label>
+                <select id="dlSrv" name="DLNA_SERVER"><option value="1">Visible (DMS)</option><option value="0">Masqué</option></select></div>
+              <div><label for="dlProf">Format proposé en premier</label>
+                <select id="dlProf" name="DLNA_PROFILE"><option value="wav">WAV, format de la source</option><option value="wav16">WAV 16 bits, 48 kHz max</option><option value="lpcm">LPCM, format de la source</option><option value="l16">LPCM 16 bits, 48 kHz max</option><option value="flac">FLAC, format de la source</option><option value="mp3">MP3 320 kbit/s</option></select></div>
+              <div><label for="dlLen">Taille annoncée</label>
+                <select id="dlLen" name="DLNA_LENGTH"><option value="none">Sans taille (radio)</option><option value="chunked">Par morceaux</option><option value="u32">4 Go (WAV classique)</option><option value="huge">Très grande</option></select></div>
+            </div>
+            <div class="zact"><span class="dirty">Modifications non enregistrées</span>
+              <button class="btn sm" type="reset">Annuler</button>
+              <button class="btn primary" type="submit" disabled>Appliquer</button></div>
+          </form>
+          <div class="zsec dlhead"><span>Lecteurs DLNA du réseau</span><button class="btn sm" type="button" id="dlSearch">Rechercher</button></div>
+          <div id="dlList"></div>
+          <div class="zsec">En direct</div>
+          <table class="kv" id="dlKv"></table>
+          <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>Lecteurs, formats et serveur de médias</summary><p class="hint"><b>Lire</b> envoie le flux au lecteur choisi ; <b>Auto</b> prend le meilleur format qu'il annonce. Si un lecteur refuse le flux ou s'arrête au bout de quelques secondes, essayez un autre format (WAV 16 bits, LPCM 16 bits, MP3) ou une autre taille annoncée : le choix est retenu pour ce lecteur. Les lecteurs DLNA mettent le flux en mémoire tampon : retard de 1 à 10 s selon le lecteur, sans synchronisation entre eux. Serveur de médias : l'entrée « Entrée ligne » apparaît aussi dans les applis DLNA (dossier « formats » pour en imposer un). Appliquer redémarre le service DLNA ; les lecteurs en cours reprennent seuls.</p></details>
+        </div>
+      </section>
+
+      <!-- Flux Snapcast -->
+      <section class="zone wide" id="zSc" style="--z:var(--zsc)">
+        <div class="zhead">
+          <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="8" height="16" rx="2"/><circle cx="6.5" cy="14" r="2.2"/><path d="M6.5 8h.01"/><rect x="13.5" y="4" width="8" height="16" rx="2"/><circle cx="17.5" cy="14" r="2.2"/><path d="M17.5 8h.01"/></svg></span>
+          <div class="ztit"><h2>Flux <em>Snapcast</em></h2><p>Même son, au même instant, dans plusieurs pièces (snapclient, appli Snapcast, Snapweb, Home Assistant)</p></div>
+          <button class="sw go" type="button" role="switch" aria-checked="false" id="scEn" title="Mettre en marche ou arrêter le flux Snapcast (appliqué immédiatement)"><i></i><span>Arrêt</span></button>
+          <button class="zfold" type="button" aria-expanded="true" title="Réduire ou déplier"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+        </div>
+        <div class="zbody">
+          <form id="scForm" autocomplete="off">
+            <div class="zsec">Serveur Snapcast</div>
+            <div class="scgrid">
+              <div><label for="scMode">Serveur</label>
+                <select id="scMode" name="SNAPCAST_MODE"><option value="local">Intégré au Pi</option><option value="remote">Serveur existant</option></select></div>
+              <div><label for="scName">Nom du flux</label><input id="scName" name="SNAPCAST_NAME" maxlength="32" required pattern="[A-Za-z0-9_.\-]{1,32}" title="Lettres sans accent, chiffres, « _ », « - » et « . » (32 caractères max)"></div>
+              <div class="sclocal"><label for="scCodec">Codec vers les lecteurs</label>
+                <select id="scCodec" name="SNAPCAST_CODEC"><option value="flac">FLAC, sans perte</option><option value="pcm">PCM, sans compression</option><option value="opus">Opus, 48 kHz, faible débit</option></select></div>
+              <div class="sclocal"><label for="scBuf">Retard de lecture (ms)</label><input id="scBuf" name="SNAPCAST_BUFFER" type="number" min="100" max="5000" step="10" required></div>
+              <div class="sclocal"><label for="scCtl">Contrôle</label>
+                <select id="scCtl" name="SNAPCAST_CONTROL"><option value="1">Ouvert au réseau</option><option value="0">Réservé à cette page</option></select></div>
+              <div class="scremote"><label for="scHost">Adresse du serveur</label><input id="scHost" name="SNAPCAST_HOST" maxlength="253" placeholder="192.168.1.10 ou nom" pattern="[A-Za-z0-9][A-Za-z0-9.\-]{0,252}|[0-9A-Fa-f:]{2,39}" title="Adresse IP ou nom du serveur Snapcast"></div>
+              <div class="scremote"><label for="scPort">Port de la source TCP</label><input id="scPort" name="SNAPCAST_PORT" type="number" min="1" max="65535" required></div>
+            </div>
+            <div class="zact"><span class="dirty">Modifications non enregistrées</span>
+              <button class="btn sm" type="reset">Annuler</button>
+              <button class="btn primary" type="submit" disabled>Appliquer</button></div>
+          </form>
+          <div id="scSrcBox" hidden>
+            <p>Sur le serveur Snapcast, ajoutez cette ligne dans la section <b>[stream]</b> de <b>/etc/snapserver.conf</b>, puis redémarrez-le (<span class="mono">sudo systemctl restart snapserver</span>) :</p>
+            <div class="scsrc"><input id="scSrcLine" readonly aria-label="Source à ajouter au serveur Snapcast"><button class="btn sm" type="button" id="scCopy">Copier</button></div>
+          </div>
+          <div class="zsec">Lecteurs Snapcast</div>
+          <div id="scList"></div>
+          <div class="zsec">En direct</div>
+          <table class="kv" id="scKv"></table>
+          <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>Serveur intégré ou existant, retard de lecture</summary><p class="hint"><b>Intégré au Pi</b> : le Pi est le serveur ; installez snapclient sur les autres appareils (Raspberry Pi, PC Linux, appli Snapcast sur Android), ils le trouvent seuls sur le réseau. Le flux audio commun n'est lu que tant qu'un lecteur est connecté ; le son part en 24 bits stéréo, quel que soit le format choisi pour VBAN. <b>Serveur existant</b> : le Pi envoie le son à votre serveur Snapcast (Home Assistant, NAS…), qui le joue sur ses lecteurs. Le retard de lecture est le même pour tous les lecteurs : plus grand, il résiste mieux au Wi-Fi. Le retard propre d'un lecteur compense son ampli ou ses enceintes. Appliquer redémarre le service : coupure de quelques secondes chez les lecteurs.</p></details>
+        </div>
+      </section>
+    </div>
+  </section>
+
+  <!-- ============ Plugins ============ -->

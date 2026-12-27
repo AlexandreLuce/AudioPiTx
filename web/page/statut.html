@@ -1,0 +1,89 @@
+  <section class="tab" id="t-status">
+    <h2 class="zt" style="--z:var(--zvb)" data-zone="zVban"><i></i>Flux VBAN<small id="stVbDest"></small></h2>
+    <div class="grid g3">
+      <div class="card metric zm" style="--z:var(--zvb)">
+        <div class="k"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 12h3l3-7 4 14 3-7h3"/></svg>Paquets VBAN</div>
+        <div class="v" id="mPps">—<small>/ s</small></div><div class="d" id="mPpsD">—</div><div class="mbar"><i id="mPpsB"></i></div>
+      </div>
+      <div class="card metric zm" style="--z:var(--zvb)">
+        <div class="k"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>Débit réseau</div>
+        <div class="v" id="mRate">—<small>Mbit/s</small></div><div class="d" id="mRateD">—</div>
+      </div>
+      <div class="card metric zm" style="--z:var(--zvb)">
+        <div class="k"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>Incidents</div>
+        <div class="v" id="mErr">—</div><div class="d" id="mErrD">—</div>
+      </div>
+    </div>
+
+    <h2 class="zt" style="--z:var(--zss)" data-zone="zSs"><i></i>Flux Sendspin<small id="stSsName"></small></h2>
+    <div class="grid g3">
+      <div class="card metric zm" style="--z:var(--zss)">
+        <div class="k"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 13a8.5 8.5 0 0 1-15.1 4.6M3.5 11a8.5 8.5 0 0 1 15.1-4.6"/><path d="M19 2.5v4.2h-4.2M5 21.5v-4.2h4.2"/></svg>Music Assistant</div>
+        <div class="v" id="mSsCon">—</div><div class="d" id="mSsConD">—</div>
+      </div>
+      <div class="card metric zm" style="--z:var(--zss)">
+        <div class="k"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 12h3l3-7 4 14 3-7h3"/></svg>Blocs audio</div>
+        <div class="v" id="mSsRate">—<small>/ s</small></div><div class="d" id="mSsRateD">—</div>
+      </div>
+      <div class="card metric zm" style="--z:var(--zss)">
+        <div class="k"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 12h3l2-5 3 10 3-8 2 3h7"/></svg>Signal d'entrée</div>
+        <div class="v" id="mSsSig">—</div><div class="d" id="mSsSigD">—</div>
+      </div>
+    </div>
+
+    <h2 class="zt" style="--z:var(--zdl)" data-zone="zDl"><i></i>Flux DLNA<small id="stDlName"></small></h2>
+    <div class="grid g3">
+      <div class="card metric zm" style="--z:var(--zdl)">
+        <div class="k"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2.5"/><circle cx="12" cy="14" r="3.2"/><path d="M12 7h.01"/></svg>Lecteurs à l'écoute</div>
+        <div class="v" id="mDlN">—</div><div class="d" id="mDlND">—</div>
+      </div>
+      <div class="card metric zm" style="--z:var(--zdl)">
+        <div class="k"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>Débit DLNA</div>
+        <div class="v" id="mDlRate">—<small>Mbit/s</small></div><div class="d" id="mDlRateD">—</div>
+      </div>
+      <div class="card metric zm" style="--z:var(--zdl)">
+        <div class="k"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>Paquets perdus</div>
+        <div class="v" id="mDlDrop">—</div><div class="d" id="mDlDropD">—</div>
+      </div>
+    </div>
+
+    <h2 class="zt" style="--z:var(--zsc)" data-zone="zSc"><i></i>Flux Snapcast<small id="stScName"></small></h2>
+    <div class="grid g3">
+      <div class="card metric zm" style="--z:var(--zsc)">
+        <div class="k"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="8" height="16" rx="2"/><circle cx="6.5" cy="14" r="2.2"/><path d="M6.5 8h.01"/><rect x="13.5" y="4" width="8" height="16" rx="2"/><circle cx="17.5" cy="14" r="2.2"/><path d="M17.5 8h.01"/></svg>Lecteurs à l'écoute</div>
+        <div class="v" id="mScN">—</div><div class="d" id="mScND">—</div>
+      </div>
+      <div class="card metric zm" style="--z:var(--zsc)">
+        <div class="k"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Horloge de la carte</div>
+        <div class="v" id="mScPpm">—<small>ppm</small></div><div class="d" id="mScPpmD">—</div>
+      </div>
+      <div class="card metric zm" style="--z:var(--zsc)">
+        <div class="k"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>Incidents</div>
+        <div class="v" id="mScErr">—</div><div class="d" id="mScErrD">—</div>
+      </div>
+    </div>
+
+    <h2 class="zt" style="--z:var(--muted)"><i></i>Raspberry Pi</h2>
+    <div class="grid g3">
+      <div class="card metric">
+        <div class="k"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg>CPU moteur + VBAN</div>
+        <div class="v" id="mCpu">—<small>%</small></div><div class="d" id="mCpuD">—</div><div class="mbar"><i id="mCpuB"></i></div>
+      </div>
+      <div class="card metric">
+        <div class="k"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 14.8V4a2 2 0 1 0-4 0v10.8a4 4 0 1 0 4 0Z"/></svg>Température</div>
+        <div class="v" id="mTemp">—<small>°C</small></div><div class="d" id="mTempD">—</div><div class="mbar"><i id="mTempB"></i></div>
+      </div>
+      <div class="card metric">
+        <div class="k"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>En émission depuis</div>
+        <div class="v" id="mUp">—</div><div class="d" id="mUpD">—</div>
+      </div>
+    </div>
+    <div class="card" id="evCard" hidden>
+      <h2>Santé : derniers événements</h2>
+      <ul class="evs" id="evList"></ul>
+      <button class="btn" id="evMore" type="button" hidden>Tout afficher</button>
+      <p class="hint">Gardés sur la carte SD : ils restent après un redémarrage ou une coupure de courant.</p>
+    </div>
+  </section>
+
+  <!-- ============ Flux & réglages ============ -->

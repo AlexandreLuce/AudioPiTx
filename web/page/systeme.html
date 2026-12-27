@@ -1,0 +1,161 @@
+  <section class="tab" id="t-system">
+    <div class="grid">
+      <div class="card pwrcard">
+        <h2>Moteur audio · capture, gain, égaliseurs</h2>
+        <table class="kv" id="sSvc"></table>
+        <div class="actions">
+          <button class="btn" type="button" data-svc="start">Démarrer</button>
+          <button class="btn" type="button" data-svc="stop">Arrêter</button>
+          <button class="btn" type="button" data-svc="restart">Redémarrer</button>
+        </div>
+        <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>Rôle du moteur audio</summary><p class="hint">Le moteur écrit le flux audio commun que lisent tous les flux (VBAN, Sendspin, DLNA, Snapcast), l'écoute et les plugins : l'arrêter les coupe tous, ils reprennent seuls à son retour. Pour n'arrêter que l'envoi VBAN : interrupteur de la carte Flux VBAN.</p></details>
+      </div>
+      <div class="card pwrcard">
+        <h2>Raspberry Pi</h2>
+        <table class="kv" id="sHost"></table>
+        <div class="actions">
+          <button class="btn" type="button" data-power="reboot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/></svg>Redémarrer</button>
+          <button class="btn danger" type="button" data-power="poweroff"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg>Éteindre</button>
+        </div>
+      </div>
+    </div>
+    <section class="zone" id="zWifi" style="--z:var(--zwf)" hidden>
+      <div class="zhead">
+        <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8.8a15 15 0 0 1 20 0"/><path d="M5 12.6a10 10 0 0 1 14 0"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><circle cx="12" cy="20" r=".9" fill="currentColor"/></svg></span>
+        <div class="ztit"><h2><em>Wi-Fi</em></h2><p>Réseaux, connexion et point d'accès de secours</p></div>
+        <span class="b bmut" id="zWfB">—</span>
+        <button class="sw go" type="button" role="switch" aria-checked="true" id="wfEn" title="Allumer ou couper le Wi-Fi du Pi (s'il est sa seule connexion : coupé pour un temps seulement, il revient seul)"><i></i><span>Marche</span></button>
+        <button class="zfold" type="button" aria-expanded="true" title="Réduire ou déplier"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+      </div>
+      <div class="zbody">
+        <div class="zsec">Connexion</div>
+        <table class="kv" id="wfKv"></table>
+        <div class="wbox" id="wfJob" hidden></div>
+
+        <div class="zsec dlhead"><span>Réseaux connus <small class="sig" id="wfCount"></small></span><button class="btn sm" type="button" id="wfScanBtn">Rechercher les réseaux</button></div>
+        <div id="wfKnown"></div>
+        <div id="wfScan"></div>
+
+        <div class="zsec">Ajouter un réseau</div>
+        <form id="wfAdd" autocomplete="off">
+          <div class="wfgrid">
+            <div><label for="wfSsid">Nom du réseau (SSID)</label><input id="wfSsid" maxlength="32" required placeholder="Choisir dans la recherche ou saisir"></div>
+            <div class="pwfield"><label for="wfPsk">Mot de passe</label><input id="wfPsk" type="password" maxlength="64" placeholder="Vide : réseau ouvert" autocomplete="new-password"><button type="button" class="pwshow" title="Afficher ou masquer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+          </div>
+          <label class="chk"><input type="checkbox" id="wfHidden"> Réseau masqué (n'apparaît pas dans la recherche)</label>
+          <div class="zact">
+            <button class="btn sm" type="submit" id="wfSave">Enregistrer</button>
+            <button class="btn primary" type="button" id="wfSaveGo">Enregistrer et se connecter</button></div>
+        </form>
+
+        <div class="zsec">Point d'accès de secours</div>
+        <form id="wfAp" autocomplete="off">
+          <div class="apgrid">
+            <div><label for="apEn">Secours</label><select id="apEn" name="enabled"><option value="1">Activé</option><option value="0">Désactivé</option></select></div>
+            <div><label for="apSsid">Nom du point d'accès</label><input id="apSsid" name="ssid" maxlength="32" required></div>
+            <div class="pwfield"><label for="apPw">Mot de passe (8 caractères min.)</label><input id="apPw" name="password" type="password" minlength="8" maxlength="63" required><button type="button" class="pwshow" title="Afficher ou masquer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+            <div><label for="apDelay">Ouvert après</label><select id="apDelay" name="delay"></select></div>
+          </div>
+          <div class="zact"><span class="dirty">Modifications non enregistrées</span>
+            <button class="btn sm" type="reset">Annuler</button>
+            <button class="btn primary" type="submit" disabled>Appliquer</button></div>
+        </form>
+        <div class="wbox" id="wfApBox"></div>
+        <div class="actions" style="margin-top:10px">
+          <button class="btn sm" type="button" id="apUp">Ouvrir le point d'accès maintenant</button>
+          <button class="btn sm" type="button" id="apRetry" hidden>Retenter les réseaux connus</button>
+          <button class="btn sm" type="button" id="apDown" hidden>Fermer le point d'accès</button>
+        </div>
+
+        <div class="zsec">Pays (réglementation radio)</div>
+        <div class="actions" style="margin-top:8px;align-items:center">
+          <select id="wfCountry" style="width:auto;min-width:220px" aria-label="Pays"></select>
+          <button class="btn sm" type="button" id="wfCountryBtn">Appliquer</button>
+        </div>
+        <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>Point d'accès de secours</summary><p class="hint"><b>Point d'accès de secours</b> : si le Pi n'a plus aucun réseau (ni Ethernet, ni Wi-Fi) pendant le délai choisi, il ouvre son propre réseau Wi-Fi. Connectez-vous-y avec un téléphone ou un ordinateur : la page s'ouvre seule (sinon <code>http://10.42.0.1</code>), pour choisir un autre réseau. Tant qu'aucun appareil n'y est connecté, le Pi retente ses réseaux connus toutes les 5 minutes et referme le point d'accès dès que l'un d'eux répond. Notez son nom et son mot de passe. Se connecter à un autre réseau change l'adresse du Pi : la page sera alors à sa nouvelle adresse (ou <code>http://<span class="hn">audiopitx</span>.local</code>).</p></details>
+      </div>
+    </section>
+
+    <section class="zone" id="zPw" style="--z:var(--zpw)">
+      <div class="zhead">
+        <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/></svg></span>
+        <div class="ztit"><h2>Mot de passe de la <em>page</em></h2><p>Accès à la page, à l'appli Companion et aux pages des plugins</p></div>
+        <span class="b bmut" id="zPwB">—</span>
+        <button class="zfold" type="button" aria-expanded="true" title="Réduire ou déplier"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+      </div>
+      <div class="zbody">
+        <p class="hint" id="pwState">—</p>
+        <div class="actions" style="margin-top:10px">
+          <button class="btn primary" type="button" id="pwChange">Choisir un mot de passe</button>
+          <button class="btn sm danger" type="button" id="pwRemove" hidden>Retirer le mot de passe</button>
+        </div>
+        <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>Comment ça marche</summary><p class="hint">Le Pi ne garde jamais le mot de passe lui-même, seulement son empreinte (PBKDF2), dans un fichier lisible par root seul. Le navigateur le demande une fois, puis l'envoie avec chaque requête : le nom d'utilisateur est libre. Dans l'appli Companion, saisissez-le dans la fiche du Pi. Après 5 essais faux en une minute, une adresse doit attendre une minute. La page n'est pas chiffrée (HTTP) : le mot de passe protège des autres appareils du réseau local, pas de quelqu'un qui écoute le Wi-Fi d'un réseau ouvert. Mot de passe oublié : depuis le Pi (SSH ou clavier), <code>sudo rm /etc/default/audiopitx-web-auth</code> puis <code>sudo systemctl restart audiopitx-web</code> ; la page propose alors d'en choisir un autre.</p></details>
+      </div>
+    </section>
+
+    <section class="zone" id="zUpd" style="--z:var(--zup)">
+      <div class="zhead">
+        <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 4v5h-5"/><path d="M12 8v5l3 2"/></svg></span>
+        <div class="ztit"><h2><em>Mises à jour</em></h2><p>Dernière version publiée, installation d'un clic, retour à la version précédente</p></div>
+        <span class="b bmut" id="zUpB">—</span>
+        <button class="zfold" type="button" aria-expanded="true" title="Réduire ou déplier"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+      </div>
+      <div class="zbody">
+        <table class="kv" id="upKv"></table>
+        <div class="wbox" id="upNew" hidden></div>
+        <div class="wbox" id="upJob" hidden></div>
+        <div class="actions" style="margin-top:12px">
+          <button class="btn sm" type="button" id="upCheck">Vérifier maintenant</button>
+          <button class="btn primary" type="button" id="upInstall" hidden>Installer la mise à jour</button>
+          <button class="btn sm" type="button" id="upBack" hidden>Réinstaller la version précédente</button>
+        </div>
+        <label class="chk"><input type="checkbox" id="upAuto"> Vérifier chaque jour s'il y a une nouvelle version</label>
+        <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>Comment ça marche</summary><p class="hint">Une fois par jour au plus (et quand vous cliquez sur <b>Vérifier maintenant</b>), le Pi demande à GitHub la dernière version publiée d'AudioPiTx et compare ses composants (page web, moteur audio, flux, plugins fournis) à ceux installés : une version republiée sous le même numéro est donc vue aussi. Rien d'autre n'est envoyé que cette demande. <b>Installer la mise à jour</b> télécharge la version, puis lance <code>install.sh</code> comme une mise à jour à la main : réglages gardés, flux coupés une à deux minutes, page rechargée à la fin. Les plugins installés se mettent ensuite à jour un par un, dans l'onglet Plugins. La version précédente reste sur le Pi : <b>Réinstaller la version précédente</b> y revient (et garde à son tour celle qu'on quitte).</p></details>
+      </div>
+    </section>
+
+    <section class="zone" id="zRep" style="--z:var(--zrp)">
+      <div class="zhead">
+        <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg></span>
+        <div class="ztit"><h2>Rapport <em>anonyme</em></h2><p>Votre configuration en quelques lignes, pour un retour d'essai ou un problème</p></div>
+        <button class="zfold" type="button" aria-expanded="true" title="Réduire ou déplier"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+      </div>
+      <div class="zbody">
+        <p class="hint">Le Pi n'envoie rien : le rapport s'affiche ici, en entier, et c'est vous qui le copiez ou le publiez. Il décrit le matériel, les versions, les flux et plugins en marche et la santé du Pi ; il ne contient ni nom, ni adresse, ni réseau Wi-Fi, ni mot de passe, ni réglage.</p>
+        <div class="actions" style="margin-top:10px">
+          <button class="btn sm" type="button" id="rpShow">Préparer le rapport</button>
+          <button class="btn sm" type="button" id="rpCopy" hidden>Copier</button>
+          <a class="btn primary" id="rpIssue" target="_blank" rel="noopener" hidden>Ouvrir un retour d'essai sur GitHub</a>
+        </div>
+        <textarea id="rpText" readonly hidden aria-label="Rapport anonyme"></textarea>
+        <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>À quoi il sert</summary><p class="hint">Avant la version 1.0, AudioPiTx doit être essayé sur d'autres Pi, d'autres cartes et d'autres lecteurs. <b>Ouvrir un retour d'essai sur GitHub</b> ouvre, dans votre navigateur, le formulaire « Retour d'essai » déjà rempli avec la version, le Pi, la carte et ce rapport : il reste à dire ce qui a marché ou pas, puis à l'envoyer (compte GitHub nécessaire). Vous pouvez aussi copier le rapport dans un message ou une issue « Problème ». Contenu : modèle du Pi, mémoire, système et noyau ; carte de capture (avec ou sans quartz), fréquence et format ; noms des cartes son ; versions d'AudioPiTx et de ses composants ; flux en marche et leur format ; plugins installés ; type de réseau (Wi-Fi ou Ethernet) ; durée depuis le démarrage, débordements de la capture, redémarrages du moteur, alertes d'alimentation, température.</p></details>
+      </div>
+    </section>
+
+    <section class="zone" id="zBackup" style="--z:var(--zbk)">
+      <div class="zhead">
+        <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg></span>
+        <div class="ztit"><h2>Sauvegarde de la <em>configuration</em></h2><p>Exporter vers un fichier, restaurer sur ce Pi ou sur un autre</p></div>
+        <button class="zfold" type="button" aria-expanded="true" title="Réduire ou déplier"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+      </div>
+      <div class="zbody">
+        <div class="zsec">Exporter</div>
+        <label class="chk"><input type="checkbox" id="bkSecrets"> Inclure les mots de passe (plugins, Wi-Fi)</label>
+        <div class="actions" style="margin-top:12px"><button class="btn primary" type="button" id="bkExport">Exporter la configuration</button></div>
+        <div class="zsec">Restaurer</div>
+        <div class="actions" style="margin-top:8px">
+          <label class="btn sm" for="bkFile" style="margin:0">Choisir un fichier de sauvegarde…</label>
+          <input type="file" id="bkFile" accept=".json,application/json" hidden>
+        </div>
+        <div class="wbox" id="bkSum" hidden></div>
+        <ul id="bkRep" hidden></ul>
+        <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>Contenu de la sauvegarde</summary><p class="hint">Le fichier contient les réglages de la source audio, des flux VBAN, Sendspin, DLNA et Snapcast, de l'égaliseur, du Wi-Fi (point d'accès de secours, pays, réseaux connus) et des plugins installés. Sans l'option, les mots de passe n'y sont pas : à la restauration, ceux déjà présents sur le Pi sont gardés. Le nom du Pi, son identité Sendspin (appairages Music Assistant), son identifiant DLNA et les réglages des lecteurs Snapcast ne sont pas exportés. Les plugins absents sont installés depuis ceux fournis avec AudioPiTx. Gardez un fichier avec mots de passe en lieu sûr.</p></details>
+      </div>
+    </section>
+    <div class="grid g12">
+      <div class="card"><h2>Capture ALSA · valeurs réelles</h2><pre id="sCapture">—</pre></div>
+      <div class="card"><h2>Moteur audio et flux VBAN en cours</h2><table class="kv" id="sEmit"></table></div>
+    </div>
+    <div class="card"><h2>Journal du moteur audio et du flux VBAN</h2><pre id="sLog">—</pre></div>
+  </section>
+

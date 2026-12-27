@@ -13,6 +13,8 @@ Texte à ne pas traduire : élément marqué translate="no", ou tools/page/langu
 import ast, glob, html.parser, json, os, re, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "web"))
+import audiopitx_page as web_page  # noqa: E402
 LANGS = ("en", "de")
 # Plugins qui ont leur propre page (en français) : leurs textes d'état, montrés dans la carte de la page, sont traduits aussi,
 # mais le contrôle ne peut pas les distinguer des autres
@@ -321,18 +323,22 @@ def collect():
     def put(items, path):
         for s, ln in items:
             found.setdefault(s, f"{path}:{ln}")
-    with open(os.path.join(ROOT, "web", "index.html"), encoding="utf-8") as f:
-        page = f.read()
+    rows = web_page.lines()                                 # la page rassemblée, et d'où vient chaque ligne
+    page = "".join(r[0] for r in rows)
+
+    def put_page(items):
+        for s, ln in items:
+            put([(s, rows[ln - 1][2])], "web/page/" + rows[ln - 1][1])
     a, b = page.index("<body"), page.rindex("<script>")
     p = Static()
     p.feed("\n" * page.count("\n", 0, a) + page[a:b])
-    put(p.out, "web/index.html")
+    put_page(p.out)
     base = page.count("\n", 0, b)
-    put(((s, ln + base) for s, ln in js_texts(page[b + 8:page.rindex("</script>")])), "web/index.html")
+    put_page((s, ln + base) for s, ln in js_texts(page[b + 8:page.rindex("</script>")]))
     for q in sorted(glob.glob(os.path.join(ROOT, "plugins", "*", "plugin.json"))):
         put(json_texts(q), os.path.relpath(q, ROOT).replace(os.sep, "/"))
     for q in sorted(glob.glob(os.path.join(ROOT, "web", "*.py"))) + sorted(glob.glob(os.path.join(ROOT, "plugins", "*", "main.py"))) \
-            + [os.path.join(ROOT, x) for x in ("dlna/audiopitx_dlna.py", "snapcast/audiopitx_snapcast.py", "sendspin/audiopitx_sendspin.py")]:
+            + [os.path.join(ROOT, x) for x in ("plugins/sdk/audiopitx_plugin.py", "dlna/audiopitx_dlna.py", "snapcast/audiopitx_snapcast.py", "sendspin/audiopitx_sendspin.py")]:
         put(py_texts(q), os.path.relpath(q, ROOT).replace(os.sep, "/"))
     return found
 
@@ -346,10 +352,10 @@ def excluded():
 
 def source():
     """Tout le code d'où viennent les textes, espaces réduits : une traduction dont le texte n'y est plus est périmée."""
-    paths = [os.path.join(ROOT, x) for x in ("web/index.html", "dlna/audiopitx_dlna.py", "snapcast/audiopitx_snapcast.py", "sendspin/audiopitx_sendspin.py")]
+    paths = [os.path.join(ROOT, x) for x in ("plugins/sdk/audiopitx_plugin.py", "dlna/audiopitx_dlna.py", "snapcast/audiopitx_snapcast.py", "sendspin/audiopitx_sendspin.py")]
     paths += glob.glob(os.path.join(ROOT, "web", "*.py")) + glob.glob(os.path.join(ROOT, "plugins", "*", "main.py")) \
         + glob.glob(os.path.join(ROOT, "plugins", "*", "plugin.json"))
-    out = []
+    out = [web_page.build()]
     for p in paths:
         with open(p, encoding="utf-8") as f:
             out.append(f.read())

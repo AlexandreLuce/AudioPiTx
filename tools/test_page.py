@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Essai de la page web (web/index.html) dans un navigateur sans écran : Chromium, Chrome ou Edge.
+"""Essai de la page web (web/page) dans un navigateur sans écran : Chromium, Chrome ou Edge.
 
 La page tourne sur la fausse arborescence de tools/test_api.py, avec tous les plugins fournis installés et en
 marche (états de tools/page/statuts.json, relevés sur un Pi), ainsi que le moteur audio et les quatre flux, avec un
@@ -278,6 +278,16 @@ def update_fixture(env):
     os.makedirs(env["AUDIOPITX_UPDATE_LIB"], exist_ok=True)
     with open(os.path.join(env["AUDIOPITX_UPDATE_LIB"], "update.json"), "w", encoding="utf-8") as f:
         json.dump(state, f, ensure_ascii=False)
+    # boîte noire : un événement de chaque sorte, comme les écrit web/audiopitx_events.py
+    t, plugin = time.time(), "audiopitx-plugin-recorder.service"
+    whys = ("watchdog", "exit-code", "signal", "core-dump", "oom-kill", "timeout", "start-limit-hit", "")
+    ev = [{"kind": "release", "old": "0.9.1", "new": "0.9.2"}, {"kind": "power"}, {"kind": "hot"}] \
+        + [{"kind": "service", "unit": "audiopitx-engine", "n": 1, "why": w} for w in whys] \
+        + [{"kind": "failed", "unit": plugin, "why": "start-limit-hit"}, {"kind": "boot"}, {"kind": "cut", "last": t - 90000},
+           {"kind": "service", "unit": "audiopitx-dlna", "n": 3, "why": "watchdog", "t2": t - 60}]
+    with open(os.path.join(env["AUDIOPITX_UPDATE_LIB"], "events.json"), "w", encoding="utf-8") as f:
+        json.dump({"boot": "essai", "alive": t, "clean": True, "release": loc["release"],
+                   "events": [dict(e, t=round(t - 86400 + 3600 * i)) for i, e in enumerate(ev)]}, f)
     with open(env["AUDIOPITX_UPDATE_JOB"], "w", encoding="utf-8") as f:
         json.dump({"state": "ok", "action": "check", "step": "Vérification faite", "started": time.time() - 3,
                    "finished": time.time(), "error": None, "log": "Vérification de GitHub\nVérification faite\n"}, f)
@@ -404,6 +414,7 @@ def run_lang(dt, url, code, shots, screen=SCREENS[0]):
         dt.js(f"document.querySelector('.tabs button[data-t=\"{t}\"]').click()")
         dt.pump(1.2)
         dt.js(f"document.querySelectorAll('#t-{t} .zone.folded > .zhead').forEach(h => h.click())")
+        dt.js("document.getElementById('evMore').click()")      # tous les événements de la boîte noire
         dt.pump(1.5)
         left |= set(dt.js(LEFT_JS))
         wide = dt.js("document.documentElement.scrollWidth - document.documentElement.clientWidth")
@@ -469,6 +480,11 @@ def run_screen(dt, url, label, w, h, mobile, installed, shots):
                 back = dt.js(f"""(() => {{ const c = document.getElementById("{cid}");
                     c.querySelector("h2.ctog .cfold").click(); return c.classList.contains("folded"); }})()""")
                 check(f"{label} : console : carte {cid} repliable", folded and not back, f"repliée={folded} après={back}")
+        if t == "status":                               # boîte noire : les événements de update_fixture, tous lisibles
+            few = dt.js("document.querySelectorAll('#evList li').length")
+            dt.js("document.getElementById('evMore').click()")
+            n = dt.js("document.querySelectorAll('#evList li').length")
+            check(f"{label} : statut : derniers événements, puis tous", few == 6 and n >= 15, f"{few} puis {n}")
         if t == "plugins":
             n = dt.js("document.querySelectorAll('#plList > .zone').length")
             check(f"{label} : plugins : une carte par plugin installé", n == installed, f"{n} carte(s) / {installed}")

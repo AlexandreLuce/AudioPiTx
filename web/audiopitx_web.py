@@ -13,6 +13,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import audiopitx_auth as auth
 import audiopitx_backup as backup
 import audiopitx_bus as bus
+import audiopitx_events as events
+import audiopitx_page as web_page
 import audiopitx_plugins as plugins
 import audiopitx_report as report
 import audiopitx_storage as storage
@@ -22,7 +24,7 @@ import audiopitx_watchdog as watchdog
 import audiopitx_wifi as wifi
 
 RELEASE = "0.9.2"   # version du projet (tags GitHub) ; VERSION est celle de la page web
-VERSION = "2.37.3"
+VERSION = "2.38.0"
 CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 # Fichiers de commande lus par des services root (émetteur, Wi-Fi) : dans un dossier où seul root écrit. Dans
 # /dev/shm, partagé avec les services sans droits (plugins, DLNA, Sendspin), ils pourraient être créés par eux.
@@ -885,6 +887,32 @@ def host_info():
 
 # ---------------------------------------------------------------- Santé des flux, qualité de la connexion
 
+# Boîte noire : redémarrages, coupures de courant, services relancés… gardés d'un démarrage à l'autre
+EVENTS = events.Events(os.path.join(update.LIB, "events.json"), os.path.join(RUN, "events-run.json"),
+                       lambda path, txt: write_atomic(path, txt))
+UNIT_NAMES = {SERVICE: "Moteur audio", VB_SERVICE: "Flux VBAN", "audiopitx-web": "Page web", SS_SERVICE: "Sendspin",
+              DL_SERVICE: "DLNA", SC_SERVICE: "Snapcast"}
+
+
+def events_read():
+    units = [*UNIT_NAMES, *map(plugins.unit_name, plugins.installed_ids())]
+    st = systemd.show(units, ("ActiveState", "NRestarts"))
+    thr = re.search(r"0x([0-9a-fA-F]+)", cached("throttled", 10, lambda: run("vcgencmd", "get_throttled", timeout=3)))
+    return ({u: (d.get("ActiveState"), int(d.get("NRestarts") or 0)) for u, d in st.items()},
+            int(thr.group(1), 16) if thr else 0, RELEASE)
+
+
+def unit_label(unit):
+    """Nom affiché d'un service : le flux, ou le plugin (son nom, gardé même s'il a été retiré depuis)."""
+    if unit in UNIT_NAMES:
+        return UNIT_NAMES[unit]
+    pid = unit.removeprefix(plugins.PREFIX).removesuffix(".service")
+    try:
+        return plugins.manifest_cached(os.path.join(plugins.ROOT, pid))["name"]
+    except Exception:
+        return pid
+
+
 HEALTH_WINDOW = 60                          # s : les incidents comptent pendant une minute
 _health = deque()                           # (instant, compteurs) relevés à chaque /api/status
 _health_lock = threading.Lock()
@@ -1184,6 +1212,7 @@ def status(log=True):
                                                   "-o", "short-iso"))
     out["health"] = flow_health(out)
     out["network"] = NET.info()
+    out["events"] = EVENTS.summary()
     return out
 
 
@@ -1203,7 +1232,9 @@ def packed(name, files, build):
 
 
 def page():
-    return packed("page", [HTML], lambda: read_file(HTML))
+    if os.path.exists(HTML):                # rassemblée par install.sh
+        return packed("page", [HTML], lambda: read_file(HTML))
+    return packed("page", web_page.files(), web_page.build)      # lancée depuis le dépôt, sans installation
 
 
 def language(cookie, accept):
@@ -1489,6 +1520,8 @@ class H(BaseHTTPRequestHandler):
             r = report.build(status(log=False), plugins.listing_for_plugins(), update.local_manifest())
             txt = report.text(r)
             self.send(200, {"data": r, "text": txt, "issue_url": report.issue_url(r, txt)})
+        elif path == "/api/events":
+            self.send(200, {"events": EVENTS.listing(unit_label)})
         elif path == "/api/update":
             self.send(200, update.summary())
         elif path == "/api/plugins":
@@ -1999,6 +2032,7 @@ if __name__ == "__main__":
             time.sleep(300)
     threading.Thread(target=sd_sampler, daemon=True).start()
     threading.Thread(target=update_loop, daemon=True).start()
+    threading.Thread(target=EVENTS.loop, args=(events_read,), daemon=True).start()
     MONITOR_HUB = Monitor()
     storage.start()                         # clé ou disque USB : montage automatique pour les plugins
     try:
@@ -2024,3 +2058,4 @@ if __name__ == "__main__":
     finally:
         MONITOR_HUB.close()
         EQSTORE.flush()
+        EVENTS.close()                      # arrêt normal : le contraire d'une coupure de courant
