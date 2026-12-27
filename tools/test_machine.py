@@ -140,6 +140,9 @@ def main():
     old, new = source_version(old_dir), source_version(ROOT)
 
     fake_engine()
+    # heure juste, comme systemd-timesyncd le dit sur un Pi : sans ce repère, la boîte noire attend 5 min après l'allumage
+    os.makedirs("/run/systemd/timesync", exist_ok=True)
+    open("/run/systemd/timesync/synchronized", "w").close()
 
     # ---- 1. version publiée, réglages
     install(old_dir, OLD)
@@ -159,6 +162,8 @@ def main():
     check("AirPlay : installé, arrêté par défaut", s["airplay"]["installed"] and s["airplay"]["service"] != "active", s["airplay"])
     page = api("GET", "/")[1]
     check("page rassemblée par install.sh", b"Flux <em>AirPlay</em>" in page and b"inclure :" not in page, page[:300])
+
+    check("boîte noire : premier relevé fait", wait_for(lambda: os.path.exists("/run/audiopitx/events-run.json"), 20), journal("audiopitx-web"))
 
     # ---- 3. AirPlay, avec le faux moteur audio (pas de carte son ici)
     check("faux moteur en marche", unit("audiopitx-engine", "ActiveState") == "active" and os.path.exists("/run/audiopitx/audio"),
