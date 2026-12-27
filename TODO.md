@@ -49,6 +49,7 @@ Passage en production (1.0), évalué le 2026-12-23 :
 Après ces chantiers :
 - [x] **32. Page web en français, anglais ou allemand** (2026-12-26 ; fait, publié en 0.9.1)
 - [ ] **33. Prise en charge du protocole AirPlay** (ajouté le 2026-12-26, demande de l'utilisateur)
+- [ ] **34. Boîte noire, enregistrements protégés, entretien du code** (2026-12-27 ; fait, à essayer sur un vrai Pi et à publier)
 
 Hors chantiers :
 - [x] **Appli Companion en 0.9.6** : build 19 signé, release v0.9.6 du dépôt Companion (2026-12-24).
@@ -971,3 +972,20 @@ DLNA) et environ 2 s de retard, comme les autres flux à grande réserve.
 À faire ensuite : lecture sur un ou plusieurs appareils, reprise après une coupure, état dans *Statut* et *Santé*, mesure du
 retard et de la charge (Pi 2 et Pi 3), page en trois langues, page du wiki. Il faudra au moins un appareil AirPlay sur le
 banc d'essai.
+
+## 34. Boîte noire, enregistrements protégés, entretien du code
+
+**Fait le 2026-12-27** (page 2.38.0, SDK 1.6.0, Enregistreur 1.4.0 ; pas encore publié) :
+- **derniers événements du Pi** dans *Statut*, gardés après un redémarrage : démarrages, coupures de courant, services relancés
+  et raison, alimentation trop faible, surchauffe, versions installées (`web/audiopitx_events.py`, `tools/test_events.py`) ;
+- **enregistrements** écrits pour de bon toutes les 5 s ; `tools/test_coupure.py` copie un disque virtuel en plein
+  enregistrement (FAT32, exFAT, ext4) et relit ce qui y était vraiment, sur les machines de GitHub ;
+- **six plugins d'effets** : préréglages et boucle en commun dans le SDK (`ap.Presets`, `ap.effect`) ; anciens et nouveaux
+  comparés sur 108 suites d'actions et de pannes, résultats identiques ;
+- **page web** découpée en morceaux (`web/page`), rassemblés par `install.sh` : page identique à l'octet près au moment du
+  découpage ;
+- **GitHub** : actions à jour ; un lien du wiki d'aujourd'hui ne fait plus échouer le contrôle d'une release passée ;
+- **images** du README et du wiki refaites par `tools/captures.py` (valeurs d'exemple).
+
+Reste à faire : essai sur un vrai Pi (coupure de courant réelle, clé arrachée, charge du relevé) ; images des pages des plugins
+Analyse audio, MIDI et Télécommande, à refaire sur un vrai Pi.

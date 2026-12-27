@@ -17,7 +17,7 @@ dans la maison : dans [Music Assistant](https://music-assistant.io/), sur les le
 fois avec Snapcast, dans le navigateur, sur le téléphone, dans un salon Discord. En haute résolution, réglée en direct, enregistrable et mesurable.
 
 <p align="center">
-  <img src="docs/img/interface-console.png" width="780" alt="AudioPiTx, onglet Console : gain d'entrée, vumètres d'entrée et de sortie sur de la musique, égaliseur paramétrique avec l'indicateur de niveau de chaque bande, égaliseur 10 bandes (plugin) avec ses indicateurs">
+  <img src="docs/img/interface-console.png" width="780" alt="AudioPiTx, onglet Console : enregistreur, gain d'entrée, vumètres d'entrée et de sortie, gain général, égaliseur paramétrique et égaliseur 10 bandes avec l'indicateur de niveau de chaque bande, puis filtre, sirène, délai et écho repliés">
 </p>
 
 > **Version 0.9 (préversion).** AudioPiTx tourne au quotidien sur les Pi de test, mais n'a pas encore été essayé sur
@@ -160,12 +160,12 @@ fois avec Snapcast, dans le navigateur, sur le téléphone, dans un salon Discor
 
 <table>
   <tr valign="top">
-    <td width="50%"><a href="docs/img/interface-flux.png"><img src="docs/img/apercu-flux.png" alt="Onglet Flux & réglages : chaîne audio, zones Source audio, Flux VBAN, Flux Sendspin et Flux DLNA"></a><br><b>Flux & réglages</b> : chaîne audio, chaque flux en marche ou à l'arrêt en un clic</td>
+    <td width="50%"><a href="docs/img/interface-flux.png"><img src="docs/img/apercu-flux.png" alt="Onglet Flux & réglages : chaîne audio, zones Source audio, Flux VBAN, Flux Sendspin, Flux DLNA et Flux Snapcast"></a><br><b>Flux & réglages</b> : chaîne audio, chaque flux en marche ou à l'arrêt en un clic</td>
     <td width="50%"><img src="docs/img/plugin-analyse.png" alt="Page du plugin Analyse audio : niveaux, rapport signal/bruit, équilibre des canaux, spectre de la musique"><br><b>Analyse audio</b> : niveaux, spectre, rapport signal/bruit, ronflement</td>
   </tr>
   <tr valign="top">
-    <td><img src="docs/img/interface-plugins.png" alt="Onglet Plugins : Analyse audio, Égaliseur 10 bandes, Surface de contrôle MIDI et Enregistreur installés"><br><b>Plugins</b> : installés d'un clic, isolés, réglables depuis la page</td>
-    <td><img src="docs/img/interface-statut.png" alt="Onglet Statut : une rangée par flux (VBAN, Sendspin, DLNA) et Raspberry Pi"><br><b>Statut</b> : débit, paquets, lecteurs à l'écoute, température</td>
+    <td><img src="docs/img/interface-plugins.png" alt="Onglet Plugins : Analyse audio, Émetteur Bluetooth, Délai analogique, Discord, et la carte dépliée d'Écho et réverbération"><br><b>Plugins</b> : installés d'un clic, isolés, réglables depuis la page</td>
+    <td><img src="docs/img/interface-statut.png" alt="Onglet Statut : flux VBAN et DLNA en marche, Raspberry Pi, derniers événements"><br><b>Statut</b> : débit, paquets, lecteurs à l'écoute, température, derniers événements du Pi</td>
   </tr>
   <tr valign="top">
     <td><img src="docs/img/plugin-midi.png" alt="Page du plugin Surface de contrôle MIDI : dessin de l'Akai MPK mini avec la fonction de chaque bouton et de chaque pad"><br><b>Surface de contrôle MIDI</b> : un Akai MPK mini règle l'égaliseur et pilote l'enregistreur</td>
