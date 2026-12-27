@@ -168,9 +168,10 @@ class Converter:
             af = f"aresample=osr={RATE}:osf=s16:dither_method=triangular"
             if rate != RATE and SOXR:
                 af += ":resampler=soxr"
+            # pas de « -fflags nobuffer » : il jette le premier paquet (85 ms), et tout serait joué trop tôt d'autant
             self.p = subprocess.Popen(
                 [FFMPEG, "-hide_banner", "-loglevel", "error", "-nostdin", "-probesize", "32", "-analyzeduration", "0",
-                 "-fflags", "nobuffer", "-f", "s32le", "-ar", str(rate), "-ac", "2", "-i", "pipe:0", "-af", af,
+                 "-f", "s32le", "-ar", str(rate), "-ac", "2", "-i", "pipe:0", "-af", af,
                  "-f", "s16le", "-flush_packets", "1", "pipe:1"],
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0)
             self.th = threading.Thread(target=self._drain, daemon=True)

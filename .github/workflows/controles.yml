@@ -128,3 +128,5 @@ jobs:
           avahi-daemon --daemonize --no-drop-root --no-chroot
           shairport-sync -V
           python3 tools/test_airplay.py -v --shairport
+      - name: Conversion par le ffmpeg de Debian, avec et sans soxr
+        run: python3 tools/test_airplay.py -v ffmpeg soxr

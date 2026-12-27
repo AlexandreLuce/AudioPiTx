@@ -10,7 +10,7 @@
 Avec --shairport (Linux, shairport-sync et avahi-daemon installés, droits root) : le service trouve un vrai récepteur
 AirPlay sur le réseau et lui envoie le son ; ce que shairport-sync restitue est comparé à la source.
 
-Usage : python3 tools/test_airplay.py [-v] [son] [refus] [ffmpeg] [mdns] [--shairport]"""
+Usage : python3 tools/test_airplay.py [-v] [son] [refus] [ffmpeg] [soxr] [mdns] [--shairport]"""
 import hashlib, importlib.util, os, random, re, shutil, socket, struct, subprocess, sys, tempfile, threading, time, traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -452,13 +452,20 @@ def test_refusals():
         x.STOP.set()
 
 
-def test_ffmpeg():
+def test_ffmpeg(soxr=False):
     ff = shutil.which("ffmpeg")
     if not ff:
         print("ffmpeg absent : conversion non essayée")
         return
     src = Source(48000)
     m = load(src, ff)
+    if soxr:
+        m.SOXR = m._has_soxr()
+        if not m.SOXR:
+            m.STOP.set()
+            print("ffmpeg sans soxr : non essayé")
+            return
+    how = "ffmpeg et soxr" if soxr else "ffmpeg"
     # impulsion toutes les 0,5 s dans un silence : son heure de lecture se mesure après conversion
     pulse = bytearray(src.n * 8)
     src.n = 24000
@@ -487,13 +494,13 @@ def test_ffmpeg():
         per = src.n / rate
         return [((t - 2 - (src.t0 + 103.5 / rate) + per / 2) % per) - per / 2 for t in got]
     e = errs(got, 48000)
-    check("48 kHz par ffmpeg : 2 s après la capture, à 5 ms près", len(got) > 4 and not holes and max(map(abs, e)) < 0.005, (e, holes))
+    check(f"48 kHz par {how} : 2 s après la capture, à 5 ms près", len(got) > 4 and not holes and max(map(abs, e)) < 0.005, (e, holes))
     n = len(got)
     src.rate = 96000                                         # moteur relancé à une autre fréquence
     time.sleep(4)
     got, holes = pulses()
     e = errs(got[n + 3:], 96000)
-    check("passage à 96 kHz : même appareil, même retard", len(e) > 6 and not holes and max(map(abs, e)) < 0.005 and r.sessions == 1, (e, holes, r.sessions))
+    check(f"passage à 96 kHz ({how}) : même appareil, même retard", len(e) > 6 and not holes and max(map(abs, e)) < 0.005 and r.sessions == 1, (e, holes, r.sessions))
     m.MANAGER.stop_all()
     m.STOP.set()
 
@@ -586,7 +593,7 @@ def test_shairport():
         print(f"shairport-sync{' (mot de passe)' * bool(pw)} : {good}/{total} morceaux de 0,1 s identiques à la source, {len(pcm) / 176400:.1f} s restituées")
 
 
-TESTS = {"son": test_sound, "refus": test_refusals, "ffmpeg": test_ffmpeg, "mdns": test_mdns}
+TESTS = {"son": test_sound, "refus": test_refusals, "ffmpeg": test_ffmpeg, "soxr": lambda: test_ffmpeg(True), "mdns": test_mdns}
 
 
 if __name__ == "__main__":
