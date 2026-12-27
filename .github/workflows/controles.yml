@@ -59,16 +59,29 @@ jobs:
         run: sh tools/verifier.sh c
 
   page:
-    name: Page web, navigateur, liens, appli, Python, plugins, scripts
+    # Trois parts à la fois : le résultat arrive deux fois plus vite
+    name: ${{ matrix.nom }}
     runs-on: ubuntu-24.04
     container: debian:trixie
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - nom: Python, robustesse, sécurité, comportements indéfinis
+            etapes: strict python
+          - nom: API de la page, données abîmées, plugins et flux, scripts
+            etapes: api fuzz services airplay plugins shell release
+            outils: systemd
+          - nom: Page dans le navigateur, langues, liens, appli
+            etapes: html page liens contrat
+            outils: chromium fonts-dejavu-core
     steps:
       - name: Outils
         run: |
           apt-get update -qq
           apt-get install -y -qq --no-install-recommends ca-certificates git python3 shellcheck openssh-client \
-            chromium fonts-dejavu-core python3-pyflakes python3-numpy flac ffmpeg gcc libc6-dev libasound2-dev
+            ${{ matrix.outils }} python3-pyflakes python3-numpy flac ffmpeg gcc libc6-dev libasound2-dev
           useradd -m controle
       - uses: actions/checkout@v7
       # Wiki (liens) et appli Companion (contrat de l'API), tous deux publics : à côté du dépôt, comme sur un poste
@@ -78,7 +91,7 @@ jobs:
           git clone -q --depth 1 https://github.com/${{ github.repository_owner }}/AudioPiTx-AndroidCompanion.git "$RUNNER_TEMP/appli"
           chown -R controle "$RUNNER_TEMP/wiki" "$RUNNER_TEMP/appli"
       # Sans droits root : la page essayée ne doit rien pouvoir changer au système (tools/test_api.py le vérifie)
-      - name: Python, API de la page, plugin.json, shellcheck, release.json
+      - name: Contrôles
         env:
           RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
         run: |
@@ -87,10 +100,10 @@ jobs:
           mkdir -p "$RUNNER_TEMP/captures" && chown controle "$RUNNER_TEMP/captures"
           runuser -u controle -- env RELEASE_TAG="$RELEASE_TAG" AUDIOPITX_WIKI="$RUNNER_TEMP/wiki" \
             AUDIOPITX_APPLI="$RUNNER_TEMP/appli" CAPTURES="$RUNNER_TEMP/captures" \
-            sh tools/verifier.sh strict python api fuzz services airplay html page liens contrat plugins shell release
+            sh tools/verifier.sh ${{ matrix.etapes }}
       # Images de chaque onglet (ordinateur et téléphone), pour voir ce que le navigateur a affiché
       - name: Captures de la page
-        if: always()
+        if: always() && contains(matrix.etapes, 'page')
         uses: actions/upload-artifact@v7
         with:
           name: captures-page
@@ -109,6 +122,18 @@ jobs:
         run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends flac dosfstools exfatprogs
       - name: Enregistreur sur FAT32, exFAT et ext4, disque copié en pleine écriture
         run: sudo python3 tools/test_coupure.py
+
+  machine:
+    # Machine entière avec un vrai systemd : la vie d'un Pi, de l'installation au retour en arrière
+    name: Installation, mise à jour et retour en arrière (vrai systemd)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: La vie d'un Pi
+        run: sudo -E python3 tools/test_machine.py
 
   airplay:
     # Vrai récepteur AirPlay (shairport-sync de Debian), trouvé sur le réseau de la machine par avahi

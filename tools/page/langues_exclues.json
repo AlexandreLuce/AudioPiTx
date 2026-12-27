@@ -42,6 +42,9 @@
  "phrases que le programme compose de plusieurs morceaux : traduites d'un bloc, absentes telles quelles du code": [
   "Délai bande \\{0\\}|BitPerfect éteint : .*\\(transition en cours\\)|Version d'avant remise en place(,| et vérifiée).*"
  ],
+ "détails écrits seulement au journal des services": [
+  "heure de capture décalée de \\{0\\} s"
+ ],
  "bibliothèque des plugins : pages des plugins (en français), détails de programme": [
   "Mot de passe requis|Accès refusé|Nom d'hôte non reconnu : ouvrir la page par l'adresse IP ou le nom du Pi|Trop d'essais de mot de passe : réessayer dans une minute|Page web d'AudioPiTx injoignable",
   "dossier inaccessible : « storage » absent du plugin\\.json \\?|pcm rate bits ch frames seq t lost|frame-ancestors 'none'"

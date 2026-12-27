@@ -26,7 +26,7 @@
 # contrat : chaque champ lu par l'appli Companion existe dans les réponses de la page (tools/test_contrat.py ;
 #           AUDIOPITX_APPLI=dépôt de l'appli, sinon AudioPiTx-AndroidCompanion à côté). Sauté sans l'appli.
 # plugins : chaque plugin.json lu par le contrôle de la page, id identique au nom du dossier.
-# shell   : shellcheck sur install.sh et les scripts.
+# shell   : fichiers copiés par install.sh et services systemd (tools/test_install.py), shellcheck sur les scripts.
 # release : release.json identique au manifeste régénéré (avant une release ; RELEASE_TAG=v… : tag = version).
 set -eu
 cd "$(dirname "$0")/.."
@@ -195,6 +195,8 @@ sys.exit(bad)
 EOF
     ;;
   shell)
+    step "Installation"
+    python3 tools/test_install.py || bad "installation"
     step "shellcheck"
     if command -v shellcheck >/dev/null; then
       # shellcheck disable=SC2046  # un fichier par mot

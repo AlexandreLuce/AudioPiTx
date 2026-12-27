@@ -106,15 +106,17 @@ def alac_unpack(b):
 
 
 class Receiver:
-    def __init__(self, password="", busy=False, lose=0.0, volume="-15.000000", codec="alac", mute=None, raw=None, fixed=False):
+    def __init__(self, password="", busy=False, lose=0.0, volume="-15.000000", codec="alac", mute=None, raw=None, fixed=False,
+                 host="127.0.0.1"):
+        self.host = host
         self.password, self.busy, self.lose, self.volume, self.codec = password, busy, lose, volume, codec
         self.fixed, self.nonce = fixed, "abc123"            # volume refusé ; valeur du mot de passe, changée par l'essai
         self.mute, self.raw = mute, raw                     # demande laissée sans réponse ; réponse abîmée à tout
-        self.srv = socket.create_server(("127.0.0.1", 0))
+        self.srv = socket.create_server((host, 0))
         self.port = self.srv.getsockname()[1]
         self.udp = [socket.socket(socket.AF_INET, socket.SOCK_DGRAM) for _ in range(3)]    # son, contrôle, heure
         for s in self.udp:
-            s.bind(("127.0.0.1", 0))
+            s.bind((host, 0))
             s.settimeout(0.5)
         self.calls, self.sessions, self.conn, self.peer = [], 0, None, None
         self.titles = []
@@ -218,7 +220,7 @@ class Receiver:
                 self.first = d[1], *struct.unpack(">HI", d[2:8])
             elif self.lose and self.rnd.random() < self.lose:         # paquet perdu, puis redemandé
                 self.lost.add(d[2:4])
-                self.udp[1].sendto(b"\x80\xd5\0\1" + d[2:4] + b"\0\1", ("127.0.0.1", self.peer[0]))
+                self.udp[1].sendto(b"\x80\xd5\0\1" + d[2:4] + b"\0\1", (self.host, self.peer[0]))
                 continue
             self.take(d)
 
@@ -245,7 +247,7 @@ class Receiver:
                 continue
             t1 = time.monotonic()
             try:
-                self.udp[2].sendto(b"\x80\xd2\0\7" + bytes(20) + struct.pack(">II", 7, 9), ("127.0.0.1", self.peer[1]))
+                self.udp[2].sendto(b"\x80\xd2\0\7" + bytes(20) + struct.pack(">II", 7, 9), (self.host, self.peer[1]))
                 d = self.udp[2].recv(100)
             except OSError:
                 continue
