@@ -10,7 +10,7 @@ services avec leur bac à sable. Seuls le dossier de démarrage du Pi et la cart
 
 Installe AudioPiTx sur la machine : refusé ailleurs que sur GitHub Actions, sauf avec --machine-jetable.
 Usage : sudo -E python3 tools/test_machine.py [--avant v0.9.2]"""
-import http.client, json, os, re, socket, struct, subprocess, sys, threading, time
+import http.client, json, os, re, shutil, socket, struct, subprocess, sys, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -21,10 +21,20 @@ OLD = ARGS[ARGS.index("--avant") + 1] if "--avant" in ARGS else "v0.9.2"
 sys.path[:0] = [HERE, os.path.join(ROOT, "engine")]
 sys.argv = sys.argv[:1]                                     # les modules d'essai lisent aussi les options
 import test_airplay  # noqa: E402
-import test_services  # noqa: E402
 
 FAILS = []
 AP = "audiopitx-airplay"
+# Faux moteur audio, lancé par le vrai service à la place du programme qui lit la carte son : install.sh le relance comme
+# le vrai, et le contrôle après chaque installation entend du son
+ENGINE_DIR = "/opt/essai"
+ENGINE = f"""import os, sys, time
+sys.path[:0] = ["{ENGINE_DIR}/tools", "{ENGINE_DIR}/engine"]
+import test_services
+os.makedirs("/run/audiopitx", exist_ok=True)
+test_services.Engine("/run/audiopitx", "/dev/shm").start(96000)
+while True:
+    time.sleep(60)
+"""
 SAVED = "/var/lib/private/audiopitx-airplay/devices.json"
 
 
@@ -111,6 +121,16 @@ def announce(name, port, ip):
     threading.Thread(target=loop, daemon=True).start()
 
 
+def fake_engine():
+    shutil.copytree(ROOT, ENGINE_DIR, ignore=shutil.ignore_patterns(".git"), dirs_exist_ok=True)
+    with open(f"{ENGINE_DIR}/moteur.py", "w", encoding="utf-8") as f:
+        f.write(ENGINE)
+    drop = "/etc/systemd/system/audiopitx-engine.service.d"
+    os.makedirs(drop, exist_ok=True)
+    with open(f"{drop}/essai.conf", "w", encoding="utf-8") as f:
+        f.write(f"[Service]\nExecStart=\nExecStart=/usr/bin/python3 {ENGINE_DIR}/moteur.py\nWatchdogSec=0\n")
+
+
 def main():
     os.makedirs("/boot/firmware/overlays", exist_ok=True)
     with open("/boot/firmware/config.txt", "w") as f:
@@ -118,6 +138,8 @@ def main():
     old_dir = "/tmp/avant"
     check(f"sources de la {OLD}", sh("git", "-C", ROOT, "worktree", "add", "-f", old_dir, OLD).returncode == 0)
     old, new = source_version(old_dir), source_version(ROOT)
+
+    fake_engine()
 
     # ---- 1. version publiée, réglages
     install(old_dir, OLD)
@@ -138,11 +160,9 @@ def main():
     page = api("GET", "/")[1]
     check("page rassemblée par install.sh", b"Flux <em>AirPlay</em>" in page and b"inclure :" not in page, page[:300])
 
-    # ---- 3. AirPlay, avec un faux moteur audio (pas de carte son ici)
-    sh("systemctl", "stop", "audiopitx-engine")
-    os.makedirs("/run/audiopitx", exist_ok=True)
-    engine = test_services.Engine("/run/audiopitx", "/dev/shm")
-    engine.start(96000)
+    # ---- 3. AirPlay, avec le faux moteur audio (pas de carte son ici)
+    check("faux moteur en marche", unit("audiopitx-engine", "ActiveState") == "active" and os.path.exists("/run/audiopitx/audio"),
+          journal("audiopitx-engine"))
     ip = my_ip()
     rx = test_airplay.Receiver(host=ip)
     announce("AABBCCDDEEFF@Enceinte d'essai", rx.port, ip)
@@ -211,27 +231,29 @@ def main():
     # ---- 5. retour à la version publiée, puis de nouveau celle-ci
     def back(want, name):
         st, r = api("POST", "/api/update", {"action": "rollback"})
-        job = "/var/lib/audiopitx/update-job.json"
+
+        def state():
+            return api("GET", "/api/update")[1].get("job") or {}
 
         def done():
-            j = api("GET", "/api/update")[1].get("job") or {}
+            j = state()
             return j if j.get("state") in ("ok", "error") else None
         time.sleep(3)
-        j = wait_for(done, 300, 3) or {}
-        check(f"{name} : accepté et gardé", st == 200 and j.get("state") == "ok", (r, j.get("error"), str(j.get("log"))[-2500:], job))
+        j = wait_for(done, 420, 3) or state()                # version refusée, puis celle d'avant remise : jusqu'à 6 min
+        check(f"{name} : accepté et gardé", st == 200 and j.get("state") == "ok",
+              f"{st} {j.get('state')} {j.get('step')} {j.get('error')}\n{str(j.get('log'))[-2500:]}")
         check(f"{name} : page {want} en marche", wait_for(lambda: status()["version"] == want, 30), status().get("version"))
     back(old, f"retour à la {OLD}, AirPlay en marche")
     check("AirPlay inconnu de cette version : arrêté", unit(AP, "ActiveState") in ("inactive", "failed"), unit(AP, "ActiveState"))
     check("réglages toujours là", status()["dlna"]["conf"]["DLNA_NAME"] == "Salon d'essai")
     back(new, "retour vers cette version-ci")
-    check("AirPlay remis en marche, comme avant", wait_for(lambda: status()["airplay"]["service"] == "active", 30), status()["airplay"])
+    check("AirPlay remis en marche, comme avant", wait_for(lambda: status()["airplay"]["service"] == "active", 30), status().get("airplay"))
 
     for u in ("audiopitx-web", AP, "audiopitx-dlna"):
         log = sh("journalctl", "-u", u, "--no-pager", "-o", "cat").stdout
         check(f"{u} : aucune erreur Python au journal", "Traceback" not in log, log[max(0, log.find("Traceback") - 300):][:2500])
     r = sh("systemd-analyze", "security", "--no-pager").stdout
     print("\n".join(x for x in r.splitlines() if "audiopitx" in x))
-    engine.stop()
     print("Machine : " + (f"{len(FAILS)} défaut(s)" if FAILS else "tout est bon"), flush=True)
     os._exit(bool(FAILS))
 
