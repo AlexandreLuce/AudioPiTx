@@ -41,7 +41,7 @@ auteurs ; dites-le ici aussi si AudioPiTx les expose plus qu'il ne devrait.
 - AudioPiTx est prévu pour un **réseau local** : la page est en HTTP, sans chiffrement, et ne doit pas être ouverte sur
   internet ;
 - sans mot de passe, choix proposé au premier affichage, tout appareil du réseau local peut régler le Pi ;
-- les flux DLNA, VBAN et Snapcast circulent en clair ;
+- les flux DLNA, VBAN, Snapcast et AirPlay circulent en clair ;
 - un plugin peut utiliser le réseau et lire le son : n'installez que des plugins de confiance.
 
 ## Protections en place
@@ -76,5 +76,5 @@ described in its notes; tell us if you want to be credited.
 
 **Known limits, not vulnerabilities**: AudioPiTx is meant for a **local network**. The web page uses plain HTTP and must
 not be exposed to the internet; without a password (offered on first visit), any device on the local network can control
-the Pi; DLNA, VBAN and Snapcast streams are not encrypted; a plugin can use the network and read the audio, so only install
+the Pi; DLNA, VBAN, Snapcast and AirPlay streams are not encrypted; a plugin can use the network and read the audio, so only install
 plugins you trust.

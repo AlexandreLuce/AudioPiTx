@@ -1,9 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1060" height="700" viewBox="0 0 1060 700" role="img" aria-label="Vue d'ensemble interne : la carte ADC envoie le son en I2S à ALSA ; le moteur audiopitx-engine (C, root) applique gain, égaliseurs et effets, et écrit une fois le flux audio commun /run/audiopitx/audio (24 bits stéréo, environ 2,7 s à 96 kHz). Les services audiopitx-vban, audiopitx-sendspin, audiopitx-dlna, audiopitx-snapcast (avec snapserver), audiopitx-web et les plugins le lisent chacun à son rythme. Le moteur publie les niveaux dans /dev/shm/audiopitx-level, lus par la page, les passerelles et les plugins ; la page lui écrit ses commandes dans /run/audiopitx">
-<defs><marker id="a22c55e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#22c55e"/></marker><marker id="a2dd4bf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2dd4bf"/></marker><marker id="a38bdf8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#38bdf8"/></marker><marker id="aa78bfa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a78bfa"/></marker><marker id="acbd5e1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#cbd5e1"/></marker><marker id="af472b6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f472b6"/></marker><marker id="afcd34d" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#fcd34d"/></marker></defs>
-<rect width="1060" height="700" rx="18" fill="#0b1120"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1060" height="748" viewBox="0 0 1060 748" role="img" aria-label="Vue d'ensemble interne : la carte ADC envoie le son en I2S à ALSA ; le moteur audiopitx-engine (C, root) applique gain, égaliseurs et effets, et écrit une fois le flux audio commun /run/audiopitx/audio (24 bits stéréo, environ 2,7 s à 96 kHz). Les services audiopitx-vban, audiopitx-sendspin, audiopitx-dlna, audiopitx-snapcast (avec snapserver), audiopitx-airplay, audiopitx-web et les plugins le lisent chacun à son rythme. Le moteur publie les niveaux dans /dev/shm/audiopitx-level, lus par la page, les passerelles et les plugins ; la page lui écrit ses commandes dans /run/audiopitx">
+<defs><marker id="a22c55e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#22c55e"/></marker><marker id="a2dd4bf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2dd4bf"/></marker><marker id="a38bdf8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#38bdf8"/></marker><marker id="aa78bfa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a78bfa"/></marker><marker id="acbd5e1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#cbd5e1"/></marker><marker id="af472b6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f472b6"/></marker><marker id="afcd34d" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#fcd34d"/></marker><marker id="aa3e635" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a3e635"/></marker></defs>
+<rect width="1060" height="748" rx="18" fill="#0b1120"/>
 <text x="40" y="46" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="22" font-weight="700" fill="#e2e8f0">Fonctionnement interne</text>
 <text x="40" y="72" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="14" fill="#94a3b8">Un moteur écrit le son une fois ; chaque service le lit de son côté, à son rythme</text>
-<rect x="180" y="96" width="670" height="584" rx="16" fill="#0d1526" stroke="#334155" stroke-width="1.5"/>
+<rect x="180" y="96" width="670" height="632" rx="16" fill="#0d1526" stroke="#334155" stroke-width="1.5"/>
 <rect x="200" y="86" width="124" height="22" rx="6" fill="#0d1526" stroke="#334155" stroke-width="1.5"/>
 <text x="262" y="102" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="middle" fill="#94a3b8">Raspberry Pi</text>
 <rect x="30" y="136" width="120" height="64" rx="10" fill="#0f172a" stroke="#fcd34d" stroke-width="1.5"/>
@@ -70,7 +70,7 @@
 <polygon points="737,298 731,290 743,290" fill="#2dd4bf"/>
 <text x="749" y="297" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="10" fill="#2dd4bf">écriture</text>
 <text x="216" y="364" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" font-style="italic" fill="#94a3b8">chacun lit à son rythme</text>
-<polyline points="208,338 208,632" fill="none" stroke="#cbd5e1" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="208,338 208,680" fill="none" stroke="#cbd5e1" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
 <polyline points="208,392 238,392" fill="none" stroke="#2dd4bf" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#a2dd4bf)"/>
 <rect x="242" y="372" width="300" height="40" rx="8" fill="#111827" stroke="#2dd4bf" stroke-width="1.5"/>
 <text x="256" y="390" font-family="Consolas,'DejaVu Sans Mono',monospace" font-size="13" font-weight="700" fill="#2dd4bf">audiopitx-vban</text>
@@ -87,14 +87,14 @@
 <rect x="242" y="516" width="300" height="40" rx="8" fill="#111827" stroke="#a78bfa" stroke-width="1.5"/>
 <text x="256" y="534" font-family="Consolas,'DejaVu Sans Mono',monospace" font-size="13" font-weight="700" fill="#a78bfa">audiopitx-snapcast</text>
 <text x="256" y="550" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" fill="#94a3b8">passerelle Snapcast</text>
-<polyline points="208,584 238,584" fill="none" stroke="#fcd34d" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#afcd34d)"/>
-<rect x="242" y="564" width="300" height="40" rx="8" fill="#111827" stroke="#fcd34d" stroke-width="1.5"/>
-<text x="256" y="582" font-family="Consolas,'DejaVu Sans Mono',monospace" font-size="13" font-weight="700" fill="#fcd34d">audiopitx-web</text>
-<text x="256" y="598" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" fill="#94a3b8">écoute dans le navigateur et l'appli</text>
-<polyline points="208,632 238,632" fill="none" stroke="#22c55e" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#a22c55e)"/>
-<rect x="242" y="612" width="300" height="40" rx="8" fill="#111827" stroke="#22c55e" stroke-width="1.5"/>
-<text x="256" y="630" font-family="Consolas,'DejaVu Sans Mono',monospace" font-size="13" font-weight="700" fill="#22c55e">audiopitx-plugin-ID</text>
-<text x="256" y="646" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" fill="#94a3b8">Enregistreur, Analyse, Discord…</text>
+<polyline points="208,632 238,632" fill="none" stroke="#fcd34d" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#afcd34d)"/>
+<rect x="242" y="612" width="300" height="40" rx="8" fill="#111827" stroke="#fcd34d" stroke-width="1.5"/>
+<text x="256" y="630" font-family="Consolas,'DejaVu Sans Mono',monospace" font-size="13" font-weight="700" fill="#fcd34d">audiopitx-web</text>
+<text x="256" y="646" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" fill="#94a3b8">écoute dans le navigateur et l'appli</text>
+<polyline points="208,680 238,680" fill="none" stroke="#22c55e" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#a22c55e)"/>
+<rect x="242" y="660" width="300" height="40" rx="8" fill="#111827" stroke="#22c55e" stroke-width="1.5"/>
+<text x="256" y="678" font-family="Consolas,'DejaVu Sans Mono',monospace" font-size="13" font-weight="700" fill="#22c55e">audiopitx-plugin-ID</text>
+<text x="256" y="694" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" fill="#94a3b8">Enregistreur, Analyse, Discord…</text>
 <polyline points="542,392 876,392" fill="none" stroke="#2dd4bf" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#a2dd4bf)"/>
 <polyline points="542,440 876,440" fill="none" stroke="#38bdf8" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#a38bdf8)"/>
 <rect x="880" y="370" width="150" height="92" rx="10" fill="#0f172a" stroke="#2dd4bf" stroke-width="1.5"/>
@@ -111,9 +111,17 @@
 <rect x="880" y="516" width="150" height="40" rx="10" fill="#0f172a" stroke="#a78bfa" stroke-width="1.5"/>
 <text x="955" y="533.0" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="middle" fill="#e2e8f0">Lecteurs Snapcast</text>
 <text x="955" y="550.0" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" text-anchor="middle" fill="#94a3b8">synchronisés</text>
-<polyline points="542,584 876,584" fill="none" stroke="#fcd34d" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#afcd34d)"/>
-<rect x="880" y="564" width="150" height="40" rx="10" fill="#0f172a" stroke="#fcd34d" stroke-width="1.5"/>
-<text x="955" y="581.0" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="middle" fill="#e2e8f0">Navigateur</text>
-<text x="955" y="598.0" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" text-anchor="middle" fill="#94a3b8">appli Android</text>
-<text x="560" y="637" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" font-style="italic" fill="#94a3b8">un service par plugin activé, sans droits</text>
+<polyline points="542,632 876,632" fill="none" stroke="#fcd34d" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#afcd34d)"/>
+<rect x="880" y="612" width="150" height="40" rx="10" fill="#0f172a" stroke="#fcd34d" stroke-width="1.5"/>
+<text x="955" y="629" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="middle" fill="#e2e8f0">Navigateur</text>
+<text x="955" y="646" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" text-anchor="middle" fill="#94a3b8">appli Android</text>
+<text x="560" y="685" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" font-style="italic" fill="#94a3b8">un service par plugin activé, sans droits</text>
+<polyline points="208,584 238,584" fill="none" stroke="#a3e635" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#aa3e635)"/>
+<rect x="242" y="564" width="300" height="40" rx="8" fill="#111827" stroke="#a3e635" stroke-width="1.5"/>
+<text x="256" y="582" font-family="Consolas,'DejaVu Sans Mono',monospace" font-size="13" font-weight="700" fill="#a3e635">audiopitx-airplay</text>
+<text x="256" y="598" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" fill="#94a3b8">AirPlay 1, 44,1 kHz / 16 bits</text>
+<polyline points="542,584 876,584" fill="none" stroke="#a3e635" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#aa3e635)"/>
+<rect x="880" y="564" width="150" height="40" rx="10" fill="#0f172a" stroke="#a3e635" stroke-width="1.5"/>
+<text x="955" y="581" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="middle" fill="#e2e8f0">Appareils AirPlay</text>
+<text x="955" y="598" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" text-anchor="middle" fill="#94a3b8">jouent ensemble</text>
 </svg>

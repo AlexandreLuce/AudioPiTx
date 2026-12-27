@@ -48,7 +48,7 @@ Passage en production (1.0), évalué le 2026-12-23 :
 
 Après ces chantiers :
 - [x] **32. Page web en français, anglais ou allemand** (2026-12-26 ; fait, publié en 0.9.1)
-- [ ] **33. Prise en charge du protocole AirPlay** (ajouté le 2026-12-26, demande de l'utilisateur)
+- [ ] **33. Prise en charge du protocole AirPlay** (2026-12-27 ; fait en AirPlay 1, à essayer sur un vrai Pi et de vrais appareils, puis à publier)
 - [ ] **34. Boîte noire, enregistrements protégés, entretien du code** (2026-12-27 ; fait, à essayer sur un vrai Pi et à publier)
 
 Hors chantiers :
@@ -959,19 +959,25 @@ l'utilisateur laissés tels quels ; traductions à faire relire par des personne
 Envoyer l'entrée ligne vers les enceintes, amplis et TV compatibles AirPlay de la maison, comme le flux DLNA le fait pour
 ses lecteurs : appareils trouvés tout seuls sur le réseau, lecture, arrêt et volume depuis la page.
 
-À étudier d'abord :
-- **AirPlay 1 ou 2** : la première version (RAOP) est la plus simple et reste acceptée par beaucoup d'appareils ; les plus
-  récents peuvent demander un appairage, voire AirPlay 2, dont le protocole n'est pas publié par Apple ;
-- **programme** : bibliothèques libres existantes à comparer (pyatv, libraop, OwnTone) : appareils pris en charge, licence,
-  paquet Debian, charge sur un Pi 2 ;
-- **forme** : flux intégré comme DLNA, ou plugin comme l'émetteur Bluetooth.
+**Fait le 2026-12-27** (AirPlay 1.0.0, page 2.39.0 ; pas encore publié) :
+- **flux intégré** comme DLNA et Snapcast (`airplay/audiopitx_airplay.py`, service `audiopitx-airplay`, sans droits), arrêté
+  par défaut ; bibliothèque standard de Python seulement, plus ffmpeg, déjà installé pour DLNA ;
+- **AirPlay 1 (RAOP)** : 44,1 kHz / 16 bits sans perte. Les programmes libres comparés (pyatv, libraop, OwnTone) demandaient
+  des dépendances ou une compilation pour le même résultat ;
+- **un ou plusieurs appareils ensemble** : mêmes paquets, même horloge, retard réglable de 0,5 à 4 s (2 s par défaut), volume,
+  mot de passe, renvoi des paquets perdus ;
+- **reprise après une coupure** ; un appareil arrêté chez lui, ou pris par une autre source, n'est pas relancé ;
+- pastille, *Statut*, *Santé*, sauvegarde, rapport anonyme, page en trois langues, page du wiki ;
+- **essais** (`tools/test_airplay.py`) : son comparé au bit près, joué 2 s après la capture à 5 ms près, deux appareils à moins
+  de 2 ms l'un de l'autre, pertes, coupures, réponses abîmées ; à chaque envoi sur GitHub, un vrai récepteur (shairport-sync)
+  reçoit le flux et rend le son au bit près, avec et sans mot de passe.
 
-Limites attendues, à vérifier : son ramené à 44,1 kHz / 16 bits en AirPlay 1 (pas de BitPerfect, conversion soxr comme pour
-DLNA) et environ 2 s de retard, comme les autres flux à grande réserve.
-
-À faire ensuite : lecture sur un ou plusieurs appareils, reprise après une coupure, état dans *Statut* et *Santé*, mesure du
-retard et de la charge (Pi 2 et Pi 3), page en trois langues, page du wiki. Il faudra au moins un appareil AirPlay sur le
-banc d'essai.
+**Reste à faire** :
+- essai sur au moins un vrai appareil AirPlay (ampli, enceinte, AirPort Express) ;
+- charge sur un Pi 2 et un Pi 3, retard mesuré à la sortie d'une enceinte ;
+- zone AirPlay dans l'appli Android Companion, qui ne pilote pas encore ce flux ;
+- **AirPlay 2** pour les HomePod et les Apple TV récentes (appairage et chiffrement) : seulement avec un tel appareil sur le
+  banc, car aucun récepteur libre n'accepte la même variante du protocole.
 
 ## 34. Boîte noire, enregistrements protégés, entretien du code
 

@@ -45,6 +45,7 @@ body:
         - label: Sendspin (Music Assistant)
         - label: DLNA
         - label: Snapcast
+        - label: AirPlay
         - label: Écoute dans le navigateur
         - label: Appli Android Companion
   - type: textarea

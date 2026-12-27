@@ -1,4 +1,4 @@
-# AudioPiTx : émetteur audio réseau VBAN, Sendspin, DLNA et Snapcast (Raspberry Pi + ADC I2S)
+# AudioPiTx : émetteur audio réseau VBAN, Sendspin, DLNA, Snapcast et AirPlay (Raspberry Pi + ADC I2S)
 
 [![Release](https://img.shields.io/github/v/release/AlexandreLuce/AudioPiTx?label=version)](https://github.com/AlexandreLuce/AudioPiTx/releases/latest)
 [![Contrôles](https://github.com/AlexandreLuce/AudioPiTx/actions/workflows/controles.yml/badge.svg?branch=main)](https://github.com/AlexandreLuce/AudioPiTx/actions/workflows/controles.yml)
@@ -9,6 +9,7 @@
 ![Music Assistant](https://img.shields.io/badge/Music%20Assistant-VBAN%20%C2%B7%20Sendspin-18bcf2)
 ![DLNA / UPnP](https://img.shields.io/badge/DLNA%20%2F%20UPnP-WAV%20%C2%B7%20FLAC%20%C2%B7%20MP3-f472b6)
 ![Snapcast](https://img.shields.io/badge/Snapcast-multipi%C3%A8ce%20synchronis%C3%A9-fb923c)
+![AirPlay](https://img.shields.io/badge/AirPlay-exp%C3%A9rimental-a3e635)
 ![96 kHz / 24 bits](https://img.shields.io/badge/audio-96%20kHz%20%2F%2024%20bits-2dd4bf)
 
 **Le couteau suisse de la diffusion analogique sur le réseau.** Un Raspberry Pi, une carte ADC à quelques euros, et
@@ -31,7 +32,8 @@ fois avec Snapcast, dans le navigateur, sur le téléphone, dans un salon Discor
 
 - 🔀 **Une entrée, tous les lecteurs, en même temps** : VBAN et Sendspin pour Music Assistant, DLNA pour les PC
   Windows, Volumio, les amplis réseau et les TV, Snapcast pour jouer au même instant dans toutes les pièces (serveur
-  intégré au Pi ou serveur existant), écoute dans le navigateur et sur Android.
+  intégré au Pi ou serveur existant), AirPlay (expérimental) pour les enceintes et amplis compatibles, écoute dans le
+  navigateur et sur Android.
 - 🎚️ **Haute résolution sans compromis** : jusqu'à 96 kHz / 24 bits, sans conversion. Sans traitement, le son est
   **identique au bit près** à ce que fournit la carte ADC : le voyant **BitPerfect** le confirme.
 - 📈 **Mesuré** : avec une WM8782, réponse plate à 0,7 dB près de 20 Hz à 19 kHz, THD de −90 dB, diaphonie de −88 dB
@@ -67,7 +69,8 @@ fois avec Snapcast, dans le navigateur, sur le téléphone, dans un salon Discor
 
 - 🔀 **One input, every player, at the same time**: VBAN and Sendspin for Music Assistant, DLNA for Windows PCs,
   Volumio, network amplifiers and TVs, Snapcast for synchronized playback in every room (server built into the Pi or
-  an existing one), listening in the browser and on Android.
+  an existing one), AirPlay (experimental) for compatible speakers and amplifiers, listening in the browser and on
+  Android.
 - 🎚️ **High resolution, no compromise**: up to 96 kHz / 24-bit, with no conversion. With no processing, the sound is
   **bit-identical** to what the ADC board delivers, and the **BitPerfect** indicator confirms it.
 - 📈 **Measured**: with a WM8782, flat within 0.7 dB from 20 Hz to 19 kHz, −90 dB THD, −88 dB crosstalk
@@ -105,7 +108,8 @@ fois avec Snapcast, dans le navigateur, sur le téléphone, dans un salon Discor
 
 - 🔀 **Ein Eingang, alle Player, gleichzeitig**: VBAN und Sendspin für Music Assistant, DLNA für Windows-PCs, Volumio,
   Netzwerkverstärker und Fernseher, Snapcast für synchrone Wiedergabe in allen Räumen (Server auf dem Pi oder ein
-  vorhandener), Mithören im Browser und unter Android.
+  vorhandener), AirPlay (experimentell) für kompatible Lautsprecher und Verstärker, Mithören im Browser und unter
+  Android.
 - 🎚️ **Hohe Auflösung ohne Kompromisse**: bis zu 96 kHz / 24 Bit, ohne Umwandlung. Ohne Klangbearbeitung ist der Ton
   **bitgenau identisch** mit dem, was die ADC-Karte liefert; die Anzeige **BitPerfect** bestätigt es.
 - 📈 **Gemessen**: mit einem WM8782 linear auf 0,7 dB genau von 20 Hz bis 19 kHz, THD −90 dB, Übersprechen −88 dB
@@ -148,19 +152,20 @@ fois avec Snapcast, dans le navigateur, sur le téléphone, dans un salon Discor
 | **Sendspin**           | PCM 24 bits, liaison chiffrée (Music Assistant 2.11 et plus)                              |
 | **DLNA / UPnP**        | **WAV** et **LPCM** natifs ou 16 bits, **FLAC** sans perte, **MP3** 320 kbit/s ; choix automatique du meilleur format pour chaque lecteur |
 | **Snapcast**           | **FLAC** sans perte, PCM ou Opus, 24 bits ; lecteurs synchronisés (snapclient, appli Android, Snapweb, Home Assistant) |
+| **AirPlay** (expérimental) | AirPlay 1 : 44,1 kHz / 16 bits sans perte (ALAC ou PCM), appareils synchronisés ; pas encore les HomePod ni les Apple TV récentes |
 | **Navigateur, Android**| PCM 24 bits                                                                               |
 | **Enregistreur**       | **FLAC** (niveau 0 à 8) ou **WAV**, 24 bits ; carte SD ou clé USB (FAT32, exFAT, ext4)    |
 | **Discord**            | Opus 48 kHz, 64 à 384 kbit/s, chiffrement de bout en bout DAVE                            |
 
 ## Comment ça marche
 
-![Chaîne audio d'AudioPiTx : source au niveau ligne, carte ADC WM8782 ou PCM1802 reliée en I2S au Raspberry Pi 2 à 5 (moteur audio : gain, égaliseurs, effets, flux commun), puis VBAN (UDP 6980) et Sendspin (TCP 8928) vers Music Assistant, DLNA (TCP 8930) vers les lecteurs DLNA, Snapcast (TCP 1704) vers des lecteurs synchronisés, écoute dans le navigateur et l'appli Android, plugins (enregistreur, analyse, Discord)](docs/img/schema-chaine.svg)
+![Chaîne audio d'AudioPiTx : source au niveau ligne, carte ADC WM8782 ou PCM1802 reliée en I2S au Raspberry Pi 2 à 5 (moteur audio : gain, égaliseurs, effets, flux commun), puis VBAN (UDP 6980) et Sendspin (TCP 8928) vers Music Assistant, DLNA (TCP 8930) vers les lecteurs DLNA, Snapcast (TCP 1704) vers des lecteurs synchronisés, AirPlay vers les enceintes et amplis compatibles, écoute dans le navigateur et l'appli Android, plugins (enregistreur, analyse, Discord)](docs/img/schema-chaine.svg)
 
 ## En images
 
 <table>
   <tr valign="top">
-    <td width="50%"><a href="docs/img/interface-flux.png"><img src="docs/img/apercu-flux.png" alt="Onglet Flux & réglages : chaîne audio, zones Source audio, Flux VBAN, Flux Sendspin, Flux DLNA et Flux Snapcast"></a><br><b>Flux & réglages</b> : chaîne audio, chaque flux en marche ou à l'arrêt en un clic</td>
+    <td width="50%"><a href="docs/img/interface-flux.png"><img src="docs/img/apercu-flux.png" alt="Onglet Flux & réglages : chaîne audio, zones Source audio, Flux VBAN, Flux Sendspin, Flux DLNA, Flux Snapcast et Flux AirPlay"></a><br><b>Flux & réglages</b> : chaîne audio, chaque flux en marche ou à l'arrêt en un clic</td>
     <td width="50%"><img src="docs/img/plugin-analyse.png" alt="Page du plugin Analyse audio : niveaux, rapport signal/bruit, équilibre des canaux, spectre de la musique"><br><b>Analyse audio</b> : niveaux, spectre, rapport signal/bruit, ronflement</td>
   </tr>
   <tr valign="top">
@@ -196,7 +201,7 @@ fois avec Snapcast, dans le navigateur, sur le téléphone, dans un salon Discor
    cd AudioPiTx && sudo ./install.sh && sudo reboot
    ```
 5. **C'est prêt** : ouvrez **http://audiopitx.local**, les vumètres bougent avec la source ; activez Sendspin, VBAN,
-   DLNA ou Snapcast selon vos lecteurs.
+   DLNA, Snapcast ou AirPlay selon vos lecteurs.
 
 Le pas à pas complet, avec les schémas : **[Démarrage rapide](https://github.com/AlexandreLuce/AudioPiTx/wiki/Démarrage-rapide)**.
 
@@ -208,7 +213,7 @@ Toute la documentation est dans le **[wiki](https://github.com/AlexandreLuce/Aud
 |---------------|-------------------------------------------------------------------------------------------|
 | **Démarrer**  | [Démarrage rapide](https://github.com/AlexandreLuce/AudioPiTx/wiki/Démarrage-rapide) · [Matériel](https://github.com/AlexandreLuce/AudioPiTx/wiki/Matériel) (Pi, cartes ADC, comparatif) · [Branchement WM8782](https://github.com/AlexandreLuce/AudioPiTx/wiki/Branchement-WM8782) · [Branchement PCM1802](https://github.com/AlexandreLuce/AudioPiTx/wiki/Branchement-PCM1802) · [Branchement infrarouge](https://github.com/AlexandreLuce/AudioPiTx/wiki/Branchement-infrarouge) · [Installation et mise à jour](https://github.com/AlexandreLuce/AudioPiTx/wiki/Installation-et-mise-à-jour) |
 | **Utiliser**  | [Page web](https://github.com/AlexandreLuce/AudioPiTx/wiki/Page-web) (console, écoute, onglets) · [Wi-Fi](https://github.com/AlexandreLuce/AudioPiTx/wiki/WiFi) (point d'accès de secours) · [Sauvegarde et entretien](https://github.com/AlexandreLuce/AudioPiTx/wiki/Sauvegarde-et-entretien) (carte SD) · [Sécurité](https://github.com/AlexandreLuce/AudioPiTx/wiki/Sécurité) · [Appli Android](https://github.com/AlexandreLuce/AudioPiTx/wiki/Appli-Android) |
-| **Flux**      | [VBAN](https://github.com/AlexandreLuce/AudioPiTx/wiki/Flux-VBAN) et [Sendspin](https://github.com/AlexandreLuce/AudioPiTx/wiki/Flux-Sendspin) (Music Assistant) · [DLNA](https://github.com/AlexandreLuce/AudioPiTx/wiki/Flux-DLNA) (formats, retards, lecteurs testés) · [Snapcast](https://github.com/AlexandreLuce/AudioPiTx/wiki/Flux-Snapcast) (multipièce synchronisé) |
+| **Flux**      | [VBAN](https://github.com/AlexandreLuce/AudioPiTx/wiki/Flux-VBAN) et [Sendspin](https://github.com/AlexandreLuce/AudioPiTx/wiki/Flux-Sendspin) (Music Assistant) · [DLNA](https://github.com/AlexandreLuce/AudioPiTx/wiki/Flux-DLNA) (formats, retards, lecteurs testés) · [Snapcast](https://github.com/AlexandreLuce/AudioPiTx/wiki/Flux-Snapcast) (multipièce synchronisé) · [AirPlay](https://github.com/AlexandreLuce/AudioPiTx/wiki/Flux-AirPlay) (expérimental) |
 | **Plugins**   | [Présentation](https://github.com/AlexandreLuce/AudioPiTx/wiki/Plugins) · [Alerte de signal](https://github.com/AlexandreLuce/AudioPiTx/wiki/Plugin-Alerte-de-signal) · [Enregistreur](https://github.com/AlexandreLuce/AudioPiTx/wiki/Plugin-Enregistreur) · [Analyse audio](https://github.com/AlexandreLuce/AudioPiTx/wiki/Plugin-Analyse-audio) · [Égaliseur paramétrique](https://github.com/AlexandreLuce/AudioPiTx/wiki/Égaliseur) · [Égaliseur 10 bandes](https://github.com/AlexandreLuce/AudioPiTx/wiki/Plugin-Égaliseur-10-bandes) · [Filtre résonant](https://github.com/AlexandreLuce/AudioPiTx/wiki/Plugin-Filtre-résonant) · [Délai analogique](https://github.com/AlexandreLuce/AudioPiTx/wiki/Plugin-Délai-analogique) · [Écho et réverbération](https://github.com/AlexandreLuce/AudioPiTx/wiki/Plugin-Écho-et-réverbération) · [Sirène dub](https://github.com/AlexandreLuce/AudioPiTx/wiki/Plugin-Sirène-dub) · [Surface de contrôle MIDI](https://github.com/AlexandreLuce/AudioPiTx/wiki/Plugin-Surface-de-contrôle-MIDI) · [Télécommande infrarouge](https://github.com/AlexandreLuce/AudioPiTx/wiki/Plugin-Télécommande-infrarouge) · [Discord](https://github.com/AlexandreLuce/AudioPiTx/wiki/Plugin-Discord) · [WLED Audio Sync](https://github.com/AlexandreLuce/AudioPiTx/wiki/Plugin-WLED-Audio-Sync) · [Émetteur Bluetooth](https://github.com/AlexandreLuce/AudioPiTx/wiki/Plugin-Émetteur-Bluetooth) · [Accès à distance ZeroTier](https://github.com/AlexandreLuce/AudioPiTx/wiki/Plugin-Accès-à-distance-ZeroTier) · [Écrire un plugin](https://github.com/AlexandreLuce/AudioPiTx/wiki/Écrire-un-plugin) |
 | **Aide**      | [Dépannage](https://github.com/AlexandreLuce/AudioPiTx/wiki/Dépannage) · [Questions fréquentes](https://github.com/AlexandreLuce/AudioPiTx/wiki/Questions-fréquentes) · [Glossaire](https://github.com/AlexandreLuce/AudioPiTx/wiki/Glossaire) |
 | **Projet**    | [Mesures](https://github.com/AlexandreLuce/AudioPiTx/wiki/Mesures) (bilans [WM8782](https://github.com/AlexandreLuce/AudioPiTx/wiki/Bilan-WM8782) et [PCM1802](https://github.com/AlexandreLuce/AudioPiTx/wiki/Bilan-PCM1802)) · [Fonctionnement interne](https://github.com/AlexandreLuce/AudioPiTx/wiki/Fonctionnement-interne) (services, API) · [Participer](https://github.com/AlexandreLuce/AudioPiTx/wiki/Participer) · [Feuille de route](TODO.md) |
@@ -235,7 +240,9 @@ DLNA/UPnP player. It streams the analog input at up to **96 kHz / 24-bit**, bit-
   amplifiers and smart TVs as WAV, LPCM, FLAC or MP3; latency down to 0.1 s on Volumio);
 - **Snapcast** (synchronized multi-room playback: built-in snapserver on the Pi, or feeding an existing Snapcast
   server through a TCP source; lossless FLAC, bit-perfect, ADC clock drift compensated; per-client volume and latency
-  from the web page).
+  from the web page);
+- **AirPlay** (experimental: AirPlay 1, 44.1 kHz / 16-bit lossless, several devices in sync; HomePod and recent Apple TV
+  are not supported yet).
 
 Audio goes through an **input gain** and, as plugins, a 4-band **parametric equalizer**, a **10-band graphic
 equalizer**, two **resonant filters** in series (low-pass, high-pass, band-pass, 12 or 24 dB/octave, each with a kill,
@@ -271,5 +278,5 @@ Une faille de sécurité ? Signalez-la en privé, pas dans une issue : voir [SEC
 [MIT](LICENSE). Bibliothèques utilisées, installées sur le Pi par `install.sh` (non incluses dans le dépôt) :
 [alsa-lib](https://github.com/alsa-project/alsa-lib) (LGPL-2.1) ; [aiosendspin](https://github.com/Sendspin/aiosendspin)
 (Apache-2.0) et ses dépendances, dont `cpace` (Apache-2.0), `noiseprotocol` (MIT), `aiohttp` et `zeroconf` ;
-[FFmpeg](https://ffmpeg.org/) (paquet Debian, LGPL/GPL), pour les formats DLNA FLAC, MP3 et 16 bits ;
+[FFmpeg](https://ffmpeg.org/) (paquet Debian, LGPL/GPL), pour les formats DLNA FLAC, MP3 et 16 bits, et pour AirPlay ;
 [Snapcast](https://github.com/badaix/snapcast) (`snapserver`, paquet Debian, GPL-3.0), pour le serveur Snapcast intégré.
