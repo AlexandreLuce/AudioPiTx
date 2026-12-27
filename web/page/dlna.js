@@ -71,7 +71,7 @@ function renderDl(dl) {
       : badge("bwarn", "absent") + " WAV et LPCM au format de la source seulement"]);
     if (!clients.length) rows.push(["À l'écoute", "aucun lecteur"]);
     for (const k of clients) rows.push([`${k.who}${k.dms ? " (serveur de médias)" : ""}`,
-      `${esc(k.label)} · ${dur(Math.round(Date.now() / 1000 - k.since))}${rate[k.id] !== undefined ? ` · ${nf(rate[k.id], 2)} Mbit/s` : ""}${k.drops ? ` · ${badge("bwarn", k.drops + " paquet(s) perdu(s)")}` : ""} <small>${esc(k.ip)}</small>`]);
+      `${esc(k.label)} · ${dur(Math.round(Date.now() / 1000 - k.since))}${rate[k.id] !== undefined ? ` · ${nf(rate[k.id], 2)} Mbit/s` : ""}${k.drops ? ` · ${badge("bwarn", `${k.drops} paquet(s) perdu(s)`)}` : ""} <small>${esc(k.ip)}</small>`]);
   } else if (!dl.installed) rows.push(["Installation", "relancer <code>sudo ./install.sh</code>"]);
   $("#dlKv").innerHTML = kv(rows);
 

@@ -551,7 +551,7 @@
 "À l'écoute": "Listening",
 "aucun lecteur": "no player",
 "(serveur de médias)": "(media server)",
-"paquet(s) perdu(s)": "packet(s) lost",
+"{0} paquet(s) perdu(s)": "{0} packet(s) lost",
 "flux DLNA désactivé (Flux & réglages)": "DLNA stream disabled (Streams & settings)",
 "{0} connexion{1} HTTP": "{0} HTTP connection{1}",
 "lecteur plus lent que la source (dérive d'horloge, réseau)": "player slower than the source (clock drift, network)",

@@ -25,7 +25,7 @@ function markClean(form) {
   form.classList.remove("dirty");
   $("button[type=submit]", form).disabled = true;
 }
-for (const f of $$("#cfgSrc, #cfgVban, #ssForm, #dlForm, #scForm, #apForm"))
+for (const f of $$("#cfgSrc, #cfgVban, #ssForm, #dlForm, #scForm, #airForm"))
   f.addEventListener("input", () => { f.classList.add("dirty"); $("button[type=submit]", f).disabled = false; });
 
 let pollT = 0;

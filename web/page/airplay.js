@@ -1,14 +1,14 @@
 /* ---------- AirPlay ---------- */
-const APD_HTML = `<div class="rhead"><span class="zi">${$("#zAp .zi").innerHTML}</span>
+const AIR_HTML = `<div class="rhead"><span class="zi">${$("#zAp .zi").innerHTML}</span>
   <div class="rinfo"><b class="rname" translate="no"></b><small class="rsub"></small><small class="rmsg"></small></div>
   <span class="b rstate"></span>
   <button class="btn sm rplay" type="button">Lire</button></div>
   <div class="rctl"><input type="password" class="rpw" maxlength="64" autocomplete="off" placeholder="Mot de passe de l'appareil" aria-label="Mot de passe de l'appareil">
   <input type="range" class="rvol" min="0" max="100" step="1" aria-label="Volume de l'appareil"><span class="rvolv"></span></div>`;
-let AP = null, apBusy = false, apSearching = false;
-const apTouch = {}, apTouched = id => Date.now() - (apTouch[id] || 0) < 4000;
+let AIR = null, airBusy = false, airSearching = false;
+const airTouch = {}, airTouched = id => Date.now() - (airTouch[id] || 0) < 4000;
 
-function apState(ap) {
+function airState(ap) {
   const c = ap.conf || {}, st = ap.status, live = ap.service === "active" && st;
   if (!ap.installed) return ["bad", "Non installé"];
   if (c.AIRPLAY_ENABLED !== "1") return ["", "Désactivé"];
@@ -17,7 +17,7 @@ function apState(ap) {
   const n = st.playing;
   return n ? ["ok", n > 1 ? `${n} appareils en lecture` : "1 appareil en lecture"] : st.devices.some(d => d.desired) ? ["warn", "Connexion…"] : ["acc", "Prêt"];
 }
-function apBadge(d) {
+function airBadge(d) {
   if (d.unsupported) return ["bmut", "Non pris en charge"];
   if (!d.desired) return ["bmut", "Disponible"];
   return {playing: ["bok", "Lit AudioPiTx"], retry: ["bbad", "Nouvel essai…"]}[d.state] || ["bwarn", "Connexion…"];
@@ -25,13 +25,13 @@ function apBadge(d) {
 
 function renderAp(ap) {
   if (!ap) return;
-  AP = ap;
+  AIR = ap;
   const c = ap.conf || {}, st = ap.status, on = c.AIRPLAY_ENABLED === "1", live = ap.service === "active" && st;
-  const form = $("#apForm");
-  if (!form.classList.contains("dirty") && !apBusy) fillForm(form, {AIRPLAY_NAME: c.AIRPLAY_NAME || "AudioPiTx", AIRPLAY_DELAY: c.AIRPLAY_DELAY || "2000"});
-  if (!apBusy) setApSwitch(on);
+  const form = $("#airForm");
+  if (!form.classList.contains("dirty") && !airBusy) fillForm(form, {AIRPLAY_NAME: c.AIRPLAY_NAME || "AudioPiTx", AIRPLAY_DELAY: c.AIRPLAY_DELAY || "2000"});
+  if (!airBusy) setApSwitch(on);
   $("#zAp").classList.toggle("zoff", !on);
-  const state = apState(ap), badge = (cls, t) => `<span class="b ${cls}">${esc(t)}</span>`;
+  const state = airState(ap), badge = (cls, t) => `<span class="b ${cls}">${esc(t)}</span>`;
   pill("#pAp", state[0], state[1]);
   $("#pAp span").innerHTML = `<b>AirPlay</b> · ${esc(state[1].toLowerCase())}`;
   const devs = live ? st.devices : [], playing = devs.filter(d => d.state === "playing"), nd = devs.length;
@@ -51,9 +51,9 @@ function renderAp(ap) {
     if (!playing.length) rows.push(["En lecture", "aucun appareil"]);
     for (const d of playing) rows.push([d.name, `${d.codec === "pcm" ? "PCM" : "ALAC"} · ${dur(Math.max(0, Math.round(Date.now() / 1000 - d.since)))}`
       + (d.resent ? ` · ${d.resent.toLocaleString(LOC)} paquet(s) renvoyé(s)` : "")
-      + (d.missed ? ` · ${badge("bwarn", d.missed + " paquet(s) perdu(s)")}` : "") + ` <small>${esc(d.ip)}</small>`]);
+      + (d.missed ? ` · ${badge("bwarn", `${d.missed} paquet(s) perdu(s)`)}` : "") + ` <small>${esc(d.ip)}</small>`]);
   } else if (!ap.installed) rows.push(["Installation", "relancer <code>sudo ./install.sh</code>"]);
-  $("#apKv").innerHTML = kv(rows);
+  $("#airKv").innerHTML = kv(rows);
 
   // onglet Statut
   $("#stApName").textContent = on ? "" : "désactivé";
@@ -69,8 +69,8 @@ function renderAp(ap) {
 }
 
 function renderApDevices(st) {
-  const box = $("#apList");
-  if (!apSearching) $("#apSearch").disabled = !st;
+  const box = $("#airList");
+  if (!airSearching) $("#airSearch").disabled = !st;
   const list = st ? st.devices : [];
   if (!list.length) {
     box.innerHTML = `<p class="hint">${st ? "Aucun appareil AirPlay trouvé pour l'instant : allumez-le, vérifiez qu'il est sur le même réseau, puis « Rechercher »."
@@ -87,7 +87,7 @@ function renderApDevices(st) {
       el = document.createElement("div");
       el.className = "rnd";
       el.dataset.id = d.id;
-      el.innerHTML = APD_HTML;
+      el.innerHTML = AIR_HTML;
     }
     if (box.children[i] !== el) box.insertBefore(el, box.children[i] || null);
     el.classList.toggle("on", d.state === "playing");
@@ -97,11 +97,11 @@ function renderApDevices(st) {
     msg.textContent = d.unsupported || d.error || d.note || (d.relaunches ? `${d.relaunches} reprise(s) automatique(s)` : "");
     msg.classList.toggle("err", !!d.error);
     msg.hidden = !msg.textContent;
-    const [bc, bt] = apBadge(d);
+    const [bc, bt] = airBadge(d);
     $(".rstate", el).className = "b rstate " + bc;
     $(".rstate", el).textContent = bt;
     // mot de passe : demandé s'il manque, ou s'il a été refusé
-    const pw = $(".rpw", el), vol = $(".rvol", el), t = apTouched(d.id);
+    const pw = $(".rpw", el), vol = $(".rvol", el), t = airTouched(d.id);
     pw.hidden = d.desired || !!d.unsupported || !((d.locked && !d.password) || /mot de passe/.test(d.error));
     vol.hidden = $(".rvolv", el).hidden = !(d.desired && d.volume != null);
     $(".rctl", el).hidden = pw.hidden && vol.hidden;
@@ -116,57 +116,57 @@ function renderApDevices(st) {
   });
 }
 
-async function apCmd(cmd, btn, okMsg, okSub = "") {
+async function airCmd(cmd, btn, okMsg, okSub = "") {
   if (btn) { btn.disabled = true; btn.dataset.busy = "1"; }
   try { await api("/api/airplay/cmd", cmd); if (okMsg) toast(okMsg, okSub, "ok"); }
   catch (e) { toast("Commande AirPlay refusée", e.message, "err"); }
   if (btn) { delete btn.dataset.busy; btn.disabled = false; }
   setTimeout(poll, 500);
 }
-const apFind = el => AP && AP.status && AP.status.devices.find(x => x.id === el.dataset.id);
-function apPlay(el, d) {
+const airFind = el => AIR && AIR.status && AIR.status.devices.find(x => x.id === el.dataset.id);
+function airPlay(el, d) {
   const b = $(".rplay", el), pw = $(".rpw", el);
-  if (d.desired) return apCmd({action: "stop", id: d.id}, b, `${d.name} : arrêté`);
+  if (d.desired) return airCmd({action: "stop", id: d.id}, b, `${d.name} : arrêté`);
   b.textContent = "…";
-  apCmd({action: "play", id: d.id, ...(pw.hidden || !pw.value ? {} : {password: pw.value})}, b,
+  airCmd({action: "play", id: d.id, ...(pw.hidden || !pw.value ? {} : {password: pw.value})}, b,
         `${d.name} : lecture demandée`, "Le son arrive après le retard de lecture (2 s par défaut).");
   pw.value = "";
 }
-$("#apList").addEventListener("click", e => {
-  const el = e.target.closest(".rplay") && e.target.closest(".rnd"), d = el && apFind(el);
-  if (d) apPlay(el, d);
+$("#airList").addEventListener("click", e => {
+  const el = e.target.closest(".rplay") && e.target.closest(".rnd"), d = el && airFind(el);
+  if (d) airPlay(el, d);
 });
-$("#apList").addEventListener("keydown", e => {
-  const el = e.key === "Enter" && e.target.matches(".rpw") && e.target.closest(".rnd"), d = el && apFind(el);
-  if (d) apPlay(el, d);
+$("#airList").addEventListener("keydown", e => {
+  const el = e.key === "Enter" && e.target.matches(".rpw") && e.target.closest(".rnd"), d = el && airFind(el);
+  if (d) airPlay(el, d);
 });
-$("#apList").addEventListener("input", e => {
+$("#airList").addEventListener("input", e => {
   const el = e.target.matches(".rvol") && e.target.closest(".rnd");
   if (!el) return;
-  apTouch[el.dataset.id] = Date.now();
+  airTouch[el.dataset.id] = Date.now();
   $(".rvolv", el).textContent = `${e.target.value} %`;
 });
-$("#apList").addEventListener("change", e => {
+$("#airList").addEventListener("change", e => {
   const el = e.target.matches(".rvol") && e.target.closest(".rnd");
-  if (el) apCmd({action: "volume", id: el.dataset.id, volume: +e.target.value});
+  if (el) airCmd({action: "volume", id: el.dataset.id, volume: +e.target.value});
 });
-$("#apSearch").onclick = async () => {
-  const b = $("#apSearch");
-  apSearching = true;
+$("#airSearch").onclick = async () => {
+  const b = $("#airSearch");
+  airSearching = true;
   b.disabled = true;
   b.textContent = "Recherche…";
-  await apCmd({action: "search"});
-  setTimeout(() => { apSearching = false; b.textContent = "Rechercher"; b.disabled = false; poll(); }, 4000);
+  await airCmd({action: "search"});
+  setTimeout(() => { airSearching = false; b.textContent = "Rechercher"; b.disabled = false; poll(); }, 4000);
 };
 
 function setApSwitch(on) {
-  $("#apEn").setAttribute("aria-checked", on);
-  $("#apEn span").textContent = on ? "Marche" : "Arrêt";
+  $("#airEn").setAttribute("aria-checked", on);
+  $("#airEn span").textContent = on ? "Marche" : "Arrêt";
 }
-async function apSave(enabled, btn) {
-  const form = $("#apForm");
+async function airSave(enabled, btn) {
+  const form = $("#airForm");
   if (!form.reportValidity()) return false;
-  apBusy = true;
+  airBusy = true;
   if (btn) btn.disabled = true;
   let done = false;
   try {
@@ -176,18 +176,18 @@ async function apSave(enabled, btn) {
     toast(enabled ? (btn ? "Flux AirPlay appliqué" : "Flux AirPlay activé") : "Flux AirPlay désactivé",
           enabled ? "Les appareils AirPlay du réseau apparaissent en quelques secondes." : "Les appareils en cours ont été arrêtés.", "ok");
   } catch (err) { toast("Réglage AirPlay refusé", err.message, "err"); }
-  apBusy = false;
+  airBusy = false;
   if (btn) btn.disabled = !form.classList.contains("dirty");
   setTimeout(poll, 1500);
   return done;
 }
-$("#apEn").onclick = async () => {
-  const on = $("#apEn").getAttribute("aria-checked") !== "true";
+$("#airEn").onclick = async () => {
+  const on = $("#airEn").getAttribute("aria-checked") !== "true";
   setApSwitch(on);
-  $("#apEn").disabled = true;
-  if (!await apSave(on)) setApSwitch(!on);
-  $("#apEn").disabled = false;
+  $("#airEn").disabled = true;
+  if (!await airSave(on)) setApSwitch(!on);
+  $("#airEn").disabled = false;
 };
-$("#apForm").onsubmit = e => { e.preventDefault(); apSave($("#apEn").getAttribute("aria-checked") === "true", $("button[type=submit]", e.target)); };
-$("#apForm").addEventListener("reset", e => { e.preventDefault(); markClean(e.target); if (AP) renderAp(AP); });
+$("#airForm").onsubmit = e => { e.preventDefault(); airSave($("#airEn").getAttribute("aria-checked") === "true", $("button[type=submit]", e.target)); };
+$("#airForm").addEventListener("reset", e => { e.preventDefault(); markClean(e.target); if (AIR) renderAp(AIR); });
 

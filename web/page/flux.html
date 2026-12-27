@@ -182,24 +182,24 @@
         <div class="zhead">
           <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 17H5a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h14a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3h-1"/><path d="m12 14 5 6.5H7Z"/></svg></span>
           <div class="ztit"><h2>Flux <em>AirPlay</em></h2><p>Enceintes, amplis et TV AirPlay du réseau, ensemble d'une pièce à l'autre</p></div>
-          <button class="sw go" type="button" role="switch" aria-checked="false" id="apEn" title="Mettre en marche ou arrêter le flux AirPlay (appliqué immédiatement)"><i></i><span>Arrêt</span></button>
+          <button class="sw go" type="button" role="switch" aria-checked="false" id="airEn" title="Mettre en marche ou arrêter le flux AirPlay (appliqué immédiatement)"><i></i><span>Arrêt</span></button>
           <button class="zfold" type="button" aria-expanded="true" title="Réduire ou déplier"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
         </div>
         <div class="zbody">
-          <form id="apForm" autocomplete="off">
+          <form id="airForm" autocomplete="off">
             <div class="zsec">Envoi</div>
-            <div class="apgrid">
-              <div><label for="apName">Nom affiché par les appareils</label><input id="apName" name="AIRPLAY_NAME" maxlength="64" required></div>
-              <div><label for="apDelay">Retard de lecture (ms)</label><input id="apDelay" name="AIRPLAY_DELAY" type="number" min="500" max="4000" step="50" required></div>
+            <div class="airgrid">
+              <div><label for="airName">Nom affiché par les appareils</label><input id="airName" name="AIRPLAY_NAME" maxlength="64" required></div>
+              <div><label for="airDelay">Retard de lecture (ms)</label><input id="airDelay" name="AIRPLAY_DELAY" type="number" min="500" max="4000" step="50" required></div>
             </div>
             <div class="zact"><span class="dirty">Modifications non enregistrées</span>
               <button class="btn sm" type="reset">Annuler</button>
               <button class="btn primary" type="submit" disabled>Appliquer</button></div>
           </form>
-          <div class="zsec dlhead"><span>Appareils AirPlay du réseau</span><button class="btn sm" type="button" id="apSearch">Rechercher</button></div>
-          <div id="apList"></div>
+          <div class="zsec dlhead"><span>Appareils AirPlay du réseau</span><button class="btn sm" type="button" id="airSearch">Rechercher</button></div>
+          <div id="airList"></div>
           <div class="zsec">En direct</div>
-          <table class="kv" id="apKv"></table>
+          <table class="kv" id="airKv"></table>
           <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>Appareils compatibles, retard et volume</summary><p class="hint"><b>Lire</b> envoie le son à l'appareil choisi ; plusieurs appareils jouent ensemble. Le protocole est AirPlay 1 : 44,1 kHz, 16 bits, sans perte. Il convient aux bornes AirPort Express, à la plupart des amplis et enceintes AirPlay, et à beaucoup d'appareils AirPlay 2 ; les HomePod et les Apple TV récentes exigent AirPlay 2, pas encore pris en charge. Le retard entre l'entrée et les enceintes est le même pour tous : 2000 ms par défaut ; plus court, le son résiste moins bien au Wi-Fi, et certains appareils le refusent. Le volume est celui de l'appareil. Après une coupure, la lecture reprend seule ; si l'appareil est arrêté ou pris par une autre source, non. Appliquer redémarre le service ; les appareils en cours reprennent seuls.</p></details>
         </div>
       </section>

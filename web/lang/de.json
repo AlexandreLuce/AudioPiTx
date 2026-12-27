@@ -551,7 +551,7 @@
 "À l'écoute": "Beim Hören",
 "aucun lecteur": "kein Player",
 "(serveur de médias)": "(Medienserver)",
-"paquet(s) perdu(s)": "Paket(e) verloren",
+"{0} paquet(s) perdu(s)": "{0} Paket(e) verloren",
 "flux DLNA désactivé (Flux & réglages)": "DLNA-Stream deaktiviert (Streams & Einstellungen)",
 "{0} connexion{1} HTTP": "{0} HTTP-Verbindung(en)",
 "lecteur plus lent que la source (dérive d'horloge, réseau)": "Player langsamer als die Quelle (Taktabweichung, Netzwerk)",
