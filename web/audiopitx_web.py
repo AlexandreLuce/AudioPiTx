@@ -22,7 +22,7 @@ import audiopitx_watchdog as watchdog
 import audiopitx_wifi as wifi
 
 RELEASE = "0.9.2"   # version du projet (tags GitHub) ; VERSION est celle de la page web
-VERSION = "2.37.2"
+VERSION = "2.37.3"
 CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 # Fichiers de commande lus par des services root (émetteur, Wi-Fi) : dans un dossier où seul root écrit. Dans
 # /dev/shm, partagé avec les services sans droits (plugins, DLNA, Sendspin), ils pourraient être créés par eux.
@@ -339,15 +339,19 @@ def read_kv(path):
     return dict(kv)
 
 
+_WRITE_LOCK = threading.Lock()             # deux demandes à la fois : même fichier temporaire
+
+
 def write_atomic(path, txt):
     if os.path.dirname(path) == RUN:
         os.makedirs(RUN, mode=0o755, exist_ok=True)
     tmp = path + ".tmp"
-    with open(tmp, "w") as f:
-        f.write(txt)
-        f.flush()
-        os.fsync(f.fileno())
-    os.replace(tmp, path)
+    with _WRITE_LOCK:
+        with open(tmp, "w") as f:
+            f.write(txt)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
 
 
 def mclk_supported():

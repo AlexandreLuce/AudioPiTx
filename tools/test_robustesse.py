@@ -507,6 +507,22 @@ check("MIDI : SysEx sans fin abandonné, messages suivants lus", not p.sysex and
 import audiopitx_hardware as hw                      # noqa: E402
 import audiopitx_web as web                          # noqa: E402
 
+# Même fichier écrit par plusieurs demandes au même instant : aucune erreur, jamais de fichier vide ou coupé
+for name, write in (("page web", web.write_atomic), ("mises à jour", up._write)):
+    shared, texts, seen = f"{T}/partage", {c * 5000 for c in "abcdefgh"}, []
+
+    def many(i):
+        for _ in range(25):
+            write(shared, "abcdefgh"[i] * 5000)
+            if os.name != "nt":                      # Windows refuse de remplacer un fichier en cours de lecture
+                with open(shared, encoding="utf-8") as f:
+                    seen.append(f.read())
+    errs = together(8, many)
+    with open(shared, encoding="utf-8") as f:
+        seen.append(f.read())
+    check(f"{name} : écritures simultanées du même fichier", not errs and set(seen) <= texts,
+          (errs[:2], sorted({len(x) for x in seen})))
+
 now_ = time.time()
 STATES = {"imbriqué trop profond": "[" * 100000, "entier démesuré": '{"t": 1' + "0" * 400 + "}", "vide": "", "liste": "[1]",
           "daté NaN": '{"t": NaN}', "daté du futur": '{"t": 1e300}', "tronqué": '{"t": 12'}

@@ -24,7 +24,7 @@ Ligne de commande :
   audiopitx_update.py --health               état du Pi, pour le contrôle après l'installation (JSON)
 Bibliothèque standard uniquement.
 """
-import glob, http.client, json, os, re, shutil, subprocess, sys, tarfile, time, urllib.error, urllib.request
+import glob, http.client, json, os, re, shutil, subprocess, sys, tarfile, threading, time, urllib.error, urllib.request
 
 REPO = "AlexandreLuce/AudioPiTx"
 API = os.environ.get("AUDIOPITX_UPDATE_API", "https://api.github.com")
@@ -140,13 +140,17 @@ def set_enabled(on):
                  f'UPDATE_CHECK="{1 if on else 0}"\n')
 
 
+_WRITE_LOCK = threading.Lock()                        # deux demandes à la fois : même fichier temporaire
+
+
 def _write(path, text):
     """Fichier remplacé d'un coup, lisible par root seul (le journal d'install.sh peut contenir des réglages)."""
     tmp = path + ".tmp"
-    with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
-        f.write(text)
-    os.chmod(tmp, 0o600)
-    os.replace(tmp, path)
+    with _WRITE_LOCK:
+        with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+            f.write(text)
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, path)
 
 
 def read_state():

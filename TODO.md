@@ -936,6 +936,8 @@ publiée dans la 0.9.1) :
   premier appui. Reste à essayer : une clé physique.
 - vu par les contrôles de GitHub, corrigé (page 2.37.2, pas encore publiée) : sur un Pi très lent, une version saine pouvait
   être annulée après 150 s, « un service redémarre sans cesse », sans qu'aucun n'ait redémarré.
+- vu de même, corrigé (page 2.37.3, pas encore publiée) : deux demandes d'appairage Sendspin, ou deux vérifications des
+  mises à jour, arrivées au même instant : l'une recevait une erreur 500 (réglages non concernés, déjà protégés).
 
 ## 32. Page web en français, anglais ou allemand
 
