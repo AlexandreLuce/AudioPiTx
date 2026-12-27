@@ -370,8 +370,18 @@ def _download(url, dest, limit, timeout=60):
     return size
 
 
+SYSTEMD = "/etc/systemd/system"
+
+
 def _run_install(jb, root, step="installation (install.sh) : compilation du moteur, services, page web…"):
     jb.step(step)
+    for u in UNITS:                                   # retour à une version qui ne connaît pas ce flux : rien ne l'arrêterait
+        if not os.path.exists(os.path.join(root, u + ".service")) and os.path.exists(os.path.join(SYSTEMD, u + ".service")):
+            jb.say(f"{u} : absent de cette version, arrêté")
+            try:
+                subprocess.run(["systemctl", "disable", "--now", u], capture_output=True, timeout=60)
+            except (OSError, subprocess.TimeoutExpired) as e:
+                jb.say(f"{u} : {e}")
     p = subprocess.Popen(["/bin/bash", "install.sh"], cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                          text=True, errors="replace", env={**os.environ, "DEBIAN_FRONTEND": "noninteractive"})
     n = 0
@@ -458,6 +468,8 @@ def _problems(before, now, reboot=False):
         out.append("le moteur audio ne livre plus de son")
     for u, b in before["units"].items():
         n = now["units"].get(u) or {}
+        if not n and now["units"]:                    # version plus ancienne, qui ne connaît pas ce service
+            continue
         if b["state"] != "active" or (reboot and u == UNITS[0]) or n.get("load") == "not-found" \
                 or n.get("enabled") == "disabled":    # service retiré par la nouvelle version, ou arrêté dans la page
             continue

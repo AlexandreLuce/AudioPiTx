@@ -276,6 +276,18 @@ for srv in (CUT, JUNK):
     r = attempt(dl.soap, ("urn:x", srv.url), "Play", [])
     check("DLNA : réponse abîmée d'un lecteur : SoapError", r == "SoapError", r)
 check("DLNA : connexion muette fermée", bool(dl.Handler.timeout))
+# service tué net il y a 1 min, pendant une lecture commencée il y a 3 h : elle reprend ; un état abîmé n'empêche rien
+dl.STATE_DIR = tempfile.mkdtemp(prefix="audiopitx-dlna-")
+dl.ALIVE = os.path.join(dl.STATE_DIR, "alive")
+with open(os.path.join(dl.STATE_DIR, "renderers.json"), "w") as f:
+    json.dump({"a": {"desired": True, "t": time.time() - 10800}, "b": {"desired": False, "t": 5}, "c": 3, "d": {"t": "x"}}, f)
+old = dl.Manager().saved
+with open(dl.ALIVE, "w"):
+    pass
+os.utime(dl.ALIVE, (time.time() - 60,) * 2)
+new = dl.Manager().saved
+check("DLNA : service tué net, lectures en cours reprises", time.time() - old["a"]["t"] > 9000 and time.time() - new["a"]["t"] < 90
+      and new["b"]["t"] == 5 and new["d"]["t"] == 0 and "c" not in new, (old, new))
 
 sn = load("sn", os.path.join(ROOT, "snapcast", "audiopitx_snapcast.py"))
 

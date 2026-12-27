@@ -11,6 +11,8 @@ StateDirectory=audiopitx-airplay
 StateDirectoryMode=0700
 RuntimeDirectory=audiopitx-airplay
 RuntimeDirectoryMode=0700
+# Gardé quand systemd relance le service : dit à quelle heure il est mort, pour reprendre les lectures en cours
+RuntimeDirectoryPreserve=restart
 UMask=0077
 # Échange avec des appareils du réseau : utilisateur sans droits, créé à la volée, système en lecture seule
 DynamicUser=yes

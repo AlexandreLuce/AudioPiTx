@@ -47,7 +47,7 @@ from xml.sax.saxutils import escape as _xesc
 import audiopitx_bus as apbus
 import audiopitx_watchdog as watchdog
 
-VERSION = "1.3.3"
+VERSION = "1.3.4"
 CONF = os.environ.get("AUDIOPITX_DLNA_CONF", "/etc/default/audiopitx-dlna")
 EMITTER_CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 STATE_DIR = os.environ.get("STATE_DIRECTORY", "/var/lib/audiopitx-dlna").split(":")[0]
@@ -55,6 +55,7 @@ SHM = os.environ.get("AUDIOPITX_SHM", "/dev/shm")
 BUS_PATH = os.environ.get("AUDIOPITX_BUS", apbus.PATH)   # flux audio commun écrit par le moteur audio
 LEVEL = os.path.join(SHM, "audiopitx-level")             # niveaux et format publiés par le moteur audio
 STATUS = os.path.join(SHM, "audiopitx-dlna.json")        # état, lu par la page web
+ALIVE = os.path.join(os.environ.get("RUNTIME_DIRECTORY", "").split(":")[0] or SHM, "audiopitx-dlna.alive")     # sa date : dernier signe de vie
 FFMPEG = shutil.which("ffmpeg")
 
 
@@ -802,10 +803,19 @@ class Manager:
         try:
             with open(self.state_file, encoding="utf-8") as f:
                 self.saved = json.load(f)
-            if not isinstance(self.saved, dict):
-                self.saved = {}
-        except (OSError, ValueError):
+        except (OSError, ValueError, RecursionError):
             self.saved = {}
+        self.saved = {k: v for k, v in self.saved.items() if isinstance(v, dict)} if isinstance(self.saved, dict) else {}
+        for v in self.saved.values():
+            if not isinstance(v.get("t"), (int, float)):
+                v["t"] = 0
+        try:                                            # service tué net : la date de ce fichier dit quand
+            died = os.stat(ALIVE).st_mtime
+            for v in self.saved.values():
+                if v.get("desired") is True:
+                    v["t"] = max(v["t"], died)
+        except OSError:
+            pass
         self.search_evt = threading.Event()
         self.last_search = 0.0
 
@@ -1720,6 +1730,11 @@ def write_status():
 def status_loop():
     while True:
         write_status()
+        try:
+            with open(ALIVE, "w") as f:
+                f.write("1")
+        except OSError:
+            pass
         watchdog.ping()                     # l'état demande les verrous des lecteurs et des flux : bloqués = service figé
         if STOP.wait(1.0):
             return
@@ -1795,6 +1810,7 @@ def main():
     time.sleep(0.3)
     srv.shutdown()
     unlink(STATUS)
+    unlink(ALIVE)
 
 
 if __name__ == "__main__":

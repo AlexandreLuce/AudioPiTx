@@ -229,6 +229,21 @@ def main():
         j = json.load(f)
     check("Panne qui reste après le retour : dite, sources gardées", "toujours pas" in (j.get("error") or "")
           and kept() == {"current": "9.1.0", "previous": "9.0.0"}, f"{j.get('error')} {kept()}")
+    # retour à une version d'avant AirPlay, flux en marche : arrêté, et son absence n'est pas une panne
+    pi({"current": "9.1.0", "previous": "9.0.0"})
+    up.SYSTEMD = os.path.join(T, "systemd")
+    os.makedirs(up.SYSTEMD)
+    open(os.path.join(up.SYSTEMD, "audiopitx-airplay.service"), "w").close()
+    up.health = lambda: state(airplay="active")
+    up._health_new = lambda: state()
+    up.do_rollback()
+    with open(os.environ["AUDIOPITX_UPDATE_JOB"], encoding="utf-8") as f:
+        j = json.load(f)
+    check("Retour à une version sans AirPlay : gardée, flux arrêté", j.get("state") == "ok" and running() == "9.0.0"
+          and "audiopitx-airplay : absent de cette version" in j.get("log", ""), str(j)[-500:])
+    up._health_new = lambda: dict(state(), units={})
+    check("Relevé vide : pas pris pour un Pi sain", up._problems(state(), up._health_new()) != [])
+    up.SYSTEMD, up.health = os.path.join(T, "nulle-part"), lambda: state()
     # Pi lent : premier relevé sain une fois le délai passé ; les relevés suivants tranchent, rien n'a redémarré
     pi({"current": "9.1.0", "previous": "9.0.0"})
     late, limit = iter([state(page=False)]), up.CHECK_S

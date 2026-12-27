@@ -41,7 +41,7 @@ try:
 except ImportError:                             # Windows (essais) : une seule interface, celle de la route par défaut
     fcntl = None
 
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 CONF = os.environ.get("AUDIOPITX_AIRPLAY_CONF", "/etc/default/audiopitx-airplay")
 STATE_DIR = os.environ.get("STATE_DIRECTORY", "/var/lib/audiopitx-airplay").split(":")[0]
 RUN_DIR = os.environ.get("RUNTIME_DIRECTORY", "/run/audiopitx-airplay").split(":")[0]
@@ -57,6 +57,7 @@ BLOCK_S = 0.02                                  # flux commun lu par blocs de 20
 GAP_S = 0.03                                    # écart avec l'heure de capture au-delà duquel le flux est recalé
 SILENCE_S = 0.5                                 # sans son pendant ce temps (moteur arrêté) : du silence
 KEEPALIVE_S = 5.0                               # signe de vie de l'appareil demandé toutes les 5 s
+STUCK_S = 30.0                                  # lecture du son bloquée (ffmpeg figé) : le service est relancé
 GIVE_UP_S = 3600                                # appareil injoignable : abandon au bout d'une heure
 RESUME_S = 900                                  # au redémarrage, reprise des lectures en cours il y a moins de 15 min
 DEVICES_MAX, SEND_MAX = 64, 16                  # bornes : le réseau ne peut pas épuiser le Pi
@@ -230,6 +231,7 @@ class Stream:
         self.live = False
         self.error = ""
         self.lost = self.gaps = 0
+        self.beat = time.monotonic()                # dernier tour de la boucle du son
         self.tx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.tx.setblocking(False)
         self.ctrl = self._bind()
@@ -332,6 +334,7 @@ class Stream:
                 return
             self.wake.wait(1.0)
             self.wake.clear()
+            self.beat = time.monotonic()
         with self.lock:                                 # nouvelle origine : numéros et heures repartent d'ailleurs
             self.seq0, self.ts0 = secrets.randbelow(1 << 16), secrets.randbelow(1 << 32)
             self.count, self.ring = 0, [None] * RING
@@ -342,6 +345,7 @@ class Stream:
         last = time.monotonic()
         try:
             while True:
+                self.beat = time.monotonic()
                 with self.lock:                         # plus personne : un appareil arrivé après attendra la suite
                     if not self.subs or STOP.is_set():
                         self.ready.clear()
@@ -359,6 +363,8 @@ class Stream:
                         self.lost += blk.lost
                         log.info("Lecture du flux commun en retard : %.2f s de son sautées", blk.lost / blk.rate)
                     rate, data, t = blk.rate, blk.data, blk.t
+                    if blk.disc:                        # son discontinu : heure reprise exactement, pas peu à peu
+                        tol = 0.001
                 if conv is None or conv.rate != rate:
                     if conv:                            # autre fréquence : la suite repart juste après ce qui est fait
                         conv.close()
@@ -379,6 +385,8 @@ class Stream:
                 if origin is None:
                     origin = t
                 err = t - (origin + fed)                # heure de capture, comparée à celle qu'on attendait
+                if abs(err) > STUCK_S:
+                    raise OSError(f"heure de capture décalée de {err:.0f} s")
                 if err > tol:                           # trou : silence jusqu'à cette heure
                     if data and err > GAP_S:
                         self.gaps += 1
@@ -445,7 +453,7 @@ class Stream:
                     continue
                 now = time.monotonic()
                 with self.lock:
-                    subs = [x for x in self.subs if x.ip == addr[0]]
+                    subs = [x for x in self.subs if x.control and x.control[0] == addr[0]]
                 if not subs or len(data) < 8:
                     continue
                 kind = data[1] & 0x7F
@@ -495,6 +503,8 @@ class Rtsp:
         self.uri = f"rtsp://{self.local}/{self.sid}"
         self.cseq = 0
         self.buf = b""
+        self.timeout = timeout
+        self.end = 0.0                                  # la réponse entière doit arriver avant
         self.password = password
         self.digest = None                              # (domaine, valeur) demandés par un appareil à mot de passe
         self.session = ""
@@ -524,6 +534,7 @@ class Rtsp:
             h["Authorization"] = self._auth(method, uri)
         if body:
             h["Content-Length"] = len(body)
+        self.end = time.monotonic() + 2 * self.timeout
         try:
             self.s.sendall((f"{method} {uri} RTSP/1.0\r\n" + "".join(f"{k}: {v}\r\n" for k, v in h.items()) + "\r\n").encode() + body)
             while b"\r\n\r\n" not in self.buf:
@@ -549,6 +560,8 @@ class Rtsp:
         if not d:
             raise RtspError("connexion fermée par l'appareil", closed=True)
         self.buf += d
+        if time.monotonic() > self.end:                 # réponse au compte-gouttes
+            raise TimeoutError
         if len(self.buf) > 2 * self.MAX_BODY:
             raise RtspError("réponse illisible")
 
@@ -557,9 +570,10 @@ class Rtsp:
         uri = uri or self.uri
         code, hd, data = self._exchange(method, uri, headers or {}, body)
         if code == 401:
-            m = re.search(r'realm="([^"\r\n]*)".*nonce="([^"\r\n]*)"', hd.get("www-authenticate", ""), re.I)
-            if m and self.password and not self.digest:
-                self.digest = m.groups()
+            ask = [re.search(rf'\b{k}="([^"\r\n]*)"', hd.get("www-authenticate", ""), re.I) for k in ("realm", "nonce")]
+            new = tuple(m.group(1) for m in ask) if all(ask) else None
+            if new and self.password and new != self.digest:        # première demande, ou valeur changée en cours de route
+                self.digest = new
                 code, hd, data = self._exchange(method, uri, headers or {}, body)
             if code == 401:
                 raise RtspError("mot de passe refusé" if self.password else "mot de passe demandé par l'appareil", 401)
@@ -569,7 +583,8 @@ class Rtsp:
         return code, hd, data
 
     def parameter(self, text):
-        self.request("SET_PARAMETER", {"Content-Type": "text/parameters"}, (text + "\r\n").encode())
+        """Refus toléré : un ampli au volume fixe joue quand même."""
+        return self.request("SET_PARAMETER", {"Content-Type": "text/parameters"}, (text + "\r\n").encode(), ok=True)[0]
 
     def check(self):
         """Lève une RtspError si l'appareil a fermé la connexion (closed), ou si elle est coupée."""
@@ -601,7 +616,7 @@ class Device:
         self.name = self.model = self.ip = ""
         self.port = 0
         self.txt = {}
-        self.seen = 0.0
+        self.seen = self.seen_ip = 0.0                  # dernière réponse, et dernière à cette adresse
         self.desired = False                            # AudioPiTx doit jouer sur cet appareil
         self.state = "idle"                             # idle, connecting, playing, retry
         self.error = self.note = ""
@@ -678,6 +693,13 @@ class Manager:
         except (OSError, ValueError, RecursionError):
             self.saved = {}
         self.saved = {k: v for k, v in self.saved.items() if isinstance(v, dict)} if isinstance(self.saved, dict) else {}
+        try:                                            # service tué net : le dernier état publié dit quand
+            died = os.stat(STATUS).st_mtime
+            for v in self.saved.values():
+                if v.get("desired") is True:
+                    v["t"] = max(num(v.get("t")), died)
+        except OSError:
+            pass
         self.search_evt = threading.Event()
         self.last_search = 0.0
 
@@ -703,11 +725,14 @@ class Manager:
                     return
                 d = self.d[did] = Device(did)
                 s = self.saved.get(did, {})
-                d.volume = int(num(s.get("volume"))) if isinstance(s.get("volume"), (int, float)) else None
+                d.volume = max(0, min(100, int(num(s.get("volume"))))) if isinstance(s.get("volume"), (int, float)) else None
                 d.password = s["password"] if isinstance(s.get("password"), str) else ""
-            d.name, d.ip, d.port, d.txt = name, ip, port, txt
-            d.model = txt.get("am", "")[:64]
-            d.seen = time.monotonic()
+            now = time.monotonic()
+            # appareil à deux adresses (câble et Wi-Fi) : la première sert tant qu'elle répond, sauf s'il ne joue plus
+            if ip == d.ip or not d.ip or d.state == "retry" or now - d.seen_ip > 2.5 * SEARCH_S:
+                d.ip, d.port, d.seen_ip = ip, port, now
+            d.name, d.txt, d.seen = name, txt, now
+            d.model = clean(txt.get("am", ""))
             resume = new and s.get("desired") is True and 0 <= time.time() - num(s.get("t")) < RESUME_S
         if new:
             log.info("Appareil AirPlay trouvé : %s (%s, %s)", d.name, d.model or "modèle inconnu", d.ip)
@@ -715,10 +740,11 @@ class Manager:
                 log.info("Reprise de la lecture sur %s", d.name)
                 self.play(did)
 
-    def gone(self, did):
+    def gone(self, did, ip=None):
+        """Appareil parti ; ip : adresse d'où vient l'adieu (il peut en avoir une autre, qui répond toujours)."""
         with self.lock:
             d = self.d.get(did)
-            if d and not d.desired:
+            if d and not d.desired and ip in (None, d.ip):
                 del self.d[did]
                 log.info("Appareil AirPlay parti : %s", d.name)
 
@@ -796,7 +822,7 @@ class Manager:
     def _run(self, d, gen, old):
         """Fil d'un appareil : connexion, envoi, et reprise après une coupure."""
         if old:
-            old.join(10)
+            old.join()                                  # fini à coup sûr : chaque échange a une durée limitée
         fails, t0 = 0, time.monotonic()
 
         def wanted():
@@ -904,7 +930,8 @@ class Manager:
             got = d.optional("volume", lambda: r.request("GET_PARAMETER", {"Content-Type": "text/parameters"}, b"volume\r\n", ok=True))
             m = re.search(rb"volume:\s*(-?\d{1,3}(?:\.\d+)?)", got[2] if got else b"")
             d.volume = to_pct(float(m.group(1))) if m else 30
-        r.parameter(f"volume: {to_db(d.volume):.6f}")
+        if r.parameter(f"volume: {to_db(d.volume):.6f}") >= 400:
+            log.info("%s : volume non réglable d'ici", d.name)
         d.sent_volume = d.volume
 
     def _watch(self, d, r, wanted):
@@ -1100,7 +1127,7 @@ class Browser:
             did = re.sub(r"[^0-9A-Za-z:._-]", "", did)[:64] or hashlib.sha256(inst.encode()).hexdigest()[:12]
             if e["ttl"] == 0:
                 self.partial.pop((inst, ip), None)
-                MANAGER.gone(did)
+                MANAGER.gone(did, ip)
                 continue
             cur = self.partial.pop((inst, ip), {})
             asked = cur.get("asked", 0)
@@ -1211,7 +1238,7 @@ class Handler(BaseHTTPRequestHandler):
             err = MANAGER.search() or ""
         elif a == "play":
             pw = c.get("password")
-            if pw is not None and (not isinstance(pw, str) or len(pw) > 64 or re.search(r"[\x00-\x1f\x7f]", pw)):
+            if pw is not None and (not isinstance(pw, str) or len(pw) > 64 or re.search(r"[\x00-\x1f\x7f\ud800-\udfff]", pw)):
                 return self.reply(400, {"error": "mot de passe invalide"})
             err = MANAGER.play(did, pw)
         elif a == "stop":
@@ -1254,7 +1281,8 @@ def status_loop():
         with STREAM.lock:                               # flux ou appareils bloqués = service figé, relancé par systemd
             pass
         write_status()
-        watchdog.ping()
+        if time.monotonic() - STREAM.beat < STUCK_S:
+            watchdog.ping()
         if STOP.wait(1.0):
             return
 

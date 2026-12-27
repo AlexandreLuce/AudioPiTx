@@ -7,6 +7,9 @@ Wants=network-online.target
 ExecStart=/usr/bin/python3 /opt/audiopitx-dlna/audiopitx_dlna.py
 # identifiant UPnP et préférences des lecteurs (/var/lib/audiopitx-dlna)
 StateDirectory=audiopitx-dlna
+# Gardé quand systemd relance le service : dit à quelle heure il est mort, pour reprendre les lectures en cours
+RuntimeDirectory=audiopitx-dlna
+RuntimeDirectoryPreserve=restart
 # Serveur ouvert au réseau local (protocole DLNA sans authentification) : utilisateur sans droits
 DynamicUser=yes
 ProtectHome=yes

@@ -162,7 +162,7 @@ if ! cmp -s sendspin/requirements.txt /opt/audiopitx-sendspin/requirements.txt; 
     fi
 fi
 
-# 7. Services, page web (port 80), flux DLNA (Python standard, port 8930 et SSDP 1900) flux Snapcast (Python
+# 7. Services, page web (port 80), flux DLNA (Python standard, port 8930 et SSDP 1900), flux Snapcast (Python
 #    standard ; serveur intégré : ports 1704, 1705 et 1780) et flux AirPlay (Python standard)
 install -d /opt/audiopitx-web /opt/audiopitx-dlna /opt/audiopitx-snapcast /opt/audiopitx-airplay
 install -m 644 web/audiopitx_web.py web/audiopitx_plugins.py web/audiopitx_wifi.py web/audiopitx_backup.py \

@@ -11,7 +11,7 @@ Avec --shairport (Linux, shairport-sync et avahi-daemon installés, droits root)
 AirPlay sur le réseau et lui envoie le son ; ce que shairport-sync restitue est comparé à la source.
 
 Usage : python3 tools/test_airplay.py [-v] [son] [refus] [ffmpeg] [soxr] [mdns] [--shairport]"""
-import hashlib, importlib.util, os, random, re, shutil, socket, struct, subprocess, sys, tempfile, threading, time, traceback
+import hashlib, importlib.util, json, os, random, re, shutil, socket, struct, subprocess, sys, tempfile, threading, time, traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -106,8 +106,9 @@ def alac_unpack(b):
 
 
 class Receiver:
-    def __init__(self, password="", busy=False, lose=0.0, volume="-15.000000", codec="alac", mute=None, raw=None):
+    def __init__(self, password="", busy=False, lose=0.0, volume="-15.000000", codec="alac", mute=None, raw=None, fixed=False):
         self.password, self.busy, self.lose, self.volume, self.codec = password, busy, lose, volume, codec
+        self.fixed, self.nonce = fixed, "abc123"            # volume refusé ; valeur du mot de passe, changée par l'essai
         self.mute, self.raw = mute, raw                     # demande laissée sans réponse ; réponse abîmée à tout
         self.srv = socket.create_server(("127.0.0.1", 0))
         self.port = self.srv.getsockname()[1]
@@ -139,10 +140,10 @@ class Receiver:
 
     def talk(self, c):
         f = c.makefile("rb")
-        nonce = "abc123"
         try:
             while True:
                 line = f.readline().decode().split()
+                nonce = self.nonce
                 if not line:
                     return
                 method, uri = line[0], line[1]
@@ -167,7 +168,7 @@ class Receiver:
                     a = dict(re.findall(r'(\w+)="([^"]*)"', h.get("authorization", "")))
                     want = md(f"{md(a.get('username', '') + ':essai:' + self.password)}:{nonce}:{md(method + ':' + uri)}")
                     if a.get("response") != want:
-                        code, extra = 401, {"WWW-Authenticate": f'Digest realm="essai", nonce="{nonce}"'}
+                        code, extra = 401, {"WWW-Authenticate": f'Digest nonce="{nonce}", realm="essai"'}
                 if code == 200 and method == "ANNOUNCE":
                     if self.busy:
                         code = 453
@@ -184,7 +185,9 @@ class Receiver:
                 elif code == 200 and method == "RECORD":
                     self.info = tuple(int(x) for x in re.findall(r"=(\d+)", h["rtp-info"]))
                     extra = {"Audio-Latency": "11025"}
-                elif method == "SET_PARAMETER" and body.startswith(b"volume"):
+                elif method == "SET_PARAMETER" and body.startswith(b"volume") and self.fixed:
+                    code = 455
+                elif code == 200 and method == "SET_PARAMETER" and body.startswith(b"volume"):
                     self.volume = body.decode().split(":")[1].strip()
                 elif method == "SET_PARAMETER":
                     self.titles.append(body)
@@ -376,6 +379,16 @@ def test_sound():
     check("après une panne du moteur et un son sauté : au bit près, toujours 2 s", d and abs(d - 2) < 0.02 and not holes, f"{i} {d} {holes}")
     check("panne : du silence", bytes(44100 * 4) in pcm)
     check("horloge sans saut", abs(a.play_time(a.first[2]) - base) < 0.01, a.play_time(a.first[2]) - base)
+    # valeur du mot de passe changée par l'appareil en cours d'écoute ; autre adresse du même appareil
+    c.nonce = "def456"
+    m.MANAGER.set_volume("C", 60)
+    check("mot de passe redemandé en cours d'écoute : redonné", wait_for(lambda: abs(float(c.volume) + 12) < 0.01, 3)
+          and state(m, "C")["state"] == "playing", (c.volume, state(m, "C")))
+    m.MANAGER.seen("A", "A", "192.0.2.9", 9, a.txt())
+    n = len(a.offsets)
+    m.MANAGER.gone("A", "192.0.2.9")
+    check("deuxième adresse du même appareil : la première garde le son et l'heure", state(m, "A")["ip"] == "127.0.0.1"
+          and wait_for(lambda: len(a.offsets) > n + 2, 3) and None not in a.offsets[n:], (state(m, "A"), a.offsets[n:]))
     # arrêt, coupures
     t = time.monotonic()
     check("arrêt", m.MANAGER.stop("A") == "" and state(m, "A")["state"] == "idle" and a.calls[-1][0] == "TEARDOWN", a.calls[-2:])
@@ -389,7 +402,14 @@ def test_sound():
     c.close(False)
     check("arrêté chez l'appareil : pas de reprise", wait_for(lambda: not state(m, "C")["desired"], 5) and "arrêté" in state(m, "C")["note"], state(m, "C"))
     m.MANAGER.save()
+    f = os.path.join(m.STATE_DIR, "devices.json")       # lecture commencée il y a 3 h, service tué net à l'instant
+    saved = json.load(open(f, encoding="utf-8"))
+    for v in saved.values():
+        v["t"] -= 3 * 3600
+    json.dump(saved, open(f, "w", encoding="utf-8"))
+    open(m.STATUS, "w").close()
     m2 = load(src)
+    m2.STATUS = m.STATUS
     m2.STATE_DIR = m.STATE_DIR
     m2.MANAGER = m2.Manager.__new__(m2.Manager)
     m2.MANAGER.__init__()
@@ -397,7 +417,7 @@ def test_sound():
     m.MANAGER.stop("B")
     check("plus personne : flux arrêté", wait_for(lambda: not m.STREAM.ready.is_set() and not m.STREAM.live, 3))
     m2.MANAGER.seen("B", "B", "127.0.0.1", b.port, b.txt())
-    check("service relancé : lecture reprise", wait_for(lambda: state(m2, "B")["state"] == "playing", 8), state(m2, "B"))
+    check("service tué net : lecture reprise, même commencée il y a 3 h", wait_for(lambda: state(m2, "B")["state"] == "playing", 8), state(m2, "B"))
     m2.MANAGER.seen("C", "C", "127.0.0.1", c.port, c.txt(pw="true"))
     check("mot de passe gardé, pas montré", state(m2, "C")["password"] is True and "sésame" not in str(m2.MANAGER.status()))
     check("appareil arrêté : pas repris", not state(m2, "C")["desired"])
@@ -437,6 +457,10 @@ def test_refusals():
     ok = wait_for(lambda: all(state(m, f"R{i}")["error"] for i in range(len(raws))), 15)
     check("réponses abîmées : une erreur lisible, rien d'autre", ok and all(len(state(m, f"R{i}")["error"]) < 80 for i in range(len(raws))),
           [state(m, f"R{i}")["error"] for i in range(len(raws))])
+    m.MANAGER.stop_all()
+    fx = Receiver(fixed=True)
+    play(m, "V", fx)
+    check("volume refusé par l'appareil : joue quand même", wait_for(lambda: state(m, "V")["state"] == "playing", 8), state(m, "V"))
     m.MANAGER.stop_all()
     q = Receiver(mute="GET_PARAMETER")
     play(m, "M", q)

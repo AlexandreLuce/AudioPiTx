@@ -24,7 +24,7 @@ import audiopitx_watchdog as watchdog
 import audiopitx_wifi as wifi
 
 RELEASE = "0.9.2"   # version du projet (tags GitHub) ; VERSION est celle de la page web
-VERSION = "2.39.0"
+VERSION = "2.39.1"
 CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 # Fichiers de commande lus par des services root (émetteur, Wi-Fi) : dans un dossier où seul root écrit. Dans
 # /dev/shm, partagé avec les services sans droits (plugins, DLNA, Sendspin), ils pourraient être créés par eux.
@@ -1848,7 +1848,7 @@ class H(BaseHTTPRequestHandler):
                 except (TypeError, ValueError, OverflowError):
                     return self.send(400, {"error": "volume invalide"})
             if action == "play" and "password" in body:          # absent : mot de passe déjà donné
-                if not isinstance(body["password"], str) or not re.match(r"^[^\x00-\x1f\x7f]{0,64}\Z", body["password"]):
+                if not isinstance(body["password"], str) or not re.match(r"^[^\x00-\x1f\x7f\ud800-\udfff]{0,64}\Z", body["password"]):
                     return self.send(400, {"error": "mot de passe invalide"})
                 cmd["password"] = body["password"]
             code, res = airplay_cmd(cmd)
