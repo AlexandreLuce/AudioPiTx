@@ -940,6 +940,15 @@ publiée dans la 0.9.1) :
 - vu de même, corrigé (page 2.37.3, pas encore publiée) : deux demandes d'appairage Sendspin, ou deux vérifications des
   mises à jour, arrivées au même instant : l'une recevait une erreur 500 (réglages non concernés, déjà protégés).
 
+**Troisième relecture, 2026-12-28** (page 2.39.1, DLNA 1.3.4, Sendspin 1.2.3, AirPlay 1.0.1 ; pas encore publiée, sans Pi) :
+- retour à une version d'avant AirPlay : service inconnu de cette version pris pour une panne, retour annulé tout seul ;
+- DLNA et AirPlay tués net (mémoire, plantage) : la lecture reprend, même des heures après son début ;
+- Sendspin : fichier des appairages abîmé par une coupure de courant, la passerelle ne démarrait plus jamais ; il est
+  maintenant mis de côté, et l'appairage est à refaire ;
+- nouveaux contrôles : `test_install` (fichiers copiés, services systemd) et `test_machine` (installation, mise à jour, pannes et
+  retour en arrière sur une machine jetable de GitHub, avec un vrai systemd). Ils ne remplacent pas l'essai sur un Pi : ni
+  carte ADC, ni vrai Wi-Fi, ni vrai appareil AirPlay.
+
 ## 32. Page web en français, anglais ou allemand
 
 **Fait le 2026-12-26** (page 2.37.0, publiée dans la 0.9.1) :

@@ -32,7 +32,7 @@ from aiosendspin.noise import FileClientPairingStore, Identity, b64url_decode, b
 import audiopitx_bus as apbus
 import audiopitx_watchdog as watchdog
 
-VERSION = "1.2.2"
+VERSION = "1.2.3"
 CONF = os.environ.get("AUDIOPITX_SENDSPIN_CONF", "/etc/default/audiopitx-sendspin")
 EMITTER_CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 STATE_DIR = Path(os.environ.get("STATE_DIRECTORY", "/var/lib/audiopitx-sendspin"))
@@ -100,7 +100,7 @@ def load_identity(path):
     """Identité Noise persistante : sa clé publique est l'identifiant Sendspin de l'appareil."""
     try:
         return Identity.from_private_bytes(b64url_decode(json.loads(path.read_text())["private_key"]))
-    except (OSError, ValueError, KeyError):
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
         identity = Identity.generate()
         path.parent.mkdir(parents=True, exist_ok=True)
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -108,6 +108,17 @@ def load_identity(path):
             json.dump({"private_key": b64url_encode(identity.private_bytes)}, f)
         log.info("Nouvelle identité Sendspin : %s", identity.peer_id)
         return identity
+
+
+async def load_pairings(path):
+    """Appairages gardés. Fichier abîmé (coupure de courant, carte SD) : mis de côté ; sans cela, la passerelle ne
+    démarrait plus jamais. Il faut alors refaire l'appairage."""
+    try:
+        return await FileClientPairingStore.open(path)
+    except (ValueError, KeyError, TypeError, AttributeError) as err:
+        log.warning("Appairages illisibles, mis de côté (%s) : à refaire dans Music Assistant", err)
+        os.replace(path, f"{path}.abime")
+        return await FileClientPairingStore.open(path)
 
 
 class Bridge:
@@ -137,7 +148,7 @@ class Bridge:
     async def run(self):
         STATE_DIR.mkdir(parents=True, exist_ok=True)
         identity = load_identity(STATE_DIR / "identity.json")
-        store = await FileClientPairingStore.open(STATE_DIR / "pairing.json")
+        store = await load_pairings(STATE_DIR / "pairing.json")
         self.client = SendspinClient(
             identity=identity,
             client_name=self.name,

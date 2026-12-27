@@ -585,7 +585,10 @@ mod("aiosendspin.models.core", DeviceInfo=Any); mod("aiosendspin.models.player",
 mod("aiosendspin.models.types", AudioCodec=Codec, Roles=RolesT(), SignalState=E)
 class Store:
     @staticmethod
-    async def open(path): return Store()
+    async def open(path):                                   # comme la vraie : erreur sur un fichier abîmé
+        if path.exists(): json.loads(path.read_text())["records"]
+        else: path.write_text('{"records": {}}')
+        return Store()
 mod("aiosendspin.noise", FileClientPairingStore=Store, Identity=Id, b64url_decode=lambda s: b"x", b64url_encode=lambda b: "eA")
 sys.path[:0] = [%r, %r]
 import audiopitx_sendspin as s
@@ -607,12 +610,18 @@ asyncio.run(main())
 def sendspin(b, restarted):
     conf = os.path.join(b.T, "etc/default/audiopitx-sendspin")
     d, env = b.env("sendspin", AUDIOPITX_SENDSPIN_CONF=conf)
-    out = os.path.join(d, "pcm")
+    out, state = os.path.join(d, "pcm"), os.path.join(d, "state")
+    for name, txt in (("identity.json", "[]"), ("pairing.json", '{"records": {"a')):      # coupure de courant
+        with open(os.path.join(state, name), "w", encoding="utf-8") as f:
+            f.write(txt)
     code = SENDSPIN_STUB % (os.path.join(ROOT, "engine"), os.path.join(ROOT, "sendspin"))
     p = Proc("sendspin", [sys.executable, "-c", code, out], env, d)
     m = wait_for(lambda: re.search(r"ESSAI (\{.*\})", p.log()) or not p.alive(), 25)
     if check("sendspin : flux ouvert après un premier refus, puis fermé", hasattr(m, "group"), p.log()):
         r = json.loads(m.group(1))
+        check("sendspin : appairages abîmés mis de côté, identité refaite, service démarré",
+              sorted(os.listdir(state)) == ["identity.json", "pairing.json", "pairing.json.abime"]
+              and "Nouvelle identité" in p.log(), p.log())
         with open(out + "1", "rb") as f:                     # 0 : ouverture refusée
             pcm = f.read()
         pos, same = find_pcm24(pcm) if len(pcm) > 48 else (None, False)
