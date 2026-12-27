@@ -338,6 +338,7 @@ class Stream:
             self.rest.clear()
             self.gaps = 0
         rd, conv, fed, n, origin = apbus.Reader(), None, 0.0, 0, None
+        tol = GAP_S                                     # écart toléré ; 1 ms au raccord, où le son est coupé de toute façon
         last = time.monotonic()
         try:
             while True:
@@ -363,6 +364,7 @@ class Stream:
                         conv.close()
                         conv = None
                         fed = self._made()
+                        tol = 0.001
                     self.native = rate if data else self.native
                     try:
                         conv = Converter(rate, self._out)
@@ -377,8 +379,8 @@ class Stream:
                 if origin is None:
                     origin = t
                 err = t - (origin + fed)                # heure de capture, comparée à celle qu'on attendait
-                if err > GAP_S:                         # trou : silence jusqu'à cette heure
-                    if data:
+                if err > tol:                           # trou : silence jusqu'à cette heure
+                    if data and err > GAP_S:
                         self.gaps += 1
                         log.info("Trou de %.0f ms dans le son : silence", err * 1000)
                     k = int(err * rate)
@@ -386,7 +388,7 @@ class Stream:
                         conv.write(bytes(min(rate // 10, k - i) * 8))
                     fed += k / rate
                     err -= k / rate
-                elif err < -GAP_S and data:             # son déjà remplacé par du silence : sauté
+                elif err < -tol and data:               # son déjà remplacé par du silence : sauté
                     k = min(int(-err * rate), len(data) // 8)
                     data = data[k * 8:]
                     err += k / rate
@@ -394,6 +396,7 @@ class Stream:
                     conv.write(data)
                     fed += len(data) // 8 / rate
                     n += 1
+                    tol = GAP_S
                     origin += err / min(n, 500) if abs(err) < GAP_S else 0      # suit l'horloge de la carte (≈ 10 s)
                     self.origin = origin
                 elif not self.ready.is_set():
