@@ -972,7 +972,8 @@ class Page(BaseHTTPRequestHandler):
         if path == "/":
             try:
                 with open(PAGE, "rb") as f:
-                    return self.send(200, f.read(), "text/html")
+                    pg = ap.web_lang(self, f.read()) if hasattr(ap, "web_lang") else f.read()      # SDK d'avant 1.7
+                return self.send(200, pg, "text/html")
             except OSError:
                 return self.send(500, b"page absente", "text/plain")
         if path == "/api/state":

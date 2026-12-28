@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Analyse audio · AudioPiTx</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%232dd4bf'/%3E%3Cstop offset='1' stop-color='%2338bdf8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='url(%23g)'/%3E%3Cpath d='M7 16h3l2-6 4 13 3-10 2 3h4' fill='none' stroke='%2306231f' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <style>
 :root{--bg:#0a0f1c;--card:rgba(19,27,44,.82);--card2:rgba(255,255,255,.035);--line:rgba(255,255,255,.08);--text:#e8ecf4;--muted:#8a94a8;--faint:#5d677c;
   --acc:#2dd4bf;--acc2:#38bdf8;--L:#2dd4bf;--R:#f472b6;--ok:#22c55e;--warn:#f59e0b;--bad:#ef4444;--mono:ui-monospace,"Cascadia Mono",Consolas,monospace}
@@ -230,11 +231,13 @@ html,body{overflow-x:hidden}
 
 <script>
 "use strict";
+const LOC = {en: "en-GB", de: "de-DE"}[window.APX_LANG?.lang] || "fr-FR";      // langue choisie (ap.web_lang)
+const TR = window.APX_LANG?.T || (s => s);                 // texte dessiné sur un graphique : traduit ici
 const $ = (s, el = document) => el.querySelector(s), $$ = (s, el = document) => [...el.querySelectorAll(s)];
-const NF = (x, n = 1) => x === null || x === undefined ? "—" : x < -150 ? "< −150" : x.toLocaleString("fr-FR", {minimumFractionDigits: n, maximumFractionDigits: n}).replace("-", "−");
-const pc = v => Math.abs(v) < 5e-7 ? "0 %" : (v * 100).toLocaleString("fr-FR", {maximumSignificantDigits: 2}).replace("-", "−") + " %";
+const NF = (x, n = 1) => x === null || x === undefined ? "—" : x < -150 ? "< −150" : x.toLocaleString(LOC, {minimumFractionDigits: n, maximumFractionDigits: n}).replace("-", "−");
+const pc = v => Math.abs(v) < 5e-7 ? "0 %" : (v * 100).toLocaleString(LOC, {maximumSignificantDigits: 2}).replace("-", "−") + " %";
 const sgn = (x, n = 1) => x === null || x === undefined ? "—" : (x > 0 ? "+" : "") + NF(x, n);
-const ago = t => { if (!t) return "jamais"; const d = Date.now() / 1000 - t; return d < 120 ? `il y a ${Math.round(d)} s` : d < 7200 ? `il y a ${Math.round(d / 60)} min` : new Date(t * 1000).toLocaleString("fr-FR", {day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit"}); };
+const ago = t => { if (!t) return "jamais"; const d = Date.now() / 1000 - t; return d < 120 ? `il y a ${Math.round(d)} s` : d < 7200 ? `il y a ${Math.round(d / 60)} min` : new Date(t * 1000).toLocaleString(LOC, {day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit"}); };
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const COL = {L: css("--L"), R: css("--R"), warn: css("--warn"), grid: "rgba(255,255,255,.07)", txt: "#5d677c"};
 let D = null, hold = null, holdOn = false, chSel = "lr", spMin = -160, mainsOn = true, failures = 0;
@@ -341,7 +344,7 @@ function tiles(d) {
     const n = h.rows.filter(r => r[3] || r[6]).length;
     tile("tHum", h.alert ? "warn" : h.detected ? "" : "ok", h.alert ? `${n} raie${n > 1 ? "s" : ""}` : h.detected ? `faible · ${n} raie${n > 1 ? "s" : ""}` : "non détecté",
       h.detected ? vLR(h.total, "dBFS") : `<span>—</span>`,
-      (h.detected ? `secteur ${h.freq ? NF(h.freq, 2) + " Hz" : ""} · total des raies (RMS) · ${h.alert ? "au-dessus" : "sous"} le seuil d'alerte (${NF(d.settings.hum_alert, 0)} dBFS par raie)`
+      (h.detected ? `secteur ${h.freq ? NF(h.freq, 2) + " Hz" : ""} · total des raies (RMS) · ${h.alert ? "au-dessus du seuil d'alerte" : "sous le seuil d'alerte"} (${NF(d.settings.hum_alert, 0)} dBFS par raie)`
                   : `aucune raie à ${d.settings.mains} Hz et harmoniques (10 dB au-dessus du bruit voisin)`) +
       (h.during_signal ? " · <span style='color:#fcd34d'>mesuré pendant le son</span>" : " · mesuré dans un silence"));
   } else tile("tHum", "", "…", "<span>—</span>", "Analyse sur 1 s en cours…");
@@ -391,7 +394,7 @@ function drawSpec() {
     for (let k = 1; k <= 20; k++) { const x = X(k * D.settings.mains); g.beginPath(); g.moveTo(x, PT); g.lineTo(x, H - PB); g.stroke(); }
     g.setLineDash([]);
   }
-  if (!sp) { g.fillStyle = COL.txt; g.textAlign = "center"; g.fillText("en attente du son…", W / 2, H / 2); return; }
+  if (!sp) { g.fillStyle = COL.txt; g.textAlign = "center"; g.fillText(TR("en attente du son…"), W / 2, H / 2); return; }
   const line = (arr, col, fill) => {
     g.beginPath();
     arr.forEach((v, i) => { const x = X(sp.f[i]), y = Y(Math.max(v, spMin)); i ? g.lineTo(x, y) : g.moveTo(x, y); });
@@ -434,7 +437,7 @@ function drawHum() {
   const Y = db => PT + (hi - Math.max(lo, Math.min(hi, db))) / (hi - lo) * (H - PT - PB);
   g.strokeStyle = COL.grid; g.fillStyle = COL.txt;
   for (let db = hi; db >= lo; db -= 20) { const y = Y(db); g.beginPath(); g.moveTo(PL, y); g.lineTo(W - PR, y); g.stroke(); g.textAlign = "right"; g.fillText(db, PL - 6, y + 3); }
-  if (!h) { g.textAlign = "center"; g.fillText("mesure sur 1 s en cours…", W / 2, H / 2); HU = null; return; }
+  if (!h) { g.textAlign = "center"; g.fillText(TR("mesure sur 1 s en cours…"), W / 2, H / 2); HU = null; return; }
   const n = h.rows.length, bw = (W - PL - PR) / n;
   HU = {PL, bw, n};
   h.rows.forEach((r, i) => {
@@ -488,11 +491,11 @@ function drawXt() {
   const cv = $("#cXt"), [g, W, H] = setup(cv), x = D && D.xt || [null, null];
   const PL = 40, PR = 8, PT = 10, PB = 22, lo = -140, hi = 0;
   const Y = db => PT + (hi - Math.max(lo, Math.min(hi, db))) / (hi - lo) * (H - PT - PB);
-  const bands = ["31,5", "63", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"], n = bands.length, bw = (W - PL - PR) / n;
+  const bands = [(31.5).toLocaleString(LOC), "63", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"], n = bands.length, bw = (W - PL - PR) / n;
   g.strokeStyle = COL.grid; g.fillStyle = COL.txt;
   for (let db = hi; db >= lo; db -= 20) { const y = Y(db); g.beginPath(); g.moveTo(PL, y); g.lineTo(W - PR, y); g.stroke(); g.textAlign = "right"; g.fillText(db, PL - 6, y + 3); }
   bands.forEach((b, i) => { g.fillStyle = COL.txt; g.textAlign = "center"; g.fillText(b, PL + (i + .5) * bw, H - 7); });
-  if (!x[0] && !x[1]) { g.textAlign = "center"; g.fillText("aucune mesure : un seul canal doit recevoir du son", W / 2, H / 2); return; }
+  if (!x[0] && !x[1]) { g.textAlign = "center"; g.fillText(TR("aucune mesure : un seul canal doit recevoir du son"), W / 2, H / 2); return; }
   x.forEach((v, k) => {
     if (!v) return;
     v.bands.forEach((bd, i) => {
@@ -572,7 +575,7 @@ function drawGon(d) {
   g.beginPath(); g.arc(c, c, R, 0, 7); g.moveTo(c, c - R); g.lineTo(c, c + R); g.moveTo(c - R, c); g.lineTo(c + R, c);
   const q = R * Math.SQRT1_2; g.moveTo(c - q, c - q); g.lineTo(c + q, c + q); g.moveTo(c + q, c - q); g.lineTo(c - q, c + q); g.stroke();
   g.fillStyle = COL.txt; g.font = "10.5px ui-monospace,Consolas,monospace"; g.textAlign = "center";
-  g.fillText("M", c, 12); g.fillText("G", c - q - 4, c - q - 2); g.fillText("D", c + q + 4, c - q - 2); g.fillText("S", w - 8, c - 4);
+  g.fillText(TR("M"), c, 12); g.fillText(TR("G"), c - q - 4, c - q - 2); g.fillText(TR("D"), c + q + 4, c - q - 2); g.fillText(TR("S"), w - 8, c - 4);
   if (!gn || !gn.p.length) { $("#gnInfo").textContent = d && d.fmt && d.fmt.mono ? "flux mono" : "en attente du son"; return; }
   const n = gn.p.length / 2, k = R / 1414;
   g.fillStyle = css("--acc");
@@ -611,7 +614,7 @@ function toneTable(d) {
     (t.some(v => v && v.thd_below) ? `<tr><td colspan="3" class="muted" style="font-family:inherit">« < » : harmoniques sous le bruit de fond, la THD est au plus cette valeur.</td></tr>` : "") +
     (t.some(v => v && v.thd === null && v.f < 1000) ? `<tr><td colspan="3" class="muted" style="font-family:inherit">Sinus trop grave pour la résolution de la FFT (harmoniques confondues avec le fondamental) : THD non mesurée ; une FFT plus grande abaisse cette limite.</td></tr>` : "") +
     (t.some(v => v && v.thd === null && v.f >= 1000) ? `<tr><td colspan="3" class="muted" style="font-family:inherit">Sinus aigu : ses harmoniques sont au-delà de 20 kHz, pas de THD.</td></tr>` : "") +
-    `<tr><td style="font-family:inherit">THD en %</td>${t.map(v => `<td>${v && v.thd !== null ? lt(v) + (100 * Math.pow(10, v.thd / 20)).toLocaleString("fr-FR", {maximumSignificantDigits: 3}) + " %" : "—"}</td>`).join("")}</tr>`;
+    `<tr><td style="font-family:inherit">THD en %</td>${t.map(v => `<td>${v && v.thd !== null ? lt(v) + (100 * Math.pow(10, v.thd / 20)).toLocaleString(LOC, {maximumSignificantDigits: 3}) + " %" : "—"}</td>`).join("")}</tr>`;
 }
 
 /* ---------- données ---------- */
@@ -622,7 +625,7 @@ function render() {
   const live = $("#live");
   const [cls, txt] = !em.running ? ["bad", "Émetteur arrêté"] : em.stall ? ["warn", "Pas de signal I2S"] : !d.level ? ["warn", "En attente du son"] : ["ok", "Analyse en direct"];
   $(".dot", live).className = "dot " + cls; $("span", live).textContent = txt;
-  $("#sub").textContent = `AudioPiTx · ${location.hostname}` + (f ? ` · ${(f.rate / 1000).toLocaleString("fr-FR")} kHz · ${f.bits} bits · ${f.mono ? "mono" : "stéréo"}` : "") + (d.lost ? ` · ${d.lost} paquet(s) perdu(s)` : "");
+  $("#sub").textContent = `AudioPiTx · ${location.hostname}` + (f ? ` · ${(f.rate / 1000).toLocaleString(LOC)} kHz · ${f.bits} bits · ${f.mono ? "mono" : "stéréo"}` : "") + (d.lost ? ` · ${d.lost} paquet(s) perdu(s)` : "");
   $("#lvFmt").textContent = d.level ? "RMS et crête en dBFS" : "";
   $("#lvIn").textContent = em.in_gain !== null && em.in_gain !== undefined ? `gain d'entrée ${sgn(em.in_gain)} dB · égaliseur ${em.eq_bypass ? "en bypass" : "actif"}` : "";
   const al = d.alerts || [];

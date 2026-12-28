@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Télécommande · AudioPiTx</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%232dd4bf'/%3E%3Cstop offset='1' stop-color='%2338bdf8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='url(%23g)'/%3E%3Cpath d='M7 16h3l2-6 4 13 3-10 2 3h4' fill='none' stroke='%2306231f' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <style>
 :root{--bg:#0a0f1c;--card:rgba(19,27,44,.84);--card2:rgba(255,255,255,.035);--line:rgba(255,255,255,.08);--text:#e8ecf4;--muted:#8a94a8;--faint:#5d677c;
   --acc:#fb7185;--acc2:#f97316;--in:#38bdf8;--vol:#a78bfa;--tr:#2dd4bf;--ok:#22c55e;--warn:#f59e0b;--bad:#ef4444;--mono:ui-monospace,"Cascadia Mono",Consolas,monospace}
@@ -175,9 +176,11 @@ footer{max-width:1240px;margin:0 auto;padding:0 16px 30px;color:var(--faint);fon
 
 <script>
 "use strict";
+const LOC = {en: "en-GB", de: "de-DE"}[window.APX_LANG?.lang] || "fr-FR";      // langue choisie (ap.web_lang)
+const TR = window.APX_LANG?.T || (s => s);                 // nom proposé dans un champ : traduit ici
 const $ = (s, el = document) => el.querySelector(s), $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
-const nf = (x, n = 0) => x.toFixed(n).replace(".", ",").replace("-", "−");
+const nf = (x, n = 0) => x.toLocaleString(LOC, {minimumFractionDigits: n, maximumFractionDigits: n}).replace("-", "−");
 let ST = null, LIB = null, confSig = "", seqSig = "", editing = new Set(), seqDirty = false, seq = {on: [], off: []};
 const KIND = {power: "Alimentation", volume: "Volume", input: "Entrées", transport: "Lecture", other: "Autres"};
 const PROTO = {nec1: "NEC", nec2: "NEC (trame répétée)", necx1: "NECx (Samsung)", necx2: "NECx (trame répétée)", pioneer: "Pioneer",
@@ -237,7 +240,7 @@ function renderRemotes() {
     const el = document.createElement("section");
     el.className = "card remote" + (editing.has(d.id) ? " editing" : "");
     const groups = Object.keys(KIND).map(k => [k, d.keys.filter(x => x.kind === k)]).filter(([, l]) => l.length);
-    el.innerHTML = `<div class="chead"><div><p class="rname">${esc(d.name)}${lib && lib.verify ? '<span class="badge" title="Codes d\'une seule source, non recoupés : à tester">codes à vérifier</span>' : ""}</p>
+    el.innerHTML = `<div class="chead"><div><p class="rname"><span translate="no">${esc(d.name)}</span>${lib && lib.verify ? '<span class="badge" title="Codes d\'une seule source, non recoupés : à tester">codes à vérifier</span>' : ""}</p>
         <div class="rmeta">${esc(lib ? lib.name + " · " + lib.models : "appareil appris ou saisi")} · ${d.keys.length} touche${d.keys.length > 1 ? "s" : ""}</div></div>
       <div class="row"><button class="btn sm" data-a="edit">${editing.has(d.id) ? "Terminer" : "Modifier"}</button>
         ${editing.has(d.id) ? `<button class="btn sm" data-a="addkey">+ Touche</button><button class="btn sm" data-a="rename">Renommer</button><button class="btn sm" data-a="up" title="Monter">↑</button><button class="btn sm" data-a="down" title="Descendre">↓</button><button class="btn sm danger" data-a="del">Supprimer</button>` : ""}</div></div>
@@ -296,7 +299,7 @@ function openAdd() {
 function showAddList() {
   const b = $("#aBrand").value;
   $("#aList").innerHTML = LIB.devices.filter(d => d.brand === b).map(d => `<div class="libi${addSel === d.id ? " on" : ""}" data-id="${esc(d.id)}"><div><b>${esc(d.name)}</b>${d.verify ? '<span class="badge">à vérifier</span>' : ""}<br><small>${esc(d.models)}</small></div><small>${d.keys.length} touches</small></div>`).join("");
-  $$(".libi", $("#aList")).forEach(x => x.onclick = () => { addSel = x.dataset.id; const d = LIB.devices.find(y => y.id === addSel); if (!$("#aName").dataset.typed) $("#aName").value = d.name; showAddList(); });
+  $$(".libi", $("#aList")).forEach(x => x.onclick = () => { addSel = x.dataset.id; const d = LIB.devices.find(y => y.id === addSel); if (!$("#aName").dataset.typed) $("#aName").value = TR(d.name); showAddList(); });
 }
 $("#aBrand").onchange = () => { addSel = null; showAddList(); };
 $("#aName").oninput = () => { $("#aName").dataset.typed = $("#aName").value ? "1" : ""; };
@@ -333,7 +336,7 @@ function openKey(d, k) {
   $("#kLabel").value = k ? k.label : (LIB.keys[role] ? LIB.keys[role].label : "");
   $("#kP").innerHTML = Object.entries(PROTO).map(([p, l]) => `<option value="${p}">${esc(l)}</option>`).join("");
   const lib = LIB.devices.filter(x => x.brand === (d.brand || (LIB.devices.find(y => y.id === d.lib) || {}).brand)).concat(LIB.devices);
-  $("#kLibDev").innerHTML = [...new Map(lib.map(x => [x.id, x])).values()].map(x => `<option value="${esc(x.id)}">${esc(x.name)} (${esc(x.models)})</option>`).join("");
+  $("#kLibDev").innerHTML = [...new Map(lib.map(x => [x.id, x])).values()].map(x => `<option value="${esc(x.id)}">${esc(TR(x.name))} (${esc(TR(x.models))})</option>`).join("");
   fillLibKeys();
   if (k && k.code.p !== "raw") { $("#kP").value = k.code.p; $("#kD").value = k.code.d; $("#kS").value = k.code.s; $("#kF").value = k.code.f; }
   else { $("#kD").value = ""; $("#kS").value = "-1"; $("#kF").value = ""; }
@@ -497,10 +500,10 @@ function render() {
     ${S.off_in != null && s.conf.auto.active ? `<span>Séquence « silence »</span><b>dans ${Math.floor(S.off_in / 60)} min ${String(Math.round(S.off_in % 60)).padStart(2, "0")} s</b>` : ""}
     ${S.last ? `<span>Dernière</span><b>${esc(S.last)}</b>` : ""}`;
   $("#sentKv").innerHTML = `${s.sent.count} envoi${s.sent.count > 1 ? "s" : ""}${s.sent.errors ? `, <span class="bad">${s.sent.errors} échec(s)</span>` : ""} · débordements audio pendant les envois : <b class="${s.sent.xrun_during ? "bad" : "ok"}">${s.sent.xrun_during}</b>`;
-  $("#hist").innerHTML = s.history.length ? s.history.map(h => `<tr><td class="t">${new Date(h.t * 1000).toLocaleTimeString("fr-FR")}</td><td>${esc(h.text)}${h.ok ? "" : ` <span class="bad">· ${esc(h.msg)}</span>`}</td><td class="o">${esc(h.origin)}</td></tr>`).join("")
+  $("#hist").innerHTML = s.history.length ? s.history.map(h => `<tr><td class="t">${new Date(h.t * 1000).toLocaleTimeString(LOC)}</td><td>${esc(h.text)}${h.ok ? "" : ` <span class="bad">· ${esc(h.msg)}</span>`}</td><td class="o">${esc(h.origin)}</td></tr>`).join("")
     : `<tr><td class="empty">Aucun envoi depuis le démarrage du plugin.</td></tr>`;
   const r = s.rx.last;
-  $("#rxLast").innerHTML = r ? `<p class="hint">Dernière touche reçue (${new Date(r.t * 1000).toLocaleTimeString("fr-FR")}) : <b class="code">${esc(codeText(r.code))}</b>${r.match.length ? " · " + r.match.map(m => esc(m.name + " · " + m.label)).join(", ") : ""}</p>` : "";
+  $("#rxLast").innerHTML = r ? `<p class="hint">Dernière touche reçue (${new Date(r.t * 1000).toLocaleTimeString(LOC)}) : <b class="code">${esc(codeText(r.code))}</b>${r.match.length ? " · " + r.match.map(m => esc(m.name + " · " + m.label)).join(", ") : ""}</p>` : "";
   $("#haKv").innerHTML = `<span>État</span><b class="${s.ha.connected ? "ok" : s.ha.enabled ? "warn" : ""}">${esc(s.ha.text)}</b><span>Topics</span><b class="code">${esc(s.ha.base)}/…</b>`;
   $("#haRecv").textContent = s.ha.base + "/received";
   const d0 = s.conf.devices[0], k0 = d0 && (d0.keys.find(k => k.id === "power_on") || d0.keys[0]);

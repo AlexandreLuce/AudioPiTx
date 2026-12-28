@@ -1211,7 +1211,8 @@ class Page(BaseHTTPRequestHandler):
         if path in ("/", "/index.html"):
             try:
                 with open(PAGE, "rb") as f:
-                    return self._send(200, f.read(), "text/html; charset=utf-8")
+                    pg = ap.web_lang(self, f.read()) if hasattr(ap, "web_lang") else f.read()      # SDK d'avant 1.7
+                return self._send(200, pg, "text/html; charset=utf-8")
             except OSError:
                 return self._send(500, b"page.html absent", "text/plain")
         if path == "/api/data":

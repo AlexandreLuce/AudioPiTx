@@ -324,7 +324,10 @@ class Page(BaseHTTPRequestHandler):
         if not ap.web_guard(self):          # même mot de passe et mêmes noms d'hôte que la page web
             return
         if self.path in ("/", "/index.html"):
-            return self._send(200, self.index().encode(), "text/html; charset=utf-8")
+            pg = self.index().encode()
+            if hasattr(ap, "web_lang"):     # SDK 1.7 : dans la langue du visiteur
+                pg = ap.web_lang(self, pg)
+            return self._send(200, pg, "text/html; charset=utf-8")
         parts = self.path.split("/")[2:] if self.path.startswith("/f/") else []
         sup, name = (parts[0], parts[1]) if len(parts) == 2 and parts[0] in SUPPORTS else (None, "/".join(parts))
         sup, d = find(sup, name)
@@ -375,6 +378,7 @@ class Page(BaseHTTPRequestHandler):
         msg = STATE["msg"]
         return f"""<!DOCTYPE html><html lang="fr"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Enregistreur AudioPiTx</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%232dd4bf'/%3E%3Cstop offset='1' stop-color='%2338bdf8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='url(%23g)'/%3E%3Cpath d='M7 16h3l2-6 4 13 3-10 2 3h4' fill='none' stroke='%2306231f' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <style>body{{font:15px system-ui,sans-serif;background:#0a0f1c;color:#e8ecf4;max-width:860px;margin:auto;padding:20px}}
 table{{width:100%;border-collapse:collapse}}td{{padding:8px 4px;border-bottom:1px solid #223}}a{{color:#2dd4bf}}
 h2{{font-size:17px;margin:24px 0 2px}}h2 b{{color:#2dd4bf;font-weight:600}}.sub{{color:#8a94a8;margin:0 0 6px}}

@@ -194,7 +194,7 @@ getent passwd audiopitx-snapcast >/dev/null || useradd --system --no-create-home
 # ajoute depuis la page web (onglet Plugins). Les plugins déjà installés (/opt/audiopitx-plugins/ID) ne sont pas touchés.
 install -d /opt/audiopitx-plugins/lib
 # lecture du flux audio commun (ap.Audio) : module à côté de la bibliothèque
-install -m 644 plugins/sdk/audiopitx_plugin.py engine/audiopitx_bus.py /opt/audiopitx-plugins/lib/
+install -m 644 plugins/sdk/audiopitx_plugin.py engine/audiopitx_bus.py web/lang/lang.js /opt/audiopitx-plugins/lib/
 rm -rf /opt/audiopitx-web/plugins
 install -d /opt/audiopitx-web/plugins
 for d in plugins/*/; do

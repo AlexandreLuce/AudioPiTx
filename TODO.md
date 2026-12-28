@@ -960,8 +960,14 @@ publiée dans la 0.9.1) :
   allemand, sans texte français ni débordement), `test_api` (choix de la langue) ;
 - au passage, page trop large sur téléphone dans *Flux & réglages* (long avertissement de Snapcast) corrigée.
 
-Reste à faire : pages propres des plugins (MIDI, Télécommande, Analyse audio, Enregistreur), noms des préréglages rangés par
-l'utilisateur laissés tels quels ; traductions à faire relire par des personnes de langue anglaise et allemande.
+**Pages propres des plugins, fait le 2026-12-28** (page 2.40.0, SDK 1.7.0, MIDI 1.7.0, Télécommande infrarouge 1.1.0,
+Analyse audio 1.3.0, Enregistreur 1.5.0 ; pas encore publié) :
+- `ap.web_lang` : la page d'un plugin suit la langue choisie dans la page web ; dictionnaires dans `plugins/ID/lang` ;
+- `tools/langues.py` les contrôle aussi ; `tools/test_pages_plugins.py` ouvre chaque page dans un navigateur, dans les trois
+  langues et plusieurs situations, et cherche les mots restés en français.
+
+Reste à faire : noms des préréglages rangés par l'utilisateur laissés tels quels ; traductions à faire relire par des
+personnes de langue anglaise et allemande.
 
 ## 33. Prise en charge du protocole AirPlay
 

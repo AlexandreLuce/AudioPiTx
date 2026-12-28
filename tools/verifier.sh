@@ -17,10 +17,11 @@
 #           moteur, son comparé au bit près (tools/test_services.py, 45 s).
 # airplay : protocole AirPlay contre des récepteurs d'essai : son au bit près, heure de lecture, paquets perdus, coupures,
 #           mot de passe, réponses abîmées (tools/test_airplay.py, 25 s).
-# html    : balises, identifiants, étiquettes et variables CSS des pages (tools/test_html.py) ; chaque texte de la page
+# html    : balises, identifiants, étiquettes et variables CSS des pages (tools/test_html.py) ; chaque texte de la page et des plugins
 #           traduit en anglais et en allemand (tools/langues.py).
 # page    : la même page dans un navigateur sans écran (Chromium, Chrome ou Edge) : chaque onglet, chaque carte, aucune
-#           erreur JavaScript, aucun texte français en anglais ni en allemand (tools/test_page.py ; CAPTURES=dossier : une image par onglet). Sauté sans navigateur.
+#           erreur JavaScript, aucun texte français en anglais ni en allemand (tools/test_page.py ; CAPTURES=dossier : une image par onglet), puis
+#           les pages des plugins qui en ont une (tools/test_pages_plugins.py). Sauté sans navigateur.
 # liens   : liens du wiki, de la page et des fichiers du dépôt : pages, ancres, fichiers (tools/test_liens.py ;
 #           AUDIOPITX_WIKI=dossier du wiki, sinon AudioPiTx.wiki à côté du dépôt).
 # contrat : chaque champ lu par l'appli Companion existe dans les réponses de la page (tools/test_contrat.py ;
@@ -160,6 +161,8 @@ sys.exit(bad)' || bad "fichier Python invalide"
     if command -v chromium >/dev/null || command -v chromium-browser >/dev/null || command -v google-chrome >/dev/null; then
       # shellcheck disable=SC2046  # --captures DOSSIER, seulement si CAPTURES est donné
       python3 tools/test_page.py $( [ -n "${CAPTURES:-}" ] && printf -- '--captures %s' "$CAPTURES" ) || bad "page dans le navigateur"
+      # shellcheck disable=SC2046
+      python3 tools/test_pages_plugins.py $( [ -n "${CAPTURES:-}" ] && printf -- '--captures %s' "$CAPTURES" ) || bad "pages des plugins dans le navigateur"
     else
       echo "navigateur absent : sauté (sudo apt install chromium)"
     fi

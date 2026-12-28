@@ -362,7 +362,7 @@ def bad_words(text):
 
 # Textes encore en français, à l'écran ou dans les bulles d'aide, une autre langue choisie : lettres du français seul, ou mots
 # courants (absents de l'anglais et de l'allemand). Hors journaux et noms (translate="no").
-FRENCH_JS = r"""(s => /[éèêëàâçùûîïôœ«»]|(?:^|[^\p{L}])(?:le|la|les|du|un|une|est|sont|et|ou|sur|dans|avec|sans|pour|par|pas|aucun|aucune|qui|que|ce|cette|au|aux|depuis|arr[êe]ter|flux|lecteurs?|page web|canaux|envoi|son|seuil|voie|trames?|blocs?|niveau|bande|cours|Marche|Lire|libres?|vu|retard|erreur|réglages?|caractères|puis|mais|comme|avant|voir|depuis|capture en|journal ci|absente?|échec|Place|droite|gauche|dernière|suspendu)(?![\p{L}])/u.test(s.replace(/Réunion|Côte d'Ivoire|“Retour d'essai”|„Retour d'essai“|Installation et mise à jour|Enceinte du salon|Téléviseur du salon|Lecteur de la cuisine/g, "")))"""
+FRENCH_JS = r"""(s => /[éèêëàâçùûîïôœ«»]|(?:^|[^\p{L}])(?:le|la|les|du|un|une|est|sont|et|ou|sur|dans|avec|sans|pour|par|pas|aucun|aucune|qui|que|ce|cette|au|aux|depuis|arr[êe]ter|flux|lecteurs?|page web|canaux|envoi|son|seuil|voie|trames?|blocs?|niveau|bande|cours|Marche|Lire|libres?|vu|retard|erreur|réglages?|caractères|puis|mais|comme|avant|voir|depuis|capture en|journal ci|absente?|échec|Place|droite|gauche|dernière|suspendu)(?![\p{L}])/u.test(s.replace(/Réunion|Côte d'Ivoire|“Retour d'essai”|„Retour d'essai“|[“„]Son présent[”“]|[“„]Allumage automatique[”“]|Installation et mise à jour|Enceinte du salon|Téléviseur du salon|Lecteur de la cuisine/g, "")))"""
 LEFT_JS = r"""(() => {
   const out = new Set(), french = FRENCH, SKIP = "script,style,textarea,[translate=no]";
   const put = s => { if (french(s)) out.add(s.replace(/\s+/g, " ").trim().slice(0, 160)); };

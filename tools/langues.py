@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Textes de la page web à traduire. Le français est la langue du code ; les autres sont des dictionnaires,
-web/lang/en.json et web/lang/de.json : {"texte français": "traduction"}. Ce programme relève les textes dans les sources
+web/lang/en.json et web/lang/de.json : {"texte français": "traduction"} ; un plugin qui a sa propre page a les siens,
+plugins/ID/lang/en.json et de.json, qui couvrent sa page et tout ce que son programme peut y montrer. Ce programme relève les textes dans les sources
 de la page, des plugins fournis et des messages du serveur, et les compare aux dictionnaires.
 
   langues.py            contrôle : textes sans traduction, traductions sans texte, repères et balises différents
   langues.py --liste    tous les textes relevés, avec leur origine
+                        (--plugin ID : ceux de la page de ce plugin)
   langues.py --manque   seulement ceux qui n'ont pas de traduction
 
 Clés : un texte tel qu'il s'affiche, espaces réduits ; {0}, {1}… : ce que le programme y met (nombre, nom). Un paragraphe
@@ -231,20 +233,20 @@ def renum(s):
     return re.sub(r"\{(\d+)\}", lambda m: "{%d}" % seen.setdefault(m.group(1), len(seen)), s)
 
 
+def pieces(s):
+    """Morceau de HTML : textes entre les balises, attributs ; autre texte : lui-même."""
+    if not re.search(r"</?[a-z][^>]*>|<[a-z]+ ", s):
+        return [html.unescape(s)]
+    out = [html.unescape(v) for a in ATTRS for v in re.findall(rf'\b{a}="([^"]*)"', s)]
+    t = re.sub(r"<(svg|pre|style|script)\b.*?</\1>", "\0", s, flags=re.S)
+    t = re.sub(r"^[^<>]*>", "\0", t) if re.match(r'^[^<]*"[^<]*>', t) else t   # fin d'une balise ouverte avant
+    return out + [html.unescape(p) for p in re.sub(r"<[^>]*(>|$)", "\0", t).split("\0")]
+
+
 def js_texts(src):
     out = []
     for s, ln in js_strings(src):
-        if not wordy(s):
-            continue
-        if re.search(r"</?[a-z][^>]*>|<[a-z]+ ", s):         # morceau de HTML : textes entre les balises, attributs
-            for a in ATTRS:
-                out += [(html.unescape(v), ln) for v in re.findall(rf'\b{a}="([^"]*)"', s)]
-            t = re.sub(r"<(svg|pre)\b.*?</\1>", "\0", s, flags=re.S)
-            t = re.sub(r"^[^<>]*>", "\0", t) if re.match(r'^[^<]*"[^<]*>', t) else t   # fin d'une balise ouverte avant
-            t = re.sub(r"<[^>]*(>|$)", "\0", t)
-            out += [(html.unescape(p), ln) for p in t.split("\0")]
-        else:
-            out.append((s, ln))
+        out += [(p, ln) for p in pieces(s)]
     for s, ln in out:
         s = renum(norm(s))
         if wordy(s) and re.search(r"[ À-ÿœ]|^[A-ZÀÉ][a-zà-ÿ]+", s) and not re.search(r"^[.#\[][\w-]|^\w+[.\[][\w-]+(=|\]|$)|^M\d|^[a-z-]+:[^ ]|function|=>|\)\s*;|^[a-z]+ [.#\[]|^(\w+, )+\w+$|^calc\(|^translate\(", s):
@@ -344,11 +346,62 @@ def collect():
     return found
 
 
-def excluded():
+def plugin_pages():
+    """Plugins fournis qui ont leur propre page (WEB_PORT)."""
+    return [os.path.basename(os.path.dirname(p)) for p in sorted(glob.glob(os.path.join(ROOT, "plugins", "*", "main.py")))
+            if "WEB_PORT" in read(p)]
+
+
+def read(path):
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
+def collect_plugin(pid):
+    """{texte: première origine} de la page d'un plugin : page.html, puis tout ce que son programme peut y envoyer."""
+    found, d = {}, os.path.join(ROOT, "plugins", pid)
+    if os.path.exists(os.path.join(d, "page.html")):
+        t = read(os.path.join(d, "page.html"))
+        a, b = t.index("<body"), t.rindex("<script>")
+        p, base = Static(), t.count("\n", 0, b)
+        p.feed("\n" * t.count("\n", 0, a) + t[a:b])
+        title = html.unescape(re.search(r"<title>(.*?)</title>", t)[1])
+        for s, ln in [(title, 1), *p.out, *((s, n + base) for s, n in js_texts(t[b + 8:t.rindex("</script>")]))]:
+            found.setdefault(s, f"plugins/{pid}/page.html:{ln}")
+    usb = [os.path.join(ROOT, "web", "audiopitx_storage.py")] if pid == "recorder" else []     # état de la clé USB, écrit par la page web
+    for q in sorted(glob.glob(os.path.join(d, "*.py"))) + usb:
+        for s, ln in py_texts(q):
+            for part in pieces(s):
+                part = renum(norm(part))
+                if wordy(part):
+                    found.setdefault(part, f"{os.path.relpath(q, ROOT).replace(os.sep, '/')}:{ln}")
+    if pid == "ir":                                         # bibliothèque de codes : appareils, modèles, touches
+        lib = json.loads(read(os.path.join(d, "codes.json")))
+        names = [*lib["types"].values(), *(k["label"] for k in lib["keys"].values()),
+                 *(x for v in lib["devices"] for x in (v["name"].split(" · ", 1)[-1], v["models"], *(k["label"] for k in v["keys"])))]
+        for s in names:
+            if wordy(s):
+                found.setdefault(norm(s), "plugins/ir/codes.json:1")
+    return found
+
+
+def plugin_source(pid):
+    d = os.path.join(ROOT, "plugins", pid)
+    paths = [p for x in ("*.py", "*.html", "codes.json") for p in glob.glob(os.path.join(d, x))]
+    return flat([read(p) for p in [*paths, os.path.join(ROOT, "plugins", "sdk", "audiopitx_plugin.py"), os.path.join(ROOT, "web", "audiopitx_storage.py")]])
+
+
+def flat(texts):
+    """Code, espaces réduits et chaînes recollées : là où chercher si un texte existe encore."""
+    t = html.unescape("\n".join(texts)).replace("\\n", " ").replace('\\"', '"').replace("\\'", "'")
+    t = re.sub(r"""["'`]\s*\+?\s*\n?\s*f?["'`]""", "", t)     # chaînes coupées d'une ligne à l'autre
+    return norm(t) + " " + norm(t.replace("_", " "))     # état d'un plugin : Dernier_appel="…" s'affiche « Dernier appel »
+
+
+def excluded(other):
     """Textes relevés à tort (programme, fichiers écrits, journaux) ou montrés ailleurs que sur la page : motifs, avec la
-    raison pour chaque groupe."""
-    with open(EXCLUDED, encoding="utf-8") as f:
-        return re.compile("|".join(f"(?:{p})" for g in json.load(f).values() for p in g), re.S)
+    raison pour chaque groupe ; other : début du nom des groupes qui ne concernent pas les pages contrôlées."""
+    return re.compile("|".join(f"(?:{p})" for k, g in json.loads(read(EXCLUDED)).items() if not k.startswith(other) for p in g), re.S)
 
 
 def source():
@@ -357,27 +410,16 @@ def source():
                                                 "sendspin/audiopitx_sendspin.py")]
     paths += glob.glob(os.path.join(ROOT, "web", "*.py")) + glob.glob(os.path.join(ROOT, "plugins", "*", "main.py")) \
         + glob.glob(os.path.join(ROOT, "plugins", "*", "plugin.json"))
-    out = [web_page.build()]
-    for p in paths:
-        with open(p, encoding="utf-8") as f:
-            out.append(f.read())
-    t = html.unescape("\n".join(out)).replace("\\n", " ").replace('\\"', '"')
-    t = re.sub(r"""["'`]\s*\+?\s*\n?\s*f?["'`]""", "", t)     # chaînes coupées d'une ligne à l'autre
-    return norm(t) + " " + norm(t.replace("_", " "))     # état d'un plugin : Dernier_appel="…" s'affiche « Dernier appel »
+    return flat([web_page.build()] + [read(p) for p in paths])
 
 
-def main():
-    texts = collect()
-    if "--liste" in sys.argv:
-        for s, w in texts.items():
-            print(f"{w} | {s}")
-        return 0
-    skip, code, bad = excluded(), source(), []
-    dicts = {}
+def compare(folder, texts, code, skip, pages_only=()):
+    """Un jeu de dictionnaires (dossier lang de la page web ou d'un plugin) comparé aux textes relevés : défauts, nombre."""
+    dicts, bad, name = {}, [], os.path.relpath(folder, ROOT).replace(os.sep, "/")
     for lang in LANGS:
-        with open(os.path.join(ROOT, "web", "lang", f"{lang}.json"), encoding="utf-8") as f:
-            dicts[lang] = json.load(f)
-    todo = {s: w for s, w in texts.items() if not w.startswith(PAGES_ONLY) and not skip.fullmatch(s)}
+        path = os.path.join(folder, f"{lang}.json")
+        dicts[lang] = json.loads(read(path)) if os.path.exists(path) else {}
+    todo = {s: w for s, w in texts.items() if not w.startswith(tuple(pages_only)) and not skip.fullmatch(s)}
     for lang, d in dicts.items():
         for s, w in todo.items():
             if s not in d:
@@ -399,9 +441,29 @@ def main():
             if s not in texts and not skip.fullmatch(s) and any(p.strip(" ·:,.") and p.strip(" ·:,.") not in code for p in re.split(r"\{\d+\}", s)):
                 bad.append(f"{lang} : traduction d'un texte disparu : {s}")
     if list(dicts["en"]) != list(dicts["de"]):
-        bad.append("en.json et de.json n'ont pas les mêmes textes, dans le même ordre : "
+        bad.append(f"{name} : en.json et de.json n'ont pas les mêmes textes, dans le même ordre : "
                    + ", ".join(sorted(set(dicts["en"]) ^ set(dicts["de"])))[:300])
-    print("\n".join(bad) if bad else f"Langues de la page : {len(dicts['en'])} textes en anglais et en allemand, tout est bon")
+    return bad, len(dicts["en"])
+
+
+def main():
+    if "--plugin" in sys.argv:
+        texts = collect_plugin(sys.argv[sys.argv.index("--plugin") + 1])
+    else:
+        texts = collect()
+    if "--liste" in sys.argv:
+        for s, w in texts.items():
+            print(f"{w} | {s}")
+        return 0
+    skip = excluded("pages des plugins seulement")
+    bad, n = compare(os.path.join(ROOT, "web", "lang"), texts if "--plugin" not in sys.argv else collect(), source(), skip, PAGES_ONLY)
+    count = [f"{n} textes pour la page"]
+    skip = excluded("page web seulement")
+    for pid in plugin_pages():
+        b, n = compare(os.path.join(ROOT, "plugins", pid, "lang"), collect_plugin(pid), plugin_source(pid), skip)
+        bad += b
+        count.append(f"{n} pour {pid}")
+    print("\n".join(bad) if bad else f"Langues : {', '.join(count)}, en anglais et en allemand, tout est bon")
     return 1 if bad else 0
 
 

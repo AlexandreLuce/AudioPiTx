@@ -1,4 +1,5 @@
-// Traduction de la page web. Le français est la langue du code ; ce programme n'est envoyé (GET /lang.js, avec le dictionnaire
+// Traduction de la page web et des pages des plugins (ap.web_lang). Le français est la langue du code ; ce programme n'est envoyé
+// (GET /lang.js ; pour un plugin, dans sa page ; avec le dictionnaire
 // web/lang/<langue>.json dans window.APX_LANG) que si une autre langue est choisie. Il remplace les textes affichés, au
 // chargement puis à chaque changement de la page, avant que le navigateur les dessine : rien à prévoir dans le reste du code.
 // Clés du dictionnaire : texte affiché, espaces réduits ; {0}, {1}… : partie variable. Rien n'est traduit dans les journaux (<pre>),
@@ -11,7 +12,7 @@ for (const [k, v] of Object.entries(t)) {               // « · suite », « Ti
   if (a !== k && !dict.has(a)) dict.set(a, v.replace(/^[·:,.] |:$/g, ""));
   if (/ :$/.test(k) && !k.includes("{")) dict.set(k + " {0}", v + " {0}");
 }
-const SKIP = "script,style,textarea,[translate=no]", ATTRS = ["title", "aria-label", "placeholder", "aria-valuetext"];
+const SKIP = "script,style,textarea,[translate=no]", ATTRS = ["title", "aria-label", "placeholder", "aria-valuetext", "label"];
 const INLINE = new Set(["b", "i", "em", "strong", "code", "a", "small", "br", "kbd", "sub", "sup"]);
 const LETTER = /\p{L}/u, norm = s => s.replace(/[ \t\r\n]+/g, " ").replace(/^ | $/g, "");
 html.lang = lang;
@@ -24,6 +25,11 @@ const patterns = [];
 for (const [k, v] of dict) {
   if (!/\{\d\}/.test(k)) continue;
   const weight = (k.replace(/\{\d\}/g, "").match(/\p{L}/gu) || []).length, order = [];
+  if (/^\{0\} \p{L}+\{1\}$/u.test(k)) {                 // simple pluriel (« {0} raie{1} ») : un nombre, le mot, son « s »
+    const r = new RegExp("^(.*\\d\\S*) " + k.slice(4, -3) + "(s|x|)$", "s");
+    patterns.push({near: r, far: r, order: ["0", "1"], v, weight});
+    continue;
+  }
   const make = stop => new RegExp("^" + k.split(/\{(\d)\}/).map((p, i) => !(i % 2) ? p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
     : (weight > 2 ? "(" : "([-−+<>≈]? ?\\d") + `(?:(?!${stop}).)*?)`).join("") + "$", "s");
   for (const m of k.matchAll(/\{(\d)\}/g)) order.push(m[1]);
@@ -45,8 +51,9 @@ function find(s) {
   if ((v = dict.get(low(s))) !== undefined) return up(v);
   if ((v = dict.get(up(s))) !== undefined) return lang === "de" ? v : low(v);
 }
-function match(s, which, deep) {
+function match(s, which, deep, least = 0) {
   for (const p of patterns) {
+    if (p.weight < least) break;                       // les plus longs d'abord
     const g = p[which].exec(s);
     if (g) return p.v.replace(/\{(\d)\}/g, (_, n) => { const i = p.order.indexOf(n); return i < 0 ? "" : T(g[i + 1], deep + 1); });
   }
@@ -57,16 +64,17 @@ function translate(s, deep) {
   let v = find(s);
   if (v !== undefined) return v;
   if (deep > 14) return typo(s);
-  const dot = /^(· |, |[✓⚠✗] |\d+\. )?(.*?)( ·| →)?$/s.exec(s);     // puce, numéro, séparateur laissé par un voisin
+  const dot = /^(· |, |[✓⚠✗⛔●] |\d+\. )?(.*?)( ·| →)?$/s.exec(s);     // puce, numéro, séparateur laissé par un voisin
   if (dot[1] || dot[3]) return (dot[1] || "") + T(dot[2], deep + 1) + (dot[3] || "");
   if ((v = match(s, "near", deep)) !== undefined) return v;
+  if ((v = match(s, "far", deep, 40)) !== undefined) return v;     // longue phrase connue, même si un « : » s'y ajoute
   const sentences = s.split(/(?<=[.!?…]) (?=\p{Lu})/u);
   if (sentences.length > 1) return sentences.map(x => T(x, deep + 1)).join(" ");
   if (s.endsWith(".") && s.length > 1) return T(s.slice(0, -1), deep + 1) + ".";
   for (const [sep, out] of SEPS) {                      // phrase composée : morceau par morceau
     const a = s.split(sep).filter(Boolean);
     if (a.length < 2) continue;
-    const b = a.map(x => T(x, deep + 1));
+    const b = a.map(x => x.endsWith(")") && !x.includes("(") ? T(x.slice(0, -1), deep + 1) + ")" : T(x, deep + 1));
     if (b.some((x, i) => x !== a[i])) return b.join(out);
   }
   if ((v = match(s, "far", deep)) !== undefined) return v;
@@ -137,6 +145,7 @@ for (const f of ["confirm", "alert", "prompt"]) {
 window.APX_LANG.T = T;
 window.APX_LANG.start = () => {                         // premier geste du programme de la page
   try {
+    document.title = T(document.title);
     blocks();
     walk(document.body);
     new MutationObserver(list => {

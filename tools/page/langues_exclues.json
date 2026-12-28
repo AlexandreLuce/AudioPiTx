@@ -35,18 +35,27 @@
   "type (non prévu|D-Bus inconnu) :|bus fermé|authentification refusée par systemd|ordre des octets non prévu",
   "Flux indisponible|Trop de lecteurs à la fois|Entrée ligne · .*"
  ],
- "pages des plugins Télécommande infrarouge et Enregistreur, en français": [
+ "page web seulement : textes des pages des plugins Télécommande infrarouge et Enregistreur, traduits dans leurs dictionnaires": [
   "attente : nombre de secondes attendu|configuration de télécommande invalide|imposé|Télécommande infrarouge \\(AudioPiTx\\)|Allumage automatique|touche inconnue dans la bibliothèque|nom (de la touche |de l'appareil )?manquant|\\{0\\} (appareils au plus|touches au plus par appareil)|pas de récepteur infrarouge .*|en-tête X-IR: 1 manquant|requête trop grande|séquence on ou off",
   "<(tr|b|button|h2|p|!DOCTYPE)[ >].*"
  ],
  "phrases que le programme compose de plusieurs morceaux : traduites d'un bloc, absentes telles quelles du code": [
-  "Délai bande \\{0\\}|BitPerfect éteint : .*\\(transition en cours\\)|Version d'avant remise en place(,| et vérifiée).*"
+  "Délai bande \\{0\\}|BitPerfect éteint : .*\\(transition en cours\\)|Version d'avant remise en place(,| et vérifiée).*",
+  "Aucun contrôleur MIDI (retenu|branché).*|Le contrôleur envoie sur le \\{0\\}, mais rien.*",
+  "\\{0\\} échantillon\\(s\\) à pleine échelle · .*|(G→D|D→G) à \\{0\\} Hz :|Pas de son au-dessus du seuil \\(\\{0\\} dBFS\\) · sinus .*"
  ],
  "détails écrits seulement au journal des services": [
   "heure de capture décalée de \\{0\\} s"
  ],
+ "pages des plugins seulement : programme de la page, états envoyés à Home Assistant par MQTT, journal": [
+  "card (remote|addcard)|dot bad|Pas de \\{0\\}|\\d+(\\.\\d+)?px .*|imposé|\\{0\\} : \\{1\\} \\(groupe video \\?\\)",
+  "Télécommande infrarouge( \\(AudioPiTx\\))?|Allumage automatique",
+  "égaliseur (illisible )?: \\{0\\}",
+  "rel\\. \\S+|(Sel|Flt|F2) \\S+|CC \\{0\\}.*|(SOLO|MUTE|SELECT|Focus|Control|V-Pot|Pot|Pad) \\{0\\}|(BANK|CHANNEL|TRACK|MARKER) [◀▶]|Track (Focus|Control)|Record Arm|Pitch bend|pitch bend .*|(Akai|Novation|Korg|Behringer|Arturia) [^<é]*|Mackie Control \\(MCU\\)"
+ ],
  "bibliothèque des plugins : pages des plugins (en français), détails de programme": [
   "Mot de passe requis|Accès refusé|Nom d'hôte non reconnu : ouvrir la page par l'adresse IP ou le nom du Pi|Trop d'essais de mot de passe : réessayer dans une minute|Page web d'AudioPiTx injoignable",
-  "dossier inaccessible : « storage » absent du plugin\\.json \\?|pcm rate bits ch frames seq t lost|frame-ancestors 'none'"
+  "dossier inaccessible : « storage » absent du plugin\\.json \\?|pcm rate bits ch frames seq t lost|frame-ancestors 'none'",
+  "addEventListener.*"
  ]
 }
