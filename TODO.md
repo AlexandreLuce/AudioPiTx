@@ -53,6 +53,7 @@ Après ces chantiers :
 - [ ] **35. Platine vinyle : correction RIAA** (2026-12-28 ; fait, à essayer avec une vraie platine et à publier)
 - [ ] **36. Qualité du son : relecture de toute la chaîne** (2026-12-28 ; fait, à écouter sur un Pi et à publier)
 - [ ] **37. Plugins rangés par catégorie** (2026-12-28 ; fait, à publier)
+- [ ] **38. Limiteur de sortie** (2026-12-28 ; fait, page et appli Companion, à essayer sur un Pi et à publier)
 - [ ] **39. Égaliseur automatique** (2026-12-28 ; « Régler maintenant » fait, à essayer sur un Pi et à publier)
 
 Hors chantiers :
@@ -1066,9 +1067,11 @@ formule (écart d'affichage seulement, dans l'aigu).
   1,3 ms, le gain descend avant la crête, est tenu 25 ms, puis remonte en 150 ms ; le même gain sur les deux voies ;
 - sons purs de 40 Hz à 6 kHz poussés 9 dB trop fort : harmoniques sous −140 dB, contre −8 dB quand le son est coupé ;
 - rien à retenir : le son est seulement retardé, sinon identique ; allumé ou éteint en cours de lecture : fondu de 20 ms ;
-- carte Niveaux : interrupteur et réduction en cours, en trois langues ; essai : `LIM_ONLY=1 test_dsp`.
+- carte Niveaux : interrupteur et réduction en cours, en trois langues ; essai : `LIM_ONLY=1 test_dsp` ;
+- appli Companion : interrupteur dans la carte Gains, réduction en cours aussi dans les vumètres de l'onglet Direct ; ligne
+  absente avec un Pi plus ancien. Essayée sur l'émulateur avec un faux Pi.
 
-**Reste à faire** : écoute et charge sur un vrai Pi.
+**Reste à faire** : écoute et charge sur un vrai Pi ; publier l'appli avec la prochaine version.
 
 ## 39. Égaliseur automatique
 
