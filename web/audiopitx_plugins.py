@@ -826,10 +826,11 @@ def running(pid):
             "actions": [a["id"] for a in m["actions"]], "web_port": web_port(m, merged_conf(m))}
 
 
-def listing():
-    ids = installed_ids()
+def listing(only=""):
+    """Plugins installés et catalogue ; only : ce plugin seul, sans le catalogue (carte de l'onglet Flux & réglages)."""
+    ids = [i for i in installed_ids() if not only or i == only]
     states = unit_states(ids)
-    cat = catalog()
+    cat = [] if only else catalog()
     known = {c["id"]: c["category"] for c in cat}       # plugin installé avant les catégories : celle du catalogue
     plugins = []
     for pid in ids:
@@ -848,6 +849,8 @@ def listing():
                             missing=[c for c in m["requires"] if not shutil.which(c)],
                             missing_apt=cached_apt_missing(m["apt"]),
                             venv=os.path.isdir(os.path.join(d, ".venv"))))
+    if only:
+        return {"plugins": plugins}
     with LOCK:
         job = dict(JOB)
     return {"plugins": plugins, "catalog": cat, "categories": [list(c) for c in CATEGORIES.items()], "job": job or None}

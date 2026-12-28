@@ -23,20 +23,24 @@ function plField(f) {
   return `<div><label for="${id}">${esc(f.label)}</label>${ctl}${f.help ? `<small class="fhelp">${esc(f.help)}</small>` : ""}</div>`;
 }
 
+// L'émetteur Bluetooth est un flux comme les autres : sa carte est dans l'onglet Flux & réglages, pas dans Plugins
+const PL_FLUX = "bluetooth";
+
 function plBuild(p) {
   const el = document.createElement("section");
   el.className = "zone plz" + ((p.settings || []).length > 3 ? " wide" : "");
   el.id = "pl-" + p.id;
   el.style.setProperty("--z", "var(--zpl)");
   el.dataset.id = p.id;
-  const sets = p.settings || [];
+  const sets = p.settings || [], flux = p.id === PL_FLUX;
   el.innerHTML = `
-    <div class="zhead">${plImg(p)}
-      <div class="ztit"><h2>${esc(p.name)}<small>${esc(p.version || "")}</small></h2><p>${esc(p.description || "")}</p></div>
+    <div class="zhead">${flux ? $("#fBtN .zi").outerHTML : plImg(p)}
+      <div class="ztit"><h2>${esc(p.name)}<small>${esc(p.version || "")}</small></h2><p>${flux ? "Une enceinte, un casque ou un PC, relié au Pi sans passer par le réseau" : esc(p.description || "")}</p></div>
       <button class="sw go" type="button" role="switch" aria-checked="false" data-en title="Mettre en marche ou arrêter le plugin (en marche, il démarre aussi avec le Pi)"><i></i><span>Arrêt</span></button>
       ${FOLD_HTML}
     </div>
     <div class="zbody">
+      ${flux ? `<p class="hint">${esc(p.description || "")}</p>` : ""}
       <div class="plstate"><span class="b bmut" data-st>…</span><span class="pltxt" data-txt></span><a data-web target="_blank" rel="noopener" hidden>Ouvrir sa page ↗</a></div>
       <p class="plwarn" data-warn hidden></p>
       <table class="kv" data-items></table>
@@ -52,7 +56,7 @@ function plBuild(p) {
   const form = $("[data-form]", el);
   if (form) {
     form.addEventListener("input", () => { form.classList.add("dirty"); $("button[type=submit]", form).disabled = false; });
-    form.addEventListener("reset", e => { e.preventDefault(); markClean(form); const cur = PLUG && PLUG.plugins.find(x => x.id === p.id); if (cur) fillForm(form, cur.conf); });
+    form.addEventListener("reset", e => { e.preventDefault(); markClean(form); if (el.plug) fillForm(form, el.plug.conf || {}); });
     form.onsubmit = async e => {
       e.preventDefault();
       const btn = $("button[type=submit]", form);
@@ -114,6 +118,7 @@ function plChoices(form, p, s) {
 }
 
 function plUpdate(el, p) {
+  el.plug = p;                                                          // dernier relevé (bouton « Annuler »)
   const sv = p.service || {}, act = sv.ActiveState === "active", en = sv.UnitFileState === "enabled";
   const sw = $("[data-en]", el);
   sw.setAttribute("aria-checked", en);
@@ -202,23 +207,42 @@ function plArrange(list, plugins) {
   order.forEach((el, i) => { if (list.children[i] !== el) list.insertBefore(el, list.children[i] || null); });
 }
 
+function plCard(p, box) {                                   // carte créée au besoin, puis mise à jour
+  let el = document.getElementById("pl-" + p.id);
+  const sig = plSig(p);
+  if (!el || el.dataset.sig !== sig) {
+    const nw = plBuild(p);
+    nw.dataset.sig = sig;
+    if (el) { const open = $("details", el).open; el.replaceWith(nw); $("details", nw).open = open; }
+    else box.append(nw);
+    el = nw;
+  }
+  plUpdate(el, p);
+}
+// Onglet Flux & réglages : carte du Bluetooth et sa case dans la chaîne audio ; p absent : plugin pas installé
+function fluxRender(p) {
+  const box = $("#flPl"), node = $("#fBtN");
+  node.hidden = !p;
+  $("#flBtNo").hidden = !!p;
+  if (!p) return box.replaceChildren();
+  plCard(p, box);
+  const sv = (p.service || {}).ActiveState, s = sv === "active" && p.status, d = s && s.data || {};
+  const [dot, txt] = p.error || sv === "failed" || s && s.ok === false ? ["bad", "en défaut"]
+    : sv !== "active" ? ["", "désactivé"] : d.streaming ? ["ok", "envoi en cours"] : d.connected ? ["acc", "connecté"] : ["acc", "non connecté"];
+  node.classList.toggle("off", sv !== "active" && !dot);
+  $(".dot", node).className = "dot " + dot;
+  $("#fBt").textContent = txt;
+}
+
 function renderPl(d) {
   PLUG = d;
-  const list = $("#plList"), ids = new Set(d.plugins.map(p => p.id));
+  const list = $("#plList"), here = d.plugins.filter(p => p.id !== PL_FLUX), ids = new Set(here.map(p => p.id));
   $$(".plz", list).forEach(el => { if (!ids.has(el.dataset.id)) el.remove(); });
-  for (const p of d.plugins) {
-    let el = document.getElementById("pl-" + p.id);
-    const sig = plSig(p);
-    if (!el || el.dataset.sig !== sig) {
-      const nw = plBuild(p);
-      nw.dataset.sig = sig;
-      if (el) { const open = $("details", el).open; el.replaceWith(nw); $("details", nw).open = open; }
-      else list.append(nw);
-      el = nw;
-    }
-    plUpdate(el, p);
-  }
-  plArrange(list, d.plugins);
+  for (const p of here) plCard(p, list);
+  plArrange(list, here);
+  const bt = d.plugins.find(p => p.id === PL_FLUX);
+  fluxRender(bt);
+  $("#plFlux").hidden = !bt;
   $("#plEmpty").hidden = d.plugins.length > 0;
   const running = d.job && d.job.state === "running";
   const inst = Object.fromEntries(d.plugins.map(p => [p.id, p.version]));
@@ -245,7 +269,8 @@ function renderPl(d) {
     if ($("#plJobLog").textContent !== (j.log || "")) { $("#plJobLog").textContent = j.log || ""; $("#plJobLog").scrollTop = 1e9; }
     if (j.state !== "running" && plJobSeen !== null && plJobSeen !== j.t) {
       toast(j.state === "ok" ? "Plugin installé" : "Installation impossible", j.msg, j.state === "ok" ? "ok" : "err");
-      if (j.state === "ok" && j.id) setTimeout(() => { const el = document.getElementById("pl-" + j.id); if (el) el.scrollIntoView({behavior: "smooth", block: "start"}); }, 100);
+      if (j.state === "ok" && j.id === PL_FLUX) setTimeout(() => { if (plOn && $("#pl-" + PL_FLUX)) go("pl-" + PL_FLUX); }, 100);
+      else if (j.state === "ok" && j.id) setTimeout(() => { const el = document.getElementById("pl-" + j.id); if (el) el.scrollIntoView({behavior: "smooth", block: "start"}); }, 100);
     }
     plJobSeen = j.state === "running" ? -1 : j.t;
   } else plJobSeen = 0;
@@ -260,7 +285,7 @@ async function plPoll() {
 }
 async function plLog() {
   clearTimeout(plLogT);
-  const open = plOn ? $$("#plList details[open]") : [];
+  const open = $$(".plz .pllog[open]").filter(d => d.offsetParent);     // onglet affiché, carte dépliée
   for (const d of open) {
     const el = d.closest(".plz"), pre = $("pre", d);
     try {
@@ -274,8 +299,19 @@ async function plLog() {
 function plTab(on) {
   if (on === plOn) return;
   plOn = on;
-  if (on) { plPoll(); plLog(); } else { clearTimeout(plT); clearTimeout(plLogT); }
+  if (on) plPoll(); else clearTimeout(plT);
+  plLog();
 }
+// Onglet Flux & réglages affiché : le plugin Bluetooth seul est relu
+let flOn = false, flT = 0;
+async function fluxPoll() {
+  clearTimeout(flT);
+  if (!flOn || document.hidden) return;
+  try { const r = await api("/api/plugins?id=" + PL_FLUX); fluxRender(r.plugins.find(p => p.id === PL_FLUX)); } catch (_) { }
+  clearTimeout(flT);
+  if (flOn && !document.hidden) flT = setTimeout(fluxPoll, 2500);
+}
+window.fluxTabHook = on => { if (on !== flOn) { flOn = on; fluxPoll(); plLog(); } };
 async function plInstall(body, what) {
   try {
     if (body instanceof Blob) {
@@ -299,7 +335,8 @@ $("#plCat").onclick = e => {
 $("#plFile").onchange = () => { const f = $("#plFile").files[0]; $("#plFile").value = ""; if (f) plInstall(f, f.name); };
 $("#plUrlBtn").onclick = () => { const u = $("#plUrl").value.trim(); if (!u) return $("#plUrl").focus(); plInstall({action: "install", url: u}, u); };
 $("#plUrl").onkeydown = e => { if (e.key === "Enter") $("#plUrlBtn").click(); };
-document.addEventListener("visibilitychange", () => { if (!document.hidden && plOn) plPoll(); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) return; if (plOn) plPoll(); fluxPoll(); });
 window.plTabHook = plTab;
 plTab(location.hash.slice(1) === "plugins");
+fluxTabHook(TABS.find(b => b.classList.contains("on"))?.dataset.t === "config");
 

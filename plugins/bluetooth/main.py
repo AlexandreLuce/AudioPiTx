@@ -1,4 +1,4 @@
-"""Émetteur Bluetooth (expérimental) : l'entrée ligne (après l'égaliseur) vers une enceinte, un casque ou un PC
+"""Émetteur Bluetooth : l'entrée ligne (après l'égaliseur) vers une enceinte, un casque ou un PC
 Bluetooth, en A2DP par bluez-alsa (codec aptX HD, aptX ou SBC selon l'appareil et le réglage « Codec »).
 
 Chaîne : flux commun du moteur (ap.Audio, 32 bits) -> ffmpeg (fréquence du codec ; 16 bits avec dither, ou

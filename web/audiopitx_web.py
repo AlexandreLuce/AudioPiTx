@@ -24,7 +24,7 @@ import audiopitx_watchdog as watchdog
 import audiopitx_wifi as wifi
 
 RELEASE = "0.9.2"   # version du projet (tags GitHub) ; VERSION est celle de la page web
-VERSION = "2.44.3"
+VERSION = "2.45.0"
 CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 # Fichiers de commande lus par des services root (émetteur, Wi-Fi) : dans un dossier où seul root écrit. Dans
 # /dev/shm, partagé avec les services sans droits (plugins, DLNA, Sendspin), ils pourraient être créés par eux.
@@ -1581,7 +1581,7 @@ class H(BaseHTTPRequestHandler):
             self.send(200, update.summary())
         elif path == "/api/plugins":
             try:
-                self.send(200, plugins.listing_for_plugins() if self.plugin_api else plugins.listing())
+                self.send(200, plugins.listing_for_plugins() if self.plugin_api else plugins.listing(query.get("id", "")))
             except Exception as e:
                 self.send(500, {"error": str(e)})
         elif path == "/api/console":              # plugins qui ont une carte dans la console, s'ils sont en marche

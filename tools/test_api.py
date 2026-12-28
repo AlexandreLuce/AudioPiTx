@@ -230,6 +230,8 @@ def test_get(p):
     cats = [c[0] for c in js.get("categories", [])] if isinstance(js, dict) else []
     check("GET /api/plugins : chaque plugin du catalogue dans une catégorie de la liste",
           cats and all(x.get("category") in cats for x in js["catalog"]), str(cats))
+    st, _, js, _ = p.req("GET", "/api/plugins?id=inexistant")
+    check("GET /api/plugins?id= : ce plugin seul, sans le catalogue", st == 200 and js == {"plugins": []}, str(js)[:200])
     _, _, js, _ = p.req("GET", "/api/report")
     check("GET /api/report : texte et lien", isinstance(js, dict) and "text" in js and "issue_url" in js)
     st, h, _, body = p.req("GET", "/api/backup/export")

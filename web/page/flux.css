@@ -34,6 +34,8 @@
 .zone.zoff .zbody{opacity:.5}
 .zones{display:flex;flex-direction:column;gap:16px}
 .zones>.zone{margin:0}
+.zones+.zones:not(:empty),#flBtNo,#plFlux{margin-top:16px}
+.fnode[hidden]{display:none}
 .zsec{margin:18px 0 2px;font:700 11px/1 system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--faint)}
 .srcgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0 14px}.srcgrid>:first-child{grid-column:span 2}
 .zact{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap;margin-top:16px}

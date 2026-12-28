@@ -50,7 +50,7 @@ fois avec Snapcast, dans le navigateur, sur le téléphone, dans un salon Discor
   **contrôleur MIDI**.
 - 🧩 **Extensible** : enregistreur FLAC ou WAV (carte SD ou clé USB), analyse audio (spectre, bruit, distorsion,
   ronflement), télécommande infrarouge (l'ampli s'allume quand le son arrive), alertes et entités Home Assistant,
-  rubans LED WLED au rythme de la musique, salon vocal Discord, émetteur Bluetooth (expérimental), accès à distance
+  rubans LED WLED au rythme de la musique, salon vocal Discord, émetteur Bluetooth, accès à distance
   par ZeroTier… ou vos propres plugins, chacun dans un service isolé.
 - 🩺 **L'état du Pi d'un coup d'œil** : une pastille par flux, les incidents de la dernière minute et la qualité de la
   connexion, en tête de la page.
@@ -90,7 +90,7 @@ fois avec Snapcast, dans le navigateur, sur le téléphone, dans un salon Discor
   **MIDI controller**.
 - 🧩 **Extensible**: FLAC or WAV recorder (SD card or USB drive), audio analyzer (spectrum, noise, distortion, hum),
   infrared remote (the amplifier turns on when sound arrives), Home Assistant alerts and entities, WLED LED strips
-  moving to the music, Discord voice channel, Bluetooth transmitter (experimental), remote access through ZeroTier…
+  moving to the music, Discord voice channel, Bluetooth transmitter, remote access through ZeroTier…
   or your own plugins, each in an isolated service.
 - 🩺 **The Pi's status at a glance**: one badge per stream, the incidents of the last minute and the connection
   quality, at the top of the page.
@@ -131,7 +131,7 @@ fois avec Snapcast, dans le navigateur, sur le téléphone, dans un salon Discor
   einem **MIDI-Controller**.
 - 🧩 **Erweiterbar**: FLAC- oder WAV-Rekorder (SD-Karte oder USB-Stick), Audioanalyse (Spektrum, Rauschen, Verzerrung,
   Brummen), Infrarot-Fernbedienung (der Verstärker schaltet sich ein, sobald Ton anliegt), Meldungen und Entitäten für
-  Home Assistant, WLED-LED-Streifen im Takt der Musik, Discord-Sprachkanal, Bluetooth-Sender (experimentell),
+  Home Assistant, WLED-LED-Streifen im Takt der Musik, Discord-Sprachkanal, Bluetooth-Sender,
   Fernzugriff über ZeroTier… oder Ihre eigenen Plugins, jedes in einem isolierten Dienst.
 - 🩺 **Der Zustand des Pi auf einen Blick**: eine Anzeige pro Stream, die Störungen der letzten Minute und die Qualität
   der Verbindung, oben auf der Seite.

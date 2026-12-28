@@ -417,6 +417,9 @@ Fait (plugin « Émetteur Bluetooth » 0.1.0, expérimental, page web 2.28.0) :
     2 h, sans lien avec la charge du Wi-Fi ;
   - côté Pi : ni débordement, ni trou, ni redémarrage ; plugin à 10 % d'un cœur, mémoire stable ;
   - la connexion lancée par le Pi échouait (« In Progress ») : elle a été lancée depuis le Volumio ; à regarder.
+- **avec les autres flux** (2026-12-28, demande de l'utilisateur ; page 2.45.0, plugin 0.3.4, pas encore publié) : carte du plugin
+  dans *Flux & réglages*, et case « Bluetooth » dans la chaîne audio. Il reste un plugin : installé depuis l'onglet *Plugins*,
+  qui renvoie vers sa carte. Pas installé : une ligne le propose. Seul ce plugin est relu (`/api/plugins?id=`), onglet affiché.
 
 Fait (plugin 0.1.1 puis 0.2.0, 2026-12-23, essayés sur le Pi 3 vers ce PC Windows 11 ; le Volumio .85 n'existe
 plus) :
@@ -742,7 +745,7 @@ Critère : au moins 5 installations extérieures sur au moins 3 modèles de Pi, 
 
 ## 22. Publication de la 1.0
 
-- émetteur Bluetooth (11) fini et sorti de l'expérimental ;
+- émetteur Bluetooth (11) fini (mention « expérimental » retirée le 2026-12-28, à la demande de l'utilisateur, plugin 0.3.4) ;
 - **figer les interfaces** : API HTTP de la page (utilisée par l'appli) et SDK des plugins 1.x, avec la règle de
   compatibilité (ce qui peut changer dans une 1.x, ce qui demande une 2.0) ;
 - **branches** : tout se fait sur `main` (branche `dev` supprimée le 2026-12-24) ; la release part de `main` ;

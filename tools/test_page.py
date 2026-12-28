@@ -535,19 +535,34 @@ def run_screen(dt, url, label, w, h, mobile, installed, shots):
             dt.js("document.getElementById('evMore').click()")
             n = dt.js("document.querySelectorAll('#evList li').length")
             check(f"{label} : statut : derniers événements, puis tous", few == 6 and n >= 15, f"{few} puis {n}")
+        if t == "config":                               # émetteur Bluetooth : avec les autres flux
+            n = dt.js("[...document.querySelectorAll('#flPl > .zone')].map(e => e.id).join()")
+            check(f"{label} : flux : carte de l'émetteur Bluetooth", n == "pl-bluetooth", n)
+            n = dt.js("(e => !e.hidden && e.innerText.replace(/\\s+/g, ' ').trim())(document.getElementById('fBtN'))")
+            check(f"{label} : flux : Bluetooth dans la chaîne audio", n == "Bluetooth non connecté", n)
+            # réglage dont les choix viennent du plugin (appareils Bluetooth) : liste affichée, choix en cours gardé
+            got = dt.js("""(async () => {
+              const s = document.querySelector("#pl-bluetooth [data-choices]");
+              if (!s) return "pas de liste";
+              const t = [...s.options].map(o => o.text).join("|");
+              s.value = "AA:00:00:00:00:02"; s.dispatchEvent(new Event("input", {bubbles: true}));
+              await new Promise(r => setTimeout(r, 3500));
+              const v = s.value; s.form.reset(); return t + " > " + v; })()""")
+            check(f"{label} : flux : liste des appareils Bluetooth, choix en cours gardé",
+                  got == "Aucun|Enceinte du salon · mémorisé|Bureau <b> · à appairer > AA:00:00:00:00:02", got)
         if t == "plugins":
             n = dt.js("document.querySelectorAll('#plList > .zone').length")
-            check(f"{label} : plugins : une carte par plugin installé", n == installed, f"{n} carte(s) / {installed}")
+            check(f"{label} : plugins : une carte par plugin installé, sauf l'émetteur Bluetooth", n == installed - 1, f"{n} carte(s) / {installed - 1}")
             img = dt.js("""(() => { const l = [...document.querySelectorAll("#t-plugins .plimg")];
               return [l.length, l.filter(i => i.complete && i.naturalWidth > 0).length]; })()""")
             check(f"{label} : plugins : illustration de chaque plugin affichée (cartes et catalogue)",
-                  img == [installed + len(catalog_ids())] * 2, str(img))
+                  img == [installed - 1 + len(catalog_ids())] * 2, str(img))
             cat = dt.js("document.getElementById('plCat').innerText.length")
             check(f"{label} : plugins : catalogue des plugins fournis affiché", cat > 50, f"{cat} car.")
             # titres des catégories : dans l'ordre du serveur, chaque plugin sous le sien, installé comme au catalogue
             bad = dt.js("""(() => {
               const cats = PLUG.categories, bad = [];
-              for (const [box, item, id, src] of [["#plList", "zone", e => e.dataset.id, PLUG.plugins],
+              for (const [box, item, id, src] of [["#plList", "zone", e => e.dataset.id, PLUG.plugins.filter(p => p.id !== "bluetooth")],
                                                   ["#plCat", "cat", e => e.querySelector("[data-cat]").dataset.cat, PLUG.catalog]]) {
                 let cur = null; const seen = [], n = {};
                 for (const e of document.querySelector(box).children) {
@@ -561,16 +576,6 @@ def run_screen(dt, url, label, w, h, mobile, installed, shots):
               }
               return bad.join(" | "); })()""")
             check(f"{label} : plugins : rangés par catégorie", bad == "", bad)
-            # réglage dont les choix viennent du plugin (appareils Bluetooth) : liste affichée, choix en cours gardé
-            got = dt.js("""(async () => {
-              const s = document.querySelector("#pl-bluetooth [data-choices]");
-              if (!s) return "pas de liste";
-              const t = [...s.options].map(o => o.text).join("|");
-              s.value = "AA:00:00:00:00:02"; s.dispatchEvent(new Event("input", {bubbles: true}));
-              await new Promise(r => setTimeout(r, 3500));
-              const v = s.value; s.form.reset(); return t + " > " + v; })()""")
-            check(f"{label} : plugins : liste des appareils Bluetooth, choix en cours gardé",
-                  got == "Aucun|Enceinte du salon · mémorisé|Bureau <b> · à appairer > AA:00:00:00:00:02", got)
         err = dt.errors()
         check(f"{label} : onglet {t} : aucune erreur JavaScript", not err, "; ".join(err)[:600])
         if shots:

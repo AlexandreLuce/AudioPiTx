@@ -10,6 +10,7 @@
         <button class="fnode" type="button" data-go="zDl" id="fDlN" style="--z:var(--zdl)"><span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2.5"/><circle cx="12" cy="14" r="3.2"/><path d="M12 7h.01"/></svg></span><span><b>DLNA</b><small id="fDl">—</small></span><i class="dot"></i></button>
         <button class="fnode" type="button" data-go="zSc" id="fScN" style="--z:var(--zsc)"><span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="8" height="16" rx="2"/><circle cx="6.5" cy="14" r="2.2"/><path d="M6.5 8h.01"/><rect x="13.5" y="4" width="8" height="16" rx="2"/><circle cx="17.5" cy="14" r="2.2"/><path d="M17.5 8h.01"/></svg></span><span><b>Snapcast</b><small id="fSc">—</small></span><i class="dot"></i></button>
         <button class="fnode" type="button" data-go="zAp" id="fApN" style="--z:var(--zap)"><span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 17H5a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h14a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3h-1"/><path d="m12 14 5 6.5H7Z"/></svg></span><span><b>AirPlay</b><small id="fAp">—</small></span><i class="dot"></i></button>
+        <button class="fnode" type="button" data-go="pl-bluetooth" id="fBtN" style="--z:var(--zpl)" hidden><span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6.5 7 11 10L12 21.5v-19L17.5 7l-11 10"/></svg></span><span><b>Bluetooth</b><small id="fBt">—</small></span><i class="dot"></i></button>
       </div>
     </nav>
 
@@ -204,6 +205,9 @@
         </div>
       </section>
     </div>
+    <!-- carte du plugin Émetteur Bluetooth, quand il est installé (plugins.js) -->
+    <div class="zones" id="flPl"></div>
+    <p class="hint" id="flBtNo" hidden>Pour une enceinte ou un casque Bluetooth, ajoutez le plugin « Émetteur Bluetooth » depuis l'onglet <a href="#" data-go="t-plugins">Plugins</a>.</p>
   </section>
 
   <!-- ============ Plugins ============ -->

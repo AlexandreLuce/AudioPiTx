@@ -5,6 +5,7 @@ function showTab(n) {
   TABS.forEach(b => { b.classList.toggle("on", b.dataset.t === n); b.setAttribute("aria-selected", b.dataset.t === n); });
   if (location.hash.slice(1) !== n) history.replaceState(null, "", "#" + n);
   if (window.plTabHook) window.plTabHook(n === "plugins");   // liste des plugins relue seulement sur son onglet
+  if (window.fluxTabHook) window.fluxTabHook(n === "config"); // carte du Bluetooth relue seulement sur Flux & réglages
   if (window.sysTabHook) window.sysTabHook(n === "system");  // Wi-Fi relu seulement sur l'onglet Système
   if (window.recTabHook) window.recTabHook(n === "console"); // carte de l'enregistreur relue seulement sur la console
   if (window.lvTabHook) window.lvTabHook();                  // indicateurs des bandes calculés seulement s'ils se voient
