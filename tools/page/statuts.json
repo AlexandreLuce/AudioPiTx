@@ -362,5 +362,28 @@
    "p3": "Disque voilé",
    "p3d": "gain 40 dB, filtre subsonique 32 Hz"
   }
+ },
+ "autoeq": {
+  "text": "Réglé, avec 1,2 dB de moins pour ne pas saturer",
+  "ok": true,
+  "items": [
+   [
+    "Courbe visée",
+    "Neutre"
+   ],
+   [
+    "Bandes",
+    "31 -1.7, 63 -2.1, 125 -1.1, 250 +0.6, 500 +3.2"
+   ],
+   [
+    "Dernier réglage",
+    "21:14"
+   ]
+  ],
+  "data": {
+   "busy": false,
+   "target": "neutral",
+   "reference": false
+  }
  }
 }

@@ -241,7 +241,7 @@ SETTINGS = {"recorder": {"MODE": "manual", "FORMAT": "wav", "MIN_FREE_MB": 10},
             "ir": {"RX_GPIO": "off", "IR_TX_DEVICE": "/nonexistent", "MQTT_HOST": ""},
             "wled": {"DEST": "targets", "TARGETS": "127.0.0.1"},
             "discord": {"TOKEN": ""}, "bluetooth": {"DEVICE": ""}}
-MODULES = {"analyzer": "numpy", "wled": "numpy", "discord": "discord"}
+MODULES = {"analyzer": "numpy", "autoeq": "numpy", "wled": "numpy", "discord": "discord"}
 NASTY = [b"", b"{", b"[]", b"null", b'"x"', b"1e999", b"[" * 20000, b'{"action":[]}', b'{"action":{"a":1}}', b'{"cmd":[]}',
          b'{"action":"send","device":1,"key":[]}', b'{"action":"import","data":{"devices":[[]],"power":[1]}}',
          b'{"action":"set_auto","on":{"a":1},"off":5}', b'{"action":"assign","key":5,"fn":[]}', b'{"action":"learn","fn":{}}',

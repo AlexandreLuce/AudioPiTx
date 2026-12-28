@@ -126,7 +126,7 @@ sys.exit(bad)' || bad "fichier Python invalide"
     step "Python : tests sans matériel"
     for t in engine/test_bus.py tools/test_rapport.py tools/test_bt_codec.py tools/test_bt_connexion.py tools/test_bt_appareils.py \
              tools/ir/test_irproto.py tools/test_signature.py tools/test_wifi.py tools/test_robustesse.py \
-             tools/test_securite.py tools/test_sante.py tools/test_events.py tools/test_sorties.py; do
+             tools/test_securite.py tools/test_sante.py tools/test_events.py tools/test_sorties.py tools/test_autoeq.py; do
       if python3 "$t" > "$OUT/py.log" 2>&1; then
         printf '%-36s OK\n' "$t"
       else

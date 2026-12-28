@@ -53,6 +53,7 @@ Après ces chantiers :
 - [ ] **35. Platine vinyle : correction RIAA** (2026-12-28 ; fait, à essayer avec une vraie platine et à publier)
 - [ ] **36. Qualité du son : relecture de toute la chaîne** (2026-12-28 ; fait, à écouter sur un Pi et à publier)
 - [ ] **37. Plugins rangés par catégorie** (2026-12-28 ; fait, à publier)
+- [ ] **39. Égaliseur automatique** (2026-12-28 ; « Régler maintenant » fait, à essayer sur un Pi et à publier)
 
 Hors chantiers :
 - [x] **Appli Companion en 0.9.6** : build 19 signé, release v0.9.6 du dépôt Companion (2026-12-24).
@@ -1068,3 +1069,19 @@ formule (écart d'affichage seulement, dans l'aigu).
 - carte Niveaux : interrupteur et réduction en cours, en trois langues ; essai : `LIM_ONLY=1 test_dsp`.
 
 **Reste à faire** : écoute et charge sur un vrai Pi.
+
+## 39. Égaliseur automatique
+
+**Fait le 2026-12-28** (plugin Égaliseur automatique 1.0.0, `plugins/autoeq` ; ni publié, ni essayé sur un Pi) :
+- « Régler maintenant » : écoute 20 s de son (silences exclus), mesure l'énergie de chaque octave, compare à une courbe visée
+  (neutre, chaleureuse, soirée, voix, disque de référence mémorisé) et règle une fois l'égaliseur 10 bandes ;
+- le plugin entend le son après les traitements : l'effet des deux égaliseurs est retiré de la mesure. Recommencer donne le même
+  réglage, et l'égaliseur paramétrique garde son effet ;
+- correction limitée (±6 dB) et dosée (75 %), niveau perçu conservé, crêtes du son écouté tenues sous −1 dBFS ; une bande sans
+  son n'est pas remontée ;
+- mesure refusée si le filtre, le délai, l'écho, la sirène ou un kill faussent le son ; arrêtée si un réglage change ;
+- courbe neutre : moyenne des disques du commerce (Pestana, Ma et Reiss, AES 135, 2013), lue sur les figures de l'article ;
+- essai : `tools/test_autoeq.py`, plugin en boucle fermée avec un faux moteur (écart à la courbe visée sous 0,5 dB).
+
+**Reste à faire** : charge et écoute sur un vrai Pi (Pi 2 surtout) ; courbes visées à juger à l'oreille ; page du wiki et README.
+Ensuite, si le résultat plaît : mode « suivi » (sans user la carte SD), puis choix de la courbe selon le type de son.

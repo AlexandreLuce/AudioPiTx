@@ -1,0 +1,30 @@
+{
+  "id": "autoeq",
+  "name": "Égaliseur automatique",
+  "version": "1.0.0",
+  "author": "AudioPiTx",
+  "category": "tone",
+  "description": "Règle l'égaliseur 10 bandes en fonction du son : « Régler maintenant » écoute la musique, mesure son équilibre entre grave et aigu, le compare à une courbe visée (neutre, chaleureuse, soirée, voix ou votre disque de référence) et règle les bandes une fois. Correction limitée, niveau conservé, retour au réglage d'avant en un appui. Tout se calcule sur le Pi. Il corrige le son de la source, pas l'acoustique de la pièce.",
+  "exec": ["python3", "main.py"],
+  "apt": ["python3-numpy"],
+  "dsp": ["geq10"],
+  "api": ["eq"],
+  "settings": [
+    {"key": "TARGET", "label": "Courbe visée", "type": "select", "default": "neutral",
+     "options": [["neutral", "Neutre"], ["warm", "Chaleureuse"], ["party", "Soirée"], ["voice", "Voix"], ["reference", "Disque de référence"]],
+     "help": "Neutre : équilibre moyen des disques du commerce. Disque de référence : à mémoriser d'abord avec le bouton de la carte"},
+    {"key": "DURATION", "label": "Durée de l'écoute (s)", "type": "number", "min": 5, "max": 60, "step": 1, "default": 20,
+     "help": "Silences non comptés ; plus long : le réglage dépend moins du passage écouté"},
+    {"key": "STRENGTH", "label": "Force de la correction (%)", "type": "number", "min": 10, "max": 100, "step": 5, "default": 75,
+     "help": "100 % : le son rejoint la courbe visée ; moins : il garde une part de son caractère"},
+    {"key": "LIMIT_DB", "label": "Correction maximale (dB)", "type": "number", "min": 1, "max": 12, "step": 0.5, "default": 6},
+    {"key": "THRESHOLD_DB", "label": "Seuil de présence du son (dBFS RMS)", "type": "number", "min": -100, "max": -10, "step": 1, "default": -50,
+     "help": "En dessous : silence, non mesuré"}
+  ],
+  "actions": [
+    {"id": "run", "label": "Régler maintenant"},
+    {"id": "cancel", "label": "Arrêter la mesure"},
+    {"id": "swap", "label": "Comparer avant / après"},
+    {"id": "learn", "label": "Mémoriser la référence", "confirm": "Lancer le disque de référence avant de valider : son équilibre est mesuré, et remplace la référence mémorisée."}
+  ]
+}
