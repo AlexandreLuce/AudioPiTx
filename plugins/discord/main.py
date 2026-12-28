@@ -3,12 +3,12 @@
 Exemple de plugin AudioPiTx avec dépendances Python (requirements.txt) : copie du flux audio (ap.Audio)
 convertie en 48 kHz / 16 bits / stéréo, encodée en Opus et chiffrée (DAVE) par discord.py.
 
-Chaîne : paquets VBAN (~2,5 ms) → conversion (audioop) → tampon de 60 à 200 ms → discord.py, qui lit une trame
-de 20 ms toutes les 20 ms. Les horloges de la carte son et du Pi ne sont pas tout à fait égales : le tampon
+Chaîne : flux commun du moteur → ffmpeg (48 kHz par soxr, 16 bits avec tramage) → tampon de 140 à 320 ms → discord.py,
+qui lit une trame de 20 ms toutes les 20 ms. Les horloges de la carte son et du Pi ne sont pas tout à fait égales : le tampon
 absorbe l'écart et se recale (une coupure brève) quand il est trop plein ou vide, au plus toutes les dizaines
 de minutes.
 """
-import asyncio, audioop, logging, re, signal, threading, time
+import asyncio, audioop, logging, os, re, shutil, signal, subprocess, threading, time
 
 import discord
 
@@ -28,9 +28,57 @@ KICK_WAIT = 60.0                    # s avant de revenir si quelqu'un a sorti le
 RATE = 48000                        # format imposé par Discord : 48 kHz, 16 bits, stéréo, trames de 20 ms
 FRAME = RATE // 50 * 4              # 3840 octets
 SILENCE = bytes(FRAME)
-TARGET = FRAME * 3                  # 60 ms de réserve avant de jouer
-MAX = FRAME * 10                    # 200 ms : au-delà, retour à TARGET
+TARGET = FRAME * 7                  # 140 ms de réserve avant de jouer : ffmpeg rend le son par paquets de 85 ms environ
+MAX = FRAME * 16                    # 320 ms : au-delà, retour à TARGET
 OPUS_SET_COMPLEXITY = 4010
+FFMPEG = shutil.which("ffmpeg")
+
+
+def has_soxr():
+    """ffmpeg construit avec libsoxr (Raspberry Pi OS : oui) : meilleur changement de fréquence, même coût."""
+    try:
+        return "--enable-libsoxr" in subprocess.run([FFMPEG, "-hide_banner", "-buildconf"], capture_output=True,
+                                                    text=True, timeout=20).stdout
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+class Converter:
+    """Flux commun (stéréo, 32 bits) -> 48 kHz, 16 bits, remis à out(octets) au fil de l'eau par ffmpeg."""
+
+    def __init__(self, rate, soxr, out):
+        self.out = out
+        af = f"aresample=osr={RATE}:osf=s16:dither_method=triangular"
+        if rate != RATE and soxr:
+            af += ":resampler=soxr"
+        self.p = subprocess.Popen(
+            [FFMPEG, "-hide_banner", "-loglevel", "error", "-nostdin", "-probesize", "32", "-analyzeduration", "0",
+             "-f", "s32le", "-ar", str(rate), "-ac", "2", "-i", "pipe:0", "-af", af,
+             "-f", "s16le", "-flush_packets", "1", "pipe:1"],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0)
+        self.th = threading.Thread(target=self._drain, daemon=True)
+        self.th.start()
+
+    def _drain(self):
+        while data := os.read(self.p.stdout.fileno(), 65536):
+            self.out(data)
+
+    def write(self, data):
+        self.p.stdin.write(data)
+
+    def close(self):
+        self.out = lambda data: None        # ce qui reste n'intéresse plus personne
+        try:
+            self.p.stdin.close()
+        except OSError:
+            pass
+        try:
+            self.p.wait(2)
+        except subprocess.TimeoutExpired:
+            self.p.kill()
+            self.p.wait()
+        self.th.join(1)
+        self.p.stdout.close()
 
 ids = re.findall(r"\d{15,21}", CHANNEL)     # identifiant seul, ou dernier nombre d'un lien de salon
 CHANNEL_ID = int(ids[-1]) if ids else None
@@ -45,29 +93,51 @@ class Stream(discord.AudioSource):
         self.active = False         # conversion seulement quand le bot est dans le salon
         self.filling = True         # tampon en cours de remplissage : silence
         self.holding = False        # bot muet (silence) : tampon gardé à jour sans compter de recalage
-        self.fmt = None             # (fréquence, bits, canaux) reçus
-        self.ratecv = None          # état du rééchantillonneur
+        self.rate = None            # fréquence reçue
+        self.conv = None            # ffmpeg (Converter)
+        self.ratecv = None          # sans ffmpeg : état du rééchantillonneur de audioop
+        self.soxr = None            # ffmpeg sait-il utiliser soxr (cherché au premier son)
+        self.retry = 0.0            # ffmpeg en échec : pas de nouvel essai avant cette heure
         self.underruns = self.trims = 0
         self.warned = False
 
     def feed(self, pkt):
-        fmt = (pkt.rate, pkt.bits, pkt.ch)
-        if fmt != self.fmt:
-            self.fmt, self.ratecv = fmt, None
+        """Bloc du flux commun (ap.Audio en 32 bits), appelé par le seul fil audio."""
+        if pkt.rate != self.rate:
+            self.end()
+            self.rate = pkt.rate
         if not self.active:
             return
-        if pkt.ch not in (1, 2):
+        if pkt.ch != 2:
             if not self.warned:
-                ap.log(f"{pkt.ch} canaux reçus : seuls la mono et la stéréo sont diffusées")
+                ap.log(f"{pkt.ch} canal(aux) reçu(s) : seule la stéréo est diffusée")
                 self.warned = True
             return
-        pcm = audioop.lin2lin(pkt.pcm, 3, 2) if pkt.bits == 24 else pkt.pcm
-        if pkt.ch == 1:
-            pcm = audioop.tostereo(pcm, 2, 1, 1)
+        if FFMPEG and time.monotonic() >= self.retry:
+            try:
+                if self.conv is None:
+                    if self.soxr is None:
+                        self.soxr = has_soxr()
+                    self.conv = Converter(pkt.rate, self.soxr, self.push)
+                self.conv.write(pkt.pcm)
+                return
+            except OSError as e:            # ffmpeg arrêté (mémoire…) : audioop en attendant, nouvel essai dans 30 s
+                ap.log("ffmpeg arrêté :", repr(e))
+                self.end()
+                self.retry = time.monotonic() + 30
+        pcm = pkt.pcm                       # sans ffmpeg : conversion simple, aigus et tramage moins bons
         if pkt.rate != RATE:
-            # Au-dessus de 48 kHz, moyenne de deux échantillons avant de réduire (limite le repliement)
             weights = (1, 1) if pkt.rate > RATE else (1, 0)
-            pcm, self.ratecv = audioop.ratecv(pcm, 2, 2, pkt.rate, RATE, self.ratecv, *weights)
+            pcm, self.ratecv = audioop.ratecv(pcm, 4, 2, pkt.rate, RATE, self.ratecv, *weights)
+        self.push(audioop.lin2lin(pcm, 4, 2))
+
+    def end(self):
+        """Fin du son (bot sorti du salon, fréquence changée) : la conversion repartira de zéro."""
+        conv, self.conv, self.ratecv = self.conv, None, None
+        if conv:
+            conv.close()
+
+    def push(self, pcm):
         with self.lock:
             self.buf += pcm
             if len(self.buf) > MAX:
@@ -93,7 +163,7 @@ class Stream(discord.AudioSource):
         self.holding = True
 
     def resync(self):
-        """Après une pause : ne garder que les 60 derniers ms (le début du son, sans retard accumulé)."""
+        """Après une pause : ne garder que les 140 derniers ms (le début du son, sans retard accumulé)."""
         with self.lock:
             self.holding = False
             if len(self.buf) > TARGET:
@@ -132,14 +202,15 @@ def audio_loop():
         if not STREAM.active:
             ap.stopping.wait(0.1)
             continue
-        with ap.Audio(timeout=0.5) as audio:
+        with ap.Audio(bits=32, timeout=0.5) as audio:
             while STREAM.active and not ap.stopping.is_set():
                 pkt = audio.read()
                 if pkt is not None:
                     try:
                         STREAM.feed(pkt)
                     except audioop.error as e:
-                        ap.log("Paquet non converti :", e)
+                        ap.log("Son non converti :", e)
+        STREAM.end()
 
 
 # ---------------------------------------------------------------- bot

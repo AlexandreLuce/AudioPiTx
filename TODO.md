@@ -51,6 +51,7 @@ Après ces chantiers :
 - [ ] **33. Prise en charge du protocole AirPlay** (2026-12-27 ; fait en AirPlay 1, à essayer sur un vrai Pi et de vrais appareils, puis à publier)
 - [ ] **34. Boîte noire, enregistrements protégés, entretien du code** (2026-12-27 ; fait, à essayer sur un vrai Pi et à publier)
 - [ ] **35. Platine vinyle : correction RIAA** (2026-12-28 ; fait, à essayer avec une vraie platine et à publier)
+- [ ] **36. Qualité du son : relecture de toute la chaîne** (2026-12-28 ; fait, à écouter sur un Pi et à publier)
 
 Hors chantiers :
 - [x] **Appli Companion en 0.9.6** : build 19 signé, release v0.9.6 du dépôt Companion (2026-12-24).
@@ -1023,3 +1024,22 @@ Analyse audio, MIDI et Télécommande, à refaire sur un vrai Pi.
 
 **Reste à faire** : essai avec une vraie platine (cellule MM en direct sur la WM8782 et la PCM1802, puis préampli sans
 correction) : niveau, bruit, ronflement ; charge sur un Pi 2.
+
+## 36. Qualité du son : relecture de toute la chaîne
+
+**Fait le 2026-12-28** (moteur 2.10.0, VBAN 1.1.0, Snapcast 1.2.0, DLNA 1.3.5, Discord 1.1.0, page 2.42.0 ; pas encore publié) :
+- **égaliseurs** : filtres ajustés sur leur courbe analogique jusqu'à 20 kHz (`design_eq`). Écart au pire, tous réglages permis :
+  0,03 dB au lieu de 1,4 dB à 96 kHz, 0,5 dB au lieu de 8 dB à 44,1 kHz ; +6 puis −6 dB s'annulent exactement ;
+- **sorties en 16 bits** (VBAN, écoute de l'appli, plugins, DLNA sans ffmpeg) : tramage au lieu d'une troncature. Sinus à
+  −80 dBFS : harmoniques sous −137 dBFS au lieu de −108, plus de composante continue ; bruit repoussé vers les ultrasons ;
+- **Discord** : ffmpeg et soxr au lieu du module audioop, qui perdait 4,5 dB à 15 kHz et repliait les ultrasons dans l'audible ;
+- **Snapcast** : la trame gagnée ou perdue pour suivre l'horloge est étalée sur 2,5 ms (défaut 24 à 36 dB plus bas) ;
+- **écoute dans le navigateur** : contexte audio à la fréquence du flux, échantillons joués tels quels ; avant, un son de
+  30 kHz ressortait à 18 kHz ; MP3 de DLNA : plus d'arrondi à 16 bits avant le codeur ;
+- essais : `EQ_ONLY=1 test_dsp`, `tools/test_sorties.py`, écoute dans `tools/test_page.py`.
+
+Sans changement, vérifié : bypass au bit près, sorties en 24 bits, calcul du moteur (double précision, arrondi à 24 bits, 45 dB
+sous le bruit des cartes ADC).
+
+**Reste à faire** : charge et écoute sur un vrai Pi ; courbe de l'égaliseur de l'appli Companion, qui dessine encore l'ancienne
+formule (écart d'affichage seulement, dans l'aigu). À décider : limiteur en sortie, pour les gains forts qui dépassent 0 dBFS.

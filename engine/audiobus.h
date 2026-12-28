@@ -204,26 +204,48 @@ static inline void bus_close(bus_t *b)
 
 /* ------------------------------------------------------------------ Conversion (protocoles) */
 
-/* Trames stéréo du flux commun -> PCM entier petit-boutiste, 16 ou 24 bits (bits de poids fort gardés : au bit
- * près en bypass), stéréo ou mono (moyenne des deux voies). Renvoie le nombre d'octets écrits. */
-static inline size_t bus_to_pcm(const int32_t *src, uint32_t frames, int out_ch, int bits, uint8_t *out)
+/* Tramage (dither) des sorties en 16 bits : bruit triangulaire d'un pas, ajouté avant l'arrondi. Sans lui, l'arrondi d'un son
+ * faible (fin de morceau, volume baissé par le gain) se change en distorsion liée au signal. Chaque tirage sert deux fois,
+ * + puis - à l'échantillon suivant de la même voie : le bruit part vers les fréquences les plus hautes (en 96 kHz, 6 dB de
+ * moins sous 20 kHz qu'un tramage ordinaire). */
+typedef struct { uint32_t seed; int32_t prev[2]; } bus_dither_t;
+
+/* Trames stéréo du flux commun -> PCM entier petit-boutiste, 16 ou 24 bits, stéréo ou mono (moyenne des deux voies).
+ * 24 bits : tel quel, au bit près. 16 bits : arrondi avec tramage ; un son qui tient déjà dans 16 bits (carte 16 bits,
+ * silence numérique) reste au bit près. Renvoie le nombre d'octets écrits. */
+static inline size_t bus_to_pcm(const int32_t *src, uint32_t frames, int out_ch, int bits, uint8_t *out, bus_dither_t *dt)
 {
     uint8_t *o = out;
-    uint32_t i;
+    uint32_t i, low = 0, r = dt->seed ? dt->seed : 0x9E3779B9u;
+    int ch;
+    if (bits == 16)
+        for (i = 0; i < 2 * frames; i++)
+            low |= (uint32_t)src[i] & 0xFFFFu;
     for (i = 0; i < frames; i++) {
-        uint32_t v[2];
-        int ch;
-        v[0] = (uint32_t)src[2 * i];
-        v[1] = (uint32_t)src[2 * i + 1];
+        int32_t v[2] = { src[2 * i], src[2 * i + 1] };
         if (out_ch == 1)
-            v[0] = (uint32_t)(int32_t)(((int64_t)src[2 * i] + src[2 * i + 1]) >> 1);
+            v[0] = (int32_t)(((int64_t)v[0] + v[1]) >> 1);
+        if (low) {
+            r ^= r << 13; r ^= r >> 17; r ^= r << 5;                 /* xorshift32 : un tirage de 16 bits par voie */
+            for (ch = 0; ch < out_ch; ch++) {
+                const int32_t u = ch ? (int32_t)(r & 0xFFFFu) : (int32_t)(r >> 16);
+                int64_t y = ((int64_t)v[ch] + 32768 + u - dt->prev[ch]) >> 16;
+                dt->prev[ch] = u;
+                y = y > 32767 ? 32767 : y < -32768 ? -32768 : y;
+                *o++ = (uint8_t)y;
+                *o++ = (uint8_t)(y >> 8);
+            }
+            continue;
+        }
         for (ch = 0; ch < out_ch; ch++) {
+            const uint32_t s = (uint32_t)v[ch];
             if (bits == 24)
-                *o++ = (uint8_t)(v[ch] >> 8);
-            *o++ = (uint8_t)(v[ch] >> 16);
-            *o++ = (uint8_t)(v[ch] >> 24);
+                *o++ = (uint8_t)(s >> 8);
+            *o++ = (uint8_t)(s >> 16);
+            *o++ = (uint8_t)(s >> 24);
         }
     }
+    dt->seed = r;
     return (size_t)(o - out);
 }
 

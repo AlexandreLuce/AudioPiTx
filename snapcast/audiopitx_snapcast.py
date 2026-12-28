@@ -17,14 +17,15 @@ Dans les deux cas :
 - l'horloge de la carte ADC n'est pas exactement celle du Pi : Snapcast lit sa source au rythme de l'horloge
   du système, une source plus rapide finirait par déborder, une plus lente par manquer. La dérive est mesurée
   sur l'heure de capture de chaque bloc (donnée par le moteur, sans la gigue du réveil de ce service) et
-  compensée en retirant ou en doublant de loin en loin une trame
-  (à l'endroit où le signal varie le moins) : quelques trames par seconde au plus, inaudible ;
+  compensée en gagnant ou en perdant de loin en loin une trame
+  (la lecture glisse d'une trame en 2,5 ms, voir slide_frame) : quelques fois par seconde au plus, inaudible ;
 - l'état est publié dans /run/audiopitx-snapcast/status.json (lu par la page web), avec les lecteurs du
   flux que donne l'API de contrôle de snapserver (JSON-RPC sur TCP, port 1705).
 
 Bibliothèque standard uniquement.
 """
 import _thread
+import array
 import collections
 import fcntl
 import json
@@ -37,13 +38,14 @@ import signal
 import socket
 import struct
 import subprocess
+import sys
 import termios
 import threading
 import time
 
 import audiopitx_watchdog as watchdog
 
-VERSION = "1.1.3"
+VERSION = "1.2.0"
 CONF = os.environ.get("AUDIOPITX_SNAPCAST_CONF", "/etc/default/audiopitx-snapcast")
 EMITTER_CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 RUN_DIR = os.environ.get("RUNTIME_DIRECTORY", "/run/audiopitx-snapcast").split(":")[0]
@@ -162,21 +164,44 @@ def load_conf():
 
 # ---------------------------------------------------------------- Conversion et horloge
 
-def quiet_frame(block, fs, ss, nframes):
-    """Trame où le signal varie le moins (voie gauche), parmi 16 candidates : retirer ou doubler une trame à cet
-    endroit ne laisse presque pas de marche dans la forme d'onde."""
-    if nframes < 4:
-        return nframes // 2
-    best, pos = None, nframes // 2
-    step = max(1, (nframes - 2) // 16)
-    for i in range(1, nframes - 2, step):
-        o = i * fs
-        a = int.from_bytes(block[o:o + ss], "little", signed=True)
-        b = int.from_bytes(block[o + fs:o + fs + ss], "little", signed=True)
-        d = abs(a - b)
-        if best is None or d < best:
-            best, pos = d, i
-    return pos
+SLIDE = 240                                     # trames du glissement (2,5 ms à 96 kHz)
+
+
+def slide_frame(block, ch, k):
+    """Bloc (24 bits sur 4 octets) raccourci (k > 0) ou allongé (k < 0) d'une trame, sans marche dans la forme d'onde.
+
+    Au milieu du bloc, la lecture glisse peu à peu d'une trame, sur SLIDE trames : une vitesse à peine différente pendant
+    2,5 ms, au lieu d'une trame retirée ou doublée d'un coup, qui faisait un petit clic sur les sons purs et les aigus.
+    Interpolation de Lagrange sur 6 trames. Tout le reste du bloc garde ses échantillons, au bit près."""
+    s = array.array("i")
+    s.frombytes(block)
+    if sys.byteorder != "little":
+        s.byteswap()
+    n = len(s) // ch
+    w = min(SLIDE, n - 8)
+    if w < 16:                                  # bloc trop court pour glisser : trame retirée ou doublée
+        return block[:-4 * ch] if k > 0 else block + block[-4 * ch:]
+    k = 1 if k > 0 else -1
+    a = (n - w) // 2                            # première trame du glissement
+    m = w - k                                   # trames écrites pour w trames lues
+    out = array.array("i", bytes(4 * m * ch))
+    for i in range(m):
+        x = (i + 1) / (m + 1)
+        p = a + i + k * x * x * (3 - 2 * x)     # position lue : a + i, puis a + i + k ; vitesse continue
+        j = int(p)
+        t = p - j
+        t1, t2, t3, t4, t5 = t + 2, t + 1, t - 1, t - 2, t - 3
+        c = (-t2 * t * t3 * t4 * t5 / 120, t1 * t * t3 * t4 * t5 / 24, -t1 * t2 * t3 * t4 * t5 / 12,
+             t1 * t2 * t * t4 * t5 / 12, -t1 * t2 * t * t3 * t5 / 24, t1 * t2 * t * t3 * t4 / 120)
+        for q in range(ch):
+            o = (j - 2) * ch + q
+            v = round(c[0] * s[o] + c[1] * s[o + ch] + c[2] * s[o + 2 * ch] + c[3] * s[o + 3 * ch]
+                      + c[4] * s[o + 4 * ch] + c[5] * s[o + 5 * ch])
+            out[i * ch + q] = max(-8388608, min(8388607, v))
+    if sys.byteorder != "little":
+        out.byteswap()
+    fs = 4 * ch
+    return block[:a * fs] + out.tobytes() + block[(a + w) * fs:]
 
 
 class Clock:
@@ -552,7 +577,7 @@ class Gateway:
                 self.stats["lost"] += max(1, round(lost / (blk.rate * BLOCK_S)))
                 pcm, n = bytes(lost * 4 * blk.channels) + pcm, n + lost
             clock.packet(n, blk.t + blk.frames / blk.rate)   # heure de capture de la dernière trame
-            self._send_block(fmt, clock, pcm, n, now)
+            self._send_block(fmt, clock, pcm, now)
         if reader is not None:
             reader.close()
 
@@ -574,8 +599,8 @@ class Gateway:
             log.info("Fin du flux lu (%s)%s", "lecture terminée" if not self.feeding else "moteur audio muet",
                      f", dérive de la carte {c.ppm:+.1f} ppm" if c.ppm is not None else "")
 
-    def _send_block(self, fmt, clock, pcm, nframes, now):
-        rate, bits, ch = fmt
+    def _send_block(self, fmt, clock, pcm, now):
+        rate, _bits, ch = fmt
         if self.local and self.server_fmt and fmt != self.server_fmt:
             self.stats["wrong_format"] += 1     # snapserver relancé au nouveau format sous peu
             return
@@ -585,17 +610,14 @@ class Gateway:
         if not self.sink.open:
             return
         out = pcm                               # déjà au format de Snapcast (24 bits sur 4 octets)
-        ss = 4 if bits == 24 else 2
-        fs = ss * ch
+        fs = 4 * ch
         k = clock.wanted(now)
         if k > 0:
-            p = quiet_frame(out, fs, ss, nframes)
-            out = out[:p * fs] + out[(p + 1) * fs:]
+            out = slide_frame(out, ch, 1)
             clock.corr += 1
             self.stats["dropped_frames"] += 1
         elif k < 0:
-            p = quiet_frame(out, fs, ss, nframes)
-            out = out[:(p + 1) * fs] + out[p * fs:]
+            out = slide_frame(out, ch, -1)
             clock.corr -= 1
             self.stats["inserted_frames"] += 1
         if self.sink.gen != self.sent_gen:

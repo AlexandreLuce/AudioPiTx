@@ -436,6 +436,53 @@ def run_lang(dt, url, code, shots, screen=SCREENS[0]):
     check(f"{label} : plus de texte français", not left, "\n    " + "\n    ".join(sorted(left)))
 
 
+# Écoute dans le navigateur : un son pur en paquets VBAN, décodé et joué par la page (lsAudio, lsPlay) dans une sortie audio
+# simulée, à l'horloge fournie. Renvoie la plus forte erreur (aucune dérive), ou le niveau du son et ceux des fréquences « far », dBFS.
+LISTEN_JS = """(async (fs, out, f, blocks, jump, far) => {
+  const N = fs / 50 * blocks, off = new OfflineAudioContext(2, Math.ceil((blocks / 50 + 0.4) * out), out);
+  let now = 0;
+  const ctx = {sampleRate: out, get currentTime() { return now; }, createBuffer: (...a) => off.createBuffer(...a),
+               createBufferSource: () => off.createBufferSource()};
+  const me = {ctx, asked: fs, gain: off.destination, next: 0, slip: 0, rate: 0, ch: 0, bits: 0, n: 0, under: 0, drop: 0, lat: 0.08};
+  const x = new Float32Array(N), pkt = new Uint8Array(fs / 100 * 6);
+  for (let i = 0; i < N; i++) x[i] = Math.round(0.5 * 8388607 * Math.sin(2 * Math.PI * (f * i / fs % 1))) / 8388608;
+  for (let b = 0; b < 2 * blocks; b++) {
+    for (let i = 0; i < fs / 100; i++) {
+      const v = x[b * fs / 100 + i] * 8388608;
+      for (const o of [0, 3]) { pkt[6 * i + o] = v; pkt[6 * i + o + 1] = v >> 8; pkt[6 * i + o + 2] = v >> 16; }
+    }
+    lsAudio(me, pkt, 0, fs / 100, 2, 3, fs);
+    now = (b + 1) / 100 - (b > 20 ? jump : 0);
+  }
+  const y = (await off.startRendering()).getChannelData(1);
+  if (!far) {
+    let err = 0;
+    const d = Math.round((me.next - blocks / 50) * out);
+    for (let i = 0; i < N; i++) err = Math.max(err, Math.abs(y[d + i] - x[i]));
+    return [err, me.under, me.drop];
+  }
+  const a = Math.round(out * 0.3), n = Math.round(out * (blocks / 50 - 0.5));
+  const rms = Math.sqrt(y.slice(a, a + n).reduce((s, v) => s + v * v, 0) / n);
+  return [20 * Math.log10(rms * Math.SQRT2), ...far.map(g => {
+    let re = 0, im = 0, tot = 0;
+    for (let i = 0; i < n; i++) {
+      const p = 2 * Math.PI * i / n, w = 0.42 - 0.5 * Math.cos(p) + 0.08 * Math.cos(2 * p), q = 2 * Math.PI * (g * i / out % 1);
+      re += w * y[a + i] * Math.cos(q); im += w * y[a + i] * Math.sin(q); tot += w;
+    }
+    return 20 * Math.log10(2 * Math.hypot(re, im) / tot + 1e-9);
+  })];
+})"""
+
+
+def check_listen(dt, label):
+    for fs in (96000, 44100):
+        got = dt.js(f"{LISTEN_JS}({fs}, {fs}, 997, 50, 0, null)")
+        check(f"{label} : écoute à {fs} Hz : échantillons joués tels quels, sans coupure", got == [0, 0, 0], str(got))
+    lv = dt.js(f"{LISTEN_JS}(96000, 96000, 5000, 100, 0.05, [1700, 7100, 12300, 23000])")
+    check(f"{label} : écoute, dérive de l'horloge rattrapée sans clic", abs(lv[0] + 6.02) < 0.02 and max(lv[1:]) < -100,
+          ", ".join(f"{v:.1f}" for v in lv) + " dBFS")
+
+
 def run_screen(dt, url, label, w, h, mobile, installed, shots):
     dt.call("Emulation.setDeviceMetricsOverride", width=w, height=h, deviceScaleFactor=1, mobile=mobile)
     dt.call("Emulation.setTouchEmulationEnabled", enabled=mobile)
@@ -455,6 +502,8 @@ def run_screen(dt, url, label, w, h, mobile, installed, shots):
     txt = dt.js("document.body.innerText") or ""
     bad = MOJIBAKE.findall(txt)
     check(f"{label} : textes en UTF-8 (pas de « Ã© »)", not bad, " ".join(sorted(set(bad)))[:100])
+    if not mobile:
+        check_listen(dt, label)
     tabs = dt.js("[...document.querySelectorAll('.tabs button')].map(b => b.dataset.t)") or []
     check(f"{label} : onglets", len(tabs) >= 5, str(tabs))
     for t in tabs:

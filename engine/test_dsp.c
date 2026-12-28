@@ -2,7 +2,8 @@
  * égaliseur graphique 10 bandes, son bypass et son plugin, filtre résonant, écho et réverbération, niveaux par bande des deux égaliseurs, trame I2S
  * décalée, sortie 24 bits du flux commun et conversion des protocoles, délai analogique), sans carte son :
  *   gcc -O2 -o test_dsp engine/test_dsp.c -lasound -lm && ./test_dsp      (FX_ONLY=1 : écho et réverbération seulement ;
- *   DLY_ONLY=1 : délai analogique seulement ; FLT2_ONLY=1 : filtre double, kill et sirène dub seulement ; RIA_ONLY=1 : correction RIAA seulement) */
+ *   DLY_ONLY=1 : délai analogique seulement ; FLT2_ONLY=1 : filtre double, kill et sirène dub seulement ; RIA_ONLY=1 : correction RIAA seulement ;
+ *   EQ_ONLY=1 : courbe des égaliseurs et tramage des sorties en 16 bits seulement) */
 #define main engine_main
 #include "audiopitx_engine.c"   /* teste les fonctions internes du moteur */
 #undef main
@@ -17,6 +18,7 @@ static void test_dsp_init(dsp_t *d, double fs, const eq_t *e)
 }
 #define dsp_init test_dsp_init
 
+static bus_dither_t test_dither;
 static int low_fails;                                 /* sortie avec un octet de poids faible non nul */
 
 /* Sinus de fréquence f pendant 1 s ; renvoie le gain mesuré (dB) sur la seconde moitié.
@@ -35,7 +37,7 @@ static double run2(eq_t e, const eq_t *later, double f, int bits, int out_ch, in
         }
         process(&d, &m, in, fpp, out);
         for (i = 0; i < 2 * fpp; i++) if (out[i] & 0xFF) lowbyte = 0;
-        bus_to_pcm(out, fpp, out_ch, bits, pcm);   /* comme les protocoles (VBAN) */
+        bus_to_pcm(out, fpp, out_ch, bits, pcm, &test_dither);   /* comme les protocoles (VBAN) */
         for (i = 0; i < NB; i++) if (!isfinite(d.st[0][i].z1) || !isfinite(d.st[0][i].z2)) fin = 0;
         for (i = 0; i < fpp; i++) {
             int32_t v; uint8_t *p = pcm + i * (bits / 8) * out_ch;
@@ -1067,9 +1069,134 @@ static void ria_tests(void)
     }
 }
 
+/* Égaliseurs : écart entre le filtre calculé et sa courbe analogique, sur tous les réglages permis ; sens inverses exacts. */
+static void eq_tests(void)
+{
+    static const double RATES[] = { 44100, 48000, 88200, 96000, 192000 }, DB[] = { -40, -12, -6, -1.5, -0.01, 0.01, 1.5, 6, 12 };
+    static const char *const NAME[] = { "plateau grave", "cloche", "plateau aigu" };
+    const double maxi[2] = { 0.5, 0.03 };          /* en 44,1 et 48 kHz ; au-delà */
+    unsigned i, k, t, n = 0; char name[96]; coef_t c, o;
+
+    printf("\n--- égaliseurs : courbe ---\n");
+    for (i = 0; i < sizeof RATES / sizeof RATES[0]; i++)
+        for (t = LOWSHELF; t <= HIGHSHELF; t++) {
+            const double fs = RATES[i], f0 = t == HIGHSHELF ? 1000 : 20, f1 = fmin(t == LOWSHELF ? 2000 : 20000, 0.45 * fs);
+            double worst = 0, wf = 0, wq = 0, wdb = 0, kill = 0, inv = 0, old = 0, f, q, x;
+            int stable = 1;
+            for (f = f0; ; f = fmin(f * 1.11, f1)) {
+                for (q = 0.3; q <= (t == PEAK ? 5.0 : 2.0); q *= 1.25)
+                    for (k = 0; k < sizeof DB / sizeof DB[0]; k++) {
+                        const double A = pow(10, DB[k] / 40);
+                        c = design_eq(t, fs, f, DB[k], q);
+                        o = design(t, fs, f, DB[k], q);
+                        n++;
+                        stable &= isfinite(c.b0) && c.a2 < 1 && fabs(c.a1) < 1 + c.a2;
+                        for (x = 20; x <= fmin(20000, 0.49 * fs); x *= 1.17) {
+                            double want = 10 * log10(eq_h2(t, A, q, x / f)), err = fabs(cb_db(&c, x, fs) - want);
+                            if (DB[k] == -40)
+                                kill = fmax(kill, want < -36 ? 0 : err);
+                            else {
+                                if (err > worst) { worst = err; wf = f; wq = q; wdb = DB[k]; }
+                                old = fmax(old, fabs(cb_db(&o, x, fs) - want));
+                            }
+                        }
+                        if (DB[k] > 1) {             /* +N dB puis -N dB : rien */
+                            o = design_eq(t, fs, f, -DB[k], q);
+                            for (x = 25; x < 20000 && x < 0.49 * fs; x *= 3)
+                                inv = fmax(inv, fabs(cb_db(&c, x, fs) + cb_db(&o, x, fs)));
+                        }
+                    }
+                if (f >= f1)
+                    break;
+            }
+            printf("%-14s %6.0f Hz : %.3f dB au plus (%.0f Hz, Q %.2f, %+g dB) ; transformation bilinéaire : %.2f dB ; "
+                   "coupure : %.2f dB\n", NAME[t], fs, worst, wf, wq, wdb, old, kill);
+            snprintf(name, sizeof name, "%s à %.0f Hz : au plus près de sa courbe", NAME[t], fs);
+            TRUE(name, worst < maxi[fs > 50000]);
+            snprintf(name, sizeof name, "%s à %.0f Hz : stable, inverse exact", NAME[t], fs);
+            TRUE(name, stable && inv < 1e-3);
+        }
+    printf("%u filtres calculés\n", n);
+    {   /* même son réglé en vrai, par tout le moteur */
+        eq_t e = GEQ0;
+        e.geq[9] = 12;
+        CHECK("10 bandes, 16 kHz +12 dB : à 16 kHz", run(e, 16000, 24, 2, NULL), 12, 0.03);
+        CHECK("  à 20 kHz (courbe analogique)", run(e, 20000, 24, 2, NULL), 10 * log10(eq_h2(PEAK, pow(10, 0.3), GEQ_Q, 1.25)), 0.03);
+    }
+}
+
+/* Amplitude du sinus de fréquence f dans x, dBFS (fenêtre de Hann). */
+static double tone_db(const double *x, int n, double f, double fs)
+{
+    double re = 0, im = 0; int i;
+    for (i = 0; i < n; i++) {
+        double w = 1 - cos(2 * M_PI * i / n), p = 2 * M_PI * fmod(f * i / fs, 1.0);
+        re += w * x[i] * cos(p); im += w * x[i] * sin(p);
+    }
+    return 20 * log10(2 * hypot(re, im) / n + 1e-12);
+}
+
+/* Sorties en 16 bits : un son faible n'y laisse ni distorsion ni composante continue. */
+static void dither_tests(void)
+{
+    enum { N = 96000 };
+    static int32_t in[2 * N]; static uint8_t o[4 * N]; static double x[N], z[N];
+    const double amp = pow(10, -80 / 20.0);
+    double worst = -200, tr = -200, dc = 0, lo = 0, hi = 0, prev = 0, noise = 0; int i, k, ok = 1;
+    bus_dither_t dt = { 0 };
+
+    printf("\n--- sorties en 16 bits : tramage ---\n");
+    for (i = 0; i < N; i++)
+        in[2 * i] = in[2 * i + 1] = (int32_t)((uint32_t)(int32_t)lrint(amp * sin(2 * M_PI * fmod(1000.0 * i / N, 1.0)) * 8388607) << 8);
+    for (i = 0; i < N; i += 239)                     /* par paquets, comme VBAN */
+        bus_to_pcm(in + 2 * i, i + 239 > N ? N - i : 239, 2, 16, o + 4 * i, &dt);
+    for (i = 0; i < N; i++) {
+        x[i] = (int16_t)(o[4 * i] | o[4 * i + 1] << 8) / 32768.0;
+        z[i] = (in[2 * i] >> 16) / 32768.0;          /* troncature, comme avant */
+        dc += x[i] / N;
+    }
+    for (k = 2; k <= 9; k++) {
+        worst = fmax(worst, tone_db(x, N, 1000 * k, N));
+        tr = fmax(tr, tone_db(z, N, 1000 * k, N));
+    }
+    for (i = 0; i < N; i++) {                        /* bruit : total, et part des graves et médiums (passe-bas grossier) */
+        double e = x[i] - in[2 * i] / 2147483648.0;
+        noise += e * e / N;
+        prev += (e - prev) * 0.05;
+        lo += prev * prev / N;
+        hi += e * e / N;
+    }
+    printf("1 kHz à -80 dBFS : harmoniques à %.1f dBFS au plus (tronqué : %.1f) ; continu %.2e ; bruit %.1f dBFS\n", worst, tr, dc,
+           10 * log10(noise));
+    CHECK("tramage : niveau du son gardé", tone_db(x, N, 1000, N), -80, 0.1);
+    TRUE("tramage : pas d'harmoniques", worst < -122 && tr > -112);
+    TRUE("tramage : pas de composante continue", fabs(dc) < 1e-6);
+    CHECK("tramage : bruit total (un quart de pas²)", 10 * log10(noise), -96.33, 0.1);
+    TRUE("tramage : bruit repoussé vers les ultrasons", 10 * log10(lo / hi) < -20);
+    for (i = 0; i < 2 * 239; i++) in[i] = i & 1 ? (int32_t)0x80000000 : 0x7FFFFF00;
+    for (ok = 1, k = 0; k < 200; k++) {
+        bus_to_pcm(in, 239, 2, 16, o, &dt);
+        for (i = 0; i < 2 * 239; i++) {
+            int v = (int16_t)(o[2 * i] | o[2 * i + 1] << 8);
+            ok &= i & 1 ? v <= -32766 : v >= 32766;
+        }
+    }
+    TRUE("tramage à pleine échelle : borné, jamais de tour complet", ok);
+    memset(in, 0, 2 * 239 * sizeof in[0]);
+    bus_to_pcm(in, 239, 2, 16, o, &dt);
+    for (ok = 1, i = 0; i < 4 * 239; i++) ok &= o[i] == 0;
+    TRUE("silence numérique : reste nul", ok);
+}
+
 int main(void)
 {
     int ex, fin, i;
+    if (getenv("EQ_ONLY")) {                         /* EQ_ONLY=1 ./test_dsp : courbe des égaliseurs et tramage seulement */
+        eq_tests();
+        dither_tests();
+        printf(fails ? "\n%d ÉCHEC(S)\n" : "\nTout est bon\n", fails);
+        return fails != 0;
+    }
     if (getenv("RIA_ONLY")) {                        /* RIA_ONLY=1 ./test_dsp : correction RIAA seulement */
         ria_tests();
         printf("\n%s\n", fails ? "*** ÉCHECS ***" : "Tous les tests passent.");
@@ -1137,8 +1264,7 @@ int main(void)
     e = EQ_DEFAULT; e.b[0].gain = 12; e.b[1].kill = 1; e.bypass = 1;
     CHECK("bypass (réglages extrêmes et kill ignorés)", run(e, 40, 24, 2, &ex), 0, 0.01);
     TRUE("bypass 24 bits identique au bit près", ex);
-    run(e, 1000, 16, 2, &ex);
-    TRUE("bypass 16 bits identique au bit près", ex);
+    CHECK("bypass 16 bits (avec tramage), 1 kHz", run(e, 1000, 16, 2, NULL), 0, 0.001);
     /* gain général = gain de sortie (moteur 2.8) : appliqué en bypass, et le paramétrique désactivé */
     e.gain = -6;                   CHECK("gain général -6, paramétrique en bypass", run(e, 40, 24, 2, &ex), -6, 0.05);
     TRUE("  gain général en bypass : pas une copie au bit près", !ex);
@@ -1424,16 +1550,17 @@ int main(void)
         }
     }
     TRUE("flux commun : octet de poids faible toujours nul (24 bits utiles)", low_fails == 0);
-    {   /* conversion des protocoles : 24 et 16 bits = bits de poids fort ; mono = moyenne */
+    {   /* conversion des protocoles : 24 bits au bit près ; 16 bits : au bit près si le son y tient ; mono = moyenne */
         int32_t s32[4] = { 0x12345600, (int32_t)0xFEDCBA00, 0x7FFFFF00, (int32_t)0x80000000 };
+        const int32_t s16[4] = { 0x12340000, (int32_t)0xFEDC0000, 0x7FFF0000, (int32_t)0x80000000 };
         uint8_t o[12];
-        size_t n24 = bus_to_pcm(s32, 2, 2, 24, o);
+        size_t n24 = bus_to_pcm(s32, 2, 2, 24, o, &test_dither);
         TRUE("conversion 24 bits stéréo", n24 == 12 && o[0] == 0x56 && o[1] == 0x34 && o[2] == 0x12 && o[3] == 0xBA
              && o[4] == 0xDC && o[5] == 0xFE && o[6] == 0xFF && o[8] == 0x7F && o[9] == 0x00 && o[11] == 0x80);
-        TRUE("conversion 16 bits stéréo", bus_to_pcm(s32, 2, 2, 16, o) == 8 && o[0] == 0x34 && o[1] == 0x12
+        TRUE("conversion 16 bits stéréo d'un son de 16 bits", bus_to_pcm(s16, 2, 2, 16, o, &test_dither) == 8 && o[0] == 0x34 && o[1] == 0x12
              && o[2] == 0xDC && o[3] == 0xFE && o[4] == 0xFF && o[5] == 0x7F && o[6] == 0x00 && o[7] == 0x80);
-        s32[0] = 0x40000000; s32[1] = (int32_t)0xC0000000; s32[2] = 0x7FFFFF00; s32[3] = 0x7FFFFF00;
-        TRUE("conversion mono (moyenne, sans débordement)", bus_to_pcm(s32, 2, 1, 16, o) == 4 && o[0] == 0 && o[1] == 0
+        s32[0] = 0x40000000; s32[1] = (int32_t)0xC0000000; s32[2] = 0x7FFF0000; s32[3] = 0x7FFF0000;
+        TRUE("conversion mono (moyenne, sans débordement)", bus_to_pcm(s32, 2, 1, 16, o, &test_dither) == 4 && o[0] == 0 && o[1] == 0
              && o[2] == 0xFF && o[3] == 0x7F);
     }
     {   /* cartes son USB : 24 bits sur 3 octets, petit-boutiste, signe porté par le 3e octet */
@@ -1447,6 +1574,8 @@ int main(void)
     dly_tests();
     flt2_sir_tests();
     ria_tests();
+    eq_tests();
+    dither_tests();
     {   /* filet : un état de filtre devenu non fini (NaN) ne passe jamais dans le flux, et il est signalé */
         dsp_t d; meters_t m; eq_t e = EQ_DEFAULT; int32_t in[2 * 64], out[2 * 64]; int i, zero = 1, fin = 1;
         e.eq_on = 1; e.bypass = 0; e.b[1].gain = 6;

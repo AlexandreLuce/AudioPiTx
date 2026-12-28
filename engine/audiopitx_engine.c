@@ -81,7 +81,7 @@
 #include <arm_neon.h>                                /* indicateurs de bandes : 4 filtres par instruction */
 #endif
 
-#define VERSION "2.9.0"
+#define VERSION "2.10.0"
 
 static volatile sig_atomic_t running = 1;
 static void on_signal(int s) { (void)s; running = 0; }
@@ -416,7 +416,7 @@ typedef struct { double b0, b1, b2, a1, a2; } coef_t;
 typedef struct { double z1, z2; } bq_t;
 enum { LOWSHELF, PEAK, HIGHSHELF, BANDPASS, LOWPASS, HIGHPASS };
 
-/* Filtres du « Audio EQ Cookbook » (R. Bristow-Johnson) ; plateaux réglés par Q (0,71 = pente S 1). */
+/* Filtres du « Audio EQ Cookbook » (R. Bristow-Johnson) ; plateaux réglés par Q (0,71 = pente S 1). Égaliseurs : design_eq(). */
 static coef_t design(int type, double fs, double f, double db, double q)
 {
     double A = pow(10.0, db / 40.0), w = 2.0 * M_PI * f / fs, c = cos(w), s = sin(w);
@@ -450,6 +450,77 @@ static coef_t design(int type, double fs, double f, double db, double q)
         }
     }
     return (coef_t){ b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0 };
+}
+
+/* |H|² du filtre analogique d'une bande d'égaliseur : cloche ou plateau de gain db = 40 log10(A) à x fois sa fréquence. */
+static double eq_h2(int type, double A, double q, double x)
+{
+    const double x2 = x * x;
+    double e, n, m;
+    if (type == PEAK) {
+        e = (1 - x2) * (1 - x2);
+        return (e + x2 * A * A / (q * q)) / (e + x2 / (A * A * q * q));
+    }
+    e = A * x2 / (q * q);
+    n = (A - x2) * (A - x2) + e;                     /* plateau grave ; aigu : les deux facteurs échangés */
+    m = (1 - A * x2) * (1 - A * x2) + e;
+    return type == LOWSHELF ? A * A * n / m : A * A * m / n;
+}
+
+#define EQ_FIT      8               /* fréquences d'ajustement */
+#define EQ_FIT_MIN  (1.0 / 500.0)   /* f / fs en dessous de quoi la transformation bilinéaire suffit (< 0,01 dB) */
+
+/* Cloches et plateaux des égaliseurs, au plus près de leur courbe analogique jusqu'à 20 kHz. La transformation bilinéaire
+ * de design() écrase les aigus contre fs/2 : cloche de 12 dB à 16 kHz, 7 dB de moins que prévu à 20 kHz en 44,1 kHz, et
+ * 1,2 dB en 96 kHz. Ici (méthode de M. Vicanek, « Matched Second Order Digital Filters », comme ria_design) : pôles du
+ * filtre analogique, exacts, et numérateur ajusté sur |H|² (moindres carrés, exact en continu). Écart, tous réglages
+ * permis : 0,03 dB au plus dès 88,2 kHz, 0,5 dB en 44,1 kHz (voir test_dsp). Le filtre calculé est celui des deux
+ * sens (renforcer, atténuer) dont les pôles sont les plus bas ; l'autre est son inverse exact : +6 dB puis -6 dB
+ * s'annulent. */
+static coef_t design_eq(int type, double fs, double f, double db, double q)
+{
+    const int up = type == HIGHSHELF ? db < 0 : db > 0;      /* sens calculé ; sinon : son inverse */
+    const double A = pow(10.0, (type == HIGHSHELF ? -fabs(db) : fabs(db)) / 40.0), w0 = 2.0 * M_PI * f / fs;
+    const double top = fmin(20000.0, 0.49 * fs), lo = fmin(f, top) / 8.0, step = pow(top / lo, 1.0 / (EQ_FIT - 1));
+    double wp, d, e, a1, a2, A0, A1, A2, s11 = 0, s12 = 0, s22 = 0, t1 = 0, t2 = 0, det, B1, B2, w, z, b0, b1, b2, h = lo;
+    int i;
+
+    if (db == 0.0 || f < EQ_FIT_MIN * fs)            /* 0 dB : neutre (numérateur = dénominateur) */
+        return design(type, fs, f, db, q);
+    wp = type == PEAK ? w0 : type == LOWSHELF ? w0 / sqrt(A) : w0 * sqrt(A);     /* pôles : fréquence et amortissement */
+    d = 1.0 / (2.0 * (type == PEAK ? q * A : q));
+    e = exp(-d * wp);
+    a1 = -2.0 * e * (d <= 1.0 ? cos(sqrt(1.0 - d * d) * wp) : cosh(sqrt(d * d - 1.0) * wp));
+    a2 = e * e;
+    /* |A|² et |B|² sur la base 1 - u, u = sin²(w/2), v = 4 u (1 - u) */
+    A0 = (1 + a1 + a2) * (1 + a1 + a2);
+    A1 = (1 - a1 + a2) * (1 - a1 + a2);
+    A2 = -4.0 * a2;
+    z = eq_h2(type, A, q, 0.0) * A0;                 /* |B|² en continu, exact */
+    for (i = 0; i < EQ_FIT; i++, h *= step) {
+        double u = sin(M_PI * h / fs), v, t, r;
+        u *= u;
+        v = 4.0 * u * (1.0 - u);
+        t = eq_h2(type, A, q, h / f) * (A0 * (1.0 - u) + A1 * u + A2 * v);       /* |B|² voulu */
+        r = (t - z * (1.0 - u)) / t;
+        u /= t;
+        v /= t;
+        s11 += u * u; s12 += u * v; s22 += v * v; t1 += u * r; t2 += v * r;
+    }
+    det = s11 * s22 - s12 * s12;
+    B1 = (t1 * s22 - t2 * s12) / det;
+    B2 = (t2 * s11 - t1 * s12) / det;
+    w = 0.5 * (sqrt(z) + sqrt(fmax(0.0, B1)));
+    if (!(B1 >= 0.0) || !(w * w + B2 > 0.0))         /* pas de numérateur réel : jamais vu, filtre d'origine */
+        return design(type, fs, f, db, q);
+    b0 = 0.5 * (w + sqrt(w * w + B2));
+    b1 = 0.5 * (sqrt(z) - sqrt(B1));
+    b2 = -B2 / (4.0 * b0);
+    if (up)
+        return (coef_t){ b0, b1, b2, a1, a2 };
+    if (!(fabs(b2 / b0) < 1.0) || !(fabs(b1 / b0) < 1.0 + b2 / b0))      /* inverse instable : idem */
+        return design(type, fs, f, db, q);
+    return (coef_t){ 1.0 / b0, a1 / b0, a2 / b0, b1 / b0, b2 / b0 };
 }
 
 /* Forme directe transposée II, en double : stable et silencieuse même à 30 Hz / 96 kHz. */
@@ -1308,7 +1379,7 @@ static void dsp_design(dsp_t *d)
     int i;
     for (i = 0; i < NB; i++) {
         const band_t *b = &d->cur.b[i];
-        d->c[i] = design(!b->shelf ? PEAK : i == 0 ? LOWSHELF : HIGHSHELF, d->fs, b->freq, b->gain, b->q);
+        d->c[i] = design_eq(!b->shelf ? PEAK : i == 0 ? LOWSHELF : HIGHSHELF, d->fs, b->freq, b->gain, b->q);
         /* indicateur de la bande : une octave autour de sa fréquence, ou tout ce que couvre son plateau */
         meter_set(&d->mc[0], i, design(!b->shelf ? BANDPASS : i == 0 ? LOWPASS : HIGHPASS, d->fs,
                                        fmin(b->freq, d->fs * 0.45), 0.0, b->shelf ? M_SQRT1_2 : GEQ_Q));
@@ -1321,7 +1392,7 @@ static double band_target(const band_t *b) { return b->byp ? 0.0 : b->kill ? KIL
 
 static void geq_design(dsp_t *d, int i)
 {
-    d->gc[i] = design(PEAK, d->fs, GEQ_F[i], d->cur.geq[i], GEQ_Q);
+    d->gc[i] = design_eq(PEAK, d->fs, GEQ_F[i], d->cur.geq[i], GEQ_Q);
 }
 
 static void dsp_init(dsp_t *d, double fs, const eq_t *e)
@@ -1989,8 +2060,8 @@ static void process_block(dsp_t *d, meters_t *m, const int32_t *in, int n, int32
                 m->band[j + l] += e4[l];
         }
     }
-    /* 5. vumètres de sortie, flux commun (24 bits utiles : chaque protocole en tire 16 ou 24 bits en
-     *    gardant les bits de poids fort, sans nouvel arrondi) */
+    /* 5. vumètres de sortie, flux commun (24 bits utiles : chaque protocole les envoie tels quels, ou les
+     *    réduit à 16 bits avec un tramage, voir audiobus.h) */
     for (i = 0; i < n; i++) {
         for (ch = 0; ch < 2; ch++) {
             double y = yb[ch][i], ay;

@@ -31,7 +31,7 @@
 #include "../engine/audiobus.h"
 #include "../engine/watchdog.h"
 
-#define VERSION          "1.0.2"
+#define VERSION          "1.1.0"
 #define VBAN_HEADER      28
 #define VBAN_MAX_PACKET  1464
 #define VBAN_MAX_DATA    (VBAN_MAX_PACKET - VBAN_HEADER)
@@ -153,6 +153,7 @@ int main(int argc, char **argv)
     uint8_t pkt[VBAN_MAX_PACKET];
     uint32_t nu = 0, pos = 0;
     int64_t next_dns = 0, next_status = 0, next_check = 0;
+    bus_dither_t dither = { 0 };                     /* sortie en 16 bits : voir bus_to_pcm */
     ino_t bad_ino = 0;                               /* flux commun déjà signalé intransmissible */
     vstats_t st;
     busr_t r;
@@ -266,10 +267,11 @@ int main(int argc, char **argv)
             uint32_t first = bus_rcontig(&r, pos);
             size_t len;
             if (first >= (uint32_t)st.fpp)
-                len = bus_to_pcm(bus_rslot(&r, pos), st.fpp, out_ch, bits, pkt + VBAN_HEADER);
+                len = bus_to_pcm(bus_rslot(&r, pos), st.fpp, out_ch, bits, pkt + VBAN_HEADER, &dither);
             else {                                   /* paquet à cheval sur la fin de l'anneau */
-                len = bus_to_pcm(bus_rslot(&r, pos), first, out_ch, bits, pkt + VBAN_HEADER);
-                len += bus_to_pcm(bus_rslot(&r, pos + first), st.fpp - first, out_ch, bits, pkt + VBAN_HEADER + len);
+                len = bus_to_pcm(bus_rslot(&r, pos), first, out_ch, bits, pkt + VBAN_HEADER, &dither);
+                len += bus_to_pcm(bus_rslot(&r, pos + first), st.fpp - first, out_ch, bits, pkt + VBAN_HEADER + len,
+                                  &dither);
             }
             if (!bus_intact(&r, pos)) {              /* écrasé pendant la copie : abandonné */
                 st.lost += st.fpp;

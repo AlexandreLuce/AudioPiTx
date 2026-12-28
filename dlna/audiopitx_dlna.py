@@ -47,7 +47,7 @@ from xml.sax.saxutils import escape as _xesc
 import audiopitx_bus as apbus
 import audiopitx_watchdog as watchdog
 
-VERSION = "1.3.4"
+VERSION = "1.3.5"
 CONF = os.environ.get("AUDIOPITX_DLNA_CONF", "/etc/default/audiopitx-dlna")
 EMITTER_CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 STATE_DIR = os.environ.get("STATE_DIRECTORY", "/var/lib/audiopitx-dlna").split(":")[0]
@@ -187,7 +187,7 @@ def target(key, native):
     flac : format de la source, compressé sans perte ; mp3 : 320 kbit/s, 48 ou 44,1 kHz au plus.
     Passage de 24 à 16 bits : par ffmpeg, avec un tramage (dither) triangulaire, qui transforme l'erreur d'arrondi en
     léger souffle à -96 dBFS au lieu d'une distorsion liée au signal (fins de morceaux, passages doux) ; sans ffmpeg,
-    troncature. None si le profil demande ffmpeg (fréquence divisée, FLAC, MP3) et qu'il n'est pas installé."""
+    par audiopitx_bus, avec le même genre de tramage. None si le profil demande ffmpeg (fréquence divisée, FLAC, MP3) et qu'il n'est pas installé."""
     if not native or key not in PROFILES:
         return None
     rate, bits, ch = native
@@ -197,7 +197,7 @@ def target(key, native):
     need = cont in ("flac", "mp3") or r != rate          # impossible sans ffmpeg
     if need and not FFMPEG:
         return None
-    ff = need or (b < bits and bool(FFMPEG))              # 24 -> 16 bits : tramé par ffmpeg (sinon tronqué ici)
+    ff = need or (b < bits and bool(FFMPEG))              # 24 -> 16 bits : tramé par ffmpeg (sinon ici)
     mimes = (f"audio/L{b};rate={r};channels={ch}",) if cont == "lpcm" else MIMES[cont]
     pn = ("LPCM" if cont == "lpcm" and b == 16 and r in (44100, 48000)
           else "MP3" if cont == "mp3" and r in (32000, 44100, 48000) else None)
@@ -242,7 +242,7 @@ def wav_header(rate, bits, ch, data_size):
 
 
 def convert(pcm, ib, ob, be):
-    """PCM petit-boutiste « ib » bits -> « ob » bits (16 depuis 24 : troncature, faute d'ffmpeg pour le tramage),
+    """PCM petit-boutiste « ib » bits -> « ob » bits (16 depuis 24 : avec tramage, quand ffmpeg manque),
     gros-boutiste si be (LPCM)."""
     if ib == ob and not be:
         return pcm
@@ -251,7 +251,12 @@ def convert(pcm, ib, ob, be):
     pcm = pcm[:n * w]
     out = bytearray(n * ob // 8)
     if ib == 24 and ob == 16:
-        out[0::2], out[1::2] = (pcm[2::3], pcm[1::3]) if be else (pcm[1::3], pcm[2::3])
+        lanes = bytearray(n * 4)                          # comme dans le flux commun : 24 bits en haut de 32
+        lanes[1::4], lanes[2::4], lanes[3::4] = pcm[0::3], pcm[1::3], pcm[2::3]
+        le = apbus.to_s16(lanes)
+        if not be:
+            return le
+        out[0::2], out[1::2] = le[1::2], le[0::2]
     elif ib == 16:
         out[0::2], out[1::2] = pcm[1::2], pcm[0::2]
     else:
@@ -266,7 +271,8 @@ def ffmpeg_cmd(t, native):
     cmd = [FFMPEG, "-hide_banner", "-loglevel", "error", "-nostdin", "-probesize", "32", "-analyzeduration", "0",
            "-fflags", "nobuffer", "-f", "s24le" if bits == 24 else "s16le", "-ar", str(rate), "-ac", str(ch), "-i", "pipe:0"]
     if t["rate"] != rate or t["bits"] != bits:            # 16 bits, avec dither, rééchantillonné si besoin
-        af = f"aresample=osr={t['rate']}:osf=s16:dither_method=triangular"
+        # MP3 : le codeur prend le son en virgule flottante, sans l'arrondir d'abord à 16 bits
+        af = f"aresample=osr={t['rate']}:" + ("osf=fltp" if t["cont"] == "mp3" else "osf=s16:dither_method=triangular")
         if t["rate"] != rate and SOXR:
             # libsoxr (précision 20 bits) : bande passante plate jusqu'à ~21,9 kHz, repliement sous -120 dB ; même
             # coût que le rééchantillonneur par défaut d'ffmpeg sur un Pi 2 (9 % d'un cœur pour 96 -> 48 kHz)

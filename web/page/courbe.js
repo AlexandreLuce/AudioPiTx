@@ -44,17 +44,17 @@ const bType = b => isShelf(b) ? b.side : "pk";
 const bGain = b => EQ[b.p + "byp"] ? 0 : EQ[b.p + "kill"] ? KILL_DB : EQ[b.p + "gain"];   // gain réellement appliqué
 const qMax = b => isShelf(b) ? 2 : 5;
 
-function biquad(type, fs, f, db, q) {
-  const A = Math.pow(10, db / 40), w = 2 * Math.PI * f / fs, c = Math.cos(w), s = Math.sin(w), al = s / (2 * q);
-  let r;
-  if (type === "pk") r = [1 + al * A, -2 * c, 1 - al * A, 1 + al / A, -2 * c, 1 - al / A];
-  else {
-    const sa = 2 * Math.sqrt(A) * al;
-    r = type === "ls"
-      ? [A * ((A + 1) - (A - 1) * c + sa), 2 * A * ((A - 1) - (A + 1) * c), A * ((A + 1) - (A - 1) * c - sa), (A + 1) + (A - 1) * c + sa, -2 * ((A - 1) + (A + 1) * c), (A + 1) + (A - 1) * c - sa]
-      : [A * ((A + 1) + (A - 1) * c + sa), -2 * A * ((A - 1) + (A + 1) * c), A * ((A + 1) + (A - 1) * c - sa), (A + 1) - (A - 1) * c + sa, 2 * ((A - 1) - (A + 1) * c), (A + 1) - (A - 1) * c - sa];
+// Gain d'une bande à la fréquence f, dB : courbe du filtre analogique (cloche ou plateau), que les filtres du moteur (design_eq)
+// suivent à 0,03 dB près dès 88,2 kHz, à 0,5 dB près au pire en 44,1 kHz
+function bandDb(type, f0, db, q, f) {
+  if (!db) return 0;
+  const A = Math.pow(10, db / 40), x2 = (f / f0) * (f / f0);
+  if (type === "pk") {
+    const e = (1 - x2) * (1 - x2);
+    return 10 * Math.log10((e + x2 * A * A / (q * q)) / (e + x2 / (A * A * q * q)));
   }
-  return [r[0] / r[3], r[1] / r[3], r[2] / r[3], r[4] / r[3], r[5] / r[3]];
+  const e = A * x2 / (q * q), n = (A - x2) * (A - x2) + e, m = (1 - A * x2) * (1 - A * x2) + e;
+  return db / 2 + 10 * Math.log10(type === "ls" ? n / m : m / n);
 }
 function magDb([b0, b1, b2, a1, a2], w) {
   const c1 = Math.cos(w), s1 = Math.sin(w), c2 = Math.cos(2 * w), s2 = Math.sin(2 * w);
@@ -100,13 +100,13 @@ function buildGrid() {
 buildGrid();
 
 function drawCurve() {
-  const cs = BANDS.map(b => biquad(bType(b), FS, EQ[b.p + "freq"], bGain(b), EQ[b.p + "q"]));
+  const cs = BANDS.map(b => [bType(b), Math.min(EQ[b.p + "freq"], FS * 0.45), bGain(b), EQ[b.p + "q"]]);
   const N = 200, pts = [], per = BANDS.map(() => []);
   const yc = db => dy(clamp(db, -DBR, DBR + 1)).toFixed(1);   // un kill (−40 dB) reste au bas de la grille
   for (let i = 0; i <= N; i++) {
-    const f = FMIN * Math.pow(FMAX / FMIN, i / N), w = 2 * Math.PI * Math.min(f, FS * 0.499) / FS, x = fx(f).toFixed(1);
+    const f = FMIN * Math.pow(FMAX / FMIN, i / N), x = fx(f).toFixed(1);
     let sum = 0;
-    cs.forEach((c, j) => { const d = magDb(c, w); sum += d; per[j].push(x + " " + yc(d)); });
+    cs.forEach((c, j) => { const d = bandDb(...c, f); sum += d; per[j].push(x + " " + yc(d)); });
     pts.push(x + " " + yc(sum));
   }
   $("#curve").setAttribute("d", "M" + pts.join("L"));

@@ -9,7 +9,7 @@ les autres lecteurs. Un lecteur trop lent est rattrapé : il saute le son perdu 
     rd = bus.Reader()                           # départ au son en cours (prefill=0.3 : 0,3 s déjà capturées)
     blk = rd.read(secs=0.02, timeout=1)         # bloc de 20 ms, ou None après 1 s sans son (ou rd.read(960))
     blk.data                                    # stéréo entrelacée, entiers 32 bits petit-boutistes, 24 bits utiles
-    bus.to_s24(blk.data), bus.to_s16(blk.data)  # PCM 24 ou 16 bits (bits de poids fort gardés : au bit près)
+    bus.to_s24(blk.data), bus.to_s16(blk.data)  # PCM 24 bits (au bit près) ou 16 bits (avec tramage)
     blk.t                                       # heure de capture de la 1re trame (horloge time.monotonic)
 
 Le moteur redémarré (autre fréquence…) crée un nouveau fichier : le Reader le reprend seul, le bloc suivant a
@@ -17,12 +17,13 @@ disc=True et son format (rate) peut avoir changé.
 """
 import mmap
 import os
+import random
 import stat
 import struct
 import time
 from collections import namedtuple
 
-__version__ = "1.0.1"
+__version__ = "1.1.0"
 
 PATH = os.environ.get("AUDIOPITX_BUS", "/run/audiopitx/audio")
 MAGIC = b"APXBUS1\0"
@@ -55,11 +56,39 @@ def to_s24(data):
     return bytes(out)
 
 
+_FLIP = bytes(i ^ 0x80 for i in range(256))      # signe inversé : entier signé <-> entier décalé, toujours positif
+_NOT = bytes(255 - i for i in range(256))
+
+
 def to_s16(data):
-    """Flux commun -> PCM 16 bits petit-boutiste (bits de poids fort, sans arrondi : au bit près en bypass)."""
-    out = bytearray(len(data) // 4 * 2)
-    out[0::2] = data[2::4]
-    out[1::2] = data[3::4]
+    """Flux commun -> PCM 16 bits petit-boutiste, arrondi avec un tramage (dither) triangulaire : un son faible ne se change
+    pas en distorsion. Même tramage que bus_to_pcm (audiobus.h) : chaque tirage sert deux fois, + puis - à la trame
+    suivante, ce qui pousse le bruit vers les hautes fréquences. Un son qui tient déjà dans 16 bits (carte 16 bits,
+    silence numérique) reste au bit près.
+
+    Tout le bloc est additionné d'un coup, comme un seul grand entier dont chaque case de 32 bits porte un échantillon :
+    une douzaine de fois plus vite qu'une boucle en Python."""
+    n = len(data) // 4
+    out = bytearray(n * 2)
+    low = data[1:n * 4:4]
+    if low.count(0) == n:
+        out[0::2] = data[2:n * 4:4]
+        out[1::2] = data[3:n * 4:4]
+        return bytes(out)
+    v, a, b = bytearray(n * 4), bytearray(n * 4), bytearray(n * 4)
+    v[0::4], v[1::4], v[2::4] = low, data[2:n * 4:4], data[3:n * 4:4].translate(_FLIP)
+    r = random.randbytes(n + 2)                  # un tirage de 8 bits par échantillon ; stéréo : la trame d'avant est à -2
+    a[0::4] = r[2:]
+    b[0::4] = r[:n].translate(_NOT)
+    # case = son + 128 (arrondi) + tirage - tirage d'avant, + 2^25 : jamais négative, jamais de retenue vers la suivante
+    bias = int.from_bytes((0x2000000 + 128 - 255).to_bytes(4, "little") * n, "little")
+    s = (int.from_bytes(v, "little") + int.from_bytes(a, "little") + int.from_bytes(b, "little") + bias).to_bytes(n * 4, "little")
+    lo, hi, top = bytearray(s[1::4]), bytearray(s[2::4].translate(_FLIP)), s[3::4]
+    if top.count(2) != n:                        # pleine échelle dépassée par le tramage : échantillons bornés
+        for i, t in enumerate(top):
+            if t != 2:
+                lo[i], hi[i] = (255, 0x7F) if t > 2 else (0, 0x80)
+    out[0::2], out[1::2] = lo, hi
     return bytes(out)
 
 

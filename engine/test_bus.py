@@ -125,7 +125,8 @@ def main():
 
     data = struct.pack("<4i", 0x12345600, -0x01234600, 0x7FFFFF00, -0x80000000)
     check("to_s24", bus.to_s24(data) == bytes([0x56, 0x34, 0x12, 0xBA, 0xDC, 0xFE, 0xFF, 0xFF, 0x7F, 0, 0, 0x80]))
-    check("to_s16", bus.to_s16(data) == bytes([0x34, 0x12, 0xDC, 0xFE, 0xFF, 0x7F, 0x00, 0x80]))
+    d16 = struct.pack("<4i", 0x12340000, -0x01240000, 0x7FFF0000, -0x80000000)
+    check("to_s16 : son de 16 bits rendu au bit près", bus.to_s16(d16) == struct.pack("<4h", 0x1234, -0x0124, 0x7FFF, -0x8000))
     check("to_s24_32 (signé, aligné à droite)", struct.unpack("<4i", bus.to_s24_32(data))
           == (0x123456, -0x012346, 0x7FFFFF, -0x800000))
 

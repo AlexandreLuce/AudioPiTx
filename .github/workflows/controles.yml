@@ -155,3 +155,5 @@ jobs:
           python3 tools/test_airplay.py -v --shairport
       - name: Conversion par le ffmpeg de Debian, avec et sans soxr
         run: python3 tools/test_airplay.py -v ffmpeg soxr
+      - name: Qualité des sorties en 16 bits, de Snapcast et de Discord (ffmpeg)
+        run: python3 tools/test_sorties.py -f

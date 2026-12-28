@@ -160,7 +160,7 @@ def timing_reply(req, received):
 
 class Converter:
     """PCM du flux commun -> 44,1 kHz, 16 bits, petit-boutiste, remis à out(octets) ; ffmpeg s'il est là (tramage,
-    rééchantillonnage), sinon les 16 bits de poids fort d'une source à 44,1 kHz."""
+    rééchantillonnage), sinon une source à 44,1 kHz réduite à 16 bits par audiopitx_bus (tramage aussi)."""
 
     def __init__(self, rate, out):
         self.rate, self.out = rate, out
