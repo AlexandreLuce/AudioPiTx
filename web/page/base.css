@@ -82,6 +82,7 @@ input:focus,select:focus{border-color:var(--acc);box-shadow:0 0 0 3px rgba(45,21
 .scale span{position:absolute;transform:translateX(-50%)}
 .scale span:first-child{transform:none}.scale span:last-child{transform:translateX(-100%)}
 #vuErr{min-height:18px;font-size:13px;color:var(--warn);margin-top:4px}
+#limGr{min-width:62px;text-align:left;font:500 12px var(--mono);color:var(--faint)}#limGr.act{color:var(--warn)}
 .listen{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:flex-end}
 #lsBtn.on{border-color:var(--acc);color:var(--acc);box-shadow:0 0 14px rgba(45,212,191,.3)}
 #lsBtn.on svg{animation:beat 1.2s infinite}

@@ -35,6 +35,18 @@ function onLevel(d) {
     syncEq(LV.eq);
   }
   bpRender();
+  limRender();
+}
+// Limiteur de sortie : interrupteur, et réduction en cours (dB), gardée une seconde pour être lisible
+let limGr = 0, limT = 0;
+$("#limBtn").onclick = () => eqChange({lim_on: EQ.lim_on ? 0 : 1});
+function limRender() {
+  const gr = LV && LV.lim || 0, t = performance.now(), b = $("#limGr");
+  $("#limBtn").setAttribute("aria-checked", !!EQ.lim_on);
+  b.hidden = !EQ.lim_on;
+  if (gr >= limGr || t - limT > 1000) { limGr = gr; limT = t; }
+  b.textContent = limGr >= 0.1 ? `−${nf(limGr, 1)} dB` : "0 dB";
+  b.classList.toggle("act", limGr >= 0.1);
 }
 // Voyant bit-perfect (moteur 2.1 ou plus) : allumé quand rien ne touche au son (gain d'entrée à 0 dB, égaliseurs et
 // filtre en bypass ou neutres) ; sinon, les traitements en cause dans l'infobulle
@@ -54,11 +66,12 @@ function bpRender() {
   else if (dlyTrail()) why.push("répétitions du délai en cours");
   if (fxOn()) why.push("écho ou réverbération en service");
   else if (fxTrail()) why.push("traîne de l'écho ou de la réverbération en cours");
+  if (EQ.lim_on) why.push("limiteur en service");
   el.title = on
     ? "BitPerfect : sortie du moteur identique au bit près aux 24 bits de la carte ADC, rien ne touche au son. Les flux en 24 bits "
       + "sans perte (VBAN 24 bits, Snapcast FLAC ou PCM, DLNA WAV ou FLAC, Sendspin, écoute) le transmettent tel quel."
     : "BitPerfect éteint : le son est recalculé (puis arrondi à 24 bits)" + (why.length ? " : " + why.join(", ") : " (transition en cours)")
-      + ". Pour l'allumer : gain d'entrée à 0 dB, égaliseurs, filtre et effets en bypass.";
+      + ". Pour l'allumer : gain d'entrée à 0 dB, égaliseurs, filtre et effets en bypass, limiteur éteint.";
 }
 // bands=1 : le moteur calcule les indicateurs des bandes. Demandé seulement si un égaliseur est déplié dans la console
 // affichée (avant le premier relevé : on le suppose présent) ; sinon le flux est rouvert sans.

@@ -39,12 +39,14 @@
  *   page web), avec leur bypass commun (voir « Écho et réverbération ») : écho à bande (temps, répétitions,
  *   tonalité, ping-pong), réverbération à 8 lignes bouclées (taille, durée, amortissement, pré-délai). Les niveaux
  *   sont des envois : bypass ou niveau à zéro, la traîne s'éteint d'elle-même, puis plus rien n'est calculé.
+ * - Limiteur (LIM_ON, éteint par défaut), dernier traitement, après le gain général : retient les crêtes à -1 dBFS au lieu
+ *   de les couper net à 0 dBFS ; 1,3 ms de retard quand il est en service (voir « Limiteur »).
  * - Niveau de la sortie dans chaque bande des deux égaliseurs (indicateurs), calculé seulement tant qu'une
  *   page l'affiche (fichier témoin rafraîchi par la page web) ; en simple précision, quatre bandes à la fois
  *   (NEON sur les Pi 2 et suivants).
  * - Égaliseur paramétrique en bypass depuis plus de 10 s : plus calculé ; à son retour, ses filtres tournent
  *   0,1 s à blanc avant le fondu, pour repartir sans transitoire.
- * - Égaliseurs, filtre, écho et réverbération en bypass (traîne finie), gains d'entrée et de sortie nuls : les 24 bits de la carte
+ * - Égaliseurs, filtre, écho et réverbération en bypass (traîne finie), gains d'entrée et de sortie nuls, limiteur éteint : les 24 bits de la carte
  *   passent tels quels, au bit près (« bitperfect » à 1 dans le relevé des niveaux). Sinon, le résultat (calculé en
  *   double) est arrondi à 24 bits.
  * - Trame I2S décalée d'un échantillon par le contrôleur du Pi (voies inversées, droite en avance) : reconnue sur
@@ -81,7 +83,7 @@
 #include <arm_neon.h>                                /* indicateurs de bandes : 4 filtres par instruction */
 #endif
 
-#define VERSION "2.10.0"
+#define VERSION "2.11.0"
 
 static volatile sig_atomic_t running = 1;
 static void on_signal(int s) { (void)s; running = 0; }
@@ -171,6 +173,7 @@ typedef struct {
     int    ria_sub;             /* 1 = filtre subsonique (disque voilé, moteur), 0 = coupure à RIA_DC seulement */
     double ria_gain;            /* gain de la correction à 1 kHz, dB */
     double ria_freq;            /* coupure du filtre subsonique, Hz */
+    int    lim_on;              /* limiteur de sortie en service */
 } eq_t;
 
 enum { FLT_LP, FLT_HP, FLT_BP, FLT_NOTCH };   /* FLT_NOTCH : kill du passe-bande seulement */
@@ -217,7 +220,9 @@ static const eq_t EQ_DEFAULT = { 0, 0.0, {
      * attaque 5 ms, relâchement 600 ms, tonalité 6 kHz, -18 dBFS */
     0, SIR_SQUARE, 600.0, LFO_TRI, 4.0, 5.0, -12.0, 5.0, 600.0, 6000.0, -18.0,
     /* correction RIAA : hors service, en bypass, filtre subsonique 20 Hz, gain 0 dB */
-    0, 1, 1, 0.0, 20.0 };
+    0, 1, 1, 0.0, 20.0,
+    /* limiteur : éteint */
+    0 };
 
 #define IN_GAIN_MIN (-24.0)
 #define IN_GAIN_MAX 12.0
@@ -297,6 +302,7 @@ static void eq_sanitize(eq_t *e, double fs)
     e->ria_sub = e->ria_sub ? 1 : 0;
     e->ria_gain = clampd(e->ria_gain, 0.0, RIA_GAIN_MAX);
     e->ria_freq = clampd(e->ria_freq, 10.0, 40.0);
+    e->lim_on = e->lim_on ? 1 : 0;
 }
 
 /* Fichier KEY=VALUE (IN_GAIN, EQ_BYPASS, EQ_GAIN, EQ_B1_GAIN, EQ_B1_FREQ, EQ_B1_Q, EQ_B1_KILL, EQ_B1_BYPASS,
@@ -305,7 +311,7 @@ static void eq_sanitize(eq_t *e, double fs)
  * REV_TIME, REV_DAMP, REV_PRE, DLY_ON, DLY_BYPASS, DLY_MODE, DLY_TIME, DLY_FB, DLY_MIX, DLY_TONE, DLY_LOW, DLY_DRIVE,
  * DLY_MOD, FLT_KILL, FLT2_BYPASS, FLT2_TYPE, FLT2_SLOPE, FLT2_FREQ, FLT2_RES, FLT2_GAIN, FLT2_KILL, SIR_ON, SIR_WAVE,
  * SIR_PITCH, SIR_LFO, SIR_RATE, SIR_DEPTH, SIR_SWEEP, SIR_ATTACK, SIR_RELEASE, SIR_TONE, SIR_LEVEL,
- * RIA_ON, RIA_BYPASS, RIA_SUB, RIA_GAIN, RIA_FREQ).
+ * RIA_ON, RIA_BYPASS, RIA_SUB, RIA_GAIN, RIA_FREQ, LIM_ON).
  * Clés absentes : valeurs par défaut. */
 static int eq_load(const char *path, eq_t *e)
 {
@@ -391,6 +397,7 @@ static int eq_load(const char *path, eq_t *e)
         else if (!strcmp(k, "RIA_SUB"))    e->ria_sub = d != 0;
         else if (!strcmp(k, "RIA_GAIN"))   e->ria_gain = d;
         else if (!strcmp(k, "RIA_FREQ"))   e->ria_freq = d;
+        else if (!strcmp(k, "LIM_ON"))     e->lim_on = d != 0;
         else if (!strncmp(k, "GEQ_", 4) && k[4] >= '1' && k[4] <= '9') {
             char *ne;
             long n = strtol(k + 4, &ne, 10);
@@ -1345,6 +1352,127 @@ static void ria_block(ria_t *r, const eq_t *t, double fs, double (*y)[BLOCK], in
     r->mix = m1;
 }
 
+/* ------------------------------------------------------------------ Limiteur
+ *
+ * Dernier traitement, après le gain général : aucun échantillon ne dépasse LIM_CEIL. Sans lui, un son poussé au-delà de
+ * 0 dBFS (gain, égaliseur, effets) est coupé net, ce qui s'entend comme de la saturation.
+ * Le son est retardé de 2 N - 2 trames (1,3 ms ; N = 32, 64 ou 128 selon la fréquence) : le gain a le temps de descendre en
+ * douceur avant la crête. Gain voulu par la crête des deux voies (le même pour les deux : l'image stéréo ne bouge pas) ;
+ * son minimum sur 2 N - 1 trames ; tenu LIM_HOLD, puis relâché (exponentielle LIM_REL) ; enfin deux moyennes glissantes de
+ * N trames (rampe en S). Chaque gain moyenné tient compte de la crête à sortir : le plafond est garanti, pas approché.
+ * Gains en entiers sur 30 bits : les sommes glissantes restent exactes, sans dérive.
+ * Rien à retenir : le son sort retardé, sinon identique. Éteint : ni calcul ni retard ; allumé ou éteint en cours de
+ * lecture : fondu de 20 ms. */
+#define LIM_CEIL   0.891250938          /* -1 dBFS : marge pour les crêtes entre deux échantillons et les codecs avec perte */
+#define LIM_HOLD   0.025                /* s : plus long qu'une demi-période de 20 Hz, le gain ne suit pas l'onde des graves */
+#define LIM_REL    0.150                /* s */
+#define LIM_ONE    (1 << 30)
+#define LIM_NMAX   128
+#define LIM_RING   512                  /* puissance de 2, >= 2 LIM_NMAX */
+
+typedef struct {
+    int      sh, n;                     /* N = 1 << sh */
+    double   y[2][LIM_RING];            /* son retardé */
+    uint32_t w;                         /* trames reçues */
+    struct { uint32_t at; int32_t v; } q[LIM_RING];    /* gains voulus de la fenêtre, croissants : le premier est le minimum */
+    uint32_t qh, qt;
+    int32_t  b1[LIM_NMAX], b2[LIM_NMAX];               /* les deux moyennes glissantes */
+    int64_t  s1, s2;
+    double   r;                         /* gain tenu puis relâché */
+    long     hold, busy;                /* trames avant le relâchement ; avant que tout soit revenu à 1 */
+    long     warm;                      /* trames reçues depuis la mise en service, avant le fondu */
+    double   mix;                       /* 0 = éteint, 1 = en service */
+} lim_t;
+
+static void lim_init(lim_t *l, double fs, int on)
+{
+    int i;
+    memset(l, 0, sizeof *l);
+    l->sh = fs > 150000 ? 7 : fs > 70000 ? 6 : 5;
+    l->n = 1 << l->sh;
+    for (i = 0; i < l->n; i++)
+        l->b1[i] = l->b2[i] = LIM_ONE;
+    l->s1 = l->s2 = (int64_t)LIM_ONE << l->sh;
+    l->r = 1.0;
+    l->mix = on ? 1.0 : 0.0;
+}
+
+/* n trames, en place ; à appeler seulement en service ou en fondu. Renvoie la plus forte réduction du bloc (0 à 1). */
+static double lim_block(lim_t *l, int on, double fs, double (*y)[BLOCK], int n)
+{
+    const uint32_t win = 2 * (uint32_t)l->n - 1, m = LIM_RING - 1, nm = (uint32_t)l->n - 1;
+    const double kr = 1.0 - exp(-1.0 / (LIM_REL * fs)), m0 = l->mix, step = n / (0.020 * fs), one = LIM_ONE;
+    const long hold = (long)(LIM_HOLD * fs);
+    double m1, low = 1.0;
+    int i;
+
+    if (m0 == 0.0 && l->warm == 0)
+        lim_init(l, fs, 0);
+    m1 = !on ? fmax(0.0, m0 - step) : m0 > 0.0 || l->warm >= (long)win ? fmin(1.0, m0 + step) : 0.0;
+    if (!on && m1 == 0.0)
+        l->warm = 0;
+    else if (l->warm < (long)win)
+        l->warm += n;
+    for (i = 0; i < n; i++) {
+        const uint32_t w = l->w++, o = (w - (win - 1)) & m;
+        const double a = y[0][i], b = y[1][i], mx = m0 == 1.0 && m1 == 1.0 ? 1.0 : m0 + (m1 - m0) * ((i + 1.0) / n);
+        const double p = fmax(fabs(a), fabs(b));
+        double g = 1.0;
+        if (p > LIM_CEIL && !l->busy)
+            l->busy = win + 1;
+        l->y[0][w & m] = a;
+        l->y[1][w & m] = b;
+        if (l->busy) {
+            const int32_t want = p > LIM_CEIL ? (int32_t)(LIM_CEIL / p * one) : LIM_ONE;
+            int32_t v;
+            double lo;
+            while (l->qt != l->qh && l->q[(l->qt - 1) & m].v >= want)
+                l->qt--;
+            l->q[l->qt & m].at = w;
+            l->q[l->qt++ & m].v = want;
+            while (w - l->q[l->qh & m].at >= win)
+                l->qh++;
+            lo = l->q[l->qh & m].v / one;            /* minimum de la fenêtre */
+            if (lo < l->r) {
+                l->r = lo;
+                l->hold = hold;
+            } else if (l->r < 1.0) {
+                if (lo < l->r * 1.002)               /* crêtes de même hauteur (son tenu) : le gain ne bouge pas */
+                    l->hold = hold;
+                else if (l->hold > 0)
+                    l->hold--;
+                else {
+                    l->r = fmin(lo, l->r + (1.0 - l->r) * kr);
+                    if (l->r > 0.99999 && lo == 1.0)
+                        l->r = 1.0;
+                }
+            }
+            v = (int32_t)(l->r * one);
+            l->s1 += v - l->b1[w & nm];
+            l->b1[w & nm] = v;
+            v = (int32_t)(l->s1 >> l->sh);
+            l->s2 += v - l->b2[w & nm];
+            l->b2[w & nm] = v;
+            v = (int32_t)(l->s2 >> l->sh);
+            g = v / one;
+            low = fmin(low, g);
+            if (l->r < 1.0 || v < LIM_ONE)
+                l->busy = win + 1;
+            else if (--l->busy == 0)                 /* tout est revenu à 1 : le son passe tel quel */
+                l->qh = l->qt = 0;
+        }
+        if (mx == 1.0) {
+            y[0][i] = l->y[0][o] * g;
+            y[1][i] = l->y[1][o] * g;
+        } else {
+            y[0][i] = a + (l->y[0][o] * g - a) * mx;
+            y[1][i] = b + (l->y[1][o] * g - b) * mx;
+        }
+    }
+    l->mix = m1;
+    return 1.0 - low;
+}
+
 #define MV (1 + (NG + 3) / 4)                        /* vecteurs de mesure : paramétrique (0), graphique (1 et suivants) */
 _Static_assert(NB == 4, "un vecteur de mesure par égaliseur paramétrique");
 
@@ -1371,6 +1499,7 @@ typedef struct {
     sir_t  sir;             /* sirène dub */
     fx_t   fx;              /* écho et réverbération */
     dly_t  dly;             /* délai analogique */
+    lim_t  lim;             /* limiteur de sortie */
     int    blown;           /* valeur non finie en sortie (calcul instable) : traitements à remettre à zéro */
 } dsp_t;
 
@@ -1413,6 +1542,7 @@ static void dsp_init(dsp_t *d, double fs, const eq_t *e)
     }
     sir_init(&d->sir);
     ria_init(&d->ria, e, fs);
+    lim_init(&d->lim, fs, e->lim_on);
     dsp_design(d);
     for (i = 0; i < NG; i++) {
         geq_design(d, i);
@@ -1445,6 +1575,7 @@ typedef struct {
     double  pband[NB];      /* idem, bandes de l'égaliseur paramétrique */
     long    frames;
     long    processed;      /* trames calculées (pas recopiées au bit près) : 0 = sortie bit-perfect */
+    double  lim;            /* limiteur : plus forte réduction, 0 à 1 */
 } meters_t;
 
 static double to_db(double x) { return x > 1e-6 ? 20.0 * log10(x) : -120.0; }
@@ -1896,7 +2027,7 @@ static void process_block(dsp_t *d, meters_t *m, const int32_t *in, int n, int32
     const double inv = 1.0 / 2147483648.0;
     double g0, g1, m0, m1, i0, i1, q0, q1, xb[2][BLOCK], yb[2][BLOCK];
     const double rn = 1.0 / n;                       /* rampes de gain et fondus : (i + 1) / n */
-    int i, j, ch, exact, changed = 0, ga[NG], gn = 0, pon, fxa, dla, pwant, fla, sra, ria;
+    int i, j, ch, exact, changed = 0, ga[NG], gn = 0, pon, fxa, dla, pwant, fla, sra, ria, lim;
 
     for (i = 0; i < NB; i++) {
         band_t *c = &d->cur.b[i];
@@ -1950,10 +2081,14 @@ static void process_block(dsp_t *d, meters_t *m, const int32_t *in, int n, int32
     sra = d->sir.act || (d->sir.gate && d->tgt.sir_on);
     /* correction RIAA : en service ou en fondu */
     ria = d->ria.mix != 0.0 || (d->tgt.ria_on && !d->tgt.ria_bypass);
+    /* limiteur : en service ou en fondu (même sans rien retenir, il retarde le son) */
+    lim = d->tgt.lim_on || d->lim.mix != 0.0;
+    if (!lim)
+        d->lim.warm = 0;
     /* correction RIAA, égaliseurs, filtres et effets en bypass (ou le graphique à plat), gains d'entrée et de sortie nuls, sirène
      * muette : copie au bit près */
     exact = m0 == 0.0 && m1 == 0.0 && gn == 0 && i0 == 1.0 && i1 == 1.0 && g0 == 1.0 && g1 == 1.0 && !fla && !fxa
-            && !dla && !sra && !ria;
+            && !dla && !sra && !ria && !lim;
 
     /* 1. gain d'entrée et vumètres d'entrée ; xb : signal sec, yb : copie filtrée par le paramétrique.
      * Les filtres tournent aussi en bypass : leur état reste chaud pour le retour. */
@@ -2045,6 +2180,9 @@ static void process_block(dsp_t *d, meters_t *m, const int32_t *in, int n, int32
                 for (i = 0; i < n; i++)
                     yb[ch][i] *= g0 + (g1 - g0) * ((i + 1) * rn);
     }
+    /* 3 quinquies. limiteur, en dernier : la suite mesure et publie le son qui sort vraiment */
+    if (lim)
+        m->lim = fmax(m->lim, lim_block(&d->lim, d->tgt.lim_on, d->fs, yb, n));
     /* 4. niveau de chaque bande de la sortie (indicateurs), seulement si une page les affiche */
     if (d->bands_on) {
         float xm[BLOCK];
@@ -2439,6 +2577,8 @@ static void write_levels(const char *path, meters_t *m, const dsp_t *d, const st
     if (el > 0 && el < (int)sizeof eqs)
         el += snprintf(eqs + el, sizeof eqs - el, ",\"ria_on\":%d,\"ria_bypass\":%d,\"ria_sub\":%d,\"ria_gain\":%.2f,"
                        "\"ria_freq\":%.1f", e->ria_on, e->ria_bypass, e->ria_sub, e->ria_gain, e->ria_freq);
+    if (el > 0 && el < (int)sizeof eqs)
+        el += snprintf(eqs + el, sizeof eqs - el, ",\"lim_on\":%d", e->lim_on);
     if (el <= 0 || el + 2 > (int)sizeof eqs)
         return;
     strcpy(eqs + el, "}");
@@ -2475,11 +2615,11 @@ static void write_levels(const char *path, meters_t *m, const dsp_t *d, const st
         "{\"t\":%.3f,\"pid\":%d,\"version\":\"" VERSION "\",\"engine\":1,\"rate\":%u,\"bits\":%d,\"ch\":2,"
         "\"bus\":\"%s\",\"frames\":%lu,"
         "\"period\":%lu,\"buffer\":%lu,\"fmt\":\"%s\",\"xrun\":%lu,\"blown\":%lu,\"stall\":%d,\"mix\":%.3f,"
-        "\"mclk\":%d,\"adc\":%d,\"lr_fix\":%d,\"lr_switches\":%lu,\"eq_src\":\"%s\",\"eq\":%s,\"gmix\":%.3f,\"fmix\":%.3f,\"fmix2\":%.3f,\"sir\":%d,\"fx\":[%d,%d],\"dly\":%d,\"bitperfect\":%d,\"bands\":%s,\"pbands\":%s,"
+        "\"mclk\":%d,\"adc\":%d,\"lr_fix\":%d,\"lr_switches\":%lu,\"eq_src\":\"%s\",\"eq\":%s,\"gmix\":%.3f,\"fmix\":%.3f,\"fmix2\":%.3f,\"sir\":%d,\"fx\":[%d,%d],\"dly\":%d,\"lim\":%.1f,\"bitperfect\":%d,\"bands\":%s,\"pbands\":%s,"
         "\"in\":[[%.1f,%.1f,%d],[%.1f,%.1f,%d]],\"out\":[[%.1f,%.1f,%d],[%.1f,%.1f,%d]]}\n",
         ts.tv_sec + ts.tv_nsec / 1e9, (int)getpid(), rate, BUS_VALID_BITS, s->bus, (unsigned long)s->frames,
         (unsigned long)period, (unsigned long)buffer, snd_pcm_format_name(fmt),
-        s->xruns, s->blown, s->stall, d->mix, s->mclk, s->adc, s->lr_fix, s->lr_switches, s->eq_src, eqs, d->gmix, d->fu[0].mix, d->fu[1].mix, d->sir.act, d->fx.eact, d->fx.ract, d->dly.act, !s->stall && m->frames && !m->processed, bands, pbands,
+        s->xruns, s->blown, s->stall, d->mix, s->mclk, s->adc, s->lr_fix, s->lr_switches, s->eq_src, eqs, d->gmix, d->fu[0].mix, d->fu[1].mix, d->sir.act, d->fx.eact, d->fx.ract, d->dly.act, -20.0 * log10(fmax(1.0 - m->lim, 1e-6)), !s->stall && m->frames && !m->processed, bands, pbands,
         v[0][0][0], v[0][0][1], m->in[0].clip, v[0][1][0], v[0][1][1], m->in[1].clip,
         v[1][0][0], v[1][0][1], m->out[0].clip, v[1][1][0], v[1][1][1], m->out[1].clip);
     if (n > 0 && n < (int)sizeof buf)

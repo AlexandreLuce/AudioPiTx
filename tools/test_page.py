@@ -375,8 +375,8 @@ LEFT_JS = r"""(() => {
 
 # Phrases composées par le serveur ou les plugins, jamais montrées par l'essai : LANG.T doit les traduire en entier
 COMPOSED = [
-    "BitPerfect éteint : le son est recalculé (puis arrondi à 24 bits). Pour l'allumer : gain d'entrée à 0 dB, égaliseurs, filtre et effets en bypass.",
-    "BitPerfect éteint : le son est recalculé (puis arrondi à 24 bits) (transition en cours). Pour l'allumer : gain d'entrée à 0 dB, égaliseurs, filtre et effets en bypass.",
+    "BitPerfect éteint : le son est recalculé (puis arrondi à 24 bits). Pour l'allumer : gain d'entrée à 0 dB, égaliseurs, filtre et effets en bypass, limiteur éteint.",
+    "BitPerfect éteint : le son est recalculé (puis arrondi à 24 bits) (transition en cours). Pour l'allumer : gain d'entrée à 0 dB, égaliseurs, filtre et effets en bypass, limiteur éteint.",
     "téléchargement impossible : <urlopen error [Errno -2] Name or service not known>",
     "Connexion à « Freebox » impossible : mot de passe refusé",
     "Point d'accès de secours : nom du point d'accès : 1 à 32 caractères",

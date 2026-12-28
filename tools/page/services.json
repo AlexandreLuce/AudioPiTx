@@ -115,7 +115,8 @@
    "ria_bypass": 1,
    "ria_sub": 1,
    "ria_gain": 40.0,
-   "ria_freq": 20.0
+   "ria_freq": 20.0,
+   "lim_on": 1
   },
   "gmix": 0.0,
   "fmix": 0.0,
@@ -126,6 +127,7 @@
    0
   ],
   "dly": 0,
+  "lim": 2.4,
   "bitperfect": 1,
   "bands": null,
   "pbands": null,

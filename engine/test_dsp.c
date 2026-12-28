@@ -3,7 +3,7 @@
  * décalée, sortie 24 bits du flux commun et conversion des protocoles, délai analogique), sans carte son :
  *   gcc -O2 -o test_dsp engine/test_dsp.c -lasound -lm && ./test_dsp      (FX_ONLY=1 : écho et réverbération seulement ;
  *   DLY_ONLY=1 : délai analogique seulement ; FLT2_ONLY=1 : filtre double, kill et sirène dub seulement ; RIA_ONLY=1 : correction RIAA seulement ;
- *   EQ_ONLY=1 : courbe des égaliseurs et tramage des sorties en 16 bits seulement) */
+ *   EQ_ONLY=1 : courbe des égaliseurs et tramage des sorties en 16 bits seulement ; LIM_ONLY=1 : limiteur seulement) */
 #define main engine_main
 #include "audiopitx_engine.c"   /* teste les fonctions internes du moteur */
 #undef main
@@ -1188,6 +1188,113 @@ static void dither_tests(void)
     TRUE("silence numérique : reste nul", ok);
 }
 
+/* Limiteur : son in[] (deux voies, 1 = pleine échelle) poussé de gain dB, limiteur allumé (on) ou basculé en route. */
+enum { LIM_N = 96000 };
+static double lim_x[2][LIM_N], lim_y[2][LIM_N];
+static double lim_run(double fs, double gain, int on, const long *flip, int nflip)
+{
+    static dsp_t d; meters_t m; int32_t in[2 * 239], out[2 * 239]; eq_t e = EQ_DEFAULT; long i; int j, k = 0;
+    double red = 0;
+    e.bypass = 1; e.gain = gain; e.lim_on = on;
+    eq_sanitize(&e, fs); dsp_init(&d, fs, &e); memset(&m, 0, sizeof m);
+    for (i = 0; i + 239 <= LIM_N; i += 239) {
+        if (k < nflip && i >= flip[k]) { d.tgt.lim_on ^= 1; k++; }
+        for (j = 0; j < 239; j++) {
+            in[2 * j] = (int32_t)((uint32_t)(int32_t)lrint(clampd(lim_x[0][i + j], -1, 0.9999999) * 8388608) << 8);
+            in[2 * j + 1] = (int32_t)((uint32_t)(int32_t)lrint(clampd(lim_x[1][i + j], -1, 0.9999999) * 8388608) << 8);
+        }
+        process(&d, &m, in, 239, out);
+        for (j = 0; j < 239; j++) {
+            lim_y[0][i + j] = out[2 * j] / 2147483648.0;
+            lim_y[1][i + j] = out[2 * j + 1] / 2147483648.0;
+        }
+    }
+    red = -20 * log10(1 - m.lim);
+    return red;
+}
+
+static void lim_tests(void)
+{
+    static const double RATES[] = { 44100, 48000, 96000, 192000 };
+    const long top = LIM_N - LIM_N % 239;
+    char name[96]; unsigned k; long i; int ch, ok; uint32_t s = 1; double red;
+
+    printf("\n--- limiteur ---\n");
+    for (k = 0; k < sizeof RATES / sizeof RATES[0]; k++) {
+        const double fs = RATES[k]; const int D = fs > 150000 ? 254 : fs > 70000 ? 126 : 62;
+        double peak = 0, y;
+        for (i = 0; i < LIM_N; i++)                  /* son faible, fréquences sans rapport entre les voies */
+            for (ch = 0; ch < 2; ch++)
+                lim_x[ch][i] = 0.6 * sin(2 * M_PI * fmod((ch ? 3301.0 : 997.0) * i / fs, 1.0));
+        red = lim_run(fs, 0, 1, NULL, 0);
+        for (ok = red == 0, i = D; i < top; i++)
+            for (ch = 0; ch < 2; ch++)
+                ok &= lim_y[ch][i] == lrint(lim_x[ch][i - D] * 8388608) / 8388608.0;
+        snprintf(name, sizeof name, "%.0f Hz, rien à retenir : son retardé de %.2f ms, au bit près", fs, D / fs * 1000);
+        TRUE(name, ok);
+        for (i = 0; i < LIM_N; i++)                  /* bruit, bouffées et impulsions isolées, voies indépendantes */
+            for (ch = 0; ch < 2; ch++) {
+                double v;
+                s ^= s << 13; s ^= s >> 17; s ^= s << 5;
+                v = s / 4294967296.0 * 2 - 1;
+                lim_x[ch][i] = (i / 4000) % 3 == 0 ? v : (i / 4000) % 3 == 1 ? 0.02 * v : s % 997 == 0 ? v : 0;
+            }
+        red = lim_run(fs, 12, 1, NULL, 0);
+        for (i = 0; i < top; i++)
+            for (ch = 0; ch < 2; ch++)
+                if ((y = fabs(lim_y[ch][i])) > peak) peak = y;
+        printf("bruit et impulsions +12 dB : crête %.6f dBFS, réduction %.2f dB\n", 20 * log10(peak), red);
+        snprintf(name, sizeof name, "%.0f Hz, +12 dB : jamais au-dessus de -1 dBFS", fs);
+        TRUE(name, peak <= LIM_CEIL + 1.3e-7 && peak > 0.99 * LIM_CEIL && red > 12 && red < 13.1);
+    }
+    {   /* sons purs poussés de 9 dB au-dessus : propres, là où l'écrêtage déforme */
+        static const double F[] = { 40, 100, 1000, 6000 };
+        for (k = 0; k < 4; k++) {
+            double h = -200, c = -200, lv; int j;
+            for (i = 0; i < LIM_N; i++)
+                lim_x[0][i] = lim_x[1][i] = 0.7079458 * sin(2 * M_PI * fmod(F[k] * i / 96000, 1.0));
+            lim_run(96000, 12, 1, NULL, 0);
+            lv = tone_db(lim_y[0] + 47000, 48000, F[k], 96000);
+            for (j = 2; j <= 5; j++) h = fmax(h, tone_db(lim_y[0] + 47000, 48000, j * F[k], 96000) - lv);
+            lim_run(96000, 12, 0, NULL, 0);
+            for (j = 2; j <= 5; j++) c = fmax(c, tone_db(lim_y[0] + 47000, 48000, j * F[k], 96000) - lv);
+            printf("%4.0f Hz poussé 9 dB trop fort : %.2f dBFS, harmoniques %.0f dB (coupé net : %.0f dB)\n", F[k], lv, h, c);
+            snprintf(name, sizeof name, "%.0f Hz : niveau au plafond, sans distorsion", F[k]);
+            TRUE(name, fabs(lv + 1) < 0.05 && h < -90 && c > -20);
+        }
+    }
+    {   /* crête brève dans un son tenu : descente et remontée sans marche, puis retour exact */
+        const long flips[] = { 24000, 24500, 48000, 72000 }; double jump = 0, dg = 0, prev = 1; long at = 0;
+        for (i = 0; i < LIM_N; i++)
+            lim_x[0][i] = lim_x[1][i] = (i > 20000 && i < 20200 ? 0.95 : 0.12) * sin(2 * M_PI * fmod(1000.0 * i / 96000, 1.0));
+        lim_run(96000, 6, 1, NULL, 0);
+        for (i = 19000; i < top; i++) {
+            const double x = lim_x[0][i - 126] * 1.9952623;
+            if (fabs(x) > 0.1) {                     /* gain appliqué, vu de l'extérieur */
+                const double g = lim_y[0][i] / x;
+                if (i > 19200) dg = fmax(dg, fabs(g - prev) / (double)(i - at));
+                prev = g;
+                at = i;
+            }
+        }
+        printf("crête de 2 ms à +4,6 dB : plus grand pas du gain %.4f par trame\n", dg);
+        TRUE("crête brève : gain sans marche", dg < 0.012);
+        for (i = 0; i < LIM_N; i++)                  /* allumé et éteint en pleine lecture (dont deux fois en 5 ms) */
+            lim_x[0][i] = lim_x[1][i] = 0.4 * sin(2 * M_PI * fmod(200.0 * i / 96000, 1.0));
+        lim_run(96000, 0, 0, flips, 4);
+        for (i = 1; i < top; i++) jump = fmax(jump, fabs(lim_y[0][i] - lim_y[0][i - 1]));
+        TRUE("allumé et éteint en cours de lecture : pas de clic", jump < 1.1 * 0.4 * 2 * M_PI * 200 / 96000);
+        for (ok = 1, i = 80000; i < top; i++) ok &= lim_y[0][i] == lrint(lim_x[0][i] * 8388608) / 8388608.0;
+        TRUE("éteint : au bit près, sans retard", ok);
+    }
+    {
+        eq_t e; FILE *f = fopen("test_dsp_lim.txt", "w");
+        fputs("LIM_ON=1\n", f); fclose(f);
+        eq_load("test_dsp_lim.txt", &e); eq_sanitize(&e, 96000); remove("test_dsp_lim.txt");
+        TRUE("réglage lu, éteint par défaut", e.lim_on == 1 && EQ_DEFAULT.lim_on == 0);
+    }
+}
+
 int main(void)
 {
     int ex, fin, i;
@@ -1195,6 +1302,11 @@ int main(void)
         eq_tests();
         dither_tests();
         printf(fails ? "\n%d ÉCHEC(S)\n" : "\nTout est bon\n", fails);
+        return fails != 0;
+    }
+    if (getenv("LIM_ONLY")) {                        /* LIM_ONLY=1 ./test_dsp : limiteur seulement */
+        lim_tests();
+        printf("\n%s\n", fails ? "*** ÉCHECS ***" : "Tous les tests passent.");
         return fails != 0;
     }
     if (getenv("RIA_ONLY")) {                        /* RIA_ONLY=1 ./test_dsp : correction RIAA seulement */
@@ -1576,6 +1688,7 @@ int main(void)
     ria_tests();
     eq_tests();
     dither_tests();
+    lim_tests();
     {   /* filet : un état de filtre devenu non fini (NaN) ne passe jamais dans le flux, et il est signalé */
         dsp_t d; meters_t m; eq_t e = EQ_DEFAULT; int32_t in[2 * 64], out[2 * 64]; int i, zero = 1, fin = 1;
         e.eq_on = 1; e.bypass = 0; e.b[1].gain = 6;

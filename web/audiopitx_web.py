@@ -24,7 +24,7 @@ import audiopitx_watchdog as watchdog
 import audiopitx_wifi as wifi
 
 RELEASE = "0.9.2"   # version du projet (tags GitHub) ; VERSION est celle de la page web
-VERSION = "2.43.0"
+VERSION = "2.44.0"
 CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 # Fichiers de commande lus par des services root (émetteur, Wi-Fi) : dans un dossier où seul root écrit. Dans
 # /dev/shm, partagé avec les services sans droits (plugins, DLNA, Sendspin), ils pourraient être créés par eux.
@@ -227,6 +227,9 @@ EQ["ria_sub"] = ("RIA_SUB", 0, 1, 1)
 EQ["ria_gain"] = ("RIA_GAIN", 0, 60, 0.0)
 EQ["ria_freq"] = ("RIA_FREQ", 10, 40, 20.0)
 EQ_FLAGS |= {"ria_on", "ria_bypass", "ria_sub"}
+# Limiteur de sortie, dernier traitement, après le gain général : les crêtes sont retenues à -1 dBFS au lieu d'être coupées
+EQ["lim_on"] = ("LIM_ON", 0, 1, 0)
+EQ_FLAGS |= {"lim_on"}
 EQ_INTS = {"flt_type", "flt2_type", "dly_mode", "sir_wave", "sir_lfo"}   # valeurs entières (choix)
 EQ_SERVER = {"eq_on", "geq_on", "flt_on", "fx_on", "dly_on", "sir_on", "ria_on"}   # jamais pris d'une requête ni d'une sauvegarde
 # Traitements du moteur mis en service par un plugin (« dsp » de plugin.json) : clé d'activation, et réglages remis

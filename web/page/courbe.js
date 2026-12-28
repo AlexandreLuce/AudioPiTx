@@ -26,8 +26,9 @@ Object.assign(EQDEF, {dly_on: 0, dly_bypass: 1, dly_mode: 0, dly_time: 350, dly_
 Object.assign(EQDEF, {sir_on: 0, sir_wave: 2, sir_pitch: 600, sir_lfo: 1, sir_rate: 4, sir_depth: 5, sir_sweep: -12,
   sir_attack: 5, sir_release: 600, sir_tone: 6000, sir_level: -18});           // sirène dub (plugin)
 Object.assign(EQDEF, {ria_on: 0, ria_bypass: 1, ria_sub: 1, ria_gain: 0, ria_freq: 20});   // correction RIAA (plugin « Platine vinyle »)
+EQDEF.lim_on = 0;                           // limiteur de sortie (moteur 2.11)
 const isFlag = k => ["eq_on", "bypass", "geq_bypass", "geq_on", "flt_on", "flt_bypass", "flt_slope", "flt2_bypass", "flt2_slope", "fx_on", "fx_bypass",
-  "echo_ping", "dly_on", "dly_bypass", "sir_on", "ria_on", "ria_bypass", "ria_sub"].includes(k)
+  "echo_ping", "dly_on", "dly_bypass", "sir_on", "ria_on", "ria_bypass", "ria_sub", "lim_on"].includes(k)
   || /_(kill|byp|shelf)$/.test(k);
 const FU = [{n: 1, p: "flt_"}, {n: 2, p: "flt2_"}];           // les deux filtres résonants
 const fltOn = () => !!EQ.flt_on && (!EQ.flt_bypass || !EQ.flt2_bypass);   // un filtre agit sur le son

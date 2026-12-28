@@ -1043,7 +1043,7 @@ Sans changement, vérifié : bypass au bit près, sorties en 24 bits, calcul du 
 sous le bruit des cartes ADC).
 
 **Reste à faire** : charge et écoute sur un vrai Pi ; courbe de l'égaliseur de l'appli Companion, qui dessine encore l'ancienne
-formule (écart d'affichage seulement, dans l'aigu). À décider : limiteur en sortie, pour les gains forts qui dépassent 0 dBFS.
+formule (écart d'affichage seulement, dans l'aigu).
 
 ## 37. Plugins rangés par catégorie
 
@@ -1056,3 +1056,15 @@ formule (écart d'affichage seulement, dans l'aigu). À décider : limiteur en s
 - `verifier.sh plugins` refuse un plugin fourni sans catégorie connue ;
 - **illustration** de chaque plugin (`image.svg` à côté de `plugin.json`, facultative), sur sa carte et dans le catalogue ; servie par
   `/api/plugins/image`, sans script possible.
+
+## 38. Limiteur de sortie
+
+**Fait le 2026-12-28** (moteur 2.11.0, page 2.44.0 ; pas encore publié) :
+- dernier traitement du moteur, après le gain général, **éteint par défaut** (`LIM_ON`) : ni calcul ni retard, son au bit près ;
+- allumé : aucune crête au-dessus de −1 dBFS (garanti par le calcul), au lieu d'un son coupé net à 0 dBFS. Le son est retardé de
+  1,3 ms, le gain descend avant la crête, est tenu 25 ms, puis remonte en 150 ms ; le même gain sur les deux voies ;
+- sons purs de 40 Hz à 6 kHz poussés 9 dB trop fort : harmoniques sous −140 dB, contre −8 dB quand le son est coupé ;
+- rien à retenir : le son est seulement retardé, sinon identique ; allumé ou éteint en cours de lecture : fondu de 20 ms ;
+- carte Niveaux : interrupteur et réduction en cours, en trois langues ; essai : `LIM_ONLY=1 test_dsp`.
+
+**Reste à faire** : écoute et charge sur un vrai Pi.

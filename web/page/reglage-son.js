@@ -55,8 +55,10 @@ function renderEq() {
   if (EQ.fx_on) L.push(EQ.fx_bypass ? "Effets en bypass" : [EQ.echo_level > 0 && `Écho ${fmtMs(EQ.echo_time).join(" ")}`,
     EQ.rev_level > 0 && `Réverb ${fmtS(EQ.rev_time).join(" ")}`].filter(Boolean).join(" · ") || "Effets à 0 %");
   if (EQ.gain) L.push(`Sortie ${sdb(EQ.gain)}`);                 // gain général : en fin de chaîne
+  if (EQ.lim_on) L.push("Limiteur −1 dBFS");
   $("#fEq").innerHTML = (L.length ? L : ["Aucun traitement"]).map(t => `<span>${esc(t)}</span>`).join("");
   $("#fEqN").style.setProperty("--z", off ? "var(--warn)" : "var(--acc2)");
+  limRender();
   drawCurve();
   renderFlt();
   renderDly();
