@@ -255,13 +255,15 @@ def run_scene(dt, pid, n, url, code, screen, shots):
     bad = [x for x in seen.split("\n") if tp.BAD_TEXT.search(x) or tp.MOJIBAKE.search(x)]
     check(f"{label} : ni undefined, ni NaN", not bad, " | ".join(bad[:5]))
     wide = dt.js("document.documentElement.scrollWidth - document.documentElement.clientWidth")
-    check(f"{label} : la page ne déborde pas en largeur", wide <= 0, f"{wide} px")
+    out = dt.js("""[...document.querySelectorAll('body *')].filter(e => e.getBoundingClientRect().right > document.documentElement.clientWidth + 0.5
+      && !e.closest('.wrap')).slice(0, 4).map(e => (e.id || e.className || e.localName) + ' ' + e.textContent.trim().slice(0, 40)).join(' | ')""") if wide > 0 else ""
+    check(f"{label} : la page ne déborde pas en largeur", wide <= 0, f"{wide} px : {out}")
     err = dt.errors()
     check(f"{label} : aucune erreur JavaScript", not err, "; ".join(err)[:600])
-    if code == "fr":
+    if code == "fr" or (pid, n) not in FRENCH:
         FRENCH[pid, n] = words
     else:
-        same = sorted(s for s in words & FRENCH[pid, n] if {w.lower() for w in re.findall(r"[^\W\d_]{3,}", s)} - SAME)
+        same = sorted(s for s in words & FRENCH[pid, n] if {w.lower() for w in re.findall(r"[^\W\d_]{3,}", re.sub(r"audiopitx/\w+/", "", s))} - SAME)
         same += sorted(s for s in words if SAID.search(s))
         check(f"{label} : aucun mot oublié (identique en français)", not same, "\n    = " + "\n    = ".join(same))
         check(f"{label} : plus de texte français", not left, "\n    " + "\n    ".join(sorted(left)))

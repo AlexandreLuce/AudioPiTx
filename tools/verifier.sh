@@ -159,10 +159,18 @@ sys.exit(bad)' || bad "fichier Python invalide"
   page)
     step "Page web dans un navigateur"
     if command -v chromium >/dev/null || command -v chromium-browser >/dev/null || command -v google-chrome >/dev/null; then
-      # shellcheck disable=SC2046  # --captures DOSSIER, seulement si CAPTURES est donné
-      python3 tools/test_page.py $( [ -n "${CAPTURES:-}" ] && printf -- '--captures %s' "$CAPTURES" ) || bad "page dans le navigateur"
-      # shellcheck disable=SC2046
-      python3 tools/test_pages_plugins.py $( [ -n "${CAPTURES:-}" ] && printf -- '--captures %s' "$CAPTURES" ) || bad "pages des plugins dans le navigateur"
+      # la page et celles des plugins à la fois, chacune son navigateur : les plus longues d'abord
+      PIDS=''
+      for t in "page" "pages_plugins midi" "pages_plugins ir analyzer recorder"; do
+        n=$(printf '%s' "$t" | tr ' ' '_')
+        # shellcheck disable=SC2046,SC2086  # nom du test, puis plugins
+        python3 tools/test_${t%% *}.py $( [ "$t" = "${t#* }" ] || printf '%s' "${t#* }" ) ${CAPTURES:+--captures "$CAPTURES"} > "$OUT/$n.log" 2>&1 &
+        PIDS="$PIDS $!:$n"
+      done
+      for p in $PIDS; do
+        wait "${p%%:*}" || bad "pages dans le navigateur (${p#*:})"
+        cat "$OUT/${p#*:}.log"
+      done
     else
       echo "navigateur absent : sauté (sudo apt install chromium)"
     fi
