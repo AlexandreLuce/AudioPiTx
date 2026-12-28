@@ -10,6 +10,7 @@
  ],
  "commandes, chemins et noms de programmes, les mêmes partout": [
   "sudo [^é]*",
+  "exec \"\\$\\$@\"",
   "\\[stream\\]|/etc/snapserver\\.conf|source =",
   "audiopitx-\\w+ \\{0\\}",
   "AudioPiTx\\{0\\} · page .*",

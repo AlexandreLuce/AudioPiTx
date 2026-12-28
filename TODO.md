@@ -954,8 +954,8 @@ publiée dans la 0.9.1) :
   retour en arrière sur une machine jetable de GitHub, avec un vrai systemd). Ils ne remplacent pas l'essai sur un Pi : ni
   carte ADC, ni vrai Wi-Fi, ni vrai appareil AirPlay.
 
-**Quatrième relecture, 2026-12-28** (page 2.44.2, SDK 1.7.1, DLNA 1.3.6, Télécommande infrarouge 1.1.1 ; pas encore publiée,
-sans Pi) :
+**Quatrième relecture, 2026-12-28** (page 2.44.3, SDK 1.7.1, DLNA 1.3.6, Télécommande infrarouge 1.1.1 ; pas encore publiée,
+installée sur le Pi 3) :
 - mot de passe posé, changé ou retiré : les pages des plugins le suivent aussitôt ; l'ancienne réponse y valait encore 30 s ;
 - paquet Python hostile d'un plugin : il pouvait laisser un programme détaché, qui touchait ensuite aux fichiers rendus à
   root. pip tourne dans un service passager de systemd, arrêté en entier à la fin, qui n'écrit que dans ses deux dossiers ;
@@ -964,6 +964,10 @@ sans Pi) :
 - deux réglages du Wi-Fi envoyés au même instant : l'un pouvait effacer l'autre ; code infrarouge avec un nombre infini :
   erreur du plugin au lieu d'un refus clair ;
 - `test_securite` rejoue ces attaques ; `test_machine` le lance aussi, avec un vrai systemd.
+- essayée sur le Pi 3 le même jour : réglages gardés, 11 plugins mis à jour, paquets de Discord installés pour de bon dans le
+  service passager, mot de passe suivi aussitôt, six lecteurs DLNA codés sur douze servis sans perte de son, services tués
+  puis relancés. Trouvé et corrigé : dossier d'archive avec un « $ » dans son nom, paquets non installés (page 2.44.3) ; état
+  « appairé, non connecté » du Bluetooth resté en français (plugin 0.3.3).
 
 ## 32. Page web en français, anglais ou allemand
 

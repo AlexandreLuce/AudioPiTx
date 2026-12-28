@@ -1395,7 +1395,7 @@
 "« {0} » pas vu : le mettre en mode appairage, puis « Appairer et connecter »": "“{0}” not seen: put it in pairing mode, then “Pair and connect”",
 "{0} vu, pas appairé : le mettre en mode appairage, puis « Appairer et connecter »": "{0} seen, not paired: put it in pairing mode, then “Pair and connect”",
 "{0} appairé, non connecté": "{0} paired, not connected",
-"(reconnexion automatique)": "(automatic reconnection)",
+"{0} appairé, non connecté (reconnexion automatique)": "{0} paired, not connected (automatic reconnection)",
 "{0} connecté, sans liaison audio A2DP (bluez-alsa ?)": "{0} connected, without an A2DP audio link (bluez-alsa?)",
 "Envoi vers {0}": "Sending to {0}",
 "{0} prêt": "{0} ready",

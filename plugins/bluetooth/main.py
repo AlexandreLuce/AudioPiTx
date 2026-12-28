@@ -842,7 +842,8 @@ def publish(st, err, ad, target, connected, pcm, sender, jobs, wifi):
     elif not connected and not kept(target):
         text, ok = f"{name(target)} vu, pas appairé : le mettre en mode appairage, puis « Appairer et connecter »", None
     elif not connected:
-        text, ok = f"{name(target)} appairé, non connecté" + (" (reconnexion automatique)" if AUTO else ""), None
+        text, ok = (f"{name(target)} appairé, non connecté (reconnexion automatique)" if AUTO
+                    else f"{name(target)} appairé, non connecté"), None
     elif not pcm:
         text, ok = f"{name(target)} connecté, sans liaison audio A2DP (bluez-alsa ?)", False
     elif s["since"]:

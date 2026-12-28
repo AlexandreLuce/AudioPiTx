@@ -1395,7 +1395,7 @@
 "« {0} » pas vu : le mettre en mode appairage, puis « Appairer et connecter »": "„{0}“ nicht gesehen: in den Kopplungsmodus versetzen, dann „Koppeln und verbinden“",
 "{0} vu, pas appairé : le mettre en mode appairage, puis « Appairer et connecter »": "{0} gesehen, nicht gekoppelt: in den Kopplungsmodus versetzen, dann „Koppeln und verbinden“",
 "{0} appairé, non connecté": "{0} gekoppelt, nicht verbunden",
-"(reconnexion automatique)": "(automatische Wiederverbindung)",
+"{0} appairé, non connecté (reconnexion automatique)": "{0} gekoppelt, nicht verbunden (automatische Wiederverbindung)",
 "{0} connecté, sans liaison audio A2DP (bluez-alsa ?)": "{0} verbunden, ohne A2DP-Audioverbindung (bluez-alsa?)",
 "Envoi vers {0}": "Versand an {0}",
 "{0} prêt": "{0} bereit",

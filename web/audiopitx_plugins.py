@@ -1014,7 +1014,9 @@ def _nobody_unit(cmd, home, timeout, writable):
     env = (f"HOME={home}", f"TMPDIR={home}", "PATH=/usr/bin:/bin", "LANG=C.UTF-8", "PYTHONNOUSERSITE=1")
     return ["systemd-run", "--wait", "--pipe", "--collect", "--quiet", "--description=audiopitx-pip",
             *(f"--property={p}" for p in props), *(f"--setenv={e}" for e in env), "--",
-            *(a.replace("$", "$$") for a in cmd)]       # systemd remplacerait « $NOM » par une variable
+            # systemd remplace « $NOM » par une variable, sauf dans le chemin du programme : lancé par sh, le chemin de
+            # la commande (dossier choisi par l'auteur du plugin) est protégé comme le reste
+            "/bin/sh", "-c", 'exec "$$@"', "sh", *(a.replace("$", "$$") for a in cmd)]
 
 
 def _as_nobody(cmd, home, timeout, writable):

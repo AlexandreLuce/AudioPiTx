@@ -363,7 +363,9 @@ for name in ("hw:CARD=I2SADC,DEV=0", "plughw:1,0", "default", "hw:CARD=profile,D
 
 # ---------------------------------------------------------------- en root : pip pour de bon, sous nobody
 if os.geteuid() == 0:
-    src = tempfile.mkdtemp(dir=T)
+    src = os.path.join(tempfile.mkdtemp(dir=T), 'un "plugin" à $HOME')   # nom de dossier choisi par l'auteur de l'archive
+    os.mkdir(src)
+    os.chmod(os.path.dirname(src), 0o755)
     os.chmod(src, 0o755)
     pkg = os.path.join(src, "paquet")
     os.makedirs(pkg)
@@ -374,7 +376,10 @@ if os.geteuid() == 0:
         f.write("# aucun paquet : environnement seul\n")
     pl._pip = REAL_PIP
     t0 = time.monotonic()
-    pl._pip(src, os.path.join(T, "absent"))
+    try:
+        pl._pip(src, os.path.join(T, "absent"))
+    except ValueError as e:
+        check("paquets Python d'un plugin installés", False, e)
     py = os.path.join(src, ".venv", "bin", "python")
     owners = {os.lstat(os.path.join(b, n)).st_uid for b, ds, fs in os.walk(os.path.join(src, ".venv")) for n in ds + fs}
     check(f"environnement Python créé sous nobody puis rendu à root ({time.monotonic() - t0:.0f} s)",
