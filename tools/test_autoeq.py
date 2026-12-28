@@ -24,6 +24,10 @@ spec.loader.exec_module(A)
 
 VERBOSE, FAILS = "-v" in sys.argv[1:], 0
 CAP, GUARD = 1 << 16, 1 << 13
+# Bruit de la boucle fermée : 15,5 pas de mesure du plugin (4096 trames à 48 kHz). Avec un nombre entier de pas, chaque tour
+# retomberait sur les mêmes blocs : le réglage dépendrait alors de l'instant où l'écoute commence (jusqu'à 0,3 dB, 0,7 à
+# 31 Hz), quelle que soit sa durée. Ici, le 2e tour tombe entre les blocs du 1er : deux tours donnent toujours la même mesure.
+LOOP = CAP - 2048
 FLAT = {"eq_on": 0, "bypass": 0, "geq_on": 1, "geq_bypass": 0, **{k: 0.0 for k in A.KEYS},
         "b1_gain": 0.0, "b1_freq": 100.0, "b1_q": 0.71, "b1_shelf": 1, "b2_gain": 0.0, "b2_freq": 400.0, "b2_q": 1.0,
         "b3_gain": 0.0, "b3_freq": 2500.0, "b3_q": 1.0, "b4_gain": 0.0, "b4_freq": 8000.0, "b4_q": 0.71, "b4_shelf": 1,
@@ -70,7 +74,7 @@ def shape(x, rate):
 
 def same(g, h):
     """Même réglage, à la précision de la mesure près : 31 Hz n'a que quatre raies."""
-    d = np.abs(np.subtract(g, h))
+    d = np.abs(np.subtract(g, h)).round(3)          # gains au dixième : 3,1 - 2,8 dépasse 0,3 de 3e-16
     return d[0] <= 0.7 and d[1:].max() <= 0.3
 
 
@@ -132,7 +136,7 @@ class Bench:
             f.truncate(bus.HDR + CAP * 8)
             self.mm = mmap.mmap(f.fileno(), bus.HDR + CAP * 8)
         struct.pack_into("<8sIIIIIIII", self.mm, 0, bus.MAGIC, 1, bus.HDR, rate, 2, 4, 24, CAP, GUARD)
-        self.seq, self.t0, self.stop = 0, time.monotonic(), threading.Event()
+        self.seq, self.pos, self.t0, self.stop = 0, 0, time.monotonic(), threading.Event()
         self.fill()
         self.beat()
 
@@ -157,7 +161,17 @@ class Bench:
         self.th.start()
 
     def fill(self):
-        self.mm[bus.HDR:] = pcm(equalize(self.x, self.eq, self.rate))
+        self.pcm = pcm(equalize(self.x, self.eq, self.rate))
+
+    def write(self, end):
+        """Son joué depuis le dernier passage, jusqu'à la trame end : la source boucle, à son propre rythme, dans l'anneau."""
+        at, loop = max(self.pos, end - CAP), len(self.pcm) // 8
+        while at < end:
+            i, j = at % CAP, at % loop
+            n = min(end - at, CAP - i, loop - j)
+            self.mm[bus.HDR + i * 8:bus.HDR + (i + n) * 8] = self.pcm[j * 8:(j + n) * 8]
+            at += n
+        self.pos = end
 
     def set(self, **k):
         self.eq = dict(self.eq, **k)
@@ -165,8 +179,9 @@ class Bench:
 
     def beat(self):
         now = time.monotonic_ns()
+        self.write(int((now / 1e9 - self.t0) * self.rate))
         struct.pack_into("<I", self.mm, 40, self.seq + 1)
-        struct.pack_into("<IqqIIII", self.mm, 44, int((now / 1e9 - self.t0) * self.rate) & bus.M32, now, now, bus.RUNNING, 0, 0, 1)
+        struct.pack_into("<IqqIIII", self.mm, 44, self.pos & bus.M32, now, now, bus.RUNNING, 0, 0, 1)
         self.seq += 2
         struct.pack_into("<I", self.mm, 40, self.seq)
 
@@ -199,7 +214,7 @@ class Run:
         env = dict(os.environ, AUDIOPITX_API=f"http://127.0.0.1:{b.srv.server_address[1]}", AUDIOPITX_BUS=b.path, AUDIOPITX_SHM=b.shm,
                    STATE_DIRECTORY=os.path.join(self.d, "state"), RUNTIME_DIRECTORY=os.path.join(self.d, "run"), PYTHONUTF8="1",
                    PYTHONPATH=os.pathsep.join(sys.path[:2]), PYTHONDONTWRITEBYTECODE="1", OPENBLAS_NUM_THREADS="1",
-                   **{"DURATION": str(2 * CAP / b.rate), "STRENGTH": "100", **{k: str(v) for k, v in settings.items()}})
+                   **{"DURATION": str(2 * LOOP / b.rate), "STRENGTH": "100", **{k: str(v) for k, v in settings.items()}})
         self.log = open(os.path.join(self.d, "log"), "w+", encoding="utf-8")
         self.p = subprocess.Popen([sys.executable, os.path.join(ROOT, "plugins", "autoeq", "main.py")], env=env, stdout=self.log,
                                   stderr=subprocess.STDOUT)
@@ -236,7 +251,7 @@ class Run:
 
 def loop_tests():
     rate, neutral = 48000, A.TARGETS["neutral"][1]
-    b = Bench(noise(rate, neutral + TILT), rate)
+    b = Bench(noise(rate, neutral + TILT, frames=LOOP), rate)
     r, ref = Run(b, "a"), Run(b, "ref", TARGET="reference", LIMIT_DB=9)
     try:
         check("prêt au démarrage, égaliseur intact", r.wait("Prêt") and not b.posts, r.status())
@@ -284,7 +299,7 @@ def loop_tests():
         # Disque de référence : mémorisé avec un autre égaliseur en service, puis visé
         ref.act("run")
         check("référence absente : dit", ref.wait("Aucune référence"), ref.status())
-        src, b.x = b.x, noise(rate, neutral + [2, 2, 0, 1, 0, 1, 1, 0, 2, 0], seed=8)
+        src, b.x = b.x, noise(rate, neutral + [2, 2, 0, 1, 0, 1, 1, 0, 2, 0], frames=LOOP, seed=8)
         want = shape(b.x, rate)
         b.set(geq_2=-6.0, geq_8=4.0)
         ref.act("learn")
