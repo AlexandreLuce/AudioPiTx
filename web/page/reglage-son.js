@@ -30,9 +30,9 @@ function renderEq() {
     for (const s of $$("[data-shape]", card)) s.setAttribute("aria-pressed", +s.dataset.v === (isShelf(b) ? 1 : 0));
     if (kill && !byp) kills++;
   }
-  const pOn = !!EQ.eq_on, byp = !!EQ.bypass, gOn = geqOn() || fltOn() || fxOn() || dlyOn();
+  const pOn = !!EQ.eq_on, byp = !!EQ.bypass, gOn = geqOn() || fltOn() || fxOn() || dlyOn() || riaOn();
   $("#eqCard").style.display = pOn ? "" : "none";
-  $("#dspHint").hidden = pOn || !!EQ.geq_on || !!EQ.flt_on || !!EQ.fx_on || !!EQ.dly_on || !!EQ.sir_on;
+  $("#dspHint").hidden = pOn || !!EQ.geq_on || !!EQ.flt_on || !!EQ.fx_on || !!EQ.dly_on || !!EQ.sir_on || !!EQ.ria_on;
   $("#eqCard").classList.toggle("byp", byp);
   $("#bypass").setAttribute("aria-checked", byp);
   $("#geqCard").style.display = EQ.geq_on ? "" : "none";
@@ -43,6 +43,7 @@ function renderEq() {
   // chaîne audio de « Flux & réglages » : un traitement par ligne (jamais d'ascenseur dans la carte)
   const L = [], hz = f => fmtHz(f).join(" "), sdb = v => `${v > 0 ? "+" : v < 0 ? "−" : ""}${nf(Math.abs(v), 1)} dB`;
   if (EQ.in_gain) L.push(`Entrée ${sdb(EQ.in_gain)}`);
+  if (EQ.ria_on) L.push(EQ.ria_bypass ? "RIAA en bypass" : `RIAA ${sdb(EQ.ria_gain)}`);
   if (pOn) L.push(byp ? "Paramétrique en bypass" : `Paramétrique : ${active} bande${active > 1 ? "s" : ""}${kills ? ` · ${kills} kill` : ""}`);
   if (EQ.geq_on) L.push(EQ.geq_bypass ? "10 bandes en bypass" : geqOn() ? "10 bandes" : "10 bandes à plat");
   if (EQ.flt_on) {
@@ -60,6 +61,7 @@ function renderEq() {
   renderFlt();
   renderDly();
   renderSir();
+  renderRia();
   renderFx();
   eqKnown = true;
   connectLevel();                                        // plugin d'égaliseur activé ou arrêté : indicateurs ou non
@@ -116,6 +118,7 @@ const RST = {
   delay: () => Object.fromEntries(Object.keys(EQDEF).filter(k => /^dly_/.test(k) && !/_(on|bypass)$/.test(k)).map(k => [k, EQDEF[k]])),
   echo: () => Object.fromEntries(Object.keys(EQDEF).filter(k => /^(echo|rev)_/.test(k)).map(k => [k, EQDEF[k]])),
   siren: () => Object.fromEntries(Object.keys(EQDEF).filter(k => /^sir_/.test(k) && k !== "sir_on").map(k => [k, EQDEF[k]])),
+  riaa: () => Object.fromEntries(Object.keys(EQDEF).filter(k => /^ria_/.test(k) && !/_(on|bypass)$/.test(k)).map(k => [k, EQDEF[k]])),
 };
 for (const b of $$("[data-rst]")) {
   let t = 0;

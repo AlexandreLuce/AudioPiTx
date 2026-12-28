@@ -28,7 +28,27 @@
 
     <div class="card dsphint" id="dspHint" hidden>
       <p>Aucun traitement du son dans la console : l'égaliseur paramétrique, l'égaliseur 10 bandes et le filtre résonant
-        sont des plugins, comme la sirène dub, le délai analogique, l'écho et la réverbération. Ajoutez-les depuis l'onglet <a href="#" data-go="t-plugins">Plugins</a>.</p>
+        sont des plugins, comme la correction RIAA d'une platine vinyle, la sirène dub, le délai analogique, l'écho et la réverbération. Ajoutez-les depuis l'onglet <a href="#" data-go="t-plugins">Plugins</a>.</p>
+    </div>
+
+    <div class="card eq ria" id="riaCard" style="display:none">
+      <div class="chead">
+        <h2>Platine vinyle<span class="byptag">BYPASS</span></h2>
+        <div class="eqtools">
+          <div class="hpre" role="group" data-pre="riaa" aria-label="Préréglages de la correction RIAA"><button type="button" data-preset="1">1</button><button type="button" data-preset="2">2</button><button type="button" data-preset="3">3</button><button type="button" class="prerec" aria-pressed="false" title="Enregistrer : appuyer sur Rec, puis sur le numéro où ranger les réglages en cours (Rec de nouveau, ou Échap : annuler)"><i></i>Rec</button></div>
+          <button class="rst" type="button" data-rst="riaa" title="Réglages par défaut : gain 0 dB, filtre subsonique 20 Hz ; bypass conservé (deux appuis : le premier arme, le second remet)" aria-label="Réglages par défaut : gain 0 dB, filtre subsonique 20 Hz ; bypass conservé (deux appuis : le premier arme, le second remet)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5"/><path d="M3.5 3.5v5h5"/></svg></button>
+          <button class="sw" type="button" role="switch" aria-checked="true" id="riaBypass"><i></i>Bypass</button>
+        </div>
+      </div>
+      <div class="riarow">
+        <svg id="riasvg" viewBox="0 0 640 170" aria-label="Correction RIAA : graves relevés, aigus abaissés, selon la norme">
+          <g id="riaGrid"></g><path id="riaCurve"/>
+        </svg>
+        <div class="riak"><div data-k="ria_gain"></div>
+          <div class="riasub"><button class="sw go" type="button" role="switch" aria-checked="true" id="riaSub" title="Retire les très basses fréquences : disque voilé, bruit du moteur de la platine"><i></i>Filtre subsonique</button><div data-k="ria_freq"></div></div></div>
+      </div>
+      <p class="hint">Correction RIAA : pour une platine branchée sans préampli phono, ou avec un préampli sans correction. Avec un préampli phono, laisser le bypass.</p>
+      <div id="riaInfo" class="riawarn" hidden>Gain fort : baisser le son des enceintes avant de poser la pointe ou de toucher aux câbles</div>
     </div>
 
     <div class="card eq" id="eqCard" style="display:none">

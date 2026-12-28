@@ -110,7 +110,12 @@
    "sir_tone": 8000.0,
    "sir_level": -18.0,
    "sir_gate": 0,
-   "sir_act": 0
+   "sir_act": 0,
+   "ria_on": 1,
+   "ria_bypass": 1,
+   "ria_sub": 1,
+   "ria_gain": 40.0,
+   "ria_freq": 20.0
   },
   "gmix": 0.0,
   "fmix": 0.0,

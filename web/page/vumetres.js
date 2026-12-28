@@ -48,6 +48,7 @@ function bpRender() {
   if (EQ.in_gain) why.push(`gain d'entrée ${EQ.in_gain > 0 ? "+" : ""}${nf(EQ.in_gain, 1)} dB`);
   if (EQ.eq_on && !EQ.bypass) why.push("égaliseur paramétrique en service");
   if (geqOn()) why.push("égaliseur 10 bandes en service");
+  if (riaOn()) why.push("correction RIAA en service");
   if (fltOn()) why.push("filtre résonant en service");
   if (dlyOn()) why.push("délai analogique en service");
   else if (dlyTrail()) why.push("répétitions du délai en cours");

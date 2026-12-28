@@ -50,6 +50,7 @@ Après ces chantiers :
 - [x] **32. Page web en français, anglais ou allemand** (2026-12-26 ; fait, publié en 0.9.1)
 - [ ] **33. Prise en charge du protocole AirPlay** (2026-12-27 ; fait en AirPlay 1, à essayer sur un vrai Pi et de vrais appareils, puis à publier)
 - [ ] **34. Boîte noire, enregistrements protégés, entretien du code** (2026-12-27 ; fait, à essayer sur un vrai Pi et à publier)
+- [ ] **35. Platine vinyle : correction RIAA** (2026-12-28 ; fait, à essayer avec une vraie platine et à publier)
 
 Hors chantiers :
 - [x] **Appli Companion en 0.9.6** : build 19 signé, release v0.9.6 du dépôt Companion (2026-12-24).
@@ -1010,3 +1011,15 @@ ses lecteurs : appareils trouvés tout seuls sur le réseau, lecture, arrêt et 
 
 Reste à faire : essai sur un vrai Pi (coupure de courant réelle, clé arrachée, charge du relevé) ; images des pages des plugins
 Analyse audio, MIDI et Télécommande, à refaire sur un vrai Pi.
+
+## 35. Platine vinyle : correction RIAA
+
+**Fait le 2026-12-28** (plugin « Platine vinyle » 1.0.0, moteur 2.9.0, page 2.41.0 ; pas encore publié) :
+- correction de la norme calculée par le moteur, juste après le gain d'entrée : moins de 0,02 dB d'écart dès 88,2 kHz ; gain de
+  0 à 60 dB, filtre subsonique de 10 à 40 Hz, composante continue de la carte toujours retirée ; au bit près en bypass ;
+- carte dans la console (courbe, gain, filtre, trois préréglages), en trois langues, page du wiki.
+
+Écarté : découpage automatique des enregistrements en morceaux.
+
+**Reste à faire** : essai avec une vraie platine (cellule MM en direct sur la WM8782 et la PCM1802, puis préampli sans
+correction) : niveau, bruit, ronflement ; charge sur un Pi 2.

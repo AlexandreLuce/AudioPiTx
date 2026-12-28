@@ -42,6 +42,19 @@
 .fu.off .fuk .kw{opacity:.45;filter:saturate(.3)}.fu.off .fkill{opacity:.5}
 #fltInfo{margin-top:8px;color:#fde047;font:500 12px/1.4 var(--mono)}
 @media(max-width:1100px){.fltu{grid-template-columns:1fr}}
+/* correction RIAA (plugin « Platine vinyle ») : courbe, gain, filtre subsonique */
+.ria{--c:#fb923c}.ria .hpre{--c:#fb923c}
+.riarow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:18px;align-items:center;margin-top:14px}
+#riasvg{display:block;width:100%;height:auto;background:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:inset 0 2px 10px rgba(0,0,0,.6)}
+#riasvg .gl{stroke:rgba(255,255,255,.055);stroke-width:1}
+#riasvg .gl.z{stroke:rgba(255,255,255,.2)}
+#riasvg text{fill:var(--faint);font:11px var(--mono)}
+#riaCurve{fill:none;stroke:var(--c);stroke-width:2.6;filter:drop-shadow(0 0 4px rgba(251,146,60,.5));transition:opacity .3s}
+.riak{display:flex;gap:18px;align-items:flex-start;justify-content:center}
+.riasub{display:flex;flex-direction:column;align-items:center;gap:12px}
+.ria.byp #riaCurve{opacity:.25}.ria.byp .riak .kw,.ria.nosub .riasub .kw{opacity:.45;filter:saturate(.3)}
+.riawarn{margin-top:8px;color:#fde047;font:500 12px/1.4 var(--mono)}
+@media(max-width:900px){.riarow{grid-template-columns:minmax(0,1fr)}}
 /* sirène dub (plugin) : pad à tenir, maintien, oscillateur et modulation */
 .sir{--c:#fb7185}.sir .hpre{--c:#fb7185}
 .sirlive{margin-left:10px;padding:2px 8px;border-radius:999px;font:700 10px/1.6 var(--mono);letter-spacing:.08em;color:#fff;

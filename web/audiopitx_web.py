@@ -24,7 +24,7 @@ import audiopitx_watchdog as watchdog
 import audiopitx_wifi as wifi
 
 RELEASE = "0.9.2"   # version du projet (tags GitHub) ; VERSION est celle de la page web
-VERSION = "2.40.0"
+VERSION = "2.41.0"
 CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 # Fichiers de commande lus par des services root (émetteur, Wi-Fi) : dans un dossier où seul root écrit. Dans
 # /dev/shm, partagé avec les services sans droits (plugins, DLNA, Sendspin), ils pourraient être créés par eux.
@@ -217,8 +217,16 @@ EQ["sir_release"] = ("SIR_RELEASE", 5, 8000, 600.0)
 EQ["sir_tone"] = ("SIR_TONE", 200, 20000, 6000.0)
 EQ["sir_level"] = ("SIR_LEVEL", -60, -3, -18.0)
 EQ_FLAGS |= {"sir_on"}
+# Correction RIAA (plugin « Platine vinyle »), premier traitement après le gain d'entrée : gain à 1 kHz (dB), filtre
+# subsonique (0/1) et sa coupure (Hz) ; en bypass par défaut : activer le plugin ne change rien
+EQ["ria_on"] = ("RIA_ON", 0, 1, 0)          # plugin activé : écrit par la page seule
+EQ["ria_bypass"] = ("RIA_BYPASS", 0, 1, 1)
+EQ["ria_sub"] = ("RIA_SUB", 0, 1, 1)
+EQ["ria_gain"] = ("RIA_GAIN", 0, 60, 0.0)
+EQ["ria_freq"] = ("RIA_FREQ", 10, 40, 20.0)
+EQ_FLAGS |= {"ria_on", "ria_bypass", "ria_sub"}
 EQ_INTS = {"flt_type", "flt2_type", "dly_mode", "sir_wave", "sir_lfo"}   # valeurs entières (choix)
-EQ_SERVER = {"eq_on", "geq_on", "flt_on", "fx_on", "dly_on", "sir_on"}   # jamais pris d'une requête ni d'une sauvegarde
+EQ_SERVER = {"eq_on", "geq_on", "flt_on", "fx_on", "dly_on", "sir_on", "ria_on"}   # jamais pris d'une requête ni d'une sauvegarde
 # Traitements du moteur mis en service par un plugin (« dsp » de plugin.json) : clé d'activation, et réglages remis
 # à leur valeur par défaut quand plus aucun plugin installé ne le déclare
 DSP_KEYS = {"peq": ("eq_on", ["bypass"] + [k for k in EQ if re.match(r"b\d_", k)]),   # gain : gain de sortie, à part
@@ -226,7 +234,8 @@ DSP_KEYS = {"peq": ("eq_on", ["bypass"] + [k for k in EQ if re.match(r"b\d_", k)
             "filter": ("flt_on", [k for k in EQ if k.startswith(("flt_", "flt2_")) and k != "flt_on"]),
             "echo": ("fx_on", ["fx_bypass"] + [k for k in EQ if k.startswith(("echo_", "rev_"))]),
             "delay": ("dly_on", [k for k in EQ if k.startswith("dly_") and k != "dly_on"]),
-            "siren": ("sir_on", [k for k in EQ if k.startswith("sir_") and k != "sir_on"])}
+            "siren": ("sir_on", [k for k in EQ if k.startswith("sir_") and k != "sir_on"]),
+            "riaa": ("ria_on", [k for k in EQ if k.startswith("ria_") and k != "ria_on"])}
 
 
 def host_allowed(host):
@@ -602,7 +611,7 @@ EQ_LOCK = threading.Lock()                  # lecture + modification + écriture
 
 def dsp_sync():
     """L'égaliseur paramétrique (« dsp » : peq), l'égaliseur 10 bandes (geq10), le filtre résonant (filter) et l'écho
-    avec la réverbération (echo) et le délai analogique (delay) sont en service tant qu'un plugin qui les déclare est activé ; plugin désinstallé :
+    avec la réverbération (echo), le délai analogique (delay) et la correction RIAA (riaa) sont en service tant qu'un plugin qui les déclare est activé ; plugin désinstallé :
     leurs réglages repartent par défaut (bandes à 0 dB, filtre et effets en bypass), comme ceux de tout plugin."""
     with EQ_LOCK:
         eq = read_eq()
@@ -1561,7 +1570,7 @@ class H(BaseHTTPRequestHandler):
             except Exception as e:
                 self.send(500, {"error": str(e)})
         elif path == "/api/console":              # plugins qui ont une carte dans la console, s'ils sont en marche
-            self.send(200, {k: plugins.running(k) for k in ("recorder", "echo", "peq", "eq10", "filter", "delay", "siren")})
+            self.send(200, {k: plugins.running(k) for k in ("recorder", "echo", "peq", "eq10", "filter", "delay", "siren", "riaa")})
         elif path == "/api/storage":              # clé ou disque USB des plugins (Enregistreur)
             self.send(200, storage.info())
         elif path == "/api/plugins/log":
