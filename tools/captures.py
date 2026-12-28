@@ -167,7 +167,8 @@ def main():
         shot(dt, os.path.join(out, "apercu-flux.png"), 1156, h=1905)
         tab("plugins")
         fold("#plList > .zone", ["pl-echo"])
-        shot(dt, os.path.join(out, "interface-plugins.png"), 1156, max_h=1199)
+        end = dt.js("Math.ceil(document.getElementById('pl-echo').getBoundingClientRect().bottom + scrollY) + 8")   # jusqu'à la carte dépliée
+        shot(dt, os.path.join(out, "interface-plugins.png"), 1156, max_h=int(end))
         tab("system")
         fold("#t-system .zone", ["zWifi", "zPw", "zUpd", "zBackup"])
         shot(dt, os.path.join(out, "interface-systeme.png"), 1156)

@@ -172,7 +172,7 @@ fois avec Snapcast, dans le navigateur, sur le téléphone, dans un salon Discor
     <td width="50%"><img src="docs/img/plugin-analyse.png" alt="Page du plugin Analyse audio : niveaux, rapport signal/bruit, équilibre des canaux, spectre de la musique"><br><b>Analyse audio</b> : niveaux, spectre, rapport signal/bruit, ronflement</td>
   </tr>
   <tr valign="top">
-    <td><img src="docs/img/interface-plugins.png" alt="Onglet Plugins : Analyse audio, Émetteur Bluetooth, Délai analogique, Discord, et la carte dépliée d'Écho et réverbération"><br><b>Plugins</b> : installés d'un clic, isolés, réglables depuis la page</td>
+    <td><img src="docs/img/interface-plugins.png" alt="Onglet Plugins : plugins illustrés et rangés par catégorie (Correction et égalisation, Effets pour le direct), et la carte dépliée d'Écho et réverbération"><br><b>Plugins</b> : installés d'un clic, isolés, réglables depuis la page</td>
     <td><img src="docs/img/interface-statut.png" alt="Onglet Statut : flux VBAN et DLNA en marche, Raspberry Pi, derniers événements"><br><b>Statut</b> : débit, paquets, lecteurs à l'écoute, température, derniers événements du Pi</td>
   </tr>
   <tr valign="top">
