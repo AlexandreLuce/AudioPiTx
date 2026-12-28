@@ -227,6 +227,9 @@ def test_get(p):
     ids = {x.get("id") for x in (js or {}).get("catalog", js.get("plugins", []) if isinstance(js, dict) else [])} \
         if isinstance(js, dict) else set()
     check("GET /api/plugins : catalogue des plugins fournis", bool(ids) or bool(js), json.dumps(js)[:200])
+    cats = [c[0] for c in js.get("categories", [])] if isinstance(js, dict) else []
+    check("GET /api/plugins : chaque plugin du catalogue dans une catégorie de la liste",
+          cats and all(x.get("category") in cats for x in js["catalog"]), str(cats))
     _, _, js, _ = p.req("GET", "/api/report")
     check("GET /api/report : texte et lien", isinstance(js, dict) and "text" in js and "issue_url" in js)
     st, h, _, body = p.req("GET", "/api/backup/export")
@@ -237,6 +240,21 @@ def test_get(p):
         check(f"GET {path} : réponse JSON sans plantage", js is not None and st in (200, 409, 500), f"{st}")
     st, _, _, _ = p.req("GET", "/api/plugins/log?id=inexistant")
     check("GET /api/plugins/log d'un plugin inconnu : 404", st == 404, str(st))
+    pl = p.req("GET", "/api/plugins")[2]["catalog"]
+    check("GET /api/plugins : chaque plugin fourni a son illustration", pl and all(c.get("image") for c in pl),
+          ", ".join(c["id"] for c in pl if not c.get("image")))
+    c = http.client.HTTPConnection("127.0.0.1", p.port, timeout=10)
+    c.request("GET", "/api/plugins/image?id=riaa", headers={"Host": f"127.0.0.1:{p.port}"})
+    r = c.getresponse()
+    body, csp = r.read(), r.headers.get_all("Content-Security-Policy") or []
+    c.close()
+    check("GET /api/plugins/image : SVG", r.status == 200 and r.getheader("Content-Type", "").startswith("image/svg+xml") and b"<svg" in body, r.status)
+    check("GET /api/plugins/image : aucun script, même ouverte seule (CSP)", any("default-src 'none'" in x and "sandbox" in x for x in csp), str(csp))
+    check("GET /api/plugins/image : non modifiée (304)",
+          p.req("GET", "/api/plugins/image?id=riaa", headers={"If-None-Match": r.getheader("ETag", "")})[0] == 304)
+    for bad in ("", "inexistant", "lib", "sdk", "../riaa", "..%2Friaa", "riaa%0A", "riaa/../riaa"):
+        st, _, _, _ = p.req("GET", "/api/plugins/image?id=" + bad)
+        check(f"GET /api/plugins/image?id={bad} : 404", st == 404, str(st))
     st, _, js, _ = p.req("GET", "/api/inconnue")
     check("GET d'une route inconnue : 404 JSON", st == 404 and js is not None, str(st))
     line, body = first_bytes(p, "/api/level", 6)

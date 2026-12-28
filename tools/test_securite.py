@@ -63,6 +63,9 @@ check("apt « sudo- » (désinstaller un paquet du système) refusé", refused(l
 for field, value in (("id", "piege\n"), ("apt", ["flac\n"]), ("requires", ["flac\n"]),
                      ("actions", [{"id": "go\n"}]), ("settings", [{"key": "PATH\n"}])):
     check(f"retour à la ligne final refusé : {field}", refused(lambda f=field, v=value: manifest(**{f: v})))
+check("catégorie connue gardée", manifest(category="effects")["category"] == "effects")
+for value in ("zzz", "effects\n", 7, ["effects"], {}, None):
+    check(f"catégorie {value!r} : « other », sans refus", manifest(category=value)["category"] == "other")
 cmds = []
 real_sub = pl.subprocess
 pl.subprocess = type("S", (), {"run": staticmethod(lambda cmd, **k: (cmds.append(cmd), real_sub.CompletedProcess(cmd, 0, "", ""))[1]),

@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" width="320" height="200" role="img">
+<title>Enregistreur : le son gardé sur la carte SD ou une clé USB</title>
+<defs>
+<linearGradient id="bg" x2="0" y2="1"><stop stop-color="#1a2540"/><stop offset="1" stop-color="#0b1120"/></linearGradient>
+<radialGradient id="halo" gradientUnits="userSpaceOnUse" cx="100" cy="100" r="165"><stop stop-color="#ef4444" stop-opacity=".34"/><stop offset="1" stop-color="#ef4444" stop-opacity="0"/></radialGradient>
+<linearGradient id="w" x2="0" y2="1"><stop stop-color="#fca5a5" stop-opacity="1"/><stop offset="1" stop-color="#ef4444" stop-opacity="1"/></linearGradient>
+<linearGradient id="k" x2="0" y2="1"><stop stop-color="#475569" stop-opacity="1"/><stop offset="1" stop-color="#1e293b" stop-opacity="1"/></linearGradient>
+</defs>
+<rect x="1.5" y="1.5" width="317" height="197" rx="22" fill="url(#bg)"/>
+<rect x="1.5" y="1.5" width="317" height="197" rx="22" fill="url(#halo)" stroke="#ef4444" stroke-opacity=".45" stroke-width="3"/>
+<rect x="22" y="34" width="202" height="112" rx="12" fill="#0f172a" stroke="#334155" stroke-width="3"/>
+<rect x="34" y="83" width="6.4" height="14" rx="3.2" fill="url(#w)"/>
+<rect x="45.4" y="77" width="6.4" height="26" rx="3.2" fill="url(#w)"/>
+<rect x="56.8" y="68" width="6.4" height="44" rx="3.2" fill="url(#w)"/>
+<rect x="68.2" y="73" width="6.4" height="34" rx="3.2" fill="url(#w)"/>
+<rect x="79.6" y="59" width="6.4" height="62" rx="3.2" fill="url(#w)"/>
+<rect x="91" y="50" width="6.4" height="80" rx="3.2" fill="url(#w)"/>
+<rect x="102.4" y="64" width="6.4" height="52" rx="3.2" fill="url(#w)"/>
+<rect x="113.8" y="55" width="6.4" height="70" rx="3.2" fill="url(#w)"/>
+<rect x="125.2" y="71" width="6.4" height="38" rx="3.2" fill="url(#w)"/>
+<rect x="136.6" y="62" width="6.4" height="56" rx="3.2" fill="url(#w)"/>
+<rect x="148" y="46" width="6.4" height="88" rx="3.2" fill="url(#w)"/>
+<rect x="159.4" y="57" width="6.4" height="66" rx="3.2" fill="url(#w)"/>
+<rect x="170.8" y="69" width="6.4" height="42" rx="3.2" fill="url(#w)"/>
+<rect x="182.2" y="61" width="6.4" height="58" rx="3.2" fill="url(#w)"/>
+<path d="M200 44V136" fill="none" stroke="#ef4444" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M192 40h16l-8 11Z" fill="#ef4444"/>
+<path d="M222 78a10 10 0 0 1 10-10h34l24 24v68a10 10 0 0 1-10 10h-48a10 10 0 0 1-10-10Z" fill="url(#k)" stroke="#94a3b8" stroke-width="3"/>
+<rect x="233" y="78" width="6" height="16" rx="2" fill="#fbbf24"/>
+<rect x="243.5" y="78" width="6" height="16" rx="2" fill="#fbbf24"/>
+<rect x="254" y="78" width="6" height="16" rx="2" fill="#fbbf24"/>
+<rect x="264.5" y="78" width="6" height="16" rx="2" fill="#fbbf24"/>
+<rect x="233" y="118" width="46" height="38" rx="5" fill="#0b1120"/>
+<path d="M243 132h26M243 143h17" fill="none" stroke="#94a3b8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="62" cy="152" r="28" fill="#0b1120" stroke="#e2e8f0" stroke-width="5"/>
+<circle cx="62" cy="152" r="17" fill="#ef4444"/>
+</svg>

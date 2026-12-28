@@ -24,7 +24,7 @@ import audiopitx_watchdog as watchdog
 import audiopitx_wifi as wifi
 
 RELEASE = "0.9.2"   # version du projet (tags GitHub) ; VERSION est celle de la page web
-VERSION = "2.42.0"
+VERSION = "2.43.0"
 CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 # Fichiers de commande lus par des services root (émetteur, Wi-Fi) : dans un dossier où seul root écrit. Dans
 # /dev/shm, partagé avec les services sans droits (plugins, DLNA, Sendspin), ils pourraient être créés par eux.
@@ -105,6 +105,8 @@ IP_HOST_RX = re.compile(r"^(\d{1,3}(\.\d{1,3}){3}|\[[0-9a-f:.]+(%[\w.-]+)?\])$")
 # réseau Wi-Fi…) qui passerait à travers l'échappement ne pourrait ni prendre un script, ni transmettre des réglages
 CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
        "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+# Illustration d'un plugin (SVG venu peut-être d'une archive) : ouverte seule dans un onglet, elle n'exécute rien
+SVG_CSP = "default-src 'none'; style-src 'unsafe-inline'; sandbox"
 SEC_HEADERS = (("X-Frame-Options", "DENY"), ("Content-Security-Policy", CSP),
                ("X-Content-Type-Options", "nosniff"), ("Referrer-Policy", "same-origin"))
 CLK_TCK = os.sysconf("SC_CLK_TCK")
@@ -1277,6 +1279,12 @@ def page():
     return packed("page", web_page.files(), web_page.build)      # lancée depuis le dépôt, sans installation
 
 
+def plugin_image(pid):
+    """Illustration d'un plugin, prête à envoyer ; KeyError s'il n'en a pas."""
+    path = plugins.image_path(pid)
+    return packed("image-" + pid, [path], lambda: read_file(path))
+
+
 def language(cookie, accept):
     """Langue de la page : celle choisie (cookie apx_lang), sinon la première du navigateur que la page connaît, sinon
     l'anglais. Sans en-tête Accept-Language (programme, pas un navigateur) : le français."""
@@ -1423,7 +1431,7 @@ class H(BaseHTTPRequestHandler):
         else:
             self.close_connection = True
 
-    def send_page(self, pg, ctype="text/html", vary="Accept-Encoding"):
+    def send_page(self, pg, ctype="text/html", vary="Accept-Encoding", csp=None):
         """La page (ou /lang.js) compressée (gzip : 50 Ko au lieu de 210), gardée en mémoire tant que le fichier ne change
         pas ; le navigateur la garde aussi et vérifie seulement qu'elle n'a pas changé (ETag, réponse 304 sans contenu)."""
         if self.headers.get("If-None-Match") == pg["etag"]:
@@ -1443,6 +1451,8 @@ class H(BaseHTTPRequestHandler):
         self.send_header("Vary", vary)
         if gz:
             self.send_header("Content-Encoding", "gzip")
+        if csp:                             # s'ajoute à celle de la page (end_headers) : les deux s'appliquent
+            self.send_header("Content-Security-Policy", csp)
         self.end_headers()
         self.wfile.write(data)
 
@@ -1573,6 +1583,13 @@ class H(BaseHTTPRequestHandler):
             self.send(200, {k: plugins.running(k) for k in ("recorder", "echo", "peq", "eq10", "filter", "delay", "siren", "riaa")})
         elif path == "/api/storage":              # clé ou disque USB des plugins (Enregistreur)
             self.send(200, storage.info())
+        elif path == "/api/plugins/image":
+            try:
+                pg = plugin_image(query.get("id", ""))
+            except (KeyError, OSError):
+                self.send(404, {"error": "plugin inconnu"})
+            else:
+                self.send_page(pg, "image/svg+xml", csp=SVG_CSP)
         elif path == "/api/plugins/log":
             try:
                 self.send(200, {"log": plugins.log(query.get("id", ""))})

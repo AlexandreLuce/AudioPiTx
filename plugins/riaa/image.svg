@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" width="320" height="200" role="img">
+<title>Platine vinyle : correction RIAA</title>
+<defs>
+<linearGradient id="bg" x2="0" y2="1"><stop stop-color="#1a2540"/><stop offset="1" stop-color="#0b1120"/></linearGradient>
+<radialGradient id="halo" gradientUnits="userSpaceOnUse" cx="130" cy="100" r="165"><stop stop-color="#fb923c" stop-opacity=".34"/><stop offset="1" stop-color="#fb923c" stop-opacity="0"/></radialGradient>
+<linearGradient id="k" x2="0" y2="1"><stop stop-color="#33415a" stop-opacity="1"/><stop offset="1" stop-color="#172136" stop-opacity="1"/></linearGradient>
+</defs>
+<rect x="1.5" y="1.5" width="317" height="197" rx="22" fill="url(#bg)"/>
+<rect x="1.5" y="1.5" width="317" height="197" rx="22" fill="url(#halo)" stroke="#fb923c" stroke-opacity=".45" stroke-width="3"/>
+<rect x="26" y="24" width="268" height="152" rx="16" fill="url(#k)" stroke="#64748b" stroke-width="3"/>
+<circle cx="130" cy="100" r="66" fill="#05070d" stroke="#475569" stroke-width="3"/>
+<circle cx="130" cy="100" r="57" fill="none" stroke="#27324a" stroke-width="2"/>
+<circle cx="130" cy="100" r="49" fill="none" stroke="#27324a" stroke-width="2"/>
+<circle cx="130" cy="100" r="41" fill="none" stroke="#27324a" stroke-width="2"/>
+<circle cx="130" cy="100" r="33" fill="none" stroke="#27324a" stroke-width="2"/>
+<path d="M130 100L180.6 57.6A66 66 0 0 1 192 77.4Z" fill="#fff" opacity=".13"/>
+<path d="M130 100L79.4 142.4A66 66 0 0 1 68 122.6Z" fill="#fff" opacity=".13"/>
+<circle cx="130" cy="100" r="24" fill="#fb923c"/>
+<circle cx="130" cy="100" r="15" fill="none" stroke="#7c2d12" stroke-width="2"/>
+<circle cx="130" cy="100" r="4" fill="#0b1120"/>
+<circle cx="252" cy="56" r="19" fill="#0f172a" stroke="#94a3b8" stroke-width="3"/>
+<path d="M259 39L246 96L188 137" fill="none" stroke="#e2e8f0" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<g transform="translate(183 140) rotate(-35)"><rect x="-13" y="-7" width="26" height="14" rx="4" fill="#fb923c"/></g>
+<circle cx="252" cy="56" r="8" fill="#e2e8f0"/>
+<rect x="226" y="142" width="26" height="18" rx="5" fill="#0f172a" stroke="#64748b" stroke-width="2"/>
+<rect x="258" y="142" width="26" height="18" rx="5" fill="#fb923c"/>
+</svg>

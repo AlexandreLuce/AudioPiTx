@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" width="320" height="200" role="img">
+<title>Discord : le son joué dans un salon vocal</title>
+<defs>
+<linearGradient id="bg" x2="0" y2="1"><stop stop-color="#1a2540"/><stop offset="1" stop-color="#0b1120"/></linearGradient>
+<radialGradient id="halo" gradientUnits="userSpaceOnUse" cx="160" cy="70" r="165"><stop stop-color="#818cf8" stop-opacity=".34"/><stop offset="1" stop-color="#818cf8" stop-opacity="0"/></radialGradient>
+<linearGradient id="b" x2="0" y2="1"><stop stop-color="#7c86ff" stop-opacity="1"/><stop offset="1" stop-color="#4f46e5" stop-opacity="1"/></linearGradient>
+</defs>
+<rect x="1.5" y="1.5" width="317" height="197" rx="22" fill="url(#bg)"/>
+<rect x="1.5" y="1.5" width="317" height="197" rx="22" fill="url(#halo)" stroke="#818cf8" stroke-opacity=".45" stroke-width="3"/>
+<path d="M62 28H258a18 18 0 0 1 18 18V96a18 18 0 0 1-18 18H112L84 136V114H62a18 18 0 0 1-18-18V46a18 18 0 0 1 18-18Z" fill="url(#b)"/>
+<rect x="82" y="64" width="8" height="14" rx="4" fill="#fff"/>
+<rect x="99" y="56" width="8" height="30" rx="4" fill="#fff"/>
+<rect x="116" y="47" width="8" height="48" rx="4" fill="#fff"/>
+<rect x="133" y="58" width="8" height="26" rx="4" fill="#fff"/>
+<rect x="150" y="42" width="8" height="58" rx="4" fill="#fff"/>
+<rect x="167" y="52" width="8" height="38" rx="4" fill="#fff"/>
+<rect x="184" y="61" width="8" height="20" rx="4" fill="#fff"/>
+<rect x="201" y="49" width="8" height="44" rx="4" fill="#fff"/>
+<rect x="218" y="57" width="8" height="28" rx="4" fill="#fff"/>
+<rect x="235" y="65" width="8" height="12" rx="4" fill="#fff"/>
+<circle cx="132" cy="156" r="20" fill="#f472b6"/><circle cx="132" cy="151" r="7" fill="#0b1120" opacity=".55"/><path d="M120 169a12 10 0 0 1 24 0Z" fill="#0b1120" opacity=".55"/>
+<circle cx="188" cy="156" r="25" fill="none" stroke="#22c55e" stroke-width="5"/><circle cx="188" cy="156" r="20" fill="#a5b4fc"/><circle cx="188" cy="151" r="7" fill="#0b1120" opacity=".55"/><path d="M176 169a12 10 0 0 1 24 0Z" fill="#0b1120" opacity=".55"/>
+<circle cx="244" cy="156" r="20" fill="#fbbf24"/><circle cx="244" cy="151" r="7" fill="#0b1120" opacity=".55"/><path d="M232 169a12 10 0 0 1 24 0Z" fill="#0b1120" opacity=".55"/>
+</svg>

@@ -53,6 +53,12 @@ USB_PARENT = "/media/audiopitx"
 # Traitements de l'émetteur qu'un plugin met en service tant qu'il est activé (champ « dsp » de plugin.json)
 DSP = {"peq": "égaliseur paramétrique", "geq10": "égaliseur 10 bandes", "filter": "filtre résonant",
        "echo": "écho et réverbération", "delay": "délai analogique", "siren": "sirène dub", "riaa": "correction RIAA"}
+# Catégorie d'un plugin (champ « category » de plugin.json), dans l'ordre de l'onglet Plugins : ce à quoi il sert, une seule
+# par plugin. Absente ou inconnue (plugin écrit pour une autre version de la page) : OTHER, jamais un refus
+CATEGORIES = {"tone": "Correction et égalisation", "effects": "Effets pour le direct", "capture": "Enregistrement et mesure",
+              "stream": "Diffusion du son", "control": "Pilotage et domotique", "network": "Réseau et accès à distance",
+              "other": "Autres plugins"}
+OTHER = "other"
 # Matériel du connecteur GPIO qu'un plugin met en service tant qu'il est activé (champ « hardware » de plugin.json) :
 # overlays du noyau choisis par audiopitx_hardware.py, jamais par le plugin
 HARDWARE = hardware.HARDWARE
@@ -62,6 +68,7 @@ INTERP = {"python3": "/usr/bin/python3", "sh": "/bin/sh", "bash": "/bin/bash"}
 MAX_ZIP = 20 << 20                  # archive envoyée ou téléchargée
 MAX_UNZIPPED = 64 << 20             # contenu décompressé
 MAX_FILES = 2000
+MAX_IMAGE = 256 << 10               # illustration d'un plugin (image.svg)
 STATUS_MAX_AGE = 30                 # s : au-delà, l'état publié par le plugin est périmé
 
 LOCK = threading.RLock()            # une seule opération d'installation ou de modification à la fois
@@ -363,6 +370,8 @@ def load_manifest(d):
            "homepage": _txt(m, "homepage", 300)}
     if out["homepage"] and not re.match(r"^https?://\S+$", out["homepage"]):
         raise ValueError("plugin.json : « homepage » doit commencer par http:// ou https://")
+    cat = m.get("category")
+    out["category"] = cat if isinstance(cat, str) and cat in CATEGORIES else OTHER
 
     exe = m.get("exec")
     if isinstance(exe, str):
@@ -741,6 +750,36 @@ def read_status(pid):
             "data": data, "choices": choices, "stale": age > STATUS_MAX_AGE}
 
 
+def _image(pid):
+    """Illustration du plugin (image.svg à côté de plugin.json) : (chemin, stat), ou None. Celle du plugin installé, sinon
+    celle du catalogue (plugin installé avant que le sien n'en ait une)."""
+    if not isinstance(pid, str) or not ID_RX.match(pid) or pid in RESERVED:
+        return None
+    for d in (ROOT, CATALOG):
+        p = os.path.join(d, pid, "image.svg")
+        try:
+            st = os.lstat(p)
+        except OSError:
+            continue
+        if stat.S_ISREG(st.st_mode) and 0 < st.st_size <= MAX_IMAGE:
+            return p, st
+    return None
+
+
+def image_path(pid):
+    """Fichier de l'illustration ; KeyError si le plugin n'en a pas."""
+    hit = _image(pid)
+    if not hit:
+        raise KeyError(pid)
+    return hit[0]
+
+
+def image_tag(pid):
+    """Version de l'illustration, mise dans son adresse : elle change avec le fichier (mise à jour) ; None sans image."""
+    hit = _image(pid)
+    return hit and f"{hit[1].st_mtime_ns:x}-{hit[1].st_size:x}"
+
+
 def catalog():
     out = []
     try:
@@ -753,8 +792,8 @@ def catalog():
             m = manifest_cached(d)
         except ValueError:
             continue
-        out.append({k: m[k] for k in ("id", "name", "version", "description", "author", "apt", "api", "dsp",
-                                         "storage", "hardware")})
+        out.append(dict({k: m[k] for k in ("id", "name", "version", "category", "description", "author", "apt", "api", "dsp",
+                                           "storage", "hardware")}, image=image_tag(m["id"])))
     return out
 
 
@@ -790,24 +829,28 @@ def running(pid):
 def listing():
     ids = installed_ids()
     states = unit_states(ids)
+    cat = catalog()
+    known = {c["id"]: c["category"] for c in cat}       # plugin installé avant les catégories : celle du catalogue
     plugins = []
     for pid in ids:
         d = os.path.join(ROOT, pid)
         try:
             m = manifest_cached(d)
         except ValueError as e:
-            plugins.append({"id": pid, "name": pid, "error": str(e), "service": states.get(pid, {})})
+            plugins.append({"id": pid, "name": pid, "category": known.get(pid, OTHER), "error": str(e),
+                            "service": states.get(pid, {})})
             continue
         conf = merged_conf(m)
         wp = web_port(m, conf)
         plugins.append(dict(m, conf=conf, web_port=wp, service=states.get(pid, {}),
-                            status=read_status(pid),
+                            category=known.get(pid, OTHER) if m["category"] == OTHER else m["category"],
+                            status=read_status(pid), image=image_tag(pid),
                             missing=[c for c in m["requires"] if not shutil.which(c)],
                             missing_apt=cached_apt_missing(m["apt"]),
                             venv=os.path.isdir(os.path.join(d, ".venv"))))
     with LOCK:
         job = dict(JOB)
-    return {"plugins": plugins, "catalog": catalog(), "job": job or None}
+    return {"plugins": plugins, "catalog": cat, "categories": [list(c) for c in CATEGORIES.items()], "job": job or None}
 
 
 def listing_for_plugins():

@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" width="320" height="200" role="img">
+<title>Surface de contrôle MIDI : boutons, pads et clavier</title>
+<defs>
+<linearGradient id="bg" x2="0" y2="1"><stop stop-color="#1a2540"/><stop offset="1" stop-color="#0b1120"/></linearGradient>
+<radialGradient id="halo" gradientUnits="userSpaceOnUse" cx="160" cy="90" r="165"><stop stop-color="#4ade80" stop-opacity=".34"/><stop offset="1" stop-color="#4ade80" stop-opacity="0"/></radialGradient>
+<linearGradient id="kn" x2="0" y2="1"><stop stop-color="#3b4a63" stop-opacity="1"/><stop offset="1" stop-color="#18233a" stop-opacity="1"/></linearGradient>
+</defs>
+<rect x="1.5" y="1.5" width="317" height="197" rx="22" fill="url(#bg)"/>
+<rect x="1.5" y="1.5" width="317" height="197" rx="22" fill="url(#halo)" stroke="#4ade80" stroke-opacity=".45" stroke-width="3"/>
+<rect x="22" y="24" width="276" height="154" rx="16" fill="#1b263b" stroke="#64748b" stroke-width="3"/>
+<rect x="38" y="38" width="27" height="31" rx="6" fill="#f472b6" opacity=".95"/>
+<rect x="69" y="38" width="27" height="31" rx="6" fill="#334155" opacity=".95"/>
+<rect x="100" y="38" width="27" height="31" rx="6" fill="#fbbf24" opacity=".95"/>
+<rect x="131" y="38" width="27" height="31" rx="6" fill="#334155" opacity=".95"/>
+<rect x="38" y="74" width="27" height="31" rx="6" fill="#334155" opacity=".95"/>
+<rect x="69" y="74" width="27" height="31" rx="6" fill="#4ade80" opacity=".95"/>
+<rect x="100" y="74" width="27" height="31" rx="6" fill="#334155" opacity=".95"/>
+<rect x="131" y="74" width="27" height="31" rx="6" fill="#60a5fa" opacity=".95"/>
+<path d="M172.9 77.1A18.5 18.5 0 1 1 199.1 77.1" fill="none" stroke="#2b3950" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M172.9 77.1A18.5 18.5 0 1 1 202 54.7" fill="none" stroke="#4ade80" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="186" cy="64" r="11.5" fill="url(#kn)" stroke="#475569" stroke-width="2"/><path d="M189.5 62L194 59.4" fill="none" stroke="#e2e8f0" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M215.9 77.1A18.5 18.5 0 1 1 242.1 77.1" fill="none" stroke="#2b3950" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M215.9 77.1A18.5 18.5 0 0 1 217.1 49.8" fill="none" stroke="#4ade80" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="229" cy="64" r="11.5" fill="url(#kn)" stroke="#475569" stroke-width="2"/><path d="M226.4 60.9L223.1 57" fill="none" stroke="#e2e8f0" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M258.9 77.1A18.5 18.5 0 1 1 285.1 77.1" fill="none" stroke="#2b3950" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M258.9 77.1A18.5 18.5 0 1 1 288.8 71.8" fill="none" stroke="#4ade80" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="272" cy="64" r="11.5" fill="url(#kn)" stroke="#475569" stroke-width="2"/><path d="M275.6 65.7L280.3 67.9" fill="none" stroke="#e2e8f0" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="171" y="96" width="30" height="6" rx="3" fill="#334155"/>
+<rect x="214" y="96" width="30" height="6" rx="3" fill="#4ade80"/>
+<rect x="257" y="96" width="30" height="6" rx="3" fill="#334155"/>
+<rect x="37" y="122" width="22.8" height="48" rx="4" fill="#f1f5f9"/>
+<rect x="61.8" y="122" width="22.8" height="48" rx="4" fill="#f1f5f9"/>
+<rect x="86.6" y="122" width="22.8" height="48" rx="4" fill="#f1f5f9"/>
+<rect x="111.4" y="122" width="22.8" height="48" rx="4" fill="#f1f5f9"/>
+<rect x="136.2" y="122" width="22.8" height="48" rx="4" fill="#a7f3d0"/>
+<rect x="161" y="122" width="22.8" height="48" rx="4" fill="#f1f5f9"/>
+<rect x="185.8" y="122" width="22.8" height="48" rx="4" fill="#f1f5f9"/>
+<rect x="210.6" y="122" width="22.8" height="48" rx="4" fill="#f1f5f9"/>
+<rect x="235.4" y="122" width="22.8" height="48" rx="4" fill="#f1f5f9"/>
+<rect x="260.2" y="122" width="22.8" height="48" rx="4" fill="#f1f5f9"/>
+<rect x="53.5" y="122" width="14.5" height="29" rx="3" fill="#0f172a"/>
+<rect x="78.3" y="122" width="14.5" height="29" rx="3" fill="#0f172a"/>
+<rect x="127.9" y="122" width="14.5" height="29" rx="3" fill="#0f172a"/>
+<rect x="152.7" y="122" width="14.5" height="29" rx="3" fill="#0f172a"/>
+<rect x="177.5" y="122" width="14.5" height="29" rx="3" fill="#0f172a"/>
+<rect x="227.1" y="122" width="14.5" height="29" rx="3" fill="#0f172a"/>
+<rect x="251.9" y="122" width="14.5" height="29" rx="3" fill="#0f172a"/>
+</svg>

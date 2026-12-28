@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" width="320" height="200" role="img">
+<title>Émetteur Bluetooth : le son part sans fil vers une enceinte</title>
+<defs>
+<linearGradient id="bg" x2="0" y2="1"><stop stop-color="#1a2540"/><stop offset="1" stop-color="#0b1120"/></linearGradient>
+<radialGradient id="halo" gradientUnits="userSpaceOnUse" cx="88" cy="100" r="165"><stop stop-color="#3b82f6" stop-opacity=".34"/><stop offset="1" stop-color="#3b82f6" stop-opacity="0"/></radialGradient>
+<linearGradient id="b" x2="0" y2="1"><stop stop-color="#60a5fa" stop-opacity="1"/><stop offset="1" stop-color="#1d4ed8" stop-opacity="1"/></linearGradient>
+<linearGradient id="k" x2="0" y2="1"><stop stop-color="#334155" stop-opacity="1"/><stop offset="1" stop-color="#172033" stop-opacity="1"/></linearGradient>
+</defs>
+<rect x="1.5" y="1.5" width="317" height="197" rx="22" fill="url(#bg)"/>
+<rect x="1.5" y="1.5" width="317" height="197" rx="22" fill="url(#halo)" stroke="#3b82f6" stroke-opacity=".45" stroke-width="3"/>
+<circle cx="88" cy="100" r="44" fill="url(#b)"/>
+<path d="M71 82L105 117L88 134V66L105 83L71 118" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M142 86A22 22 0 0 1 142 114" fill="none" stroke="#93c5fd" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
+<path d="M159 77A37 37 0 0 1 159 123" fill="none" stroke="#93c5fd" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" opacity="0.7"/>
+<path d="M176 68A52 52 0 0 1 176 132" fill="none" stroke="#93c5fd" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" opacity="0.5"/>
+<rect x="210" y="36" width="74" height="128" rx="14" fill="url(#k)" stroke="#64748b" stroke-width="3"/>
+<circle cx="247" cy="68" r="13" fill="#0b1120" stroke="#93c5fd" stroke-width="3"/>
+<circle cx="247" cy="68" r="4" fill="#93c5fd"/>
+<circle cx="247" cy="121" r="26" fill="#0b1120" stroke="#93c5fd" stroke-width="4"/>
+<circle cx="247" cy="121" r="16" fill="#1e3a8a"/>
+<circle cx="247" cy="121" r="7" fill="#93c5fd"/>
+</svg>

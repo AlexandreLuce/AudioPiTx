@@ -1,5 +1,8 @@
 /* ---------- Plugins ---------- */
 const PL_ICON = $("#zPlAdd .zi").innerHTML;
+// Illustration du plugin (image.svg de son dossier), sinon la pièce de puzzle
+const plImg = p => p.image ? `<img class="plimg" src="/api/plugins/image?id=${encodeURIComponent(p.id)}&amp;v=${encodeURIComponent(p.image)}" width="320" height="200" alt="" draggable="false">`
+  : `<span class="zi">${PL_ICON}</span>`;
 const PL_SVC = {active: ["bok", "En marche"], activating: ["bwarn", "Démarrage…"], deactivating: ["bwarn", "Arrêt…"],
                 failed: ["bbad", "En défaut"], inactive: ["bmut", "Arrêté"]};
 let PLUG = null, plT = 0, plOn = false, plJobSeen = null, plLogT = 0;
@@ -28,7 +31,7 @@ function plBuild(p) {
   el.dataset.id = p.id;
   const sets = p.settings || [];
   el.innerHTML = `
-    <div class="zhead"><span class="zi">${PL_ICON}</span>
+    <div class="zhead">${plImg(p)}
       <div class="ztit"><h2>${esc(p.name)}<small>${esc(p.version || "")}</small></h2><p>${esc(p.description || "")}</p></div>
       <button class="sw go" type="button" role="switch" aria-checked="false" data-en title="Mettre en marche ou arrêter le plugin (en marche, il démarre aussi avec le Pi)"><i></i><span>Arrêt</span></button>
       ${FOLD_HTML}
@@ -182,7 +185,22 @@ function verCmp(a, b) {
   return 0;
 }
 
-function plSig(p) { return JSON.stringify([p.version, p.name, p.description, p.settings, p.actions, p.error, p.venv, p.api, p.dsp, p.storage, p.hardware]); }
+function plSig(p) { return JSON.stringify([p.version, p.name, p.description, p.settings, p.actions, p.error, p.venv, p.api, p.dsp, p.storage, p.hardware, p.image]); }
+
+// Plugins rangés par catégorie, dans l'ordre du serveur : [id, titre, plugins] ; les catégories vides sont passées
+function plGroups(list) {
+  return PLUG.categories.map(([id, label]) => [id, label, list.filter(p => p.category === id)]).filter(g => g[2].length);
+}
+// Cartes installées sous le titre de leur catégorie ; seules celles qui ne sont pas à leur place bougent (saisie en cours gardée)
+function plArrange(list, plugins) {
+  const order = plGroups(plugins).flatMap(([id, label, items]) => {
+    let h = document.getElementById("plg-" + id);
+    if (!h) { h = document.createElement("h3"); h.className = "plgrp"; h.id = "plg-" + id; h.textContent = label; }
+    return [h, ...items.map(p => document.getElementById("pl-" + p.id))];
+  });
+  $$(".plgrp", list).forEach(h => { if (!order.includes(h)) h.remove(); });
+  order.forEach((el, i) => { if (list.children[i] !== el) list.insertBefore(el, list.children[i] || null); });
+}
 
 function renderPl(d) {
   PLUG = d;
@@ -200,19 +218,22 @@ function renderPl(d) {
     }
     plUpdate(el, p);
   }
+  plArrange(list, d.plugins);
   $("#plEmpty").hidden = d.plugins.length > 0;
   const running = d.job && d.job.state === "running";
   const inst = Object.fromEntries(d.plugins.map(p => [p.id, p.version]));
-  const cat = d.catalog.map(c => {
+  const card = c => {
     // installé par un ZIP ou une adresse, un plugin peut être plus récent que le catalogue : ne pas le proposer « à jour » vers l'arrière
     const v = inst[c.id], cmp = v === undefined ? null : verCmp(c.version, v);
     const same = v === c.version || cmp === 0, older = cmp !== null && cmp < 0;
     const lab = v === undefined ? "Installer" : same ? "Installé" : older ? `Revenir à ${c.version}` : `Mettre à jour (${v} → ${c.version})`;
     const apt = [older && `Installé : ${v} (catalogue ${c.version} plus ancien)`, (c.apt || []).length && `Installe aussi : ${c.apt.join(", ")}`, dspText(c.dsp), storageText(c.storage), hwText(c.hardware), apiText(c.api)].filter(Boolean).map(t => `<em>${esc(t)}</em>`).join("");
     const conf = older ? ` data-down="${esc(v)}"` : "";
-    return `<div class="cat"><span class="zi">${PL_ICON}</span><div class="cinfo"><b>${esc(c.name)}<small>${esc(c.version)}</small></b><span>${esc(c.description)}</span>${apt}</div>
+    return `<div class="cat">${plImg(c)}<div class="cinfo"><b>${esc(c.name)}<small>${esc(c.version)}</small></b><span>${esc(c.description)}</span>${apt}</div>
       <button class="btn sm${older ? " ghost" : ""}" type="button" data-cat="${esc(c.id)}"${conf}${same || running ? " disabled" : ""}>${esc(lab)}</button></div>`;
-  }).join("") || '<p class="hint">Aucun plugin fourni (relancer install.sh).</p>';
+  };
+  const cat = plGroups(d.catalog).map(([, label, items]) => `<h3 class="plgrp">${esc(label)}</h3>` + items.map(card).join("")).join("")
+    || '<p class="hint">Aucun plugin fourni (relancer install.sh).</p>';
   if ($("#plCat").dataset.html !== cat) { $("#plCat").innerHTML = cat; $("#plCat").dataset.html = cat; }
   $("#plUrlBtn").disabled = $("#plFile").disabled = running;
   const j = d.job, box = $("#plJob");

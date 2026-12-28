@@ -151,6 +151,22 @@ pl._install("catalog", PID)
 check("mise à jour réussie ensuite", installed() == "2.0" and pl.JOB.get("state") == "ok", pl.JOB)
 check("aucun dossier de travail oublié", os.listdir(f"{T}/plugins") == [PID], os.listdir(f"{T}/plugins"))
 
+
+def category(value):
+    """Catégorie donnée par la page au plugin installé, son plugin.json portant value (None : champ absent)."""
+    p = os.path.join(T, "plugins", PID, "plugin.json")
+    m = json.load(open(p, encoding="utf-8"))
+    m.pop("category", None)
+    if value:
+        m["category"] = value
+    json.dump(m, open(p, "w", encoding="utf-8"))
+    pl._MCACHE.clear()
+    return pl.listing()["plugins"][0]["category"]
+
+
+check("plugin installé avant les catégories : celle du catalogue", category(None) == "control", category(None))
+check("catégorie du plugin installé : la sienne d'abord", category("stream") == "stream", category("stream"))
+
 tok = open(pl.token_path(PID), encoding="utf-8").read().strip().partition("=")[2]
 miss = []
 

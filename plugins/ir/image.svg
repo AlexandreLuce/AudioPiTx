@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" width="320" height="200" role="img">
+<title>Télécommande infrarouge : l'ampli commandé par le Pi</title>
+<defs>
+<linearGradient id="bg" x2="0" y2="1"><stop stop-color="#1a2540"/><stop offset="1" stop-color="#0b1120"/></linearGradient>
+<radialGradient id="halo" gradientUnits="userSpaceOnUse" cx="110" cy="90" r="165"><stop stop-color="#ef4444" stop-opacity=".34"/><stop offset="1" stop-color="#ef4444" stop-opacity="0"/></radialGradient>
+<linearGradient id="k" x2="0" y2="1"><stop stop-color="#3b4a63" stop-opacity="1"/><stop offset="1" stop-color="#18233a" stop-opacity="1"/></linearGradient>
+<linearGradient id="a" x2="1" y2="0"><stop stop-color="#ef4444" stop-opacity="0.6"/><stop offset="1" stop-color="#ef4444" stop-opacity="0.03"/></linearGradient>
+</defs>
+<rect x="1.5" y="1.5" width="317" height="197" rx="22" fill="url(#bg)"/>
+<rect x="1.5" y="1.5" width="317" height="197" rx="22" fill="url(#halo)" stroke="#ef4444" stroke-opacity=".45" stroke-width="3"/>
+<path d="M92 80L246 22V178L108 104Z" fill="url(#a)"/>
+<path d="M122 80Q134 97 128 114" fill="none" stroke="#fca5a5" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.9"/>
+<path d="M142 71Q155 98.5 148 122.5" fill="none" stroke="#fca5a5" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.7"/>
+<path d="M162 62Q176 100 168 131" fill="none" stroke="#fca5a5" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.4"/>
+<g transform="translate(68 122) rotate(38)"><rect x="-24" y="-58" width="48" height="116" rx="14" fill="url(#k)" stroke="#64748b" stroke-width="3"/><circle cx="0" cy="-39" r="7.5" fill="#ef4444"/><circle cx="-12" cy="-16" r="4.2" fill="#94a3b8"/><circle cx="0" cy="-16" r="4.2" fill="#94a3b8"/><circle cx="12" cy="-16" r="4.2" fill="#94a3b8"/><circle cx="-12" cy="-2" r="4.2" fill="#94a3b8"/><circle cx="0" cy="-2" r="4.2" fill="#94a3b8"/><circle cx="12" cy="-2" r="4.2" fill="#94a3b8"/><circle cx="-12" cy="12" r="4.2" fill="#94a3b8"/><circle cx="0" cy="12" r="4.2" fill="#94a3b8"/><circle cx="12" cy="12" r="4.2" fill="#94a3b8"/><circle cx="-12" cy="26" r="4.2" fill="#94a3b8"/><circle cx="0" cy="26" r="4.2" fill="#94a3b8"/><circle cx="12" cy="26" r="4.2" fill="#94a3b8"/><rect x="-14" y="38" width="28" height="8" rx="4" fill="#475569"/></g>
+<rect x="194" y="62" width="106" height="76" rx="10" fill="url(#k)" stroke="#64748b" stroke-width="3"/>
+<rect x="204" y="72" width="86" height="24" rx="5" fill="#0b1120"/>
+<rect x="210" y="83" width="6" height="8" rx="2" fill="#4ade80"/>
+<rect x="219.6" y="78" width="6" height="13" rx="2" fill="#4ade80"/>
+<rect x="229.2" y="81" width="6" height="10" rx="2" fill="#4ade80"/>
+<rect x="238.8" y="76" width="6" height="15" rx="2" fill="#4ade80"/>
+<rect x="248.4" y="80" width="6" height="11" rx="2" fill="#4ade80"/>
+<rect x="258" y="77" width="6" height="14" rx="2" fill="#4ade80"/>
+<rect x="267.6" y="82" width="6" height="9" rx="2" fill="#fbbf24"/>
+<rect x="277.2" y="85" width="6" height="6" rx="2" fill="#fbbf24"/>
+<circle cx="216" cy="117" r="9" fill="#0b1120" stroke="#94a3b8" stroke-width="3"/>
+<circle cx="278" cy="117" r="9" fill="#0b1120" stroke="#94a3b8" stroke-width="3"/>
+<path d="M216 117L212 111M278 117L283 112" fill="none" stroke="#e2e8f0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="247" cy="117" r="5" fill="#ef4444"/>
+<rect x="206" y="138" width="16" height="7" rx="2" fill="#475569"/>
+<rect x="272" y="138" width="16" height="7" rx="2" fill="#475569"/>
+</svg>

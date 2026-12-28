@@ -3,6 +3,7 @@
   "name": "Enregistreur",
   "version": "1.5.0",
   "author": "AudioPiTx",
+  "category": "capture",
   "description": "Enregistre l'entrée ligne (après l'égaliseur) en fichiers WAV ou FLAC, sur la carte SD ou sur une clé USB, dès que le son arrive ou à la demande ; commandes en direct (démarrer, arrêter, nouveau fichier, suspendre l'automatique). Les enregistrements se téléchargent depuis sa page.",
   "exec": ["python3", "main.py"],
   "apt": ["flac"],

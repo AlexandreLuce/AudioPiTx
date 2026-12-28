@@ -52,6 +52,7 @@ Après ces chantiers :
 - [ ] **34. Boîte noire, enregistrements protégés, entretien du code** (2026-12-27 ; fait, à essayer sur un vrai Pi et à publier)
 - [ ] **35. Platine vinyle : correction RIAA** (2026-12-28 ; fait, à essayer avec une vraie platine et à publier)
 - [ ] **36. Qualité du son : relecture de toute la chaîne** (2026-12-28 ; fait, à écouter sur un Pi et à publier)
+- [ ] **37. Plugins rangés par catégorie** (2026-12-28 ; fait, à publier)
 
 Hors chantiers :
 - [x] **Appli Companion en 0.9.6** : build 19 signé, release v0.9.6 du dépôt Companion (2026-12-24).
@@ -1043,3 +1044,15 @@ sous le bruit des cartes ADC).
 
 **Reste à faire** : charge et écoute sur un vrai Pi ; courbe de l'égaliseur de l'appli Companion, qui dessine encore l'ancienne
 formule (écart d'affichage seulement, dans l'aigu). À décider : limiteur en sortie, pour les gains forts qui dépassent 0 dBFS.
+
+## 37. Plugins rangés par catégorie
+
+**Fait le 2026-12-28** (page 2.43.0 ; pas encore publié) :
+- champ `category` de `plugin.json`, une seule par plugin : `tone` (correction et égalisation), `effects` (effets pour le
+  direct), `capture` (enregistrement et mesure), `stream` (diffusion du son), `control` (pilotage et domotique), `network`
+  (réseau et accès à distance), sinon `other` (autres plugins) ; liste et ordre dans `web/audiopitx_plugins.py` ;
+- onglet Plugins : plugins installés et catalogue sous le titre de leur catégorie, en trois langues ;
+- plugin installé avant ce champ : catégorie du catalogue, sans réinstallation ; champ absent ou inconnu : « Autres plugins » ;
+- `verifier.sh plugins` refuse un plugin fourni sans catégorie connue ;
+- **illustration** de chaque plugin (`image.svg` à côté de `plugin.json`, facultative), sur sa carte et dans le catalogue ; servie par
+  `/api/plugins/image`, sans script possible.

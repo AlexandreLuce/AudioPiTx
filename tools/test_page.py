@@ -8,7 +8,7 @@ carte, puis le test vérifie :
 - aucune erreur JavaScript, aucune erreur dans la console du navigateur (fichier introuvable compris) ;
 - chaque onglet affiché et rempli, sans « undefined », « NaN » ni « [object Object] » dans le texte ;
 - dans la console, chaque carte de traitement affichée, repliable et dépliable ;
-- dans l'onglet Plugins, une carte par plugin installé, et le catalogue des plugins fournis ;
+- dans l'onglet Plugins, une carte par plugin installé, et le catalogue des plugins fournis, rangés par catégorie ;
 - la même chose sur un écran de téléphone (390 × 844) ;
 - la page en anglais (ordinateur) puis en allemand (téléphone) : plus aucun texte français à l'écran, rien qui déborde.
 Le navigateur est piloté par le protocole DevTools (WebSocket, sans module à installer).
@@ -538,8 +538,29 @@ def run_screen(dt, url, label, w, h, mobile, installed, shots):
         if t == "plugins":
             n = dt.js("document.querySelectorAll('#plList > .zone').length")
             check(f"{label} : plugins : une carte par plugin installé", n == installed, f"{n} carte(s) / {installed}")
+            img = dt.js("""(() => { const l = [...document.querySelectorAll("#t-plugins .plimg")];
+              return [l.length, l.filter(i => i.complete && i.naturalWidth > 0).length]; })()""")
+            check(f"{label} : plugins : illustration de chaque plugin affichée (cartes et catalogue)",
+                  img == [installed + len(catalog_ids())] * 2, str(img))
             cat = dt.js("document.getElementById('plCat').innerText.length")
             check(f"{label} : plugins : catalogue des plugins fournis affiché", cat > 50, f"{cat} car.")
+            # titres des catégories : dans l'ordre du serveur, chaque plugin sous le sien, installé comme au catalogue
+            bad = dt.js("""(() => {
+              const cats = PLUG.categories, bad = [];
+              for (const [box, item, id, src] of [["#plList", "zone", e => e.dataset.id, PLUG.plugins],
+                                                  ["#plCat", "cat", e => e.querySelector("[data-cat]").dataset.cat, PLUG.catalog]]) {
+                let cur = null; const seen = [], n = {};
+                for (const e of document.querySelector(box).children) {
+                  if (e.matches(".plgrp")) { cur = (cats.find(c => c[1] === e.textContent) || [e.textContent])[0]; seen.push(cur); continue; }
+                  if (!e.matches("." + item)) { bad.push(box + " : " + e.outerHTML.slice(0, 60)); continue; }
+                  const p = src.find(x => x.id === id(e)); n[cur] = 1;
+                  if (!p || p.category !== cur) bad.push(`${box} : ${id(e)} sous ${cur}`);
+                }
+                const want = cats.map(c => c[0]).filter(c => src.some(p => p.category === c));
+                if (seen.join() !== want.join() || Object.keys(n).length !== want.length) bad.push(`${box} : titres ${seen} / ${want}`);
+              }
+              return bad.join(" | "); })()""")
+            check(f"{label} : plugins : rangés par catégorie", bad == "", bad)
             # réglage dont les choix viennent du plugin (appareils Bluetooth) : liste affichée, choix en cours gardé
             got = dt.js("""(async () => {
               const s = document.querySelector("#pl-bluetooth [data-choices]");

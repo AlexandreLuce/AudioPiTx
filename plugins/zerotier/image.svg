@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" width="320" height="200" role="img">
+<title>Accès à distance ZeroTier : la maison jointe par un réseau privé</title>
+<defs>
+<linearGradient id="bg" x2="0" y2="1"><stop stop-color="#1a2540"/><stop offset="1" stop-color="#0b1120"/></linearGradient>
+<radialGradient id="halo" gradientUnits="userSpaceOnUse" cx="167" cy="60" r="165"><stop stop-color="#f59e0b" stop-opacity=".34"/><stop offset="1" stop-color="#f59e0b" stop-opacity="0"/></radialGradient>
+<linearGradient id="h" x2="0" y2="1"><stop stop-color="#475569" stop-opacity="1"/><stop offset="1" stop-color="#1e293b" stop-opacity="1"/></linearGradient>
+<linearGradient id="s" x2="0" y2="1"><stop stop-color="#fcd34d" stop-opacity="1"/><stop offset="1" stop-color="#f59e0b" stop-opacity="1"/></linearGradient>
+</defs>
+<rect x="1.5" y="1.5" width="317" height="197" rx="22" fill="url(#bg)"/>
+<rect x="1.5" y="1.5" width="317" height="197" rx="22" fill="url(#halo)" stroke="#f59e0b" stroke-opacity=".45" stroke-width="3"/>
+<path d="M96 84C130 34 200 34 238 78" fill="none" stroke="#f59e0b" stroke-width="15" stroke-linecap="round" stroke-linejoin="round" opacity=".25"/>
+<path d="M96 84C130 34 200 34 238 78" fill="none" stroke="#fbbf24" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="1 11"/>
+<path d="M26 104L78 58L130 104V108H118V160a8 8 0 0 1-8 8H46a8 8 0 0 1-8-8V108H26Z" fill="url(#h)"/>
+<path d="M26 106L78 60L130 106" fill="none" stroke="#e2e8f0" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="54" y="116" width="48" height="32" rx="5" fill="#0b1120" stroke="#4ade80" stroke-width="3"/>
+<path d="M61 132h6l4-8 6 16 5-12 4 4h8" fill="none" stroke="#4ade80" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="222" y="66" width="58" height="104" rx="12" fill="#0b1120" stroke="#e2e8f0" stroke-width="4"/>
+<rect x="231" y="80" width="40" height="70" rx="4" fill="url(#s)"/>
+<rect x="236" y="114" width="5" height="14" rx="2" fill="#0b1120"/>
+<rect x="244" y="102" width="5" height="26" rx="2" fill="#0b1120"/>
+<rect x="252" y="94" width="5" height="34" rx="2" fill="#0b1120"/>
+<rect x="260" y="108" width="5" height="20" rx="2" fill="#0b1120"/>
+<circle cx="251" cy="160" r="4" fill="#e2e8f0"/>
+<path d="M156 46v-9a11 11 0 0 1 22 0v9" fill="none" stroke="#fde68a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="148" y="45" width="38" height="30" rx="7" fill="#f59e0b"/>
+<circle cx="167" cy="57" r="4.5" fill="#0b1120"/>
+<path d="M167 58V66" fill="none" stroke="#0b1120" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

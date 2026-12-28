@@ -26,7 +26,7 @@
 #           AUDIOPITX_WIKI=dossier du wiki, sinon AudioPiTx.wiki à côté du dépôt).
 # contrat : chaque champ lu par l'appli Companion existe dans les réponses de la page (tools/test_contrat.py ;
 #           AUDIOPITX_APPLI=dépôt de l'appli, sinon AudioPiTx-AndroidCompanion à côté). Sauté sans l'appli.
-# plugins : chaque plugin.json lu par le contrôle de la page, id identique au nom du dossier.
+# plugins : chaque plugin.json lu par le contrôle de la page, id identique au nom du dossier, catégorie connue.
 # shell   : fichiers copiés par install.sh et services systemd (tools/test_install.py), shellcheck sur les scripts.
 # release : release.json identique au manifeste régénéré (avant une release ; RELEASE_TAG=v… : tag = version).
 set -eu
@@ -199,6 +199,8 @@ for d in sorted(os.listdir("plugins")):
         m = plugins.load_manifest(p)
         if m["id"] != d:
             raise ValueError(f"id « {m['id']} » différent du dossier")
+        if m["category"] == plugins.OTHER:
+            raise ValueError(f"« category » absente ou inconnue ({', '.join(plugins.CATEGORIES)})")
         print(f"{d:<16} {m['version']:<8} OK")
     except ValueError as e:
         print(f"{d:<16} ÉCHEC : {e}"); bad = 1
