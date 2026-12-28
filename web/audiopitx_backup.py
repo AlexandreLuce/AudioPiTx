@@ -170,9 +170,7 @@ def restore(web, d):
             if re.match(r"^AudioPiTx-[0-9A-F]{4}$", str(ap.get("ssid", ""))):
                 ap.pop("ssid")                              # nom propre à l'autre Pi : ce Pi garde le sien
             try:
-                c = wifi.clean_ap(ap, wifi.read_conf())
-                wifi.write_conf(c)
-                wifi.request("reload")
+                wifi.save_ap(ap)
                 rep.append(("ok", "Point d'accès de secours : réglages appliqués"))
             except ValueError as e:
                 rep.append(("warn", f"Point d'accès de secours : {e}"))

@@ -24,7 +24,7 @@ import audiopitx_watchdog as watchdog
 import audiopitx_wifi as wifi
 
 RELEASE = "0.9.2"   # version du projet (tags GitHub) ; VERSION est celle de la page web
-VERSION = "2.44.1"
+VERSION = "2.44.2"
 CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 # Fichiers de commande lus par des services root (émetteur, Wi-Fi) : dans un dossier où seul root écrit. Dans
 # /dev/shm, partagé avec les services sans droits (plugins, DLNA, Sendspin), ils pourraient être créés par eux.
@@ -616,9 +616,10 @@ EQ_LOCK = threading.Lock()                  # lecture + modification + écriture
 
 
 def dsp_sync():
-    """L'égaliseur paramétrique (« dsp » : peq), l'égaliseur 10 bandes (geq10), le filtre résonant (filter) et l'écho
-    avec la réverbération (echo), le délai analogique (delay) et la correction RIAA (riaa) sont en service tant qu'un plugin qui les déclare est activé ; plugin désinstallé :
-    leurs réglages repartent par défaut (bandes à 0 dB, filtre et effets en bypass), comme ceux de tout plugin."""
+    """L'égaliseur paramétrique (« dsp » : peq), l'égaliseur 10 bandes (geq10), le filtre résonant (filter), l'écho avec
+    la réverbération (echo), le délai analogique (delay) et la correction RIAA (riaa) sont en service tant qu'un plugin
+    qui les déclare est activé ; plugin désinstallé : leurs réglages repartent par défaut (bandes à 0 dB, filtre et
+    effets en bypass), comme ceux de tout plugin."""
     with EQ_LOCK:
         eq = read_eq()
         new = dict(eq)
@@ -1118,13 +1119,13 @@ class NetProbe:
         else:
             out["link"] = "wifi"
             try:
-                for line in open("/proc/net/wireless").read().splitlines()[2:]:
+                for line in read_file("/proc/net/wireless").splitlines()[2:]:
                     p = line.split()
                     if p and p[0].rstrip(":") == dev:
                         out["signal"] = min(100, round(float(p[2]) / 70 * 100))   # qualité, sur 70 (pilote brcmfmac)
                         out["level_dbm"] = round(float(p[3]))
                         out["retries"] = int(p[8])
-            except (OSError, ValueError, IndexError):
+            except (ValueError, IndexError):
                 pass
         with self.lock:
             pings = list(self.pings)
@@ -2044,9 +2045,7 @@ class H(BaseHTTPRequestHandler):
                 wifi.set_country(body.get("country"))
                 return self.send(200, {"ok": True})
             if action == "ap":
-                c = wifi.clean_ap(body, wifi.read_conf())
-                wifi.write_conf(c)
-                wifi.request("reload")
+                wifi.save_ap(body)
                 return self.send(200, {"ok": True})
             if action == "radio":                  # Wi-Fi allumé ou coupé (minutes : coupé pour un temps)
                 on = body.get("on")

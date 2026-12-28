@@ -47,7 +47,7 @@ from xml.sax.saxutils import escape as _xesc
 import audiopitx_bus as apbus
 import audiopitx_watchdog as watchdog
 
-VERSION = "1.3.5"
+VERSION = "1.3.6"
 CONF = os.environ.get("AUDIOPITX_DLNA_CONF", "/etc/default/audiopitx-dlna")
 EMITTER_CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 STATE_DIR = os.environ.get("STATE_DIRECTORY", "/var/lib/audiopitx-dlna").split(":")[0]
@@ -511,8 +511,6 @@ class Stream:
 
     def run(self):
         self.sub = BUS.subscribe()
-        with STREAMS_LOCK:
-            STREAMS[self.id] = self
         who = MANAGER.name_for(self.token, self.ip)
         log.info("Lecture par %s (%s) : %s, taille %s", who, self.ip, self.t["label"], self.length)
         try:
@@ -1570,13 +1568,25 @@ class Handler(BaseHTTPRequestHandler):
                 total = 0xFFFFFFFF
         elif length == "huge":
             total = 10 ** 12
-        if self.command != "HEAD":
+        if self.command == "HEAD":
+            return self.stream_headers(t, mi, length, total)
+        s = Stream(self, t, native, length, total, wav_data, token)
+        with STREAMS_LOCK:                       # place comptée et prise d'un coup : une rafale ne passe pas la limite
+            full = len(STREAMS) >= STREAMS_MAX or (
+                t["ffmpeg"] and sum(o.t["ffmpeg"] for o in STREAMS.values()) >= FFMPEG_MAX)
+            if not full:
+                STREAMS[s.id] = s
+        if full:                                 # chaque flux codé occupe un ffmpeg : le son passe avant
+            log.warning("Lecture refusée à %s : trop de lecteurs à la fois", self.client_address[0])
+            return self.reply(503, "Trop de lecteurs à la fois", "text/plain; charset=utf-8")
+        try:
+            self.stream_headers(t, mi, length, total)
+            s.run()
+        finally:
             with STREAMS_LOCK:
-                full = len(STREAMS) >= STREAMS_MAX or (
-                    t["ffmpeg"] and sum(s.t["ffmpeg"] for s in STREAMS.values()) >= FFMPEG_MAX)
-            if full:                             # chaque flux codé occupe un ffmpeg : le son passe avant
-                log.warning("Lecture refusée à %s : trop de lecteurs à la fois", self.client_address[0])
-                return self.reply(503, "Trop de lecteurs à la fois", "text/plain; charset=utf-8")
+                STREAMS.pop(s.id, None)
+
+    def stream_headers(self, t, mi, length, total):
         self.send_response(200)
         self.send_header("Content-Type", t["mimes"][mi])
         self.send_header("transferMode.dlna.org", "Streaming")
@@ -1589,16 +1599,15 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Connection", "close")
         self.end_headers()
         self.close_connection = True
-        if self.command == "HEAD":
-            return
-        Stream(self, t, native, length, total, wav_data, token).run()
 
     def do_POST(self):
         path = urllib.parse.urlsplit(self.path).path
         try:
             n = int(self.headers.get("Content-Length") or 0)
         except ValueError:
-            n = 0
+            n = -1
+        if not 0 <= n <= 1 << 16 or self.headers.get("Transfer-Encoding"):
+            self.close_connection = True         # corps pas lu en entier : la suite n'est pas une nouvelle requête
         body = self.rfile.read(min(n, 1 << 16)) if n > 0 else b""
         if path == "/local/cmd":
             return self.local_cmd(body)
@@ -1647,7 +1656,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(404, "", "text/plain")
         sid = self.headers.get("SID")
         if not sid:
-            urls = [u for u in re.findall(r"<(http://[^>]+)>", self.headers.get("CALLBACK", ""))
+            urls = [u for u in re.findall(r"<(http://[^<>]+)>", self.headers.get("CALLBACK", ""))
                     if same_host(u, self.client_address[0])]  # événements envoyés au demandeur seulement
             if not urls or self.headers.get("NT") != "upnp:event":
                 return self.reply(412, "", "text/plain")

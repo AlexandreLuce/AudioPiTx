@@ -55,7 +55,7 @@ def check(code):
             t = [int(round(float(x))) for x in t]
             hz = int(code.get("hz") or 38000)
             gap = int(code.get("gap") or 40000)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):      # OverflowError : 1e999 en JSON
             raise CodeError("relevé brut : nombres attendus") from None
         if any(not 5 <= x <= MAX_US for x in t):
             raise CodeError("relevé brut : durées entre 5 µs et 200 ms")
@@ -70,7 +70,7 @@ def check(code):
         d = int(code.get("d"))
         f = int(code.get("f"))
         s = int(code.get("s", -1) if code.get("s") not in (None, "") else -1)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         raise CodeError("appareil et fonction : nombres attendus") from None
     if not 0 <= d <= dmax:
         raise CodeError(f"appareil (D) entre 0 et {dmax}")

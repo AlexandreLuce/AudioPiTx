@@ -954,6 +954,17 @@ publiée dans la 0.9.1) :
   retour en arrière sur une machine jetable de GitHub, avec un vrai systemd). Ils ne remplacent pas l'essai sur un Pi : ni
   carte ADC, ni vrai Wi-Fi, ni vrai appareil AirPlay.
 
+**Quatrième relecture, 2026-12-28** (page 2.44.2, SDK 1.7.1, DLNA 1.3.6, Télécommande infrarouge 1.1.1 ; pas encore publiée,
+sans Pi) :
+- mot de passe posé, changé ou retiré : les pages des plugins le suivent aussitôt ; l'ancienne réponse y valait encore 30 s ;
+- paquet Python hostile d'un plugin : il pouvait laisser un programme détaché, qui touchait ensuite aux fichiers rendus à
+  root. pip tourne dans un service passager de systemd, arrêté en entier à la fin, qui n'écrit que dans ses deux dossiers ;
+- DLNA : abonnement fait pour bloquer le service, rafale de lecteurs qui passait la limite, fin d'un message trop long prise
+  pour une nouvelle requête ;
+- deux réglages du Wi-Fi envoyés au même instant : l'un pouvait effacer l'autre ; code infrarouge avec un nombre infini :
+  erreur du plugin au lieu d'un refus clair ;
+- `test_securite` rejoue ces attaques ; `test_machine` le lance aussi, avec un vrai systemd.
+
 ## 32. Page web en français, anglais ou allemand
 
 **Fait le 2026-12-26** (page 2.37.0, publiée dans la 0.9.1) :

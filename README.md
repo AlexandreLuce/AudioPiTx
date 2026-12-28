@@ -40,7 +40,8 @@ fois avec Snapcast, dans le navigateur, sur le téléphone, dans un salon Discor
   ([bilan sonore](https://github.com/AlexandreLuce/AudioPiTx/wiki/Bilan-WM8782)) ; avec une PCM1802, THD de −92 à
   −99 dB de 1 à 4 kHz, gigue de 5 à 9 ps ([bilan sonore](https://github.com/AlexandreLuce/AudioPiTx/wiki/Bilan-PCM1802)).
 - 🎛️ **Le son en main** : gain d'entrée, gain de sortie et vumètres, puis, en plugins :
-  - **égaliseurs** paramétrique 4 bandes et graphique 10 bandes ;
+  - **égaliseurs** paramétrique 4 bandes et graphique 10 bandes, que l'égaliseur automatique règle d'après le son
+    (expérimental) ;
   - **deux filtres résonants** en série (passe-bas, passe-haut ou passe-bande, 12 ou 24 dB par octave) ;
   - **délai analogique** à bande ou à BBD, **écho et réverbération**, **sirène dub** jouable en direct ;
   - **correction RIAA** pour une platine vinyle branchée sans préampli phono.
@@ -79,7 +80,8 @@ fois avec Snapcast, dans le navigateur, sur le téléphone, dans un salon Discor
   −99 dB THD from 1 to 4 kHz, 5 to 9 ps of jitter
   ([audio report](https://github.com/AlexandreLuce/AudioPiTx/wiki/Bilan-PCM1802), in French).
 - 🎛️ **Hands on the sound**: input gain, output gain and level meters, then, as plugins:
-  - 4-band parametric and 10-band graphic **equalizers**;
+  - 4-band parametric and 10-band graphic **equalizers**, the latter set from the sound itself by the automatic
+    equalizer (experimental);
   - **two resonant filters** in series (low-pass, high-pass or band-pass, 12 or 24 dB per octave);
   - tape or BBD **analog-style delay**, **echo and reverb**, and a **dub siren** you can play live;
   - **RIAA equalization** for a turntable connected without a phono preamp.
@@ -119,7 +121,8 @@ fois avec Snapcast, dans le navigateur, sur le téléphone, dans un salon Discor
   THD −92 bis −99 dB von 1 bis 4 kHz, Jitter 5 bis 9 ps
   ([Messbericht](https://github.com/AlexandreLuce/AudioPiTx/wiki/Bilan-PCM1802), auf Französisch).
 - 🎛️ **Der Klang in Ihrer Hand**: Eingangspegel, Ausgangspegel und Pegelanzeigen, dazu als Plugins:
-  - parametrischer 4-Band- und grafischer 10-Band-**Equalizer**;
+  - parametrischer 4-Band- und grafischer 10-Band-**Equalizer**; den zweiten stellt der automatische Equalizer nach dem
+    Klang ein (experimentell);
   - **zwei resonante Filter** in Reihe (Tiefpass, Hochpass oder Bandpass, 12 oder 24 dB pro Oktave);
   - **Delay im Analogstil** (Band oder BBD), **Echo und Hall** sowie eine live spielbare **Dub-Sirene**;
   - **RIAA-Entzerrung** für einen Plattenspieler ohne Phono-Vorverstärker.

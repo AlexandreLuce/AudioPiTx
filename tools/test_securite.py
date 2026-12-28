@@ -2,7 +2,8 @@
 """Sécurité : attaques rejouées contre la page web, ses plugins et le flux DLNA, sans matériel (Linux).
 Chaque essai reproduit une faille trouvée à l'audit.  python3 tools/test_securite.py
 Lancé en root, il installe aussi pour de bon un paquet Python local sous nobody."""
-import atexit, http.server, importlib.util, io, json, os, re, shutil, stat, sys, tempfile, threading, time, urllib.request
+import atexit, concurrent.futures, http.server, importlib.util, io, json, os, re, shutil, socket, stat, subprocess, sys, tempfile
+import threading, time, urllib.request
 import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -219,6 +220,117 @@ check("DLNA : redirection d'un lecteur vers une autre machine non suivie", len(H
 check("DLNA : redirection sur la même machine suivie",
       redirect(dlna._SameHost, "http://10.0.0.2:80/a", "http://10.0.0.2:8080/b") == "http://10.0.0.2:8080/b")
 
+# ---------------------------------------------------------------- DLNA : requêtes d'un appareil hostile du réseau
+t0 = time.monotonic()
+CB = "<http://" * 8000                      # 64 Ko : la plus longue ligne admise dans une requête
+heads = {"CALLBACK": CB, "NT": "upnp:event"}
+sub = type("H", (), {"path": "/evt/cd", "headers": heads, "client_address": ("10.0.0.9", 1),
+                     "reply": lambda self, code, *a, **k: setattr(self, "code", code)})()
+dlna.Handler.do_SUBSCRIBE(sub)
+check("DLNA : abonnement fait pour bloquer le service, refusé aussitôt", sub.code == 412 and time.monotonic() - t0 < 0.5,
+      (sub.code, time.monotonic() - t0))
+
+
+class SlowStream:
+    """Lecture qui dure jusqu'à la fin de l'essai."""
+    def __init__(self, h, t, *a):
+        self.id, self.t, self.token, self.h = object(), t, "x", h
+
+    def run(self):
+        dlna.STREAMS[self.id] = self
+        DONE.wait(20)
+        dlna.STREAMS.pop(self.id, None)
+
+
+class SlowHandler(dlna.Handler):
+    """Réseau lent : l'en-tête de la réponse met du temps à partir."""
+    def end_headers(self):
+        time.sleep(0.2)
+        super().end_headers()
+
+
+DONE = threading.Event()
+real = dlna.Stream, dlna.target, dlna.BUS
+dlna.log.setLevel("ERROR")
+dlna.Stream, dlna.BUS = SlowStream, type("B", (), {"current_format": staticmethod(lambda: (48000, 24, 2))})
+dlna.target = lambda key, native: {"mimes": ["audio/wav"], "cont": "wav", "ch": 2, "bits": 16, "ffmpeg": True, "pn": "",
+                                    "transcoded": True}
+ds = dlna.Server(("127.0.0.1", 0), SlowHandler)
+threading.Thread(target=ds.serve_forever, daemon=True).start()
+
+
+def dlna_raw(data):
+    """Réponse complète du service à des octets quelconques (jusqu'à la fermeture, ou 1,5 s de silence)."""
+    with socket.create_connection(("127.0.0.1", ds.server_port), 5) as c:
+        c.sendall(data)
+        c.settimeout(1.5)
+        out = b""
+        try:
+            while part := c.recv(65536):
+                out += part
+        except OSError:
+            pass
+        return out
+
+
+with concurrent.futures.ThreadPoolExecutor(20) as ex:
+    codes = [r[9:12] for r in ex.map(dlna_raw, [b"GET /s/wav/none/0/abc/x.wav HTTP/1.1\r\nHost: a\r\n\r\n"] * 20)]
+check("DLNA : vingt lecteurs au même instant, la limite tient", codes.count(b"200") == dlna.FFMPEG_MAX
+      and codes.count(b"503") == 20 - dlna.FFMPEG_MAX, codes)
+DONE.set()
+for _ in range(50):
+    if not dlna.STREAMS:
+        break
+    time.sleep(0.1)
+check("DLNA : places rendues à la fin des lectures", not dlna.STREAMS, dlna.STREAMS)
+hidden = b"x" * (1 << 16) + b"GET /cachee HTTP/1.1\r\nHost: a\r\n\r\n"
+r = dlna_raw(b"POST /ctl/cd HTTP/1.1\r\nHost: a\r\nContent-Length: %d\r\n\r\n" % len(hidden) + hidden)
+check("DLNA : fin d'un corps trop long pas prise pour une autre requête", r.count(b"HTTP/1.1 ") <= 1, r[:300])
+ds.shutdown()
+ds.server_close()
+dlna.Stream, dlna.target, dlna.BUS = real
+
+# ---------------------------------------------------------------- page d'un plugin : mot de passe posé ou changé
+class Page(http.server.BaseHTTPRequestHandler):
+    """/api/auth de la page web, avec le vrai contrôle du mot de passe."""
+    def do_GET(self):
+        ASKED.append(1)
+        self.send_response(200 if auth.verify(self.headers.get("Authorization", ""), "10.3.0.1") else 401)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def log_message(self, *a):
+        pass
+
+
+ASKED = []
+ps = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Page)
+threading.Thread(target=ps.serve_forever, daemon=True).start()
+sys.path.insert(0, os.path.join(ROOT, "plugins", "sdk"))
+import audiopitx_plugin as sdk  # noqa: E402
+sdk.API, sdk.WEB_AUTH = f"http://127.0.0.1:{ps.server_port}", auth.PATH
+
+
+def guard(pw=None):
+    """La page du plugin répond-elle à cette requête ?"""
+    h = type("H", (), {"command": "GET", "headers": {"Host": "pi", **({"Authorization": basic(pw)} if pw else {})},
+                       "client_address": ("10.3.0.1", 1), "wfile": io.BytesIO(), "send_response": lambda *a: None, "send_header": lambda *a: None,
+                       "end_headers": lambda *a: None})()
+    return bool(sdk.web_guard(h))
+
+
+auth.set_open()
+check("page d'un plugin : ouverte sans mot de passe", guard() and guard())
+check("… réponse gardée : la page web n'est interrogée qu'une fois", len(ASKED) == 1, len(ASKED))
+auth.set_password("premier mot de passe")
+check("mot de passe posé : la page du plugin se ferme aussitôt", not guard() and guard("premier mot de passe"))
+auth.set_password("second mot de passe")
+check("mot de passe changé : l'ancien ne vaut plus rien, aussitôt", not guard("premier mot de passe") and guard("second mot de passe"))
+auth.set_open()
+check("mot de passe retiré : la page du plugin se rouvre aussitôt", guard())
+ps.shutdown()
+ps.server_close()
+
 # ---------------------------------------------------------------- appareil AirPlay (ou qui se fait passer pour lui) trop gourmand
 spec = importlib.util.spec_from_file_location("airplay", os.path.join(ROOT, "airplay", "audiopitx_airplay.py"))
 airplay = importlib.util.module_from_spec(spec)
@@ -272,12 +384,26 @@ if os.geteuid() == 0:
     os.chmod(home, 0o777)
     code = ("import os, subprocess; open('%s/uid','w').write(str(os.getuid()));"
             "subprocess.Popen(['sh','-c','sleep 2; touch %s/survivant'])" % (witness, witness))
-    rc, out = REAL_NOBODY(["/usr/bin/python3", "-c", code], home, home, 30)
+    booted = os.path.isdir("/run/systemd/system")
+    if booted:                              # … et un second, détaché : seul un service passager de systemd l'arrête
+        code += (";subprocess.Popen(['sh','-c','sleep 2; touch %s/survivant-detache'], start_new_session=True)" % witness)
+    else:
+        print("(pas de systemd : programme détaché laissé par un paquet non essayé)")
+    rc, out = REAL_NOBODY(["/usr/bin/python3", "-c", code], home, 30, (home, witness))
     time.sleep(3)
     import pwd
     check("code d'un paquet lancé sous nobody, rien ne lui survit",
           rc == 0 and open(f"{witness}/uid").read() == str(pwd.getpwnam("nobody").pw_uid)
-          and not os.path.exists(f"{witness}/survivant"), (rc, out, os.listdir(witness)))
+          and not [n for n in os.listdir(witness) if n.startswith("survivant")], (rc, out, os.listdir(witness)))
+    if booted:
+        rc, out = REAL_NOBODY(["/bin/sh", "-c", f"echo '$HOME'; touch {witness}/interdit"], home, 30, (home,))
+        check("… n'écrit que dans les dossiers prévus, « $ » gardé", rc and "$HOME" in out
+              and not os.path.exists(f"{witness}/interdit"), (rc, out))
+        try:
+            res = REAL_NOBODY(["/bin/sleep", "20"], home, 2, (home,))
+        except subprocess.TimeoutExpired:
+            res = "arrêtée"
+        check("… arrêtée au bout du délai", res == "arrêtée", res)
 else:
     print("(pas root : création de l'environnement Python sous nobody non essayée)")
 

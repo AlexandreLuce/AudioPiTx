@@ -34,6 +34,7 @@ COUNTRIES = {
 SSID_RX = re.compile(r"^[^\x00-\x1f\x7f]{1,32}\Z")
 PSK_RX = re.compile(r"^([\x20-\x7e]{8,63}|[0-9A-Fa-f]{64})\Z")
 _LOCK = threading.Lock()
+_CONF_LOCK = threading.RLock()                    # réglages lus, modifiés puis écrits : deux demandes à la fois, aucune perdue
 _COUNTRY = []                                    # [pays, heure de lecture]
 HOLD_MAX_S = 180                                 # surveillance suspendue pendant une connexion : jamais plus longtemps
 JOB = {}                                         # dernière connexion demandée depuis la page
@@ -159,6 +160,18 @@ def write_conf(c):
     write_atomic(CONF, "".join(lines), 0o600)                  # mot de passe : root seul
 
 
+def save_ap(d):
+    """Réglages du point d'accès de secours (page, sauvegarde restaurée) ; ValueError s'ils ne sont pas valables."""
+    with _CONF_LOCK:
+        write_conf(clean_ap(d, read_conf()))
+    request("reload")
+
+
+def _save_enabled(v):
+    with _CONF_LOCK:
+        write_conf({**read_conf(), "WIFI_ENABLED": v})
+
+
 def ensure_conf(force=False):
     """Crée le fichier de réglages à la première installation (nom et mot de passe propres à ce Pi) ;
     force : complète un fichier sans nom ou sans mot de passe, en gardant ce qui est valable."""
@@ -259,10 +272,8 @@ def set_radio(on, minutes=0):
     """Wi-Fi allumé ou coupé depuis la page. Coupé alors que c'est la seule connexion du Pi : seulement pour un temps
     (1 à 60 min, retour automatique), sinon la page deviendrait injoignable jusqu'à un accès au Pi. Appliqué par le
     service de surveillance, qui pilote seul la radio et le point d'accès."""
-    c = read_conf()
     if on:
-        c["WIFI_ENABLED"] = "1"
-        write_conf(c)
+        _save_enabled("1")
         try:
             os.unlink(OFF_UNTIL)
         except OSError:
@@ -277,8 +288,7 @@ def set_radio(on, minutes=0):
             raise RuntimeError("le Wi-Fi est la seule connexion du Pi : le couper pour un temps seulement "
                                "(il revient seul), ou brancher l'Ethernet")
         else:
-            c["WIFI_ENABLED"] = "0"
-            write_conf(c)
+            _save_enabled("0")
     request("radio")
 
 

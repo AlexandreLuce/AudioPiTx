@@ -147,8 +147,9 @@ def _blocked(addr, now):
 
 def verify(header, addr):
     """True : accès permis ; False : mot de passe absent ou faux (401) ; None : trop d'essais (429)."""
-    if not required():
-        return True
+    with _lock:                                # changement en cours : attendre l'état qui correspond au fichier
+        if not required():
+            return True
     if not header:
         return False                           # premier affichage : le navigateur demande le mot de passe
     key = hashlib.sha256(header.encode("utf-8", "surrogateescape")).digest()

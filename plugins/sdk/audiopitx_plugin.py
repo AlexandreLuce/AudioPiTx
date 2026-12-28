@@ -25,7 +25,7 @@ Dossiers : ap.STATE_DIR (données conservées, /var/lib/private/audiopitx-plugin
 import _thread, http.client, json, os, re, signal, threading, time, urllib.error, urllib.request
 from collections import namedtuple
 
-__version__ = "1.7.0"
+__version__ = "1.7.1"
 
 PLUGIN_ID = os.environ.get("AUDIOPITX_PLUGIN_ID", "dev")
 PLUGIN_DIR = os.environ.get("AUDIOPITX_PLUGIN_DIR") or os.getcwd()
@@ -166,7 +166,8 @@ def api(method, path, body=None, timeout=3.0):
         raise ApiError(str(e) or e.__class__.__name__) from None
 
 
-_GUARD = {}                                 # (Authorization, nom) -> (code, instant) : 30 s
+_GUARD = {}                                 # (Authorization, nom, état du mot de passe) -> (code, instant) : 30 s
+WEB_AUTH = os.environ.get("AUDIOPITX_WEB_AUTH", "/etc/default/audiopitx-web-auth")
 SEC_HEADERS = (("X-Frame-Options", "DENY"), ("Content-Security-Policy", "frame-ancestors 'none'"),
                ("X-Content-Type-Options", "nosniff"), ("Referrer-Policy", "same-origin"))
 
@@ -197,6 +198,16 @@ def web_server(port, handler, max_conn=48):
     return Server(("0.0.0.0", port), handler)
 
 
+def _auth_stamp():
+    """Change dès que le mot de passe de la page est posé, changé ou retiré : son fichier, illisible d'ici, est alors
+    remplacé d'un coup."""
+    try:
+        s = os.stat(WEB_AUTH)
+        return s.st_mtime_ns, s.st_ino
+    except OSError:                         # choix pas encore fait
+        return None
+
+
 def web_guard(handler):
     """À appeler au début de do_GET / do_POST de la page du plugin (http.server). Vérifie, auprès de la page web
     d'AudioPiTx, le nom sous lequel la page est ouverte (protection contre le DNS rebinding) et son mot de passe
@@ -204,7 +215,8 @@ def web_guard(handler):
     (401, 421 ou 503) est déjà envoyée."""
     auth = handler.headers.get("Authorization", "")
     host = handler.headers.get("Host", "")
-    key, now = (auth, host), time.monotonic()
+    # état du mot de passe lu avant de demander à la page : une réponse gardée ne survit pas à un changement
+    key, now = (auth, host, _auth_stamp()), time.monotonic()
     hit = _GUARD.get(key)
     if hit and now - hit[1] < 30:
         code = hit[0]

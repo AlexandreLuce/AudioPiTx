@@ -24,7 +24,7 @@ ROUTES = ("/api/status?log=0", "/api/eq", "/api/config", "/api/console", "/api/p
           "/api/siren", "/api/auth")
 # Lectures de l'appli : méthodes de org.json et raccourcis de l'appli (obj, str, long, num : ui/StatusText.kt…)
 READ = re.compile(r'\b(?:opt(?:String|Int|Double|Boolean|Long|JSONObject|JSONArray)?|get(?:String|Int|Double|Boolean|'
-                  r'Long|JSONObject|JSONArray)?|has|isNull|obj|str|long|num)\(\s*"((?:[^"\\$]|\$\{[^}]*\}|\$\w+)*)"')
+                  r'Long|JSONObject|JSONArray)?|has|isNull|obj|str|long|num)\(\s*"((?:[^"\\$]|\$\{[^}]*\}|\$\w+\b)*)"')
 
 
 def arg(name):

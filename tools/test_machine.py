@@ -160,6 +160,9 @@ def main():
     check("mise à jour : réglages gardés", s["dlna"]["conf"]["DLNA_NAME"] == "Salon d'essai" and api("GET", "/api/eq")[1]["in_gain"] == -3, s["dlna"])
     check("mise à jour : DLNA en marche", wait_for(lambda: status()["dlna"]["status"], 20), journal("audiopitx-dlna"))
     check("AirPlay : installé, arrêté par défaut", s["airplay"]["installed"] and s["airplay"]["service"] != "active", s["airplay"])
+    # paquets Python des plugins : service passager de systemd, impossible à essayer dans un conteneur
+    r = sh(sys.executable, os.path.join(HERE, "test_securite.py"))
+    check("sécurité, avec un vrai systemd", r.returncode == 0, "\n".join(x for x in r.stdout.splitlines() if not x.startswith("OK")) + r.stderr[-2000:])
     page = api("GET", "/")[1]
     check("page rassemblée par install.sh", b"Flux <em>AirPlay</em>" in page and b"inclure :" not in page, page[:300])
 

@@ -1000,14 +1000,40 @@ def _drop_venv(src):
                 os.unlink(p)
 
 
-def _as_nobody(cmd, cwd, home, timeout):
-    """Commande lancée sous nobody, dans son propre groupe de processus : tout le groupe est arrêté à la fin, pour
-    qu'un programme laissé derrière par un paquet ne touche plus aux fichiers rendus ensuite à root."""
+def _nobody_unit(cmd, home, timeout, writable):
+    """La même commande dans un service passager de systemd : droits d'écriture réduits à « writable », et arrêt de
+    tout ce que la commande a lancé, même détaché (setsid), par le groupe de contrôle du service."""
+    import pwd
+    nobody = pwd.getpwnam("nobody")
+    paths = " ".join('"' + re.sub(r'(["\\])', r"\\\1", p) + '"' for p in writable)
+    props = (f"User={nobody.pw_uid}", f"Group={nobody.pw_gid}", f"WorkingDirectory={home}", f"RuntimeMaxSec={timeout}",
+             "KillSignal=SIGKILL", "PartOf=audiopitx-web.service", "ProtectSystem=strict", f"ReadWritePaths={paths}",
+             "ProtectHome=yes", "PrivateDevices=yes", "ProtectProc=invisible", "ProtectKernelTunables=yes",
+             "ProtectKernelModules=yes", "ProtectKernelLogs=yes", "ProtectControlGroups=yes", "NoNewPrivileges=yes",
+             "RestrictNamespaces=yes", "RestrictSUIDSGID=yes")
+    env = (f"HOME={home}", f"TMPDIR={home}", "PATH=/usr/bin:/bin", "LANG=C.UTF-8", "PYTHONNOUSERSITE=1")
+    return ["systemd-run", "--wait", "--pipe", "--collect", "--quiet", "--description=audiopitx-pip",
+            *(f"--property={p}" for p in props), *(f"--setenv={e}" for e in env), "--",
+            *(a.replace("$", "$$") for a in cmd)]       # systemd remplacerait « $NOM » par une variable
+
+
+def _as_nobody(cmd, home, timeout, writable):
+    """Commande lancée sous nobody ; rien de ce qu'elle a lancé ne lui survit, pour qu'un programme laissé derrière par
+    un paquet ne touche plus aux fichiers rendus ensuite à root. Sans systemd (conteneur d'essai), seul son groupe de
+    processus est arrêté."""
+    if os.path.isdir("/run/systemd/system"):
+        t0 = time.monotonic()
+        with tempfile.TemporaryFile() as out:
+            rc = subprocess.run(_nobody_unit(cmd, home, timeout, writable), stdin=subprocess.DEVNULL, stdout=out,
+                                stderr=subprocess.STDOUT, timeout=timeout + 60).returncode
+            if rc and time.monotonic() - t0 >= timeout:         # arrêtée par RuntimeMaxSec
+                raise subprocess.TimeoutExpired(cmd, timeout)
+            return rc, _tail(out)
     import pwd
     nobody = pwd.getpwnam("nobody")
     with tempfile.TemporaryFile() as out:   # sans nom : rien que nobody puisse remplacer par un lien
         p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, user=nobody.pw_uid,
-                             group=nobody.pw_gid, extra_groups=[], cwd=cwd, start_new_session=True,
+                             group=nobody.pw_gid, extra_groups=[], cwd=home, start_new_session=True,
                              env={"HOME": home, "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "PYTHONNOUSERSITE": "1"})
         try:
             rc = p.wait(timeout)
@@ -1017,8 +1043,12 @@ def _as_nobody(cmd, cwd, home, timeout):
             except OSError:                 # groupe déjà vide
                 pass
             p.wait()
-        out.seek(max(0, out.seek(0, os.SEEK_END) - 5000))
-        return rc, out.read().decode("utf-8", "replace")
+        return rc, _tail(out)
+
+
+def _tail(f):
+    f.seek(max(0, f.seek(0, os.SEEK_END) - 5000))
+    return f.read().decode("utf-8", "replace")
 
 
 def _pip(src, old):
@@ -1045,7 +1075,8 @@ def _pip(src, old):
         for p in (venv, home):
             os.chown(p, nobody.pw_uid, nobody.pw_gid)
         try:
-            rc, out = _as_nobody(["/usr/bin/python3", "-m", "venv", "--system-site-packages", venv], home, home, 600)
+            rc, out = _as_nobody(["/usr/bin/python3", "-m", "venv", "--system-site-packages", venv], home, 600,
+                                 (venv, home))
         except subprocess.TimeoutExpired:   # sans délai, l'installation restait « en cours » pour toujours
             raise ValueError("environnement Python : délai dépassé (10 min)") from None
         if rc:
@@ -1055,7 +1086,7 @@ def _pip(src, old):
         for attempt in range(3):
             rc, out = _as_nobody([os.path.join(venv, "bin", "python"), "-m", "pip", "install", "--no-cache-dir",
                                   "--disable-pip-version-check", "--no-input", "--retries", "10", "--timeout", "30",
-                                  "-r", req], home, home, 1800)
+                                  "-r", req], home, 1800, (venv, home))
             _job_log(out if not attempt else f"(essai {attempt + 1})\n{out}")
             if not rc or attempt == 2 or not PIP_NET_RX.search(out):
                 break

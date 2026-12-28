@@ -66,5 +66,13 @@ check("pronto 0000 NEC", ir.parse_pronto(pr), {"p": "nec1", "d": 122, "s": -1, "
 raw = ir.raw_from([3000, 1000, 500, 1000, 500, 30000, 3000, 1000, 500, 1000, 500])
 check("brut", (raw["t"], raw["gap"]), ([3000, 1000, 500, 1000, 500], 30000))
 
+# Nombres infinis (« 1e999 » en JSON) : refusés comme un code faux, pas une erreur du plugin
+for bad in ({"p": "raw", "t": [float("inf")]}, {"p": "raw", "t": [500], "hz": float("inf")}, {"p": "nec1", "d": float("inf"), "f": 1}):
+    try:
+        res = ir.check(bad)
+    except ir.CodeError:
+        res = "refusé"
+    check(f"nombre infini {bad}", res, "refusé")
+
 print("irproto :", "tout est bon" if not fails else f"{fails} échec(s)")
 sys.exit(1 if fails else 0)
