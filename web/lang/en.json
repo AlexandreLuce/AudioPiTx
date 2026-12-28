@@ -1258,6 +1258,7 @@
 "archive inattendue : install.sh introuvable": "unexpected archive: install.sh not found",
 "archive de la version {0} au lieu de {1} : refusée": "archive of version {0} instead of {1}: refused",
 "version {0} plus ancienne que celle installée : refusée (« Réinstaller la version précédente » sert à revenir en arrière)": "version {0} older than the installed one: refused (“Reinstall the previous version” is there to go back)",
+"archive plus ancienne que l'installation, malgré son numéro ({0}) : refusée": "archive older than the installation, despite its number ({0}): refused",
 "API de contrôle du serveur Snapcast non renseignée": "control API of the Snapcast server not set",
 "pas de réponse du serveur Snapcast": "no answer from the Snapcast server",
 "débordement de la capture": "capture overrun",

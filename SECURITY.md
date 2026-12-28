@@ -48,6 +48,8 @@ auteurs ; dites-le ici aussi si AudioPiTx les expose plus qu'il ne devrait.
 
 - **Mises à jour signées** : le Pi vérifie la signature de l'archive avant de l'installer, avec la clé publique
   [`web/release-signers`](web/release-signers), empreinte `SHA256:hrzybS7eLbvYVMhfgZZEVic7cPh3TF68B+10WxXnXAo`.
+  Une ancienne version, même bien signée, est refusée ; seul le retour à la version précédente gardée sur le Pi est
+  possible.
 - **Mot de passe** de la page gardé sous forme d'empreinte, essais limités.
 - **Flux réseau et plugins sans droits d'administration**, chaque plugin dans son bac à sable.
 

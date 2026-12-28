@@ -41,7 +41,7 @@ try:
 except ImportError:                             # Windows (essais) : une seule interface, celle de la route par défaut
     fcntl = None
 
-VERSION = "1.0.1"
+VERSION = "1.0.2"
 CONF = os.environ.get("AUDIOPITX_AIRPLAY_CONF", "/etc/default/audiopitx-airplay")
 STATE_DIR = os.environ.get("STATE_DIRECTORY", "/var/lib/audiopitx-airplay").split(":")[0]
 RUN_DIR = os.environ.get("RUNTIME_DIRECTORY", "/run/audiopitx-airplay").split(":")[0]
@@ -52,6 +52,7 @@ RATE, SPF = 44100, 352                          # format du protocole : fréquen
 PCM_BYTES = SPF * 4
 FIXED_LAT = 11025                               # retard que les appareils ajoutent d'eux-mêmes (0,25 s)
 RING = 1024                                     # paquets gardés pour les renvois (≈ 8 s)
+RESEND_RATE = 4 * RATE / SPF                    # renvois par seconde et par appareil : 4 fois le débit du son au plus
 LEAD = 48                                       # premier paquet annoncé un peu à l'avance (≈ 0,4 s)
 BLOCK_S = 0.02                                  # flux commun lu par blocs de 20 ms
 GAP_S = 0.03                                    # écart avec l'heure de capture au-delà duquel le flux est recalé
@@ -469,7 +470,14 @@ class Stream:
         with self.lock:
             last = self.count - 1
             k = last - ((self.seq0 + last - seq) & 0xFFFF)      # numéro complet du paquet demandé
-            for i in range(k, k + min(n, RING)):
+            # Une demande de 8 octets, à l'adresse d'expéditeur facile à imiter, vaut jusqu'à 1,4 Mo de renvois : réserve
+            # d'un tampon entier (longue coupure Wi-Fi), regarnie à RESEND_RATE ; au-delà, rien n'est envoyé
+            now = time.monotonic()
+            sub.credit = min(RING, sub.credit + (now - sub.credit_t) * RESEND_RATE)
+            sub.credit_t = now
+            n = min(n, int(sub.credit))
+            sub.credit -= n
+            for i in range(k, k + n):
                 slot = self.ring[i % RING] if i >= 0 else None
                 if slot is None or slot[0] != i:
                     sub.missed += 1
@@ -630,6 +638,7 @@ class Device:
         self.skip = set()                               # étapes facultatives auxquelles il n'a pas répondu
         self.sent_volume = None
         self.resent = self.missed = 0
+        self.credit, self.credit_t = RING, time.monotonic()     # renvois encore permis, et heure de ce compte
         self.reset()
 
     def reset(self):

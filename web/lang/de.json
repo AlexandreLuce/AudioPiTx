@@ -1258,6 +1258,7 @@
 "archive inattendue : install.sh introuvable": "unerwartetes Archiv: install.sh nicht gefunden",
 "archive de la version {0} au lieu de {1} : refusée": "Archiv der Version {0} statt {1}: abgelehnt",
 "version {0} plus ancienne que celle installée : refusée (« Réinstaller la version précédente » sert à revenir en arrière)": "Version {0} älter als die installierte: abgelehnt („Vorherige Version wieder installieren“ dient der Rückkehr)",
+"archive plus ancienne que l'installation, malgré son numéro ({0}) : refusée": "Archiv älter als die Installation, trotz seiner Nummer ({0}): abgelehnt",
 "API de contrôle du serveur Snapcast non renseignée": "Steuerungs-API des Snapcast-Servers nicht angegeben",
 "pas de réponse du serveur Snapcast": "keine Antwort vom Snapcast-Server",
 "débordement de la capture": "Überlauf der Aufnahme",

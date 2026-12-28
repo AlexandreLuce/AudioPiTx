@@ -2,7 +2,7 @@
 """Sécurité : attaques rejouées contre la page web, ses plugins et le flux DLNA, sans matériel (Linux).
 Chaque essai reproduit une faille trouvée à l'audit.  python3 tools/test_securite.py
 Lancé en root, il installe aussi pour de bon un paquet Python local sous nobody."""
-import atexit, http.server, importlib.util, io, json, os, shutil, stat, sys, tempfile, threading, time, urllib.request
+import atexit, http.server, importlib.util, io, json, os, re, shutil, stat, sys, tempfile, threading, time, urllib.request
 import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -218,6 +218,36 @@ except OSError as e:
 check("DLNA : redirection d'un lecteur vers une autre machine non suivie", len(HITS) == 1 and res != "suivie", (HITS, res))
 check("DLNA : redirection sur la même machine suivie",
       redirect(dlna._SameHost, "http://10.0.0.2:80/a", "http://10.0.0.2:8080/b") == "http://10.0.0.2:8080/b")
+
+# ---------------------------------------------------------------- appareil AirPlay (ou qui se fait passer pour lui) trop gourmand
+spec = importlib.util.spec_from_file_location("airplay", os.path.join(ROOT, "airplay", "audiopitx_airplay.py"))
+airplay = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(airplay)
+stream, device, SENT = airplay.Stream.__new__(airplay.Stream), airplay.Device("x"), []
+stream.lock, stream.seq0, stream.count = threading.RLock(), 0, airplay.RING
+stream.ring = [(i, {}) for i in range(airplay.RING)]
+stream._packet = lambda slot, codec: bytes(1400)
+stream.ctrl = type("C", (), {"sendto": staticmethod(lambda data, addr: SENT.append(len(data)))})
+real_time, NOW = airplay.time, [1000.0]
+airplay.time = type("T", (), {"monotonic": staticmethod(lambda: NOW[0])})
+device.credit_t = NOW[0]
+stream._resend(device, ("10.0.0.9", 6001), 0, airplay.RING)
+check("AirPlay : longue coupure, tout le tampon renvoyé", len(SENT) == airplay.RING, len(SENT))
+SENT.clear()
+for i in range(1000):                       # une seconde de demandes de 8 octets, chacune pour tout le tampon
+    NOW[0] += 0.001
+    stream._resend(device, ("10.0.0.9", 6001), 0, 0xFFFF)
+check("AirPlay : demandes de renvoi en rafale limitées", 0 < len(SENT) <= airplay.RESEND_RATE + 1, len(SENT))
+airplay.time = real_time
+
+# ---------------------------------------------------------------- entrée ALSA qui écrirait un fichier (moteur en root)
+# Réglage lu dans le code : le programme de la page ne se charge que sous Linux
+with open(os.path.join(ROOT, "web", "audiopitx_web.py"), encoding="utf-8") as f:
+    rx = re.search(r'^    "VBAN_DEVICE": +r"(.+)",$', f.read(), re.M).group(1)
+for name in ("file:x,raw", "tee:hw,x,raw", "plug:file:x", "plug:SLAVE=file:x", "rate:hw,tee:x", "file", "hw:0,0;x", "hw:0/x"):
+    check(f"entrée ALSA refusée : {name}", not re.match(rx, name))
+for name in ("hw:CARD=I2SADC,DEV=0", "plughw:1,0", "default", "hw:CARD=profile,DEV=0", "dsnoop:CARD=tee2", "mon_file"):
+    check(f"entrée ALSA admise : {name}", re.match(rx, name))
 
 # ---------------------------------------------------------------- en root : pip pour de bon, sous nobody
 if os.geteuid() == 0:

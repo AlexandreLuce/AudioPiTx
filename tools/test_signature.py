@@ -30,10 +30,10 @@ def sign(key, path):
         return f.read()
 
 
-def archive(release, marker="installé", code=0):
+def archive(release, marker="installé", code=0, page="9.0.0"):
     """Archive comme celle de tools/signer_release.sh : AudioPiTx-X/install.sh et web/audiopitx_web.py."""
     files = {"install.sh": f"#!/bin/bash\necho {marker}\nexit {code}\n",
-             "web/audiopitx_web.py": f'RELEASE = "{release}"\nVERSION = "9.0.0"\n'}
+             "web/audiopitx_web.py": f'RELEASE = "{release}"\nVERSION = "{page}"\n'}
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w:gz") as t:
         for name, text in files.items():
@@ -298,6 +298,23 @@ def main():
     j = install()
     check(f"Archive plus ancienne que la version installée ({installed}) : refusée", j.get("state") == "error"
           and "plus ancienne" in (j.get("error") or ""), str(j.get("error")))
+
+    # Ancienne release resservie : bien signée, d'un numéro plus haut (numérotation reprise à 0.9.0), page plus ancienne
+    for num in ("0.9.8", installed):
+        od, osg = signed(num, data=archive(num, marker="vieille", page="2.35.1"))
+        Fake.files.clear()
+        publish(num, od, osg)
+        j = install()
+        check(f"Ancienne archive signée, numérotée {num} : refusée", j.get("state") == "error"
+              and "malgré son numéro" in (j.get("error") or "") and "vieille" not in j.get("log", ""), str(j)[-300:])
+        Fake.files[f"/{REPO}/v{num}/release.json"] = json.dumps(
+            {"release": num, "components": {"page": "2.35.1", "plugin:x": "1.0"}, "names": {}}).encode()
+        up.check()
+        check(f"… et pas proposée ({num})", up.summary()["available"] is False, str(up.summary())[:300])
+    loc = up.local_manifest()
+    check("Plugin ou flux absent d'un côté : pas un retour en arrière", up.lowered(
+        dict(loc, components=dict(loc["components"], airplay="1.0", **{"plugin:x": "2.0"})),
+        dict(loc, components=dict(loc["components"], dlna="1.0", **{"plugin:x": "1.0"}))) == [])
 
     p = os.path.join(T, "a.tar.gz")
     with open(p, "wb") as f:

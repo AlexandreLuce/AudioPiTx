@@ -112,6 +112,14 @@ def compare(local, remote):
     return out
 
 
+def lowered(local, remote):
+    """Composants d'AudioPiTx (page, moteur, flux, SDK) que remote ferait redescendre. La numérotation des releases est
+    repartie de 0.9.0 le 2026-12-25 : d'anciennes releases, bien signées, portent un numéro plus haut (0.9.5 à 0.9.8)
+    que des versions plus récentes. Le numéro et la signature ne suffisent donc pas : sans ce contrôle, une ancienne
+    archive resservie ramènerait des failles déjà corrigées. Les versions des composants, elles, ne font que monter."""
+    return [c for c in compare(local, remote) if c["kind"] == "down" and c["id"] in LABELS]
+
+
 def local_manifest():
     try:
         with open(LOCAL, encoding="utf-8") as f:
@@ -200,13 +208,14 @@ def summary():
     rem = st.get("remote")
     try:
         changes = compare(loc, rem) if rem else []
+        old = lowered(loc, rem) if rem else []
     except (AttributeError, KeyError, TypeError, ValueError):       # contenu abîmé : comme sans vérification
-        changes = []
+        changes = old = []
     newer = [c for c in changes if c["kind"] in ("up", "new")]
     latest = st.get("latest") or {}
     release_up = bool(latest) and vkey(latest.get("release")) > vkey(loc.get("release"))
-    # Release d'un numéro plus bas que l'installation : do_install la refuse, elle n'est donc pas proposée
-    older = bool(latest) and vkey(latest.get("release")) < vkey(loc.get("release"))
+    # Release plus ancienne que l'installation (numéro ou composants) : do_install la refuse, elle n'est pas proposée
+    older = bool(old) or bool(latest) and vkey(latest.get("release")) < vkey(loc.get("release"))
     prev = os.path.join(SRC, "previous")
     return {"enabled": enabled(), "installed": loc, "checked": st.get("checked"), "error": st.get("error"),
             "latest": st.get("latest"), "changes": changes, "available": (bool(newer) or release_up) and not older,
@@ -572,6 +581,10 @@ def do_install():
         if vkey(got.get("release")) < vkey(local_manifest().get("release")):
             raise RuntimeError(f"version {got.get('release')} plus ancienne que celle installée : refusée "
                                "(« Réinstaller la version précédente » sert à revenir en arrière)")
+        old = lowered(local_manifest(), got)
+        if old:
+            diff = ", ".join(f"{c['name']} {c['remote']} < {c['local']}" for c in old)
+            raise RuntimeError(f"archive plus ancienne que l'installation, malgré son numéro ({diff}) : refusée")
         jb.say("version reçue : " + ", ".join(f"{k} {v}" for k, v in got["components"].items()
                                               if not k.startswith("plugin:")))
         _apply(jb, root, got)

@@ -24,7 +24,7 @@ import audiopitx_watchdog as watchdog
 import audiopitx_wifi as wifi
 
 RELEASE = "0.9.2"   # version du projet (tags GitHub) ; VERSION est celle de la page web
-VERSION = "2.44.0"
+VERSION = "2.44.1"
 CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 # Fichiers de commande lus par des services root (émetteur, Wi-Fi) : dans un dossier où seul root écrit. Dans
 # /dev/shm, partagé avec les services sans droits (plugins, DLNA, Sendspin), ils pourraient être créés par eux.
@@ -115,7 +115,8 @@ FIELDS = {
     "VBAN_IP":       r"^[A-Za-z0-9.\-]{1,253}$",
     "VBAN_PORT":     r"^[0-9]{1,5}$",
     "VBAN_STREAM":   r"^[A-Za-z0-9_\-]{1,16}$",
-    "VBAN_DEVICE":   r"^[A-Za-z0-9:=,_.\-]{1,100}$",
+    # ni « file: » ni « tee: », même au milieu du nom : ces entrées d'ALSA écrivent un fichier, et le moteur est root
+    "VBAN_DEVICE":   r"^(?!(?:.*[:=,])?(?:file|tee)(?:[:,]|$))[A-Za-z0-9:=,_.\-]{1,100}$",
     "VBAN_RATE":     r"^(44100|48000|88200|96000)$",
     "VBAN_CHANNELS": r"^(1|2)$",
     "VBAN_FORMAT":   r"^(16I|24I)$",
