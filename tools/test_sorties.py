@@ -128,9 +128,7 @@ def test_discord(force):
     d = types.ModuleType("discord")                                      # le plugin seul, sans ses modules
     d.AudioSource, d.Client = object, object
     sys.modules["discord"] = d
-    try:
-        import audioop                                                   # noqa: F401 (retiré de Python 3.13)
-    except ImportError:
+    if importlib.util.find_spec("audioop") is None:                      # retiré de Python 3.13
         sys.modules["audioop"] = types.ModuleType("audioop")
         sys.modules["audioop"].error = ValueError
     m = load("discord_t", "plugins/discord/main.py")
