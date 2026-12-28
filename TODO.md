@@ -314,6 +314,10 @@ tickets « Retour d'essai » et « Problème » ajoutés au dépôt.
 
 La page Snapcast a suivi avec le chantier 4.
 
+**En trois langues (2026-12-29)** : les 46 pages sont aussi en anglais (`EN-…`) et en allemand (`DE-…`), avec un choix de
+langue en haut de chaque page ; barre latérale et pied de page en trois langues. Le français fait référence : une page
+changée l'est dans les trois langues, et `tools/test_liens.py` contrôle les liens des 140 pages.
+
 ## 8. Stockage externe pour le plugin Enregistreur
 
 Enregistrer sur une clé ou un disque USB plutôt que sur la carte SD. L'Enregistreur est de loin ce qui écrit le plus :

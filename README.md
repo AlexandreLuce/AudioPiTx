@@ -54,7 +54,7 @@ fois avec Snapcast, dans le navigateur, sur le téléphone, dans un salon Discor
   par ZeroTier… ou vos propres plugins, chacun dans un service isolé.
 - 🩺 **L'état du Pi d'un coup d'œil** : une pastille par flux, les incidents de la dernière minute et la qualité de la
   connexion, en tête de la page.
-- 🌍 **En trois langues** : la page web s'affiche en français, en anglais ou en allemand.
+- 🌍 **En trois langues** : la page web et la documentation sont en français, en anglais et en allemand.
 - 📱 **Dans la poche** : l'appli Android [AudioPiTx Companion](https://github.com/AlexandreLuce/AudioPiTx-AndroidCompanion)
   écoute et règle tous vos émetteurs.
 - 🛟 **Robuste et sans entretien** : point d'accès Wi-Fi de secours si le Pi perd son réseau, service figé relancé tout
@@ -76,9 +76,9 @@ fois avec Snapcast, dans le navigateur, sur le téléphone, dans un salon Discor
 - 🎚️ **High resolution, no compromise**: up to 96 kHz / 24-bit, with no conversion. With no processing, the sound is
   **bit-identical** to what the ADC board delivers, and the **BitPerfect** indicator confirms it.
 - 📈 **Measured**: with a WM8782, flat within 0.7 dB from 20 Hz to 19 kHz, −90 dB THD, −88 dB crosstalk
-  ([audio report](https://github.com/AlexandreLuce/AudioPiTx/wiki/Bilan-WM8782), in French); with a PCM1802, −92 to
+  ([audio report](https://github.com/AlexandreLuce/AudioPiTx/wiki/EN-WM8782-report)); with a PCM1802, −92 to
   −99 dB THD from 1 to 4 kHz, 5 to 9 ps of jitter
-  ([audio report](https://github.com/AlexandreLuce/AudioPiTx/wiki/Bilan-PCM1802), in French).
+  ([audio report](https://github.com/AlexandreLuce/AudioPiTx/wiki/EN-PCM1802-report)).
 - 🎛️ **Hands on the sound**: input gain, output gain and level meters, then, as plugins:
   - 4-band parametric and 10-band graphic **equalizers**, the latter set from the sound itself by the automatic
     equalizer (experimental);
@@ -94,7 +94,7 @@ fois avec Snapcast, dans le navigateur, sur le téléphone, dans un salon Discor
   or your own plugins, each in an isolated service.
 - 🩺 **The Pi's status at a glance**: one badge per stream, the incidents of the last minute and the connection
   quality, at the top of the page.
-- 🌍 **In three languages**: the web page is available in English, French and German.
+- 🌍 **In three languages**: the web page and the documentation are available in English, French and German.
 - 📱 **In your pocket**: the [AudioPiTx Companion](https://github.com/AlexandreLuce/AudioPiTx-AndroidCompanion) Android
   app plays and controls all your transmitters.
 - 🛟 **Robust and maintenance-free**: fallback Wi-Fi access point if the Pi loses its network, frozen services restarted
@@ -117,9 +117,9 @@ fois avec Snapcast, dans le navigateur, sur le téléphone, dans un salon Discor
 - 🎚️ **Hohe Auflösung ohne Kompromisse**: bis zu 96 kHz / 24 Bit, ohne Umwandlung. Ohne Klangbearbeitung ist der Ton
   **bitgenau identisch** mit dem, was die ADC-Karte liefert; die Anzeige **BitPerfect** bestätigt es.
 - 📈 **Gemessen**: mit einem WM8782 linear auf 0,7 dB genau von 20 Hz bis 19 kHz, THD −90 dB, Übersprechen −88 dB
-  ([Messbericht](https://github.com/AlexandreLuce/AudioPiTx/wiki/Bilan-WM8782), auf Französisch); mit einem PCM1802
+  ([Messbericht](https://github.com/AlexandreLuce/AudioPiTx/wiki/DE-WM8782-Bericht)); mit einem PCM1802
   THD −92 bis −99 dB von 1 bis 4 kHz, Jitter 5 bis 9 ps
-  ([Messbericht](https://github.com/AlexandreLuce/AudioPiTx/wiki/Bilan-PCM1802), auf Französisch).
+  ([Messbericht](https://github.com/AlexandreLuce/AudioPiTx/wiki/DE-PCM1802-Bericht)).
 - 🎛️ **Der Klang in Ihrer Hand**: Eingangspegel, Ausgangspegel und Pegelanzeigen, dazu als Plugins:
   - parametrischer 4-Band- und grafischer 10-Band-**Equalizer**; den zweiten stellt der automatische Equalizer nach dem
     Klang ein (experimentell);
@@ -135,7 +135,7 @@ fois avec Snapcast, dans le navigateur, sur le téléphone, dans un salon Discor
   Fernzugriff über ZeroTier… oder Ihre eigenen Plugins, jedes in einem isolierten Dienst.
 - 🩺 **Der Zustand des Pi auf einen Blick**: eine Anzeige pro Stream, die Störungen der letzten Minute und die Qualität
   der Verbindung, oben auf der Seite.
-- 🌍 **In drei Sprachen**: Die Webseite gibt es auf Deutsch, Englisch und Französisch.
+- 🌍 **In drei Sprachen**: Webseite und Dokumentation gibt es auf Deutsch, Englisch und Französisch.
 - 📱 **Für die Hosentasche**: Die Android-App
   [AudioPiTx Companion](https://github.com/AlexandreLuce/AudioPiTx-AndroidCompanion) spielt und steuert alle Ihre Sender.
 - 🛟 **Robust und wartungsfrei**: WLAN-Notfall-Zugangspunkt, wenn der Pi sein Netzwerk verliert, automatischer Neustart
@@ -213,7 +213,8 @@ Le pas à pas complet, avec les schémas : **[Démarrage rapide](https://github.
 
 ## Documentation
 
-Toute la documentation est dans le **[wiki](https://github.com/AlexandreLuce/AudioPiTx/wiki)** :
+Toute la documentation est dans le **[wiki](https://github.com/AlexandreLuce/AudioPiTx/wiki)**, aussi [in English](https://github.com/AlexandreLuce/AudioPiTx/wiki/EN-Home) et
+[auf Deutsch](https://github.com/AlexandreLuce/AudioPiTx/wiki/DE-Startseite) :
 
 | Partie        | Pages                                                                                     |
 |---------------|-------------------------------------------------------------------------------------------|
@@ -231,7 +232,7 @@ Toute la documentation est dans le **[wiki](https://github.com/AlexandreLuce/Aud
 | Pi 2, Pi 3, Pi 4, Pi 400, Zero 2 W, CM3, CM4      | ✅                 | ✅                  |
 | Pi 5, Pi 500, CM5                                 | ✅                 | ❌                  |
 
-Essayé : Pi 2 avec PCM1802, Pi 3 avec WM8782. Les autres combinaisons suivent le même principe, mais n'ont pas encore
+Essayé : Pi 2 avec PCM1802, Pi 3 avec WM8782 et PCM1802. Les autres combinaisons suivent le même principe, mais n'ont pas encore
 été essayées : [dites-nous](https://github.com/AlexandreLuce/AudioPiTx/issues/new/choose) si elles marchent chez vous.
 
 ## In English
@@ -262,9 +263,9 @@ private ZeroTier network, or your own. An Android app,
 [AudioPiTx Companion](https://github.com/AlexandreLuce/AudioPiTx-AndroidCompanion), controls all emitters from a
 phone. The emitter is written in C (about 15 % of one Raspberry Pi 2 core); `install.sh` sets up everything on
 Raspberry Pi OS Lite trixie, 32 or 64-bit. Measured with a WM8782 board: flat within 0.7 dB from 20 Hz to 19 kHz,
-−90 dB THD, −88 dB crosstalk ([audio report](https://github.com/AlexandreLuce/AudioPiTx/wiki/Bilan-WM8782), in
-French); with a PCM1802 board: −92 to −99 dB THD from 1 to 4 kHz, 5 to 9 ps of jitter
-([audio report](https://github.com/AlexandreLuce/AudioPiTx/wiki/Bilan-PCM1802)). Documentation (in French): see the [wiki](https://github.com/AlexandreLuce/AudioPiTx/wiki).
+−90 dB THD, −88 dB crosstalk ([audio report](https://github.com/AlexandreLuce/AudioPiTx/wiki/EN-WM8782-report)); with a PCM1802 board: −92 to −99 dB THD from 1 to 4 kHz, 5 to 9 ps of jitter
+([audio report](https://github.com/AlexandreLuce/AudioPiTx/wiki/EN-PCM1802-report)). Documentation: see the
+[wiki](https://github.com/AlexandreLuce/AudioPiTx/wiki/EN-Home).
 
 **Status: 0.9 (pre-release).** It runs daily on the test Pis but has not yet been tried on enough setups to be
 called production-ready; reports from other Pi models, ADC boards and players are welcome
