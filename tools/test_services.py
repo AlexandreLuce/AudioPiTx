@@ -18,13 +18,12 @@ Usage : python3 tools/test_services.py [-v] [NOM...]     (NOM : un plugin, dlna,
 Linux. Un plugin dont un module manque (numpy, discord) est sauté, et le test le dit."""
 import json, mmap, os, random, re, shutil, signal, socket, struct, subprocess, sys, threading, time
 import wave
-import xml.etree.ElementTree as ET
 from http.client import HTTPConnection, HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-sys.path[:0] = [HERE, os.path.join(ROOT, "engine")]
+sys.path[:0] = [HERE, os.path.join(ROOT, "engine"), os.path.join(ROOT, "dlna")]
 import audiopitx_bus as bus  # noqa: E402
 import test_api  # noqa: E402
 
@@ -398,6 +397,12 @@ d.main()
 """
 
 
+def dlna_xml():
+    """Lecture du XML par le service lui-même : entités refusées (tools/test_securite.py)."""
+    import audiopitx_dlna
+    return audiopitx_dlna.parse_xml
+
+
 class Renderer:
     def __init__(self):
         self.uri, self.state, self.calls, me = "", "STOPPED", [], self
@@ -416,7 +421,7 @@ class Renderer:
                 self.out(200, DESC)
 
             def do_POST(self):
-                root = ET.fromstring(self.rfile.read(int(self.headers["Content-Length"])))
+                root = dlna_xml()(self.rfile.read(int(self.headers["Content-Length"])))
                 a = next(iter(next(iter(root))))
                 name, args = a.tag.split("}")[-1], {c.tag: c.text or "" for c in a}
                 me.calls.append(name)

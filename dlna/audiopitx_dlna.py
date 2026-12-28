@@ -42,12 +42,13 @@ import uuid
 import xml.etree.ElementTree as ET
 from email.utils import formatdate
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from xml.parsers import expat
 from xml.sax.saxutils import escape as _xesc
 
 import audiopitx_bus as apbus
 import audiopitx_watchdog as watchdog
 
-VERSION = "1.3.6"
+VERSION = "1.3.7"
 CONF = os.environ.get("AUDIOPITX_DLNA_CONF", "/etc/default/audiopitx-dlna")
 EMITTER_CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 STATE_DIR = os.environ.get("STATE_DIRECTORY", "/var/lib/audiopitx-dlna").split(":")[0]
@@ -613,10 +614,25 @@ class SoapError(Exception):
 
 
 def parse_xml(data):
-    """XML reçu du réseau ; toute erreur, codage de caractères inconnu compris, devient une ET.ParseError."""
+    """XML reçu du réseau, en arbre ElementTree ; toute erreur, codage de caractères inconnu compris, devient une
+    ET.ParseError. Un document qui déclare des entités est refusé : quelques lignes suffiraient à remplir la mémoire
+    (« milliard de rires »), et l'UPnP n'en a pas besoin."""
+    tree, p = ET.TreeBuilder(), expat.ParserCreate(namespace_separator="}")
+
+    def name(n):
+        return "{" + n if "}" in n else n
+
+    def entity(*a):
+        raise ValueError("entité déclarée")
+    p.buffer_text = True
+    p.StartElementHandler = lambda n, a: tree.start(name(n), {name(k): v for k, v in a.items()})
+    p.EndElementHandler = lambda n: tree.end(name(n))
+    p.CharacterDataHandler = tree.data
+    p.EntityDeclHandler = entity
     try:
-        return ET.fromstring(data)
-    except (LookupError, ValueError) as e:
+        p.Parse(data, True)
+        return tree.close()
+    except (expat.ExpatError, LookupError, ValueError) as e:
         raise ET.ParseError(str(e)) from None
 
 
@@ -1180,9 +1196,9 @@ class Ssdp:
                     self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
                 except OSError:
                     pass
-            self.sock.bind(("", SSDP_PORT))
+            # Port ouvert pour l'adresse du groupe seulement (Windows ne le permet pas : adresse du PC)
+            self.sock.bind((SSDP_GROUP if os.name == "posix" else self.ip, SSDP_PORT))
             self._join("0.0.0.0")
-            self.search_sock.bind(("", 0))
             for s in (self.sock, self.search_sock):
                 s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 2)
                 s.settimeout(1.0)
@@ -1523,7 +1539,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
         for k, v in extra:
-            self.send_header(k, v)
+            self.send_header(k, str(v).replace("\r", "").replace("\n", ""))
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(data)

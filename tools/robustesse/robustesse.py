@@ -1025,7 +1025,9 @@ class VbanCount:
     def __init__(self, port):
         self.s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.s.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1 << 20)
-        self.s.bind(("0.0.0.0", port))
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as out:       # adresse du Pi sur son réseau, elle seule
+            out.connect(("192.0.2.1", 9))                                   # aucun paquet envoyé
+            self.s.bind((out.getsockname()[0], port))
         self.s.settimeout(1)
         self.lock = threading.Lock()
         self.pk = self.lost = self.gaps = self.late = self.silent = 0

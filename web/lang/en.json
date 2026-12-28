@@ -2062,5 +2062,7 @@
 "Référence mémorisée": "Reference stored",
 "Aucun réglage d'avant à remettre": "No previous setting to restore",
 "Réglage d'avant remis (recommencer pour revenir)": "Previous setting restored (press again to switch back)",
-"Réglage non enregistré : {0}": "Setting not saved: {0}"
+"Réglage non enregistré : {0}": "Setting not saved: {0}",
+"entité déclarée": "entity declared",
+"port UDP impossible à ouvrir ({0})": "cannot open UDP port ({0})"
 }

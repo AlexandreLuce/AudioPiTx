@@ -75,13 +75,14 @@ LOCK = threading.RLock()            # une seule opération d'installation ou de 
 JOB = {}                            # dernière installation : id, state (running/ok/error), msg, log, t
 
 
-def run(*cmd, timeout=30):
+def run(prog, *args, timeout=30):
+    """Sans shell : prog est toujours écrit dans le code, une valeur reçue ne peut être qu'un argument."""
     try:
-        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout).stdout
+        return subprocess.run([prog, *args], capture_output=True, text=True, timeout=timeout).stdout
     except Exception as e:
         return str(e)
     finally:
-        if cmd and cmd[0] == "systemctl":       # service activé, désactivé… : activations relues
+        if prog == "systemctl":       # service activé, désactivé… : activations relues
             systemd.invalidate()
 
 
@@ -622,13 +623,25 @@ def write_unit(m):
     return True
 
 
-def installed_ids():
+def _folders(base):
     try:
-        names = sorted(os.listdir(ROOT))
+        names = sorted(os.listdir(base))
     except OSError:
         return []
     return [n for n in names if ID_RX.match(n) and n not in RESERVED
-            and os.path.isfile(os.path.join(ROOT, n, "plugin.json"))]
+            and os.path.isfile(os.path.join(base, n, "plugin.json"))]
+
+
+def installed_ids():
+    return _folders(ROOT)
+
+
+def _on_disk(pid, names):
+    """Nom demandé, repris de la liste des dossiers présents : jamais un chemin composé par le demandeur."""
+    for n in names:
+        if n == pid:
+            return n
+    raise KeyError(pid)
 
 
 def refresh_units():
@@ -768,7 +781,7 @@ def _image(pid):
 
 def image_path(pid):
     """Fichier de l'illustration ; KeyError si le plugin n'en a pas."""
-    hit = _image(pid)
+    hit = _image(_on_disk(pid, _folders(ROOT) + _folders(CATALOG)))
     if not hit:
         raise KeyError(pid)
     return hit[0]
@@ -874,8 +887,7 @@ def listing_for_plugins():
 
 
 def log(pid, n=80):
-    if pid not in installed_ids():
-        raise KeyError(pid)
+    pid = _on_disk(pid, installed_ids())
     return run("journalctl", "-u", unit_name(pid), "-n", str(n), "--no-pager", "-o", "short-iso", timeout=10)
 
 
@@ -1115,7 +1127,7 @@ def _install(kind, payload):
     os.chmod(stage, 0o755)                  # pip (utilisateur nobody) doit pouvoir y entrer
     try:
         if kind == "catalog":
-            src = os.path.join(CATALOG, payload)
+            src = os.path.join(CATALOG, _on_disk(payload, _folders(CATALOG)))
             shutil.copytree(src, os.path.join(stage, "p"), symlinks=True,
                             ignore=shutil.ignore_patterns("__pycache__", ".venv", ".state", ".run"))
             base = os.path.join(stage, "p")
@@ -1204,16 +1216,17 @@ def start_install(kind, payload, downgrade=False):
     with LOCK:
         if JOB.get("state") == "running":
             raise RuntimeError("une installation est déjà en cours")
-        if kind == "catalog" and (not isinstance(payload, str) or not ID_RX.match(payload)
-                                  or not os.path.isfile(os.path.join(CATALOG, payload, "plugin.json"))):
-            raise ValueError("plugin inconnu")
-        if kind == "catalog" and not downgrade and payload in installed_ids():
+        if kind == "catalog":
             try:
-                new = manifest_cached(os.path.join(CATALOG, payload))["version"]
-                cur = load_manifest(os.path.join(ROOT, payload))["version"]
+                name = _on_disk(payload, _folders(CATALOG))
+            except KeyError:
+                raise ValueError("plugin inconnu") from None
+            try:
+                new = manifest_cached(os.path.join(CATALOG, name))["version"]
+                cur = load_manifest(os.path.join(ROOT, name))["version"] if name in installed_ids() else None
             except (ValueError, OSError):
                 new = cur = None
-            if version_cmp(new, cur) == -1:
+            if not downgrade and version_cmp(new, cur) == -1:
                 raise ValueError(f"la version installée ({cur}) est plus récente que celle du catalogue ({new})")
         if kind == "url" and (not isinstance(payload, str) or len(payload) > 500
                               or not re.match(r"^https?://[^\s\"'<>\\]+$", payload)):
@@ -1228,9 +1241,9 @@ def start_install(kind, payload, downgrade=False):
 # ---------------------------------------------------------------- gestion
 
 def _manifest(pid):
-    if not isinstance(pid, str) or pid not in installed_ids():
-        raise KeyError(pid)
-    return load_manifest(os.path.join(ROOT, pid))
+    """(dossier, plugin.json) d'un plugin installé ; KeyError sinon."""
+    pid = _on_disk(pid, installed_ids())
+    return pid, load_manifest(os.path.join(ROOT, pid))
 
 
 def dsp_state(block):
@@ -1333,7 +1346,7 @@ def set_enabled(pid, on):
 
 def _set_enabled(pid, on):
     with LOCK:
-        m = _manifest(pid)
+        pid, m = _manifest(pid)
         unit = unit_name(pid)
         if on:
             missing = [c for c in m["requires"] if not shutil.which(c)]
@@ -1358,7 +1371,7 @@ def _set_enabled(pid, on):
 
 def restart(pid):
     with LOCK:
-        _manifest(pid)
+        pid, _ = _manifest(pid)
         unit = unit_name(pid)
         # Désactivé, il démarrait sans son matériel ni ses traitements (Bluetooth : bluez-alsa plus réglé en émetteur)
         if run("systemctl", "is-enabled", unit).strip() == "disabled":
@@ -1372,7 +1385,7 @@ def save_settings(pid, values):
     if not isinstance(values, dict):
         raise ValueError("réglages invalides")
     with LOCK:
-        m = _manifest(pid)
+        pid, m = _manifest(pid)
         cur, errors = merged_conf(m), []
         for s in m["settings"]:
             if s["key"] in values:
@@ -1396,7 +1409,7 @@ def save_settings(pid, values):
 
 
 def send_action(pid, act):
-    m = _manifest(pid)
+    pid, m = _manifest(pid)
     if act not in [a["id"] for a in m["actions"]]:
         raise ValueError("action inconnue")
     d = f"{RUN_ROOT}/{PREFIX}{pid}"
@@ -1413,7 +1426,7 @@ def uninstall(pid):
 
 def _uninstall(pid):
     with LOCK:
-        m = _manifest(pid)
+        pid, m = _manifest(pid)
         unit = unit_name(pid)
         run("systemctl", "disable", "--now", unit)
         for p in (os.path.join(UNIT_DIR, unit), conf_path(pid), token_path(pid), zerotier_env_path(pid),

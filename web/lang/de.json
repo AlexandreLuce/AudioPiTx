@@ -2062,5 +2062,7 @@
 "Référence mémorisée": "Referenz gespeichert",
 "Aucun réglage d'avant à remettre": "Keine vorige Einstellung vorhanden",
 "Réglage d'avant remis (recommencer pour revenir)": "Vorige Einstellung wiederhergestellt (erneut drücken, um zurückzuwechseln)",
-"Réglage non enregistré : {0}": "Einstellung nicht gespeichert: {0}"
+"Réglage non enregistré : {0}": "Einstellung nicht gespeichert: {0}",
+"entité déclarée": "deklarierte Entität",
+"port UDP impossible à ouvrir ({0})": "UDP-Port kann nicht geöffnet werden ({0})"
 }

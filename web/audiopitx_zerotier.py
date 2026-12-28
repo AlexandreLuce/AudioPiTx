@@ -33,6 +33,8 @@ HOME = os.environ.get("AUDIOPITX_ZT_HOME", "/var/lib/zerotier-one")
 DAEMON = "/usr/sbin/zerotier-one"
 UNIT = "zerotier-one.service"
 PACKAGE = "zerotier-one"
+# Ligne de apt qui déclare le dépôt officiel (pas un commentaire, ni ce nom au milieu d'une autre adresse)
+REPO_RX = re.compile(r"^[^#\n]*\bhttps?://download\.zerotier\.com/", re.M)
 
 
 def run(*cmd, timeout=30, env=None):
@@ -83,7 +85,7 @@ def _other_source():
             continue
         try:
             with open(p, encoding="utf-8", errors="replace") as f:
-                if "download.zerotier.com" in f.read():
+                if REPO_RX.search(f.read()):
                     return p
         except OSError:
             pass

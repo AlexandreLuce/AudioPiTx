@@ -83,7 +83,7 @@
 #include <arm_neon.h>                                /* indicateurs de bandes : 4 filtres par instruction */
 #endif
 
-#define VERSION "2.11.0"
+#define VERSION "2.11.1"
 
 static volatile sig_atomic_t running = 1;
 static void on_signal(int s) { (void)s; running = 0; }
@@ -2673,6 +2673,19 @@ static int eq_poll(eqwatch_t *w, const char *live, const char *saved, double fs,
  * vérifiée à chaque appel. */
 typedef struct { struct stat st; int seen, flag; long long deadline; } sirwatch_t;
 
+/* Contenu du fichier et état de ce même fichier (fstat du descripteur) : remplacé entre-temps par la page web, il
+ * serait sinon pris pour déjà lu. Longueur lue, -1 si le fichier manque. */
+static int sir_read(const char *path, char *buf, size_t size, struct stat *st)
+{
+    int len = -1, fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0)
+        return -1;
+    if (fstat(fd, st) == 0)
+        len = (int)read(fd, buf, size - 1);
+    close(fd);
+    return len;
+}
+
 static int sir_poll(sirwatch_t *w, const char *path)
 {
     struct stat st;
@@ -2683,12 +2696,8 @@ static int sir_poll(sirwatch_t *w, const char *path)
     } else if (!w->seen || st.st_ino != w->st.st_ino || st.st_size != w->st.st_size
                || st.st_mtim.tv_sec != w->st.st_mtim.tv_sec || st.st_mtim.tv_nsec != w->st.st_mtim.tv_nsec) {
         char buf[64];
-        int fd = open(path, O_RDONLY | O_CLOEXEC), len = -1;
+        int len = sir_read(path, buf, sizeof buf, &st);
         long long flag = 0, dl = 0;
-        if (fd >= 0) {
-            len = (int)read(fd, buf, sizeof buf - 1);
-            close(fd);
-        }
         w->seen = 1;
         w->st = st;
         w->flag = 0;

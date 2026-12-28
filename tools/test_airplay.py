@@ -105,6 +105,10 @@ def alac_unpack(b):
     return pcm.to_bytes(352 * 4, "big")
 
 
+# md5("iTunes:essai:MOT DE PASSE"), calculé à part (md5sum) : un appareil garde cette empreinte, pas le mot de passe
+HA1 = {"sésame": "343d4b002af36314c674d2c69d435406", "x": "dcd5b8395421f451cdd8c222d1e61899"}
+
+
 class Receiver:
     def __init__(self, password="", busy=False, lose=0.0, volume="-15.000000", codec="alac", mute=None, raw=None, fixed=False,
                  host="127.0.0.1"):
@@ -168,8 +172,8 @@ class Receiver:
                     def md(s):
                         return hashlib.md5(s.encode()).hexdigest()
                     a = dict(re.findall(r'(\w+)="([^"]*)"', h.get("authorization", "")))
-                    want = md(f"{md(a.get('username', '') + ':essai:' + self.password)}:{nonce}:{md(method + ':' + uri)}")
-                    if a.get("response") != want:
+                    want = md(f"{HA1[self.password]}:{nonce}:{md(method + ':' + uri)}")
+                    if a.get("username") != "iTunes" or a.get("response") != want:
                         code, extra = 401, {"WWW-Authenticate": f'Digest nonce="{nonce}", realm="essai"'}
                 if code == 200 and method == "ANNOUNCE":
                     if self.busy:

@@ -12,7 +12,7 @@ body:
     id: version
     attributes:
       label: Version d'AudioPiTx
-      description: Pied de page de la page web, par exemple « AudioPiTx 0.9.2 · page 2.37.1 »
+      description: Pied de page de la page web, par exemple « AudioPiTx 0.9.3 · page 2.45.1 »
     validations:
       required: true
   - type: input

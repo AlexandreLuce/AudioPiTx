@@ -45,10 +45,11 @@ JOB = {}                                         # dernière connexion demandée
 BEAT = [lambda: None]                            # signe de vie au chien de garde de systemd (service de surveillance seul)
 
 
-def run(*cmd, timeout=20):
+def run(prog, *args, timeout=20):
+    """Sans shell : prog est toujours écrit dans le code, une valeur reçue ne peut être qu'un argument."""
     BEAT[0]()                                    # essai de plusieurs réseaux : des minutes, mais chaque commande a un délai
     try:
-        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        p = subprocess.run([prog, *args], capture_output=True, text=True, timeout=timeout)
         return p.returncode, p.stdout, p.stderr.strip()
     except Exception as e:
         return 1, "", str(e)
@@ -395,6 +396,18 @@ def read_state():
 
 
 def status():
+    """État pour la page web, mot de passe du point d'accès compris (elle l'affiche)."""
+    info = net_status()
+    if info["available"]:
+        c = read_conf()
+        info["ap"] = {"enabled": c["WIFI_AP_ENABLED"] == "1", "ssid": c["WIFI_AP_SSID"],
+                      "password": c["WIFI_AP_PASSWORD"], "delay": int(c["WIFI_AP_DELAY"]), "address": AP_ADDR,
+                      "delays": DELAYS}
+    return info
+
+
+def net_status():
+    """État du Wi-Fi, sans aucun mot de passe."""
     states = device_states()
     dev = next((d for d, v in states.items() if v[0] == "wifi"), None)
     if not dev:
@@ -421,9 +434,6 @@ def status():
     info["known"] = known_networks()
     info["country"] = country()
     info["countries"] = COUNTRIES
-    info["ap"] = {"enabled": c["WIFI_AP_ENABLED"] == "1", "ssid": c["WIFI_AP_SSID"],
-                  "password": c["WIFI_AP_PASSWORD"], "delay": int(c["WIFI_AP_DELAY"]), "address": AP_ADDR,
-                  "delays": DELAYS}
     info["watchdog"] = read_state()
     with _LOCK:
         info["job"] = dict(JOB) or None
@@ -808,4 +818,4 @@ if __name__ == "__main__":
     elif "--watchdog" in sys.argv:
         watchdog()
     else:
-        print(json.dumps(status(), ensure_ascii=False, indent=1))
+        print(json.dumps(net_status(), ensure_ascii=False, indent=1))

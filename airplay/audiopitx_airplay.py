@@ -41,7 +41,7 @@ try:
 except ImportError:                             # Windows (essais) : une seule interface, celle de la route par défaut
     fcntl = None
 
-VERSION = "1.0.2"
+VERSION = "1.0.3"
 CONF = os.environ.get("AUDIOPITX_AIRPLAY_CONF", "/etc/default/audiopitx-airplay")
 STATE_DIR = os.environ.get("STATE_DIRECTORY", "/var/lib/audiopitx-airplay").split(":")[0]
 RUN_DIR = os.environ.get("RUNTIME_DIRECTORY", "/run/audiopitx-airplay").split(":")[0]
@@ -235,23 +235,35 @@ class Stream:
         self.beat = time.monotonic()                # dernier tour de la boucle du son
         self.tx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.tx.setblocking(False)
-        self.ctrl = self._bind()
-        self.timing = self._bind()
-        for fn in (self._feed, self._answer, self._sync):
+        self.ports = {}                             # adresse du Pi vue par l'appareil : (contrôle, heure)
+        for fn in (self._feed, self._sync):
             threading.Thread(target=self._forever, args=(fn,), daemon=True).start()
 
-    @staticmethod
-    def _bind():
-        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        s.bind(("0.0.0.0", 0))
-        s.setblocking(False)
-        return s
+    def open_ports(self, local):
+        """Ports du contrôle et de l'heure, ouverts sur la seule adresse du Pi que l'appareil connaît (câble ou Wi-Fi),
+        pas sur toutes ; gardés pour les appareils suivants. OSError : cette adresse n'est plus celle du Pi."""
+        with self.lock:
+            if local not in self.ports:
+                pair = []
+                try:
+                    for _ in range(2):
+                        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                        pair.append(s)
+                        s.bind((local, 0))
+                        s.setblocking(False)
+                except OSError:
+                    for s in pair:
+                        s.close()
+                    raise
+                self.ports[local] = tuple(pair)
+                threading.Thread(target=self._forever, args=(self._answer, *pair), daemon=True).start()
+            return self.ports[local]
 
     @staticmethod
-    def _forever(fn):
+    def _forever(fn, *args):
         while not STOP.is_set():
             try:
-                fn()
+                fn(*args)
             except Exception as e:
                 log.exception("Flux AirPlay : %s", e)
                 STOP.wait(1.0)
@@ -432,7 +444,7 @@ class Stream:
         pkt = sync_packet(not sub.synced, self.ts0 + n, self.origin + n / RATE, int(CFG["delay"] * RATE / 1000) - FIXED_LAT)
         sub.synced = True
         try:
-            self.ctrl.sendto(pkt, sub.control)
+            sub.ctrl.sendto(pkt, sub.control)
         except OSError:
             sub.errors += 1
 
@@ -444,10 +456,10 @@ class Stream:
                     if s.next is not None and self.ready.is_set():
                         self._sync_one(s, now)
 
-    def _answer(self):
+    def _answer(self, ctrl, timing):
         """Demandes des appareils : heure du Pi, paquets perdus à renvoyer. Seuls les appareils en cours sont écoutés."""
         while not STOP.is_set():
-            for s in select.select([self.ctrl, self.timing], [], [], 1.0)[0]:
+            for s in select.select([ctrl, timing], [], [], 1.0)[0]:
                 try:
                     data, addr = s.recvfrom(2048)
                 except OSError:                         # Windows : port fermé chez l'appareil
@@ -459,9 +471,9 @@ class Stream:
                     continue
                 kind = data[1] & 0x7F
                 try:
-                    if s is self.timing and kind == 0x52 and len(data) >= 32:
+                    if s is timing and kind == 0x52 and len(data) >= 32:
                         s.sendto(timing_reply(data, now), addr)
-                    elif s is self.ctrl and kind == 0x55:
+                    elif s is ctrl and kind == 0x55:
                         self._resend(next((x for x in subs if x.control == addr), subs[0]), addr, *struct.unpack_from(">HH", data, 4))
                 except OSError:
                     pass
@@ -483,7 +495,7 @@ class Stream:
                     sub.missed += 1
                     continue
                 pkt = self._packet(slot, sub.codec)
-                self.ctrl.sendto(b"\x80\xd6" + pkt[2:4] + pkt, addr)
+                sub.ctrl.sendto(b"\x80\xd6" + pkt[2:4] + pkt, addr)
                 sub.resent += 1
 
 
@@ -646,6 +658,7 @@ class Device:
         self.next = None
         self.synced = False
         self.audio = self.control = None
+        self.ctrl = None                            # port de contrôle du Pi pour cet appareil
         self.codec = "alac"
         self.latency = None
         self.sent = self.errors = 0
@@ -894,8 +907,12 @@ class Manager:
             r.request("ANNOUNCE", {"Content-Type": "application/sdp"}, (
                 f"v=0\r\no=iTunes {r.sid} 0 IN IP4 {r.local}\r\ns=iTunes\r\nc=IN IP4 {r.remote}\r\nt=0 0\r\n"
                 f"m=audio 0 RTP/AVP 96\r\n{fmt}").encode())
+            try:
+                d.ctrl, timing = STREAM.open_ports(r.local)
+            except OSError as e:
+                raise RtspError(f"port UDP impossible à ouvrir ({e.strerror or e})") from None
             _, hd, _ = r.request("SETUP", {"Transport": "RTP/AVP/UDP;unicast;interleaved=0-1;mode=record;"
-                                           f"control_port={STREAM.ctrl.getsockname()[1]};timing_port={STREAM.timing.getsockname()[1]}"})
+                                           f"control_port={d.ctrl.getsockname()[1]};timing_port={timing.getsockname()[1]}"})
             opt = dict(x.strip().split("=", 1) for x in hd.get("transport", "").split(";") if "=" in x)
             try:
                 audio, control = int(opt["server_port"]), int(opt.get("control_port") or 0)

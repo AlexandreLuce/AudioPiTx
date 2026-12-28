@@ -37,10 +37,10 @@ txt = report.text(r)
 url = report.issue_url(r, txt)
 everything = txt + "\n" + urllib.parse.unquote(url) + "\n" + json.dumps(r, ensure_ascii=False)
 ok = True
-for s in SECRETS:
+for n, s in enumerate(SECRETS, 1):
     if s.lower() in everything.lower():
         ok = False
-        print("FUITE :", s)
+        print(f"FUITE : n° {n} de SECRETS")
 
 want = ["Raspberry Pi 4 Model B Rev 1.5", "4 Go", "aarch64", "carte sans quartz", "96 kHz", "VBAN en marche (24I)",
         "Sendspin en marche", "DLNA en marche (flac)", "Snapcast en marche (remote, flac)", "AirPlay en marche", "discord 1.0.1",

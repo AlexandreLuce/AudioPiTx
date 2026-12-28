@@ -220,6 +220,30 @@ check("DLNA : redirection d'un lecteur vers une autre machine non suivie", len(H
 check("DLNA : redirection sur la même machine suivie",
       redirect(dlna._SameHost, "http://10.0.0.2:80/a", "http://10.0.0.2:8080/b") == "http://10.0.0.2:8080/b")
 
+# ---------------------------------------------------------------- DLNA : XML d'un appareil hostile, en-têtes
+def xml(data):
+    try:
+        return dlna.parse_xml(data)
+    except dlna.ET.ParseError:
+        return None
+
+
+BOMB = "<!DOCTYPE r [<!ENTITY a0 'ha'>" + "".join(f"<!ENTITY a{i} '" + f"&a{i - 1};" * 10 + "'>" for i in range(1, 9)) + "]><r>&a8;</r>"
+check("DLNA : XML qui déclare des entités refusé", xml(BOMB) is None and xml('<!DOCTYPE r [<!ENTITY x "y">]><r>&x;</r>') is None)
+GOOD = '<s:Envelope xmlns:s="u:s" s:k="1"><s:Body a="2">é &amp; <u:Play xmlns:u="u:av">x</u:Play> fin</s:Body></s:Envelope>'
+
+
+def tree(e):
+    return e.tag, e.attrib, e.text, e.tail, [tree(c) for c in e]
+
+
+check("DLNA : XML ordinaire lu comme avant", tree(xml(GOOD)) == tree(dlna.ET.fromstring(GOOD)) == tree(xml(GOOD.encode())))
+HD = []
+rep = type("H", (), {"send_response": lambda s, c: None, "send_header": lambda s, k, v: HD.append(v), "end_headers": lambda s: None,
+                     "command": "HEAD"})()
+dlna.Handler.reply(rep, 200, "", extra=[("SID", "uuid:1\r\nSet-Cookie: a=b"), ("TIMEOUT", 1800)])
+check("DLNA : retour à la ligne retiré des en-têtes", not any("\r" in v or "\n" in v for v in HD) and "1800" in HD, HD)
+
 # ---------------------------------------------------------------- DLNA : requêtes d'un appareil hostile du réseau
 t0 = time.monotonic()
 CB = "<http://" * 8000                      # 64 Ko : la plus longue ligne admise dans une requête
@@ -339,7 +363,7 @@ stream, device, SENT = airplay.Stream.__new__(airplay.Stream), airplay.Device("x
 stream.lock, stream.seq0, stream.count = threading.RLock(), 0, airplay.RING
 stream.ring = [(i, {}) for i in range(airplay.RING)]
 stream._packet = lambda slot, codec: bytes(1400)
-stream.ctrl = type("C", (), {"sendto": staticmethod(lambda data, addr: SENT.append(len(data)))})
+device.ctrl = type("C", (), {"sendto": staticmethod(lambda data, addr: SENT.append(len(data)))})
 real_time, NOW = airplay.time, [1000.0]
 airplay.time = type("T", (), {"monotonic": staticmethod(lambda: NOW[0])})
 device.credit_t = NOW[0]

@@ -59,7 +59,7 @@ def faults(path):
     d.close()
     out = d.faults + [f"ligne {n} : <{t}> jamais fermé" for t, n in d.open]
     out += [f"identifiant « {k} » en double" for k, v in d.ids.items() if v > 1]
-    js = "\n".join(re.findall(r"<script>(.*?)</script>", s, re.S))
+    js = "\n".join(re.findall(r"<script[^>]*>(.*?)</script[^>]*>", s, re.S | re.I))
     asked = set(re.findall(r'\$\("#([\w-]+)"\)', js)) | set(re.findall(r'getElementById\("([\w-]+)"\)', js))
     # identifiants créés par le JavaScript : id="…" d'un modèle, .id = "…", {id: "…"}
     made = set(re.findall(r'\bid=\\?"([\w-]+)', js)) | set(re.findall(r'\bid\s*[:=]\s*"([\w-]+)"', js))

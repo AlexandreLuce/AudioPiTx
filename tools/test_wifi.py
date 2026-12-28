@@ -64,7 +64,7 @@ check("douze réseaux connus lus en deux appels, noms avec « : » et « \\ » c
 check("réseau actif en tête, réseau masqué reconnu",
       kn[0]["ssid"] == SSIDS[3] and [n["ssid"] for n in kn if n["hidden"]] == [SSIDS[5]], kn)
 check("mots de passe des douze réseaux (sauvegarde)",
-      sum(n["psk"].startswith("cle:") and n["psk"].endswith("\\x") for n in w.network_secrets()) == 11, w.network_secrets())
+      sum(n["psk"].startswith("cle:") and n["psk"].endswith("\\x") for n in w.network_secrets()) == 11)
 w.nmcli = real_nmcli
 
 calls = []

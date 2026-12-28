@@ -274,13 +274,18 @@ def cleanup(current):
 
 
 def find(sup, name):
-    """(support, dossier) d'un enregistrement : sur le support donné, ou (anciens liens /f/NOM, /del/NOM) sur le
+    """(support, dossier, nom relevé dans ce dossier) d'un enregistrement : sur le support donné, ou (anciens liens /f/NOM, /del/NOM) sur le
     support en cours puis sur l'autre."""
     for s in ([sup] if sup else [STORAGE] + [x for x in SUPPORTS if x != STORAGE]):
         d = sup_dir(s)
-        if d and NAME_RX.match(name) and os.path.isfile(os.path.join(d, name)):
-            return s, d
-    return None, None
+        try:
+            names = os.listdir(d) if d else []
+        except OSError:                     # support retiré à l'instant
+            names = []
+        for n in names:
+            if n == name and NAME_RX.match(n) and os.path.isfile(os.path.join(d, n)):
+                return s, d, n
+    return None, None, None
 
 
 # ---------------------------------------------------------------- page des enregistrements
@@ -330,7 +335,7 @@ class Page(BaseHTTPRequestHandler):
             return self._send(200, pg, "text/html; charset=utf-8")
         parts = self.path.split("/")[2:] if self.path.startswith("/f/") else []
         sup, name = (parts[0], parts[1]) if len(parts) == 2 and parts[0] in SUPPORTS else (None, "/".join(parts))
-        sup, d = find(sup, name)
+        sup, d, name = find(sup, name)
         if not d:
             return self._send(404, b"introuvable", "text/plain")
         try:
@@ -414,7 +419,7 @@ setTimeout(()=>location.reload(),5000)</script></html>"""
             return self._send(200, b"ok", "text/plain")
         parts = self.path.split("/")[2:] if self.path.startswith("/del/") else []
         sup, name = (parts[0], parts[1]) if len(parts) == 2 and parts[0] in SUPPORTS else (None, "/".join(parts))
-        sup, d = find(sup, name)
+        sup, d, name = find(sup, name)
         cur = STATE["current"]
         if not d or (cur and cur.sup == sup and cur.name == name):
             return self._send(403, b"refuse", "text/plain")

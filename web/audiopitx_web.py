@@ -5,7 +5,7 @@ extinction.
 
 Bibliothèque standard uniquement. Le service tourne en root (systemctl, écriture de /etc).
 """
-import gzip, ipaddress, json, math, os, queue, re, shutil, signal, socket, stat, subprocess, sys, threading, time, traceback
+import gzip, hashlib, ipaddress, json, math, os, queue, re, shutil, signal, socket, stat, subprocess, sys, threading, time, traceback
 import urllib.error, urllib.request
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -23,8 +23,8 @@ import audiopitx_update as update
 import audiopitx_watchdog as watchdog
 import audiopitx_wifi as wifi
 
-RELEASE = "0.9.2"   # version du projet (tags GitHub) ; VERSION est celle de la page web
-VERSION = "2.45.0"
+RELEASE = "0.9.3"   # version du projet (tags GitHub) ; VERSION est celle de la page web
+VERSION = "2.45.1"
 CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 # Fichiers de commande lus par des services root (émetteur, Wi-Fi) : dans un dossier où seul root écrit. Dans
 # /dev/shm, partagé avec les services sans droits (plugins, DLNA, Sendspin), ils pourraient être créés par eux.
@@ -1273,7 +1273,7 @@ def packed(name, files, build):
     if not pg or pg["key"] != key:
         raw = build().encode()
         pg = {"key": key, "raw": raw, "gz": gzip.compress(raw, 9, mtime=0),
-              "etag": '"%s-%s"' % (name, "-".join("%x-%x" % k for k in key))}
+              "etag": '"%s"' % hashlib.sha256(raw).hexdigest()[:32]}
         _PAGE[name] = pg
     return pg
 
@@ -1525,7 +1525,7 @@ class H(BaseHTTPRequestHandler):
         quelconque) est renvoyée vers la page, qui s'ouvre alors seule (portail captif)."""
         host = (self.headers.get("Host") or "").rsplit(":", 1)[0].strip("[]").lower()
         me = os.uname().nodename.lower()
-        if not host or re.match(r"^[0-9.]+$|.*:", host) or host in (me, me + ".local", "localhost"):
+        if not host or ":" in host or not host.strip("0123456789.") or host in (me, me + ".local", "localhost"):
             return False
         if cached("apmode", 3, lambda: wifi.read_state().get("mode")) != "ap":
             return False

@@ -6,7 +6,7 @@ chantier est publié dans une version.
 Objectif : la **version 1.0**, prête pour la production, quand cette liste sera terminée et que le projet aura été
 essayé par d'autres sur diverses configurations. D'ici là, les versions sont numérotées 0.9.x.
 
-**Version publiée : 0.9.2** (2026-12-26 ; appli Companion : 0.9.0). La numérotation a été
+**Version publiée : 0.9.3** (2026-12-28 ; appli Companion : 0.9.0). La numérotation a été
 reprise à 0.9.0 et les versions précédentes ont été supprimées. Les numéros 0.9.2 à 0.9.8 cités plus bas pour des travaux d'avant le
 26 décembre sont ceux de ces anciennes versions ; tout leur contenu est dans la 0.9.0.
 
@@ -48,13 +48,13 @@ Passage en production (1.0), évalué le 2026-12-23 :
 
 Après ces chantiers :
 - [x] **32. Page web en français, anglais ou allemand** (2026-12-26 ; fait, publié en 0.9.1)
-- [ ] **33. Prise en charge du protocole AirPlay** (2026-12-27 ; fait en AirPlay 1, à essayer sur un vrai Pi et de vrais appareils, puis à publier)
-- [ ] **34. Boîte noire, enregistrements protégés, entretien du code** (2026-12-27 ; fait, à essayer sur un vrai Pi et à publier)
-- [ ] **35. Platine vinyle : correction RIAA** (2026-12-28 ; fait, à essayer avec une vraie platine et à publier)
-- [ ] **36. Qualité du son : relecture de toute la chaîne** (2026-12-28 ; fait, à écouter sur un Pi et à publier)
-- [ ] **37. Plugins rangés par catégorie** (2026-12-28 ; fait, à publier)
-- [ ] **38. Limiteur de sortie** (2026-12-28 ; fait, page et appli Companion, à essayer sur un Pi et à publier)
-- [ ] **39. Égaliseur automatique** (2026-12-28 ; « Régler maintenant » fait, à essayer sur un Pi et à publier)
+- [ ] **33. Prise en charge du protocole AirPlay** (2026-12-27 ; fait en AirPlay 1, publié en 0.9.3 ; recherche d'appareils essayée sur le Pi 3, écoute à essayer)
+- [ ] **34. Boîte noire, enregistrements protégés, entretien du code** (2026-12-27 ; fait, publié en 0.9.3 ; coupure de courant à essayer sur un vrai Pi)
+- [ ] **35. Platine vinyle : correction RIAA** (2026-12-28 ; fait, publié en 0.9.3, à essayer avec une vraie platine)
+- [ ] **36. Qualité du son : relecture de toute la chaîne** (2026-12-28 ; fait, publié en 0.9.3, à écouter)
+- [x] **37. Plugins rangés par catégorie** (2026-12-28 ; fait, publié en 0.9.3)
+- [ ] **38. Limiteur de sortie** (2026-12-28 ; fait, publié en 0.9.3 ; appli Companion à publier, écoute à faire)
+- [ ] **39. Égaliseur automatique** (2026-12-28 ; « Régler maintenant » publié en 0.9.3, à essayer sur un Pi)
 
 Hors chantiers :
 - [x] **Appli Companion en 0.9.6** : build 19 signé, release v0.9.6 du dépôt Companion (2026-12-24).
@@ -417,7 +417,7 @@ Fait (plugin « Émetteur Bluetooth » 0.1.0, expérimental, page web 2.28.0) :
     2 h, sans lien avec la charge du Wi-Fi ;
   - côté Pi : ni débordement, ni trou, ni redémarrage ; plugin à 10 % d'un cœur, mémoire stable ;
   - la connexion lancée par le Pi échouait (« In Progress ») : elle a été lancée depuis le Volumio ; à regarder.
-- **avec les autres flux** (2026-12-28, demande de l'utilisateur ; page 2.45.0, plugin 0.3.4, pas encore publié) : carte du plugin
+- **avec les autres flux** (2026-12-28, demande de l'utilisateur ; page 2.45.0, plugin 0.3.4, publié en 0.9.3) : carte du plugin
   dans *Flux & réglages*, et case « Bluetooth » dans la chaîne audio. Il reste un plugin : installé depuis l'onglet *Plugins*,
   qui renvoie vers sa carte. Pas installé : une ligne le propose. Seul ce plugin est relu (`/api/plugins?id=`), onglet affiché.
 
@@ -943,12 +943,12 @@ publiée dans la 0.9.1) :
 - clé USB virtuelle (USB/IP), en FAT32, exFAT et ext4 : montage, enregistrement, éjection, clé arrachée. Trouvé et corrigé
   (page 2.37.1, publiée dans la 0.9.2) : page redémarrée clé branchée, puis clé éjectée, « Monter de nouveau » échouait au
   premier appui. Reste à essayer : une clé physique.
-- vu par les contrôles de GitHub, corrigé (page 2.37.2, pas encore publiée) : sur un Pi très lent, une version saine pouvait
+- vu par les contrôles de GitHub, corrigé (page 2.37.2, publiée en 0.9.3) : sur un Pi très lent, une version saine pouvait
   être annulée après 150 s, « un service redémarre sans cesse », sans qu'aucun n'ait redémarré.
-- vu de même, corrigé (page 2.37.3, pas encore publiée) : deux demandes d'appairage Sendspin, ou deux vérifications des
+- vu de même, corrigé (page 2.37.3, publiée en 0.9.3) : deux demandes d'appairage Sendspin, ou deux vérifications des
   mises à jour, arrivées au même instant : l'une recevait une erreur 500 (réglages non concernés, déjà protégés).
 
-**Troisième relecture, 2026-12-28** (page 2.39.1, DLNA 1.3.4, Sendspin 1.2.3, AirPlay 1.0.1 ; pas encore publiée, sans Pi) :
+**Troisième relecture, 2026-12-28** (page 2.39.1, DLNA 1.3.4, Sendspin 1.2.3, AirPlay 1.0.1 ; publiée en 0.9.3, sans Pi) :
 - retour à une version d'avant AirPlay : service inconnu de cette version pris pour une panne, retour annulé tout seul ;
 - DLNA et AirPlay tués net (mémoire, plantage) : la lecture reprend, même des heures après son début ;
 - Sendspin : fichier des appairages abîmé par une coupure de courant, la passerelle ne démarrait plus jamais ; il est
@@ -957,7 +957,7 @@ publiée dans la 0.9.1) :
   retour en arrière sur une machine jetable de GitHub, avec un vrai systemd). Ils ne remplacent pas l'essai sur un Pi : ni
   carte ADC, ni vrai Wi-Fi, ni vrai appareil AirPlay.
 
-**Quatrième relecture, 2026-12-28** (page 2.44.3, SDK 1.7.1, DLNA 1.3.6, Télécommande infrarouge 1.1.1 ; pas encore publiée,
+**Quatrième relecture, 2026-12-28** (page 2.44.3, SDK 1.7.1, DLNA 1.3.6, Télécommande infrarouge 1.1.1 ; publiée en 0.9.3,
 installée sur le Pi 3) :
 - mot de passe posé, changé ou retiré : les pages des plugins le suivent aussitôt ; l'ancienne réponse y valait encore 30 s ;
 - paquet Python hostile d'un plugin : il pouvait laisser un programme détaché, qui touchait ensuite aux fichiers rendus à
@@ -972,6 +972,18 @@ installée sur le Pi 3) :
   puis relancés. Trouvé et corrigé : dossier d'archive avec un « $ » dans son nom, paquets non installés (page 2.44.3) ; état
   « appairé, non connecté » du Bluetooth resté en français (plugin 0.3.3).
 
+**Alertes de l'analyse de code de GitHub, 2026-12-28** (page 2.45.1, moteur 2.11.1, DLNA 1.3.7, AirPlay 1.0.3, Enregistreur 1.5.1,
+WLED 1.0.3 ; publiée en 0.9.3) : 41 alertes ouvertes, relues une par une ; CodeQL relancé sur le PC n'en trouve plus qu'une.
+- DLNA : XML qui déclare des entités refusé (mémoire remplie en quelques lignes) ; retours à la ligne retirés des en-têtes ;
+- ports UDP ouverts pour une seule adresse au lieu de toutes : DLNA et WLED sur celle de leur groupe, AirPlay sur celle du Pi que
+  l'appareil connaît ;
+- plugins et enregistrements : le nom demandé est repris de la liste des dossiers ou fichiers présents, jamais mis tel quel dans
+  un chemin ; programmes lancés : nom toujours écrit dans le code ;
+- état du Wi-Fi lu dans un terminal : plus de mot de passe ; sirène : l'état retenu est celui du fichier lu ;
+- **gardées** : MD5 du mot de passe AirPlay (imposé par AirPlay 1, seul moyen d'ouvrir ces appareils) ; clé Ed25519 des
+  releases (l'alerte demande une signature résistante aux ordinateurs quantiques, que l'OpenSSH de Debian 13 ne connaît pas ;
+  OpenSSL 3.5 la connaît : seconde signature possible plus tard, absente de Debian 12).
+
 ## 32. Page web en français, anglais ou allemand
 
 **Fait le 2026-12-26** (page 2.37.0, publiée dans la 0.9.1) :
@@ -984,7 +996,7 @@ installée sur le Pi 3) :
 - au passage, page trop large sur téléphone dans *Flux & réglages* (long avertissement de Snapcast) corrigée.
 
 **Pages propres des plugins, fait le 2026-12-28** (page 2.40.0, SDK 1.7.0, MIDI 1.7.1, Télécommande infrarouge 1.1.0,
-Analyse audio 1.3.0, Enregistreur 1.5.0 ; pas encore publié) :
+Analyse audio 1.3.0, Enregistreur 1.5.0 ; publié en 0.9.3) :
 - `ap.web_lang` : la page d'un plugin suit la langue choisie dans la page web ; dictionnaires dans `plugins/ID/lang` ;
 - `tools/langues.py` les contrôle aussi ; `tools/test_pages_plugins.py` ouvre chaque page dans un navigateur, dans les trois
   langues et plusieurs situations, et cherche les mots restés en français.
@@ -997,7 +1009,7 @@ personnes de langue anglaise et allemande.
 Envoyer l'entrée ligne vers les enceintes, amplis et TV compatibles AirPlay de la maison, comme le flux DLNA le fait pour
 ses lecteurs : appareils trouvés tout seuls sur le réseau, lecture, arrêt et volume depuis la page.
 
-**Fait le 2026-12-27** (AirPlay 1.0.0, page 2.39.0 ; pas encore publié) :
+**Fait le 2026-12-27** (AirPlay 1.0.0, page 2.39.0 ; publié en 0.9.3) :
 - **flux intégré** comme DLNA et Snapcast (`airplay/audiopitx_airplay.py`, service `audiopitx-airplay`, sans droits), arrêté
   par défaut ; bibliothèque standard de Python seulement, plus ffmpeg, déjà installé pour DLNA ;
 - **AirPlay 1 (RAOP)** : 44,1 kHz / 16 bits sans perte. Les programmes libres comparés (pyatv, libraop, OwnTone) demandaient
@@ -1019,7 +1031,7 @@ ses lecteurs : appareils trouvés tout seuls sur le réseau, lecture, arrêt et 
 
 ## 34. Boîte noire, enregistrements protégés, entretien du code
 
-**Fait le 2026-12-27** (page 2.38.0, SDK 1.6.0, Enregistreur 1.4.0 ; pas encore publié) :
+**Fait le 2026-12-27** (page 2.38.0, SDK 1.6.0, Enregistreur 1.4.0 ; publié en 0.9.3) :
 - **derniers événements du Pi** dans *Statut*, gardés après un redémarrage : démarrages, coupures de courant, services relancés
   et raison, alimentation trop faible, surchauffe, versions installées (`web/audiopitx_events.py`, `tools/test_events.py`) ;
 - **enregistrements** écrits pour de bon toutes les 5 s ; `tools/test_coupure.py` copie un disque virtuel en plein
@@ -1036,7 +1048,7 @@ Analyse audio, MIDI et Télécommande, à refaire sur un vrai Pi.
 
 ## 35. Platine vinyle : correction RIAA
 
-**Fait le 2026-12-28** (plugin « Platine vinyle » 1.0.0, moteur 2.9.0, page 2.41.0 ; pas encore publié) :
+**Fait le 2026-12-28** (plugin « Platine vinyle » 1.0.0, moteur 2.9.0, page 2.41.0 ; publié en 0.9.3) :
 - correction de la norme calculée par le moteur, juste après le gain d'entrée : moins de 0,02 dB d'écart dès 88,2 kHz ; gain de
   0 à 60 dB, filtre subsonique de 10 à 40 Hz, composante continue de la carte toujours retirée ; au bit près en bypass ;
 - carte dans la console (courbe, gain, filtre, trois préréglages), en trois langues, page du wiki.
@@ -1048,7 +1060,7 @@ correction) : niveau, bruit, ronflement ; charge sur un Pi 2.
 
 ## 36. Qualité du son : relecture de toute la chaîne
 
-**Fait le 2026-12-28** (moteur 2.10.0, VBAN 1.1.0, Snapcast 1.2.0, DLNA 1.3.5, Discord 1.1.0, page 2.42.0 ; pas encore publié) :
+**Fait le 2026-12-28** (moteur 2.10.0, VBAN 1.1.0, Snapcast 1.2.0, DLNA 1.3.5, Discord 1.1.0, page 2.42.0 ; publié en 0.9.3) :
 - **égaliseurs** : filtres ajustés sur leur courbe analogique jusqu'à 20 kHz (`design_eq`). Écart au pire, tous réglages permis :
   0,03 dB au lieu de 1,4 dB à 96 kHz, 0,5 dB au lieu de 8 dB à 44,1 kHz ; +6 puis −6 dB s'annulent exactement ;
 - **sorties en 16 bits** (VBAN, écoute de l'appli, plugins, DLNA sans ffmpeg) : tramage au lieu d'une troncature. Sinus à
@@ -1067,7 +1079,7 @@ formule (écart d'affichage seulement, dans l'aigu).
 
 ## 37. Plugins rangés par catégorie
 
-**Fait le 2026-12-28** (page 2.43.0 ; pas encore publié) :
+**Fait le 2026-12-28** (page 2.43.0 ; publié en 0.9.3) :
 - champ `category` de `plugin.json`, une seule par plugin : `tone` (correction et égalisation), `effects` (effets pour le
   direct), `capture` (enregistrement et mesure), `stream` (diffusion du son), `control` (pilotage et domotique), `network`
   (réseau et accès à distance), sinon `other` (autres plugins) ; liste et ordre dans `web/audiopitx_plugins.py` ;
@@ -1079,7 +1091,7 @@ formule (écart d'affichage seulement, dans l'aigu).
 
 ## 38. Limiteur de sortie
 
-**Fait le 2026-12-28** (moteur 2.11.0, page 2.44.0 ; pas encore publié) :
+**Fait le 2026-12-28** (moteur 2.11.0, page 2.44.0 ; publié en 0.9.3) :
 - dernier traitement du moteur, après le gain général, **éteint par défaut** (`LIM_ON`) : ni calcul ni retard, son au bit près ;
 - allumé : aucune crête au-dessus de −1 dBFS (garanti par le calcul), au lieu d'un son coupé net à 0 dBFS. Le son est retardé de
   1,3 ms, le gain descend avant la crête, est tenu 25 ms, puis remonte en 150 ms ; le même gain sur les deux voies ;
@@ -1093,7 +1105,7 @@ formule (écart d'affichage seulement, dans l'aigu).
 
 ## 39. Égaliseur automatique
 
-**Fait le 2026-12-28** (plugin Égaliseur automatique 1.0.0, `plugins/autoeq` ; ni publié, ni essayé sur un Pi) :
+**Fait le 2026-12-28** (plugin Égaliseur automatique 1.0.0, `plugins/autoeq` ; publié en 0.9.3, pas encore essayé sur un Pi) :
 - « Régler maintenant » : écoute 20 s de son (silences exclus), mesure l'énergie de chaque octave, compare à une courbe visée
   (neutre, chaleureuse, soirée, voix, disque de référence mémorisé) et règle une fois l'égaliseur 10 bandes ;
 - le plugin entend le son après les traitements : l'effet des deux égaliseurs est retiré de la mesure. Recommencer donne le même
