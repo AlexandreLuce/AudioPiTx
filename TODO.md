@@ -62,24 +62,29 @@ Hors chantiers :
 - [ ] **Publier Mixage, les pastilles des flux et les sons 8 bits** (noté le 2026-12-29). `main` et le wiki sont sur GitHub depuis le
   2026-12-29, contrôles réussis. Reste, dans l'ordre :
   1. écouter Mixage et les sons 8 bits, mesurer leur charge sur le Pi 2 ;
-  2. publier la version suivante, signée. Le Pi 3 a déjà le moteur 2.14.0 et la page 2.48.0 : ne pas baisser ces numéros.
+  2. publier la version suivante, signée. Le Pi 3 a déjà le moteur 2.15.0 et la page 2.49.0 : ne pas baisser ces numéros.
+     L'appli Companion sort avec elle (sons 8 bits et mixage) : augmenter son versionCode (encore 24).
 - [x] **Supprimer le plugin Platine vinyle (correction RIAA)** (demandé et fait le 2026-12-29 : pas pertinent, pas assez performant ;
   annule le chantier 35 ; moteur 2.14.0, page 2.48.0, Égaliseur automatique 1.0.2, installé sur le Pi 3, pas encore publié) : plugin,
   correction du moteur, carte, réglages, textes, essais, images, README et wiki en trois langues. `install.sh` ne touche pas aux
   plugins installés : la page désinstalle donc celui-ci elle-même au démarrage (`RETIRED` et `retire()` de `audiopitx_plugins.py`).
   Les anciens réglages et sauvegardes restent lisibles, leurs valeurs `ria_*` sont ignorées.
   Le Pi 3 n'avait plus ce plugin : la désinstallation automatique n'est vérifiée que par les essais.
-- [x] **Sons 8 bits : bouton Maintenir** (demandé et fait le 2026-12-29 ; moteur 2.15.0, page 2.49.0, Sirène dub 1.2.0 ; pas encore
-  installé ni publié) : le son choisi se répète jusqu'au prochain appui, 10 minutes au plus, sans silence ni claquement. Un autre son
+- [x] **Sons 8 bits : bouton Maintenir** (demandé et fait le 2026-12-29 ; moteur 2.15.0, page 2.49.0, Sirène dub 1.2.0 ;
+  installé sur le Pi 3 le 2026-12-29, pas encore publié) : le son choisi se répète jusqu'au prochain appui, 10 minutes au plus, sans silence ni claquement. Un autre son
   prend sa place, le même l'arrête ; les réglages sont suivis pendant qu'il sonne. Aussi dans la carte du plugin, et par
-  `POST /api/siren {"chip": n, "mode": "latch" | "toggle" | "stop"}` (prêt pour les pads MIDI et l'appli). Reste : l'écoute sur un Pi.
+  `POST /api/siren {"chip": n, "mode": "latch" | "toggle" | "stop"}` (prêt pour les pads MIDI et l'appli). Vérifié sur le Pi 3 : son continu, arrêt à la demande,
+  2,2 % d'un cœur en plus. Reste : le jugement à l'oreille.
 - [ ] **Rafraîchir l'interface** (noté le 2026-12-29, demande de l'utilisateur) : dessin plus professionnel, plus intuitif et plus
-  épuré, sans texte inutile. Commencer par la carte Sirène dub et ses sons 8 bits, puis le reste de la page. Maquette à faire valider
-  avant de coder ; refaire ensuite les images du README et du wiki.
-- [ ] **Sons 8 bits depuis les pads MIDI et l'appli Companion** (noté le 2026-12-29, facultatif) : `POST /api/siren {"chip": 1 à 8}`
-  suffit, le Pi connaît déjà les sons. Corriger ensuite la page Sirène dub du wiki, qui dit que ce n'est pas encore possible.
-- [ ] **Mixage depuis la surface MIDI et l'appli Companion** (noté le 2026-12-29, facultatif) : faders, départs, retours, coupures et
-  les trois préréglages (réglages `mix_*` de `/api/eq`, actions du plugin `mixer`).
+  épuré, sans texte inutile. Commencer par la carte Sirène dub et ses sons 8 bits, puis le reste de la page. Maquette de la carte
+  Sirène dub faite le 2026-12-29, à valider avant de coder ; refaire ensuite les images du README et du wiki.
+- [x] **Sons 8 bits et Mixage depuis la surface MIDI et l'appli Companion** (faits le 2026-12-29 ; MIDI 1.8.0, page 2.50.0, appli non
+  numérotée ; ni installés ni publiés) :
+  - MIDI : huit pads de sons, Maintenir, niveau, hauteur et vitesse ; faders, départs, retours, coupures, bypass et préréglages du
+    mixage. Les associations par défaut ne changent pas. Pas encore essayé avec une vraie surface ;
+  - `POST /api/siren` : `"mode": "pad"` fait comme une touche de la console (un autre son prend la place du son maintenu, le même l'arrête) ;
+  - appli : touches des sons, Maintenir et niveau dans la carte Sirène dub ; carte Mixage (entrée son, sirène, retours). Essayée dans
+    l'émulateur avec la page 2.50.0, pas encore sur le téléphone ni avec un vrai Pi.
 - [x] **Défauts de la sirène dans le plugin MIDI** (notés et corrigés le 2026-12-29, MIDI 1.7.2, installé sur le Pi 3, pas encore publié ni
   essayé avec une vraie surface ; essais dans `tools/test_robustesse.py`) :
   - vitesse de la modulation (0,05 à 40 Hz) arrondie à l'entier : 0 Hz sur le premier tiers de la course du bouton. Ses décimales sont
@@ -87,11 +92,8 @@ Hors chantiers :
   - « Sirène (tenir) » associée à un changement de programme, message sans relâchement : la sirène sonnait sans fin. Elle donne
     maintenant un coup d'une demi-seconde ;
   - même cause : une commande réglée sur « Suit la commande » s'allumait sans jamais s'éteindre. Un changement de programme la bascule.
-- [ ] **Ménage après Mixage et les sons 8 bits** (noté le 2026-12-29) :
-  - sur le PC, une fois `main` et le wiki envoyés : retirer les dossiers de travail `AudioPiTx-mixage`, `AudioPiTx-mixage.wiki` et
-    `AudioPiTx-sons8bits`, et leurs branches `mixage` (code et wiki) et `sons-8-bits`, toutes fusionnées ;
-  - sur le Pi 3, une fois l'écoute faite : `~/pose-mixage`, `~/pose-sons8bits` et `~/pose-248` (sauvegarde des réglages d'avant, archive de la
-    0.9.5 et script de retour).
+- [x] **Ménage après Mixage et les sons 8 bits** (fait le 2026-12-29) : dossiers de travail et branches fusionnées retirés du PC ; sur le
+  Pi 3, seul reste `~/pose-249` (sauvegardes des réglages, dont la plus ancienne), à retirer après l'écoute.
 - [x] **Flux VBAN muet après un changement d'adresse du Pi** (2026-12-29, trouvé dans le journal du Pi 3 ; flux VBAN 1.1.1,
   publié en 0.9.4) : câble débranché, le Pi passé du câble au Wi-Fi, le flux échouait à chaque paquet (« Network is unreachable »),
   réseau pourtant revenu, jusqu'au redémarrage du service. La prise réseau est maintenant rouverte, et le journal n'a plus qu'une
@@ -1211,7 +1213,7 @@ Ensuite, si le résultat plaît : mode « suivi » (sans user la carte SD), puis
 **Essayé sur le Pi 3** le 2026-12-29 (installé par-dessus la 0.9.5, réglages intacts) : 236 essais du moteur réussis sur place ;
 filtre double, délai, écho et réverbération allumés : moteur à 24,0 % d'un cœur en série, 26,2 % par le mixage, aucune coupure.
 
-**Reste à faire** : à juger à l'oreille ; charge sur un Pi 2. Ensuite, si utile : surface MIDI et appli Companion (voir « Hors chantiers »).
+**Reste à faire** : à juger à l'oreille ; charge sur un Pi 2. Surface MIDI et appli : faits (voir « Hors chantiers »).
 
 ## 41. Sons 8 bits dans le plugin Sirène dub
 
@@ -1231,4 +1233,4 @@ aucune coupure.
 
 **Documentation** : wiki en trois langues (page de la sirène, avec image) et README, écrits le 2026-12-29.
 
-**Reste à faire** : jugement à l'oreille ; charge sur un Pi 2. Ensuite, si utile : pads MIDI et appli Companion (voir « Hors chantiers »).
+**Reste à faire** : jugement à l'oreille ; charge sur un Pi 2. Pads MIDI et appli : faits (voir « Hors chantiers »).
