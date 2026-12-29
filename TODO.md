@@ -62,7 +62,7 @@ Hors chantiers :
 - [ ] **Publier Mixage, les pastilles des flux et les sons 8 bits** (noté le 2026-12-29). `main` et le wiki sont sur GitHub depuis le
   2026-12-29, contrôles réussis. Reste, dans l'ordre :
   1. écouter Mixage et les sons 8 bits, mesurer leur charge sur le Pi 2 ;
-  2. publier la version suivante, signée. Le Pi 3 a déjà le moteur 2.15.0 et la page 2.50.0 : ne pas baisser ces numéros.
+  2. publier la version suivante, signée. Le Pi 3 a déjà le moteur 2.15.0 et la page 2.51.0 : ne pas baisser ces numéros.
      L'appli Companion sort avec elle (sons 8 bits et mixage) : versionCode 25 déjà installé sur le téléphone et la tablette.
 - [x] **Supprimer le plugin Platine vinyle (correction RIAA)** (demandé et fait le 2026-12-29 : pas pertinent, pas assez performant ;
   annule le chantier 35 ; moteur 2.14.0, page 2.48.0, Égaliseur automatique 1.0.2, installé sur le Pi 3, pas encore publié) : plugin,
@@ -77,7 +77,7 @@ Hors chantiers :
   2,2 % d'un cœur en plus. Reste : le jugement à l'oreille.
 - [ ] **Rafraîchir l'interface** (noté le 2026-12-29, demande de l'utilisateur) : dessin plus professionnel, plus intuitif et plus
   épuré, sans texte inutile. Commencer par la carte Sirène dub et ses sons 8 bits, puis le reste de la page. Carte Sirène dub
-  faite le 2026-12-29 d'après une maquette validée (page 2.51.0, pas encore installée ni publiée) : courbe à glisser (hauteur, vitesse),
+  faite le 2026-12-29 d'après une maquette validée (page 2.51.0, installée sur le Pi 3, pas encore publiée) : courbe à glisser (hauteur, vitesse),
   réglages de la sirène et du son 8 bits repliés derrière une icône (choix retenu), boutons plats avec la valeur au centre, forme de
   chaque son sur sa touche, « Enregistrer le son » au lieu de Rec puis un numéro. Reste : son avis en service, puis les autres cartes
   (`Slide`, `.sbtn`, `.wsel`, `.sirset` sont réutilisables) et les images du README.
