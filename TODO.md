@@ -73,6 +73,12 @@ Hors chantiers :
   - README et wiki en trois langues : la page Platine vinyle et les pages qui la citent ;
   - à prévoir pour les Pi où il est déjà installé (dont le Pi 3) : `install.sh` ne touche pas aux plugins installés, il faut donc le
     désinstaller à la mise à jour ; les anciens réglages et sauvegardes qui contiennent `ria_*` doivent rester lisibles.
+- [ ] **Sons 8 bits : bouton Maintenir** (noté le 2026-12-29, demande de l'utilisateur) : comme celui de la sirène, le son choisi
+  continue jusqu'au prochain appui. À prévoir : boucle sans claquement dans le moteur (un son s'arrête aujourd'hui de lui-même au bout
+  de 3 s au plus), et arrêt automatique au bout de 10 minutes, comme la sirène.
+- [ ] **Rafraîchir l'interface** (noté le 2026-12-29, demande de l'utilisateur) : dessin plus professionnel, plus intuitif et plus
+  épuré, sans texte inutile. Commencer par la carte Sirène dub et ses sons 8 bits, puis le reste de la page. Maquette à faire valider
+  avant de coder ; refaire ensuite les images du README et du wiki.
 - [ ] **Sons 8 bits depuis les pads MIDI et l'appli Companion** (noté le 2026-12-29, facultatif) : `POST /api/siren {"chip": 1 à 8}`
   suffit, le Pi connaît déjà les sons. Corriger ensuite la page Sirène dub du wiki, qui dit que ce n'est pas encore possible.
 - [x] **Flux VBAN muet après un changement d'adresse du Pi** (2026-12-29, trouvé dans le journal du Pi 3 ; flux VBAN 1.1.1,
