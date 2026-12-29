@@ -1156,3 +1156,21 @@ peut descendre sous −6 dB (−8,9 pour le 16 kHz) pour compenser ses voisins :
 
 **Reste à faire** : charge sur un Pi 2 ; courbes visées à juger à l'oreille.
 Ensuite, si le résultat plaît : mode « suivi » (sans user la carte SD), puis choix de la courbe selon le type de son.
+
+## 40. Mixage : départs et retours d'effets
+
+**Fait le 2026-12-29** (plugin Mixage 1.0.0, `plugins/mixer`, moteur 2.12.0, page 2.46.0 ; pas encore publié) :
+- carte **Mixage** dans la console : deux voies (entrée son, sirène), chacune avec fader, coupure, vumètre et un départ vers le
+  filtre résonant, le délai, l'écho et la réverbération ; un retour par effet, avec fader, coupure, vumètre et mise en service ;
+- trois préréglages, comme les autres effets (faders, départs, retours, coupures) ;
+- routage dans les réglages du plugin : départs avant ou après le fader, filtre en départ et retour ou en série sur une voie,
+  retour d'un effet dans un suivant (jamais en arrière : pas de boucle) ;
+- moteur : une matrice de gains, dont la chaîne en série est un cas particulier : on passe de l'une à l'autre sans clic. Sans
+  mixage, le son est identique au bit près à celui du moteur 2.11.2 (60 suites de réglages au hasard) ;
+- l'égaliseur automatique (1.0.1) tient compte des départs : mesure possible si l'entrée ne part dans aucun effet en service ;
+- essais : `MIX_ONLY=1 ./test_dsp` (45), carte essayée au clavier et à la souris par `tools/test_page.py`.
+
+**Essayé sur le Pi 3** le 2026-12-29 (installé par-dessus la 0.9.5, réglages intacts) : 236 essais du moteur réussis sur place ;
+filtre double, délai, écho et réverbération allumés : moteur à 24,0 % d'un cœur en série, 26,2 % par le mixage, aucune coupure.
+
+**Reste à faire** : à juger à l'oreille ; charge sur un Pi 2. Ensuite, si utile : réglage par la surface MIDI et l'appli Android.

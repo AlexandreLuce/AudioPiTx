@@ -61,17 +61,20 @@ function bpRender() {
   if (EQ.eq_on && !EQ.bypass) why.push("égaliseur paramétrique en service");
   if (geqOn()) why.push("égaliseur 10 bandes en service");
   if (riaOn()) why.push("correction RIAA en service");
-  if (fltOn()) why.push("filtre résonant en service");
-  if (dlyOn()) why.push("délai analogique en service");
-  else if (dlyTrail()) why.push("répétitions du délai en cours");
-  if (fxOn()) why.push("écho ou réverbération en service");
-  else if (fxTrail()) why.push("traîne de l'écho ou de la réverbération en cours");
+  if (mixOn()) why.push("mixage en service");             // les effets sont dans son mélange
+  else {
+    if (fltOn()) why.push("filtre résonant en service");
+    if (dlyOn()) why.push("délai analogique en service");
+    else if (dlyTrail()) why.push("répétitions du délai en cours");
+    if (fxOn()) why.push("écho ou réverbération en service");
+    else if (fxTrail()) why.push("traîne de l'écho ou de la réverbération en cours");
+  }
   if (EQ.lim_on) why.push("limiteur en service");
   el.title = on
     ? "BitPerfect : sortie du moteur identique au bit près aux 24 bits de la carte ADC, rien ne touche au son. Les flux en 24 bits "
       + "sans perte (VBAN 24 bits, Snapcast FLAC ou PCM, DLNA WAV ou FLAC, Sendspin, écoute) le transmettent tel quel."
     : "BitPerfect éteint : le son est recalculé (puis arrondi à 24 bits)" + (why.length ? " : " + why.join(", ") : " (transition en cours)")
-      + ". Pour l'allumer : gain d'entrée à 0 dB, égaliseurs, filtre et effets en bypass, limiteur éteint.";
+      + ". Pour l'allumer : gain d'entrée à 0 dB, égaliseurs, filtre, effets et mixage en bypass, limiteur éteint.";
 }
 // bands=1 : le moteur calcule les indicateurs des bandes. Demandé seulement si un égaliseur est déplié dans la console
 // affichée (avant le premier relevé : on le suppose présent) ; sinon le flux est rouvert sans.
@@ -113,6 +116,7 @@ function drawMeters(t) {
     m.clip.classList.toggle("on", t - m.clipT < 2000);
   }
   drawGeq(t);
+  if (shown) drawMix(t);
   requestAnimationFrame(drawMeters);
 }
 

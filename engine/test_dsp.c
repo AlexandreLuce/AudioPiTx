@@ -3,7 +3,8 @@
  * décalée, sortie 24 bits du flux commun et conversion des protocoles, délai analogique), sans carte son :
  *   gcc -O2 -o test_dsp engine/test_dsp.c -lasound -lm && ./test_dsp      (FX_ONLY=1 : écho et réverbération seulement ;
  *   DLY_ONLY=1 : délai analogique seulement ; FLT2_ONLY=1 : filtre double, kill et sirène dub seulement ; RIA_ONLY=1 : correction RIAA seulement ;
- *   EQ_ONLY=1 : courbe des égaliseurs et tramage des sorties en 16 bits seulement ; LIM_ONLY=1 : limiteur seulement) */
+ *   EQ_ONLY=1 : courbe des égaliseurs et tramage des sorties en 16 bits seulement ; LIM_ONLY=1 : limiteur seulement ;
+ *   MIX_ONLY=1 : mixage, départs et retours d'effets, seulement) */
 #define main engine_main
 #include "audiopitx_engine.c"   /* teste les fonctions internes du moteur */
 #undef main
@@ -1312,6 +1313,238 @@ static void lim_tests(void)
     }
 }
 
+/* ------------------------------------------------------------------ Mixage : voies, départs et retours d'effets */
+
+/* Mixage en service, faders et retours à 0 dB, tous les départs fermés ; effets et sirène en service, sans bypass. */
+static eq_t mxe(void)
+{
+    eq_t e = EQ_DEFAULT;
+    int c, f;
+    e.eq_on = 0; e.mix_on = 1; e.mix_bypass = 0;
+    for (c = 0; c < MX_CH; c++) for (f = 0; f < MX_FX; f++) e.mix_send[c][f] = 0;
+    e.fx_on = 1; e.fx_bypass = 0; e.echo_time = 100; e.echo_fb = 0; e.echo_tone = 20000; e.rev_time = 0.5; e.rev_pre = 0;
+    e.dly_on = 1; e.dly_bypass = 0; e.dly_time = 100; e.dly_fb = 0; e.dly_tone = 20000; e.dly_low = 20; e.dly_drive = 0; e.dly_mod = 0;
+    e.flt_on = 1; e.flt_bypass = 0; e.flt_type = FLT_LP; e.flt_freq = 1000; e.flt_res = 0;
+    e.sir_on = 1; e.sir_wave = SIR_SINE; e.sir_depth = 0; e.sir_pitch = 500; e.sir_level = -12; e.sir_tone = 20000; e.sir_release = 50;
+    e.sir_sweep = 0;
+    return e;
+}
+
+#define MXN 96000                                    /* 2 s à 48 kHz */
+static int32_t mx_in[2 * MXN], mx_out[2 * MXN];
+static double mx_rms(const int32_t *x, long a, long b)
+{
+    double s = 0; long i;
+    for (i = 2 * a; i < 2 * b; i++) s += f24(x[i]) * f24(x[i]);
+    return sqrt(s / (2.0 * (b - a)));
+}
+static double mx_db(long a, long b) { return 20 * log10(fmax(mx_rms(mx_out, a, b) / fmax(mx_rms(mx_in, a, b), 1e-9), 1e-9)); }
+static void mx_sine(double f, double amp, long a, long b)
+{
+    long i;
+    memset(mx_in, 0, sizeof mx_in);
+    for (i = a; i < b; i++) mx_in[2 * i] = mx_in[2 * i + 1] = s24(amp * sin(2 * M_PI * f * i / 48000));
+}
+/* Sinus continu de fréquence f dans le réglage e : gain mesuré sur la dernière seconde, dB. gate : sirène déclenchée. */
+static double mx_gain(eq_t e, double f, int gate)
+{
+    dsp_t d;
+    eq_sanitize(&e, 48000); dsp_init(&d, 48000, &e); d.sir.gate = gate;
+    mx_sine(f, 0.1, 0, MXN);
+    fx_proc(&d, mx_in, mx_out, 0, MXN);
+    return mx_db(48000, MXN);
+}
+static int mx_exact(long a, long b)
+{
+    long i;
+    for (i = 2 * a; i < 2 * b; i++) if (mx_out[i] != (int32_t)((uint32_t)mx_in[i] & 0xFFFFFF00u)) return 0;
+    return 1;
+}
+/* Plus grand écart entre trois trames de suite (courbure) : un clic y ressort bien plus qu'un son grave. */
+static double mx_click(long a, long b)
+{
+    double j = 0; long i;
+    for (i = a + 1; i < b - 1; i++) j = fmax(j, fabs(f24(mx_out[2 * i - 2]) - 2 * f24(mx_out[2 * i]) + f24(mx_out[2 * i + 2])));
+    return j;
+}
+
+static void mix_tests(void)
+{
+    static dsp_t d, r; meters_t m; eq_t e, l; long i, n; int k, ok;
+    printf("\n--- mixage : voies, départs et retours ---\n");
+    fx_seed = 777;
+
+    e = mxe(); eq_sanitize(&e, 48000); dsp_init(&d, 48000, &e);
+    for (i = 0; i < 2 * MXN; i++) mx_in[i] = (int32_t)((uint32_t)s24(0.5 * fx_noise()) | 0x5A);
+    memset(&m, 0, sizeof m);
+    for (n = 0; n < MXN; n += 256) process(&d, &m, mx_in + 2 * n, 256, mx_out + 2 * n);
+    TRUE("mixage en service, entrée à 0 dB, départs fermés : au bit près", mx_exact(9600, MXN));
+    TRUE("  aucun effet calculé sans rien y envoyer", !d.fx.eact && !d.fx.ract && !d.dly.act);
+    TRUE("  niveau des voies publié (entrée seule)", m.mix[MX_IN] > 0.45 && m.mix[MX_SIR] == 0 && m.mix[MX_CH + MX_ECHO] == 0);
+    e.mix_bypass = 1; e.echo_level = 0; e.rev_level = 0; e.dly_bypass = 1; e.flt_bypass = 1;
+    eq_sanitize(&e, 48000); dsp_init(&d, 48000, &e); fx_proc(&d, mx_in, mx_out, 0, MXN);
+    TRUE("mixage en bypass : au bit près", mx_exact(0, MXN) && !d.mx.act);
+
+    e = mxe(); e.mix_level[MX_IN] = -6;
+    CHECK("fader de l'entrée à -6 dB", mx_gain(e, 1000, 0), -6, 0.01);
+    e.mix_level[MX_IN] = 6;  CHECK("fader de l'entrée à +6 dB", mx_gain(e, 1000, 0), 6, 0.01);
+    e.mix_level[MX_IN] = MIX_OFF; TRUE("fader tout en bas : silence", mx_gain(e, 1000, 0) < -150);
+    e = mxe(); e.mix_mute[MX_IN] = 1; e.mix_send[MX_IN][MX_ECHO] = e.mix_send[MX_IN][MX_REV] = 100; e.mix_pre[MX_IN] = 1;
+    TRUE("entrée coupée : départs coupés aussi, même avant fader", mx_gain(e, 1000, 0) < -150);
+
+    /* écho : impulsion de 1 ms, répétition à 100 ms */
+    e = mxe(); e.mix_send[MX_IN][MX_ECHO] = 50; eq_sanitize(&e, 48000); dsp_init(&d, 48000, &e);
+    mx_sine(1000, 0.5, 24000, 24480); fx_proc(&d, mx_in, mx_out, 0, MXN);
+    CHECK("départ écho 50 % : son direct", mx_db(24000, 24480), 0, 0.01);
+    CHECK("  répétition 100 ms après", 20 * log10(mx_rms(mx_out, 28800, 29280) / mx_rms(mx_in, 24000, 24480)), -6.02, 0.05);
+    e.mix_ret[MX_ECHO] = -10; eq_sanitize(&e, 48000); dsp_init(&d, 48000, &e); fx_proc(&d, mx_in, mx_out, 0, MXN);
+    CHECK("  retour de l'écho à -10 dB", 20 * log10(mx_rms(mx_out, 28800, 29280) / mx_rms(mx_in, 24000, 24480)), -16.02, 0.05);
+    e.mix_rmute[MX_ECHO] = 1; eq_sanitize(&e, 48000); dsp_init(&d, 48000, &e); fx_proc(&d, mx_in, mx_out, 0, MXN);
+    TRUE("  retour coupé : plus de répétition", mx_rms(mx_out, 28800, 29280) == 0);
+    TRUE("  niveau propre de l'écho (ECHO_LEVEL) sans effet ici", e.echo_level == 20);
+    e = mxe(); e.mix_send[MX_IN][MX_ECHO] = 100; e.mix_level[MX_IN] = MIX_OFF; eq_sanitize(&e, 48000); dsp_init(&d, 48000, &e);
+    fx_proc(&d, mx_in, mx_out, 0, MXN);
+    TRUE("départ après fader, fader fermé : rien", mx_rms(mx_out, 28800, 29280) == 0);
+    e.mix_pre[MX_IN] = 1; eq_sanitize(&e, 48000); dsp_init(&d, 48000, &e); fx_proc(&d, mx_in, mx_out, 0, MXN);
+    CHECK("départ avant fader, fader fermé : l'écho seul", 20 * log10(mx_rms(mx_out, 28800, 29280) / mx_rms(mx_in, 24000, 24480)), 0, 0.05);
+    TRUE("  sans son direct", mx_rms(mx_out, 24000, 24480) == 0);
+
+    /* délai : son retardé seul, à son niveau, sans doubler le son direct (son faible : la boucle sature en douceur) */
+    mx_sine(1000, 0.02, 24000, 24480);
+    e = mxe(); e.mix_send[MX_IN][MX_DLY] = 100; eq_sanitize(&e, 48000); dsp_init(&d, 48000, &e); fx_proc(&d, mx_in, mx_out, 0, MXN);
+    CHECK("départ délai 100 % : son direct", mx_db(24000, 24480), 0, 0.01);
+    CHECK("  son retardé au même niveau", 20 * log10(mx_rms(mx_out, 28800, 29280) / mx_rms(mx_in, 24000, 24480)), 0, 0.15);
+
+    /* réverbération seule : niveau et extinction */
+    mx_sine(1000, 0.5, 24000, 24480);
+    e = mxe(); e.mix_send[MX_IN][MX_REV] = 100; eq_sanitize(&e, 48000); dsp_init(&d, 48000, &e); fx_proc(&d, mx_in, mx_out, 0, MXN);
+    TRUE("départ réverbération : une traîne après le son", mx_rms(mx_out, 26000, 30000) > 1e-3 && d.fx.eact == 0);
+    e = mxe(); e.mix_send[MX_IN][MX_ECHO] = 100; eq_sanitize(&e, 48000); dsp_init(&d, 48000, &e); fx_proc(&d, mx_in, mx_out, 0, MXN);
+    TRUE("écho sans le routage vers la réverbération : pas de traîne", mx_rms(mx_out, 30000, 40000) < 1e-6);
+    e.mix_feed[MX_ECHO][MX_REV] = 1; eq_sanitize(&e, 48000); dsp_init(&d, 48000, &e); fx_proc(&d, mx_in, mx_out, 0, MXN);
+    TRUE("retour de l'écho dans la réverbération : traîne après la répétition", mx_rms(mx_out, 30000, 34000) > 1e-3
+         && mx_rms(mx_out, 25000, 28700) < 1e-6);
+
+    /* filtre : en départ et retour, puis en série */
+    e = mxe(); e.mix_level[MX_IN] = MIX_OFF; e.mix_pre[MX_IN] = 1; e.mix_send[MX_IN][MX_FLT] = 100;
+    CHECK("filtre en départ et retour, son filtré seul (1 kHz)", mx_gain(e, 1000, 0), -3.01, 0.05);
+    CHECK("  (4 kHz)", mx_gain(e, 4000, 0), fth(FLT_LP, 0, 1000, 0, 4000 * 1.0), 0.6);
+    l = e; l.flt_bypass = 1;
+    TRUE("  filtre en bypass : son retour se tait", mx_gain(l, 1000, 0) < -150);
+    l = e; l.mix_flt = MXF_IN; l.mix_level[MX_IN] = 0;
+    CHECK("filtre en série sur l'entrée (1 kHz)", mx_gain(l, 1000, 0), -3.01, 0.05);
+    l.flt_bypass = 1; CHECK("  filtre en bypass : son direct", mx_gain(l, 1000, 0), 0, 0.01);
+    l = e; l.mix_flt = MXF_SIR; l.mix_level[MX_IN] = 0;
+    CHECK("filtre en série sur la sirène : entrée intacte", mx_gain(l, 1000, 0), 0, 0.001);
+
+    /* sirène : sa voie, ses départs, sans toucher à l'entrée */
+    memset(mx_in, 0, sizeof mx_in);
+    e = mxe(); eq_sanitize(&e, 48000); dsp_init(&d, 48000, &e); d.sir.gate = 1; fx_proc(&d, mx_in, mx_out, 0, MXN);
+    CHECK("sirène à -12 dBFS, fader à 0 dB (RMS)", 20 * log10(mx_rms(mx_out, 24000, MXN)), -15.05, 0.1);
+    e.mix_level[MX_SIR] = -10; eq_sanitize(&e, 48000); dsp_init(&d, 48000, &e); d.sir.gate = 1; fx_proc(&d, mx_in, mx_out, 0, MXN);
+    CHECK("  fader de la sirène à -10 dB", 20 * log10(mx_rms(mx_out, 24000, MXN)), -25.05, 0.1);
+    e.mix_flt = MXF_SIR; e.flt_type = FLT_HP; e.flt_freq = 500; eq_sanitize(&e, 48000); dsp_init(&d, 48000, &e); d.sir.gate = 1;
+    fx_proc(&d, mx_in, mx_out, 0, MXN);
+    CHECK("  et passe-haut 500 Hz en série sur elle", 20 * log10(mx_rms(mx_out, 24000, MXN)), -28.06, 0.1);
+    e = mxe(); e.mix_send[MX_SIR][MX_ECHO] = 100; e.mix_level[MX_SIR] = MIX_OFF; e.mix_pre[MX_SIR] = 1; e.echo_fb = 50;
+    eq_sanitize(&e, 48000); dsp_init(&d, 48000, &e); mx_sine(1000, 0.1, 0, MXN);
+    fx_proc(&d, mx_in, mx_out, 0, 24000); d.sir.gate = 1; fx_proc(&d, mx_in, mx_out, 24000, 28800);
+    TRUE("départ de la sirène vers l'écho : entrée sans écho, au bit près avant elle", mx_exact(0, 24000));
+    d.sir.gate = 0; fx_proc(&d, mx_in, mx_out, 28800, MXN);
+    TRUE("  répétitions de la sirène après elle", !mx_exact(28800, 36000) && d.fx.eact);
+    for (k = 0; k < 3; k++) fx_proc(&d, mx_in, mx_out, 0, MXN);
+    TRUE("  puis éteintes : plus calculé, de nouveau au bit près", !d.fx.eact && mx_exact(48000, MXN));
+
+    /* effets en série rejoués par la matrice : même son que la chaîne habituelle, sur des réglages au hasard */
+    for (ok = 1, k = 0; k < 6 && ok; k++) {
+        double worst = 0;
+        static int32_t o2[2 * MXN];
+        e = mxe(); e.mix_on = 0; e.echo_level = 10 + 15 * k; e.rev_level = 60 - 10 * k; e.dly_mix = 20 * k; e.dly_fb = 60; e.echo_fb = 50;
+        e.flt_type = k % 3; e.flt2_bypass = k & 1; e.dly_mode = k & 1; e.echo_ping = k > 2;
+        eq_sanitize(&e, 48000); dsp_init(&d, 48000, &e);
+        for (i = 0; i < 2 * MXN; i++) mx_in[i] = i < 2 * 60000 ? s24(0.2 * fx_noise()) : 0;
+        d.sir.gate = 1; fx_proc(&d, mx_in, mx_out, 0, MXN);
+        dsp_free(&d); test_fx_mem = test_dly_mem = NULL;
+        dsp_init(&r, 48000, &e); r.sir.gate = 1; memset(&m, 0, sizeof m);
+        for (n = 0; n < MXN; n += 256) {             /* matrice gardée de force, avec les gains des effets en série */
+            if (!r.mx.act) { r.mx.act = 1; r.mx.place = MXF_IN; mx_gains(&r.tgt, 0, r.mx.g); }
+            process(&r, &m, mx_in + 2 * n, 256, o2 + 2 * n);
+        }
+        for (i = 0; i < 2 * MXN; i++) worst = fmax(worst, fabs(f24(o2[i]) - f24(mx_out[i])));
+        ok = worst < 3e-7;                           /* 2 à 3 derniers bits des 24 : arrondis des lignes en simple précision */
+        if (!ok) printf("  réglage %d : écart %.3g\n", k, worst);
+    }
+    TRUE("effets en série rejoués par la matrice : même son", ok);
+
+    /* mise en service, routage et retour en pleine lecture, effets chargés : pas de clic */
+    {
+        const char *nm[5] = { "mis en service", "filtre en série sur l'entrée", "filtre en départ et retour", "coupures basculées", "retour aux effets en série" };
+        e = mxe(); e.mix_bypass = 1; e.flt_type = FLT_LP; e.flt_freq = 4000; e.echo_level = 40; e.rev_level = 30; e.dly_mix = 40;
+        e.echo_tone = 2000; e.dly_tone = 2000;
+        eq_sanitize(&e, 48000); dsp_init(&d, 48000, &e);
+        mx_sine(100, 0.2, 0, MXN);
+        fx_proc(&d, mx_in, mx_out, 0, MXN);
+        for (k = 0; k < 5; k++) {
+            double c;
+            l = e; l.mix_bypass = k == 4; l.mix_flt = k == 1 ? MXF_IN : MXF_SEND; l.mix_send[MX_IN][MX_FLT] = 60;
+            l.mix_send[MX_IN][MX_ECHO] = 30; l.mix_send[MX_IN][MX_REV] = 40; l.mix_send[MX_IN][MX_DLY] = 50; l.mix_level[MX_IN] = -3;
+            l.mix_feed[MX_FLT][MX_REV] = 1; if (k == 3) { l.mix_rmute[MX_DLY] = l.mix_rmute[MX_FLT] = l.mix_mute[MX_SIR] = 1; }
+            fx_set(&d, l);
+            fx_proc(&d, mx_in, mx_out, 0, MXN);      /* 2 s = 200 périodes : le sinus se raccorde */
+            c = mx_click(0, 24000);
+            printf("%-34s : plus grande courbure %.2e\n", nm[k], c);
+            TRUE("  sans clic", c < 6e-4);
+        }
+        TRUE("revenu à la chaîne habituelle", !d.mx.act);
+    }
+
+    e = mxe(); e.mix_level[0] = -99; e.mix_level[1] = 99; e.mix_send[0][0] = 500; e.mix_ret[3] = 50; e.mix_flt = 7; e.mix_mute[1] = 5;
+    e.mix_feed[MX_REV][MX_ECHO] = 1; e.mix_feed[MX_ECHO][MX_ECHO] = 1; e.mix_feed[MX_FLT][MX_REV] = 4; eq_sanitize(&e, 48000);
+    TRUE("bornes ; jamais d'effet vers lui-même ni en arrière", e.mix_level[0] == MIX_OFF && e.mix_level[1] == MIX_MAX && e.mix_send[0][0] == 100
+         && e.mix_ret[3] == MIX_MAX && e.mix_flt == MXF_SEND && e.mix_mute[1] == 1 && !e.mix_feed[MX_REV][MX_ECHO]
+         && !e.mix_feed[MX_ECHO][MX_ECHO] && e.mix_feed[MX_FLT][MX_REV] == 1);
+    {
+        const char *path = "/tmp/test_dsp_mix.txt";
+        FILE *f = fopen(path, "w");
+        fputs("MIX_ON=1\nMIX_BYPASS=0\nMIX_IN_LEVEL=-3.5\nMIX_IN_MUTE=1\nMIX_IN_PRE=1\nMIX_IN_FLT=11\nMIX_IN_DLY=12\nMIX_IN_ECHO=13\nMIX_IN_REV=14\n"
+              "MIX_SIR_LEVEL=2\nMIX_SIR_FLT=21\nMIX_SIR_DLY=22\nMIX_SIR_ECHO=23\nMIX_SIR_REV=24\nMIX_FLT_RET=-1\nMIX_DLY_RET=-2\nMIX_ECHO_RET=-3\n"
+              "MIX_REV_RET=-4\nMIX_REV_MUTE=1\nMIX_FLT_POS=2\nMIX_FLT_DLY=1\nMIX_DLY_REV=1\nMIX_ECHO_REV=1\nMIX_=1\nMIX_IN=1\nMIX_XX_YY=1\n"
+              "MIX_IN_=1\nMIX_REV_ECHO=1\n", f);
+        fclose(f);
+        eq_load(path, &e); eq_sanitize(&e, 96000);
+        TRUE("lecture des voies", e.mix_on && !e.mix_bypass && e.mix_level[0] == -3.5 && e.mix_mute[0] && e.mix_pre[0] && e.mix_level[1] == 2
+             && !e.mix_mute[1] && !e.mix_pre[1]);
+        for (ok = 1, k = 0; k < 8; k++) ok &= e.mix_send[k / 4][k % 4] == 11 + k % 4 + 10 * (k / 4);
+        TRUE("lecture des départs", ok);
+        TRUE("lecture des retours et du routage", e.mix_ret[0] == -1 && e.mix_ret[1] == -2 && e.mix_ret[2] == -3 && e.mix_ret[3] == -4
+             && e.mix_rmute[3] && !e.mix_rmute[0] && e.mix_flt == MXF_SIR && e.mix_feed[0][1] && !e.mix_feed[0][2] && e.mix_feed[1][3]
+             && e.mix_feed[2][3] && !e.mix_feed[3][2]);
+        remove(path);
+    }
+    {   /* relevé des niveaux : tous les réglages y tiennent, au plus long, et les crêtes du mixage aussi */
+        const char *path = "/tmp/test_dsp_lvl.json";
+        static char buf[8192]; stats_t s; FILE *f; size_t got = 0; double *p;
+        memset(&s, 0, sizeof s); s.eq_src = "enregistré"; s.bus = "/run/audiopitx/audio";
+        e = EQ_DEFAULT; e.mix_on = 1; e.mix_bypass = 0;
+        for (p = &e.mix_level[0]; p < &e.mix_level[MX_CH]; p++) *p = MIX_OFF + 0.25;
+        for (k = 0; k < 8; k++) e.mix_send[k / 4][k % 4] = 99.99;
+        for (k = 0; k < NB; k++) { e.b[k].gain = -11.25; e.b[k].freq = 1999.9; e.b[k].q = 1.234; }
+        for (k = 0; k < NG; k++) e.geq[k] = -11.25;
+        e.eq_on = e.geq_on = 1;
+        e.echo_time = 1999.999; e.dly_time = 1999.999; e.echo_tone = 19999.999; e.dly_tone = 19999.999; e.sir_tone = 19999.9; e.sir_release = 7999.9;
+        eq_sanitize(&e, 96000); dsp_init(&d, 96000, &e); d.bands_on = 1; memset(&m, 0, sizeof m);
+        memset(mx_in, 0, sizeof mx_in); process(&d, &m, mx_in, 256, mx_out);
+        remove(path);
+        write_levels(path, &m, &d, &s, 96000, 256, 4096, SND_PCM_FORMAT_S32_LE);
+        if ((f = fopen(path, "r"))) { got = fread(buf, 1, sizeof buf - 1, f); fclose(f); }
+        buf[got] = 0;
+        printf("relevé : %d octets\n", (int)got);
+        TRUE("relevé écrit en entier, avec le mixage", got > 2000 && got < 7200 && !strcmp(buf + got - 2, "}\n") && strstr(buf, "\"mix_echo_rev\":0")
+             && strstr(buf, "\"mix_sir_rev\":99.99") && strstr(buf, "\"mixer\":[-120.0,-120.0,-120.0,-120.0,-120.0,-120.0]"));
+        remove(path);
+    }
+}
+
 int main(void)
 {
     int ex, fin, i;
@@ -1323,6 +1556,11 @@ int main(void)
     }
     if (getenv("LIM_ONLY")) {                        /* LIM_ONLY=1 ./test_dsp : limiteur seulement */
         lim_tests();
+        printf("\n%s\n", fails ? "*** ÉCHECS ***" : "Tous les tests passent.");
+        return fails != 0;
+    }
+    if (getenv("MIX_ONLY")) {                        /* MIX_ONLY=1 ./test_dsp : mixage seulement */
+        mix_tests();
         printf("\n%s\n", fails ? "*** ÉCHECS ***" : "Tous les tests passent.");
         return fails != 0;
     }
@@ -1719,6 +1957,7 @@ int main(void)
     eq_tests();
     dither_tests();
     lim_tests();
+    mix_tests();
     {   /* filet : un état de filtre devenu non fini (NaN) ne passe jamais dans le flux, et il est signalé */
         dsp_t d; meters_t m; eq_t e = EQ_DEFAULT; int32_t in[2 * 64], out[2 * 64]; int i, zero = 1, fin = 1;
         e.eq_on = 1; e.bypass = 0; e.b[1].gain = 6;

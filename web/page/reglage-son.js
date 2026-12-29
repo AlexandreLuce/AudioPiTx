@@ -1,13 +1,13 @@
 // indicateurs : niveau RMS de chaque bande en sortie (relevé de l'émetteur 1.11 ou plus), retombée douce
-function drawLv(list, b, t) {
+function drawLv(list, b, t, lo = GLO, hi = GHI) {
   list.forEach((g, i) => {
-    const v = b ? Math.max(GLO, b[i]) : GLO;
+    const v = b ? Math.max(lo, b[i]) : lo;
     g.lv = v > g.lv ? v : Math.max(v, g.lv - 0.5);
     if (g.lv >= g.hold || t - g.holdT > 1500) { g.hold = g.lv; g.holdT = t; }
-    const p = clamp((g.lv - GLO) / (GHI - GLO), 0, 1), ph = clamp((g.hold - GLO) / (GHI - GLO), 0, 1);
+    const p = clamp((g.lv - lo) / (hi - lo), 0, 1), ph = clamp((g.hold - lo) / (hi - lo), 0, 1);
     g.m.style.height = (100 - p * 100) + "%";
     g.h.style.bottom = `calc(${ph * 100}% - 1px)`;
-    g.h.style.opacity = g.hold > GLO + 1 ? 1 : 0;
+    g.h.style.opacity = g.hold > lo + 1 ? 1 : 0;
   });
 }
 function drawGeq(t) {
@@ -30,9 +30,9 @@ function renderEq() {
     for (const s of $$("[data-shape]", card)) s.setAttribute("aria-pressed", +s.dataset.v === (isShelf(b) ? 1 : 0));
     if (kill && !byp) kills++;
   }
-  const pOn = !!EQ.eq_on, byp = !!EQ.bypass, gOn = geqOn() || fltOn() || fxOn() || dlyOn() || riaOn();
+  const pOn = !!EQ.eq_on, byp = !!EQ.bypass, mix = mixOn(), gOn = geqOn() || fltOn() || fxOn() || dlyOn() || riaOn() || mix;
   $("#eqCard").style.display = pOn ? "" : "none";
-  $("#dspHint").hidden = pOn || !!EQ.geq_on || !!EQ.flt_on || !!EQ.fx_on || !!EQ.dly_on || !!EQ.sir_on || !!EQ.ria_on;
+  $("#dspHint").hidden = pOn || !!EQ.geq_on || !!EQ.flt_on || !!EQ.fx_on || !!EQ.dly_on || !!EQ.sir_on || !!EQ.ria_on || !!EQ.mix_on;
   $("#eqCard").classList.toggle("byp", byp);
   $("#bypass").setAttribute("aria-checked", byp);
   $("#geqCard").style.display = EQ.geq_on ? "" : "none";
@@ -52,8 +52,9 @@ function renderEq() {
   }
   if (EQ.sir_on) L.push("Sirène dub");
   if (EQ.dly_on) L.push(EQ.dly_bypass ? "Délai en bypass" : `Délai ${EQ.dly_mode ? "BBD" : "bande"} ${fmtMs(EQ.dly_time).join(" ")}`);
-  if (EQ.fx_on) L.push(EQ.fx_bypass ? "Effets en bypass" : [EQ.echo_level > 0 && `Écho ${fmtMs(EQ.echo_time).join(" ")}`,
-    EQ.rev_level > 0 && `Réverb ${fmtS(EQ.rev_time).join(" ")}`].filter(Boolean).join(" · ") || "Effets à 0 %");
+  if (EQ.fx_on) L.push(EQ.fx_bypass ? "Effets en bypass" : [(mix || EQ.echo_level > 0) && `Écho ${fmtMs(EQ.echo_time).join(" ")}`,
+    (mix || EQ.rev_level > 0) && `Réverb ${fmtS(EQ.rev_time).join(" ")}`].filter(Boolean).join(" · ") || "Effets à 0 %");
+  if (EQ.mix_on) L.push(mix ? "Mixage : entrée, sirène, effets" : "Mixage en bypass");
   if (EQ.gain) L.push(`Sortie ${sdb(EQ.gain)}`);                 // gain général : en fin de chaîne
   if (EQ.lim_on) L.push("Limiteur −1 dBFS");
   $("#fEq").innerHTML = (L.length ? L : ["Aucun traitement"]).map(t => `<span>${esc(t)}</span>`).join("");
@@ -65,6 +66,7 @@ function renderEq() {
   renderSir();
   renderRia();
   renderFx();
+  renderMix();
   eqKnown = true;
   connectLevel();                                        // plugin d'égaliseur activé ou arrêté : indicateurs ou non
 }
@@ -120,6 +122,7 @@ const RST = {
   delay: () => Object.fromEntries(Object.keys(EQDEF).filter(k => /^dly_/.test(k) && !/_(on|bypass)$/.test(k)).map(k => [k, EQDEF[k]])),
   echo: () => Object.fromEntries(Object.keys(EQDEF).filter(k => /^(echo|rev)_/.test(k)).map(k => [k, EQDEF[k]])),
   siren: () => Object.fromEntries(Object.keys(EQDEF).filter(k => /^sir_/.test(k) && k !== "sir_on").map(k => [k, EQDEF[k]])),
+  mixer: () => Object.fromEntries(Object.keys(EQDEF).filter(k => /^mix_((in|sir)_(level|mute|flt|dly|echo|rev)|(flt|dly|echo|rev)_(ret|mute))$/.test(k)).map(k => [k, EQDEF[k]])),
   riaa: () => Object.fromEntries(Object.keys(EQDEF).filter(k => /^ria_/.test(k) && !/_(on|bypass)$/.test(k)).map(k => [k, EQDEF[k]])),
 };
 for (const b of $$("[data-rst]")) {

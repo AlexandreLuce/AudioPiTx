@@ -5,6 +5,7 @@
  *                   -> égaliseur paramétrique 4 bandes (plugin, ou bypass)
  *                   -> égaliseur graphique 10 bandes (plugin, ou bypass) -> filtres résonants, sirène, délai, écho
  *                   puis réverbération (plugins, ou bypass) -> gain général (sortie) -> flux audio commun
+ *                   (plugin « Mixage » en service : départs et retours d'effets, au lieu de ces effets en série)
  *
  * Le flux commun (audiobus.h) est un anneau en mémoire partagée, /run/audiopitx/audio : stéréo, 24 bits utiles
  * dans des entiers 32 bits, horodaté. Le moteur l'écrit une seule fois ; VBAN (audiopitx-vban), Sendspin, DLNA,
@@ -39,6 +40,9 @@
  *   page web), avec leur bypass commun (voir « Écho et réverbération ») : écho à bande (temps, répétitions,
  *   tonalité, ping-pong), réverbération à 8 lignes bouclées (taille, durée, amortissement, pré-délai). Les niveaux
  *   sont des envois : bypass ou niveau à zéro, la traîne s'éteint d'elle-même, puis plus rien n'est calculé.
+ * - Mixage, en service tant que le plugin « Mixage » est activé (MIX_ON, écrit par la page web), avec son bypass : l'entrée
+ *   son et la sirène deviennent deux voies (fader, coupure, un départ vers chaque effet), le filtre, le délai, l'écho et la
+ *   réverbération quatre effets avec leur retour ; routage réglable (voir « Mixage »).
  * - Limiteur (LIM_ON, éteint par défaut), dernier traitement, après le gain général : retient les crêtes à -1 dBFS au lieu
  *   de les couper net à 0 dBFS ; 1,3 ms de retard quand il est en service (voir « Limiteur »).
  * - Niveau de la sortie dans chaque bande des deux égaliseurs (indicateurs), calculé seulement tant qu'une
@@ -83,7 +87,7 @@
 #include <arm_neon.h>                                /* indicateurs de bandes : 4 filtres par instruction */
 #endif
 
-#define VERSION "2.11.2"
+#define VERSION "2.12.0"
 
 static volatile sig_atomic_t running = 1;
 static void on_signal(int s) { (void)s; running = 0; }
@@ -110,6 +114,11 @@ typedef struct {
     double gain, freq, q;       /* dB, Hz, largeur */
     int    byp;                 /* 1 = bande neutre (0 dB), réglages conservés */
 } band_t;
+
+/* Mixage : voies, effets, et place du filtre résonant */
+enum { MX_IN, MX_SIR, MX_CH };                       /* entrée son, sirène */
+enum { MX_FLT, MX_DLY, MX_ECHO, MX_REV, MX_FX };     /* effets, dans l'ordre où l'un peut alimenter le suivant */
+enum { MXF_SEND, MXF_IN, MXF_SIR };                  /* filtre : départ et retour, ou en série sur une voie */
 
 typedef struct {
     int    bypass;
@@ -174,6 +183,16 @@ typedef struct {
     double ria_gain;            /* gain de la correction à 1 kHz, dB */
     double ria_freq;            /* coupure du filtre subsonique, Hz */
     int    lim_on;              /* limiteur de sortie en service */
+    int    mix_on;              /* mixage en service : plugin « Mixage » activé (écrit par la page) */
+    int    mix_bypass;          /* mixage en bypass : effets en série, comme sans le plugin */
+    double mix_level[MX_CH];    /* fader de chaque voie, dB (MIX_OFF : fermé) */
+    int    mix_mute[MX_CH];     /* voie coupée, départs compris */
+    double mix_send[MX_CH][MX_FX];   /* départ de chaque voie vers chaque effet, 0 à 100 % */
+    int    mix_pre[MX_CH];      /* 1 = départs pris avant le fader */
+    double mix_ret[MX_FX];      /* retour de chaque effet, dB (MIX_OFF : fermé) */
+    int    mix_rmute[MX_FX];    /* retour coupé */
+    int    mix_flt;             /* place du filtre : MXF_SEND, MXF_IN, MXF_SIR */
+    int    mix_feed[MX_FX][MX_FX];   /* [a][b] = 1 : le retour de a part aussi dans l'effet b (b après a) */
 } eq_t;
 
 enum { FLT_LP, FLT_HP, FLT_BP, FLT_NOTCH };   /* FLT_NOTCH : kill du passe-bande seulement */
@@ -191,6 +210,8 @@ enum { LFO_SINE, LFO_TRI, LFO_SQUARE, LFO_UP, LFO_DOWN };
 #define SIR_LEVEL_MAX  (-3.0)   /* niveau le plus fort de la sirène, dBFS */
 #define RIA_GAIN_MAX   60.0     /* gain de la correction RIAA : une cellule branchée sur l'entrée ligne en demande 35 à 60 */
 #define RIA_DC         2.0      /* Hz : sans filtre subsonique, la composante continue de la carte ADC est quand même retirée */
+#define MIX_OFF        (-40.0)  /* fader ou retour tout en bas : fermé (silence) */
+#define MIX_MAX        6.0
 #define SIR_GATE_MAX_S 600.0    /* déclenchement maintenu le plus long accepté d'un client, s */
 
 /* Centres des bandes de l'égaliseur graphique (octaves normalisées). */
@@ -222,7 +243,11 @@ static const eq_t EQ_DEFAULT = { 0, 0.0, {
     /* correction RIAA : hors service, en bypass, filtre subsonique 20 Hz, gain 0 dB */
     0, 1, 1, 0.0, 20.0,
     /* limiteur : éteint */
-    0 };
+    0,
+    /* mixage : hors service, en bypass ; faders et retours à 0 dB, départs fermés sauf sirène vers l'écho (50 %) et la
+     * réverbération (30 %) ; départs après le fader, filtre en départ et retour, aucun effet dans un autre */
+    0, 1, { 0.0, 0.0 }, { 0, 0 }, { { 0, 0, 0, 0 }, { 0, 0, 50.0, 30.0 } }, { 0, 0 }, { 0, 0, 0, 0 }, { 0, 0, 0, 0 },
+    MXF_SEND, { { 0 } } };
 
 #define IN_GAIN_MIN (-24.0)
 #define IN_GAIN_MAX 12.0
@@ -303,6 +328,62 @@ static void eq_sanitize(eq_t *e, double fs)
     e->ria_gain = clampd(e->ria_gain, 0.0, RIA_GAIN_MAX);
     e->ria_freq = clampd(e->ria_freq, 10.0, 40.0);
     e->lim_on = e->lim_on ? 1 : 0;
+    e->mix_on = e->mix_on ? 1 : 0;
+    e->mix_bypass = e->mix_bypass ? 1 : 0;
+    for (i = 0; i < MX_CH; i++) {
+        int j;
+        e->mix_level[i] = clampd(e->mix_level[i], MIX_OFF, MIX_MAX);
+        e->mix_mute[i] = e->mix_mute[i] ? 1 : 0;
+        e->mix_pre[i] = e->mix_pre[i] ? 1 : 0;
+        for (j = 0; j < MX_FX; j++)
+            e->mix_send[i][j] = clampd(e->mix_send[i][j], 0.0, 100.0);
+    }
+    for (i = 0; i < MX_FX; i++) {
+        int j;
+        e->mix_ret[i] = clampd(e->mix_ret[i], MIX_OFF, MIX_MAX);
+        e->mix_rmute[i] = e->mix_rmute[i] ? 1 : 0;
+        for (j = 0; j < MX_FX; j++)                  /* jamais vers lui-même ni en arrière : pas de boucle possible */
+            e->mix_feed[i][j] = j > i && e->mix_feed[i][j] ? 1 : 0;
+    }
+    e->mix_flt = e->mix_flt == MXF_IN || e->mix_flt == MXF_SIR ? e->mix_flt : MXF_SEND;
+}
+
+/* Clés du mixage : MIX_<voie>_LEVEL, _MUTE, _PRE et _<effet> (départ) ; MIX_<effet>_RET, _MUTE et _<effet> (l'un dans
+ * l'autre) ; MIX_FLT_POS (place du filtre). Voies : IN, SIR ; effets : FLT, DLY, ECHO, REV. */
+static const char *const MX_CN[MX_CH] = { "IN", "SIR" }, *const MX_FN[MX_FX] = { "FLT", "DLY", "ECHO", "REV" };
+
+static void mix_key(eq_t *e, const char *k, double d)    /* k : la clé, sans « MIX_ » */
+{
+    const char *p = strchr(k, '_');
+    int i, j;
+    if (!strcmp(k, "ON"))      { e->mix_on = d != 0; return; }
+    if (!strcmp(k, "BYPASS"))  { e->mix_bypass = d != 0; return; }
+    if (!strcmp(k, "FLT_POS")) { e->mix_flt = (int)lrint(clampd(d, -1, 9)); return; }
+    if (!p)
+        return;
+    for (i = 0; i < MX_CH; i++) {
+        if (strlen(MX_CN[i]) != (size_t)(p - k) || strncmp(k, MX_CN[i], p - k))
+            continue;
+        if (!strcmp(p, "_LEVEL"))     e->mix_level[i] = d;
+        else if (!strcmp(p, "_MUTE")) e->mix_mute[i] = d != 0;
+        else if (!strcmp(p, "_PRE"))  e->mix_pre[i] = d != 0;
+        else
+            for (j = 0; j < MX_FX; j++)
+                if (!strcmp(p + 1, MX_FN[j]))
+                    e->mix_send[i][j] = d;
+        return;
+    }
+    for (i = 0; i < MX_FX; i++) {
+        if (strlen(MX_FN[i]) != (size_t)(p - k) || strncmp(k, MX_FN[i], p - k))
+            continue;
+        if (!strcmp(p, "_RET"))       e->mix_ret[i] = d;
+        else if (!strcmp(p, "_MUTE")) e->mix_rmute[i] = d != 0;
+        else
+            for (j = 0; j < MX_FX; j++)
+                if (!strcmp(p + 1, MX_FN[j]))
+                    e->mix_feed[i][j] = d != 0;
+        return;
+    }
 }
 
 /* Fichier KEY=VALUE (IN_GAIN, EQ_BYPASS, EQ_GAIN, EQ_B1_GAIN, EQ_B1_FREQ, EQ_B1_Q, EQ_B1_KILL, EQ_B1_BYPASS,
@@ -311,7 +392,7 @@ static void eq_sanitize(eq_t *e, double fs)
  * REV_TIME, REV_DAMP, REV_PRE, DLY_ON, DLY_BYPASS, DLY_MODE, DLY_TIME, DLY_FB, DLY_MIX, DLY_TONE, DLY_LOW, DLY_DRIVE,
  * DLY_MOD, FLT_KILL, FLT2_BYPASS, FLT2_TYPE, FLT2_SLOPE, FLT2_FREQ, FLT2_RES, FLT2_GAIN, FLT2_KILL, SIR_ON, SIR_WAVE,
  * SIR_PITCH, SIR_LFO, SIR_RATE, SIR_DEPTH, SIR_SWEEP, SIR_ATTACK, SIR_RELEASE, SIR_TONE, SIR_LEVEL,
- * RIA_ON, RIA_BYPASS, RIA_SUB, RIA_GAIN, RIA_FREQ, LIM_ON).
+ * RIA_ON, RIA_BYPASS, RIA_SUB, RIA_GAIN, RIA_FREQ, LIM_ON, MIX_... : voir mix_key).
  * Clés absentes : valeurs par défaut. */
 static int eq_load(const char *path, eq_t *e)
 {
@@ -398,6 +479,7 @@ static int eq_load(const char *path, eq_t *e)
         else if (!strcmp(k, "RIA_GAIN"))   e->ria_gain = d;
         else if (!strcmp(k, "RIA_FREQ"))   e->ria_freq = d;
         else if (!strcmp(k, "LIM_ON"))     e->lim_on = d != 0;
+        else if (!strncmp(k, "MIX_", 4))   mix_key(e, k + 4, d);
         else if (!strncmp(k, "GEQ_", 4) && k[4] >= '1' && k[4] <= '9') {
             char *ne;
             long n = strtol(k + 4, &ne, 10);
@@ -1473,6 +1555,18 @@ static double lim_block(lim_t *l, int on, double fs, double (*y)[BLOCK], int n)
     return 1.0 - low;
 }
 
+/* Mixage (voir « Mixage ») : état de la matrice */
+#define MX_SRC  (MX_CH + MX_FX)                      /* sources : voies, puis retours des effets */
+#define MX_OUT  MX_FX                                /* destinations : effets, puis sortie */
+#define MX_DST  (MX_FX + 1)
+typedef struct {
+    int    act;             /* en service, ou en route vers les effets en série */
+    double g[MX_SRC][MX_DST];   /* gains appliqués en fin de bloc précédent : [source][destination] */
+    int    place;           /* place en cours des filtres : MXF_SEND, MXF_IN, MXF_SIR */
+    double fon;             /* retour des filtres en départ et retour (fondu avec leur bypass) */
+    long   fidle;           /* trames depuis que plus rien n'entre dans les filtres */
+} mixer_t;
+
 #define MV (1 + (NG + 3) / 4)                        /* vecteurs de mesure : paramétrique (0), graphique (1 et suivants) */
 _Static_assert(NB == 4, "un vecteur de mesure par égaliseur paramétrique");
 
@@ -1500,8 +1594,54 @@ typedef struct {
     fx_t   fx;              /* écho et réverbération */
     dly_t  dly;             /* délai analogique */
     lim_t  lim;             /* limiteur de sortie */
+    mixer_t mx;             /* mixage : départs et retours d'effets */
     int    blown;           /* valeur non finie en sortie (calcul instable) : traitements à remettre à zéro */
 } dsp_t;
+
+/* Mixage : gains de la matrice (voir « Mixage ») */
+static int mx_want(const eq_t *t) { return t->mix_on && !t->mix_bypass; }
+
+static double mx_lin(double db) { return db <= MIX_OFF ? 0.0 : db == 0.0 ? 1.0 : pow(10.0, db / 20.0); }
+
+/* Gains de la matrice : ceux du mixage, ou (on = 0) ceux qui reproduisent les effets en série. */
+static void mx_gains(const eq_t *t, int on, double g[MX_SRC][MX_DST])
+{
+    int c, a, b;
+    memset(g, 0, sizeof(double) * MX_SRC * MX_DST);
+    if (!on) {
+        for (a = 0; a < MX_SRC; a++)
+            for (b = MX_DLY; b <= MX_OUT; b++)
+                g[a][b] = a != MX_CH + MX_FLT && (a < MX_CH || b > a - MX_CH);
+        return;
+    }
+    for (c = 0; c < MX_CH; c++) {
+        const double lv = t->mix_mute[c] ? 0.0 : mx_lin(t->mix_level[c]);
+        const double base = t->mix_mute[c] ? 0.0 : t->mix_pre[c] ? 1.0 : lv;
+        g[c][MX_OUT] = lv;
+        for (b = 0; b < MX_FX; b++)
+            g[c][b] = b == MX_FLT && t->mix_flt != MXF_SEND ? 0.0 : base * t->mix_send[c][b] / 100.0;
+    }
+    for (a = 0; a < MX_FX; a++) {
+        const double r = t->mix_rmute[a] ? 0.0 : mx_lin(t->mix_ret[a]);
+        if (a == MX_FLT && t->mix_flt != MXF_SEND)
+            continue;
+        g[MX_CH + a][MX_OUT] = r;
+        for (b = a + 1; b < MX_FX; b++)
+            g[MX_CH + a][b] = t->mix_feed[a][b] ? r : 0.0;
+    }
+}
+
+/* Au démarrage du moteur : directement au réglage du mixage, sans passer par les effets en série. */
+static void mx_init(mixer_t *x, const eq_t *t)
+{
+    memset(x, 0, sizeof *x);
+    if (!mx_want(t))
+        return;
+    x->act = 1;
+    mx_gains(t, 1, x->g);
+    x->place = t->mix_flt;
+    x->fon = x->place == MXF_SEND && t->flt_on && (!t->flt_bypass || !t->flt2_bypass) ? 1.0 : 0.0;
+}
 
 static void dsp_design(dsp_t *d)
 {
@@ -1543,6 +1683,7 @@ static void dsp_init(dsp_t *d, double fs, const eq_t *e)
     sir_init(&d->sir);
     ria_init(&d->ria, e, fs);
     lim_init(&d->lim, fs, e->lim_on);
+    mx_init(&d->mx, e);
     dsp_design(d);
     for (i = 0; i < NG; i++) {
         geq_design(d, i);
@@ -1576,6 +1717,7 @@ typedef struct {
     long    frames;
     long    processed;      /* trames calculées (pas recopiées au bit près) : 0 = sortie bit-perfect */
     double  lim;            /* limiteur : plus forte réduction, 0 à 1 */
+    double  mix[MX_SRC];    /* mixage : crête de chaque voie et de chaque retour, après fader */
 } meters_t;
 
 static double to_db(double x) { return x > 1e-6 ? 20.0 * log10(x) : -120.0; }
@@ -1590,25 +1732,28 @@ static double to_db(double x) { return x > 1e-6 ? 20.0 * log10(x) : -120.0; }
 /* Envoi demandé vers un effet (0 à 1) : coupé en bypass et quand le plugin est désactivé. */
 static double fx_send(const eq_t *t, double level) { return t->fx_on && !t->fx_bypass ? level / 100.0 : 0.0; }
 
-/* Écho, sur les n trames de y (en place) : son direct, plus le retour de l'écho. */
-static void echo_block(dsp_t *d, double (*y)[BLOCK], int n)
+/* Écho, sur n trames : x y entre, son retour s'ajoute à y (x et y peuvent être le même son : effets en série). send_t :
+ * envoi demandé (0 à 1). fed = 0 : x n'est que du silence (départs du mixage fermés) ; l'effet s'arrête une fois sa traîne
+ * éteinte, et repart sans fondu d'entrée dès que du son lui arrive. Renvoie 1 si l'écho a été calculé. */
+static int echo_block(dsp_t *d, double (*in)[BLOCK], double (*y)[BLOCK], int n, double send_t, int fed)
 {
     fx_t *x = &d->fx;
     const eq_t *t = &d->tgt;
     const double fs = d->fs, ks = 1.0 - exp(-FX_SUB / (0.010 * fs)), kd = 1.0 - exp(-FX_SUB / (0.050 * fs));
-    const double fade = FX_SUB / (0.020 * fs), send_t = fx_send(t, t->echo_level);
+    const double fade = FX_SUB / (0.020 * fs);
     const double dt = clampd(round(t->echo_time * fs / 1000.0), 1.0, x->emax);
     double peak = 0.0;
     int out_t, s0, i;
 
     if (!x->eact) {
-        if (send_t <= 0.0)
-            return;
+        if (send_t <= 0.0 || !fed) {
+            x->esend = fed ? 0.0 : send_t;
+            return 0;
+        }
         x->eact = 1;                                 /* départ : lignes vides, réglages pris tels quels */
         x->el[0].filled = x->el[1].filled = 0;
         x->es[0] = x->es[1] = 0.0;
         x->ed = dt;
-        x->esend = 0.0;
         x->eout = 1.0;
         x->eping = t->echo_ping;
         x->equiet = x->etrail = 0;
@@ -1633,7 +1778,7 @@ static void echo_block(dsp_t *d, double (*y)[BLOCK], int n)
         g /= 1.0 + g;
         for (i = 0; i < len; i++) {
             const double u = (i + 1) * inv, es = e0 + (e1 - e0) * u, p = p0 + (p1 - p0) * u, o = o0 + (o1 - o0) * u;
-            const double xl = y[0][s0 + i], xr = y[1][s0 + i], dd = d0 == d1 ? d0 : d0 + (d1 - d0) * u;
+            const double xl = in[0][s0 + i], xr = in[1][s0 + i], dd = d0 == d1 ? d0 : d0 + (d1 - d0) * u;
             double tl = dl_read(&x->el[0], dd), tr = dl_read(&x->el[1], dd), v, wl, wr;
             v = (tl - x->es[0]) * g; tl = v + x->es[0]; x->es[0] = tl + v;   /* tonalité : passe-bas trapézoïdal */
             v = (tr - x->es[1]) * g; tr = v + x->es[1]; x->es[1] = tr + v;
@@ -1645,20 +1790,23 @@ static void echo_block(dsp_t *d, double (*y)[BLOCK], int n)
             }
             dl_write(&x->el[0], wl);
             dl_write(&x->el[1], wr);
-            y[0][s0 + i] = xl + o * tl;
-            y[1][s0 + i] = xr + o * tr;
+            y[0][s0 + i] += o * tl;
+            y[1][s0 + i] += o * tr;
             v = fmax(fabs(tl), fabs(tr));
             if (v > peak)
                 peak = v;
         }
     }
     /* fin : retour coupé, ou plus rien n'entre et la traîne est éteinte depuis un tour complet de la ligne */
-    if (x->esend == 0.0 && send_t == 0.0 && peak < FX_QUIET)
+    if (((x->esend == 0.0 && send_t == 0.0) || !fed) && peak < FX_QUIET)
         x->equiet += n;
     else
         x->equiet = 0;
+    if (x->eout == 0.0)
+        x->esend = 0.0;
     if (x->eout == 0.0 || x->equiet > x->ed + n)
         x->eact = 0;
+    return 1;
 }
 
 /* Délai analogique (voir en tête des effets) demandé : plugin activé et hors bypass. */
@@ -1702,8 +1850,11 @@ static void dly_lfo(dly_t *x, double fs, int mode, double tms, int len, double m
     }
 }
 
-/* Délai analogique, sur les n trames de y (en place). */
-static void dly_block(dsp_t *d, double (*y)[BLOCK], int n)
+/* Délai analogique, sur n trames. Effets en série (dry nul) : in et y sont le même son, mélangé en place au son retardé.
+ * Mixage (dry : BLOCK valeurs) : y reçoit le son retardé seul, à son niveau plein, et dry le gain à donner au son direct :
+ * 1, sauf pendant le fondu avec les effets en série, où le mélange du délai le règle. fed : voir echo_block ; mixer : 1 =
+ * réglage visé celui du mixage. Renvoie 1 si le délai a été calculé. */
+static int dly_block(dsp_t *d, double (*in)[BLOCK], double (*y)[BLOCK], int n, double *dry, int fed, int mixer)
 {
     dly_t *x = &d->dly;
     const eq_t *t = &d->tgt;
@@ -1712,19 +1863,20 @@ static void dly_block(dsp_t *d, double (*y)[BLOCK], int n)
     const double dt = clampd(t->dly_time * fs / 1000.0, 2.0, x->dmax - DLY_MOD_MS * fs / 1000.0 - 2.0);
     const int want = dly_want(t), mode = t->dly_mode;
     float peak = 0.0f;
-    int s0, i, c;
+    int s0, i, c, idle;
 
     if (!x->act) {
-        if (!want)
-            return;
+        if (!want || !fed) {
+            x->send = fed ? 0.0 : want;
+            return 0;
+        }
         x->act = 1;                                  /* départ : lignes vides, réglages pris tels quels, fondu d'entrée */
         x->l[0].filled = x->l[1].filled = 0;
         memset(x->hs, 0, sizeof x->hs);
         memset(x->ls, 0, sizeof x->ls);
         x->dd = dt;
-        x->send = 0.0;
         x->dry = 1.0;
-        x->wet = 0.0;
+        x->wet = mixer ? 1.0 : 0.0;
         x->mix = t->dly_mix;
         x->fb = t->dly_fb;
         x->tone = t->dly_tone;
@@ -1739,7 +1891,7 @@ static void dly_block(dsp_t *d, double (*y)[BLOCK], int n)
     for (s0 = 0; s0 < n; s0 += FX_SUB) {
         const int len = n - s0 < FX_SUB ? n - s0 : FX_SUB;
         const double inv = 1.0 / len, e0 = x->send, w0 = x->wet, r0 = x->dry, d0 = x->dd;
-        double e1, w1, r1, d1, mt[2], m0[2] = { x->m[0], x->m[1] }, a, fb, g, bias, z0, nz, gl, fc, tms;
+        double e1, w1, r1, d1, mt[2], m0[2] = { x->m[0], x->m[1] }, a, wt, rt, fb, g, bias, z0, nz, gl, fc, tms;
         svf_t lc[2];
         int two = mode == DLY_BBD;
         approach(&x->mix, t->dly_mix, ks, 0.01);
@@ -1749,11 +1901,13 @@ static void dly_block(dsp_t *d, double (*y)[BLOCK], int n)
         approach(&x->drive, t->dly_drive, ks, 0.01);
         approach(&x->mod, t->dly_mod, ks, 0.01);
         a = x->mix / 100.0 * M_PI_2;
+        wt = mixer ? 1.0 : sin(a);
+        rt = mixer ? 1.0 : cos(a);
         e1 = x->send = want ? fmin(1.0, e0 + fade) : fmax(0.0, e0 - fade);
         /* répétitions laissées s'éteindre en bypass, coupées au bout de FX_TRAIL_S ; plugin désactivé : coupées */
-        w1 = x->wet = t->dly_on && x->trail < FX_TRAIL_S * fs ? (w0 < sin(a) ? fmin(sin(a), w0 + fade) : fmax(sin(a), w0 - fade))
+        w1 = x->wet = t->dly_on && x->trail < FX_TRAIL_S * fs ? (w0 < wt ? fmin(wt, w0 + fade) : fmax(wt, w0 - fade))
                                                            : fmax(0.0, w0 - fade);
-        r1 = x->dry = want ? (r0 < cos(a) ? fmin(cos(a), r0 + fade) : fmax(cos(a), r0 - fade)) : fmin(1.0, r0 + fade);
+        r1 = x->dry = want ? (r0 < rt ? fmin(rt, r0 + fade) : fmax(rt, r0 - fade)) : fmin(1.0, r0 + fade);
         d1 = x->dd = glide(d0, dt, len, kd);
         tms = d1 * 1000.0 / fs;
         dly_lfo(x, fs, mode, tms, len, mt);
@@ -1797,8 +1951,10 @@ static void dly_block(dsp_t *d, double (*y)[BLOCK], int n)
             }
             for (i = 0; i < len; i++) {
                 ws += dws; rs += drs; es += des;
+                if (dry)
+                    dry[s0 + i] = rs;
                 for (c = 0; c < 2; c++) {
-                    const double xin = y[c][s0 + i];
+                    const double xin = in[c][s0 + i];
                     const float r = dl_read4f(&x->l[c], clampd(pos[c] += dpos[c], 2.0, x->dmax));
                     float v = es * (float)xin + ffb * r, lo, lp;
                     int st;
@@ -1819,7 +1975,7 @@ static void dly_block(dsp_t *d, double (*y)[BLOCK], int n)
                     x->l[c].w++;
                     if (x->l[c].filled <= x->l[c].mask)
                         x->l[c].filled++;
-                    y[c][s0 + i] = rs * xin + ws * r;
+                    y[c][s0 + i] = dry ? ws * r : rs * xin + ws * r;
                     if (fabsf(r) > peak)
                         peak = fabsf(r);
                 }
@@ -1835,12 +1991,14 @@ static void dly_block(dsp_t *d, double (*y)[BLOCK], int n)
         }
     }
     /* fin : plus rien n'entre, son direct revenu, et ligne éteinte depuis un tour complet (ou retour coupé) */
-    if (x->send == 0.0 && !want && x->dry == 1.0 && peak < FX_QUIET)
+    idle = ((x->send == 0.0 && !want) || !fed) && x->dry == 1.0;
+    if (idle && peak < FX_QUIET)
         x->quiet += n;
     else
         x->quiet = 0;
-    if (x->send == 0.0 && !want && x->dry == 1.0 && (x->wet == 0.0 || x->quiet > x->dd + DLY_MOD_MS * fs / 1000.0 + n))
+    if (idle && (x->wet == 0.0 || x->quiet > x->dd + DLY_MOD_MS * fs / 1000.0 + n))
         x->act = 0;
+    return 1;
 }
 
 /* Sortie : énergie de la traîne (gauche + droite) = celle du son qui y entre. Le calcul d'après le gain moyen des
@@ -1894,13 +2052,13 @@ static void rl_read(const dline_t *l, double d0, double d1, int len, double *t)
         }
 }
 
-/* Réverbération, sur les n trames de y (en place) : son direct, plus le retour de la réverbération. */
-static void rev_block(dsp_t *d, double (*y)[BLOCK], int n)
+/* Réverbération, sur n trames : in y entre, son retour s'ajoute à y (mêmes règles qu'echo_block). */
+static int rev_block(dsp_t *d, double (*in)[BLOCK], double (*y)[BLOCK], int n, double send_t, int fed)
 {
     fx_t *x = &d->fx;
     const eq_t *t = &d->tgt;
     const double fs = d->fs, ks = 1.0 - exp(-FX_SUB / (0.010 * fs)), kd = 1.0 - exp(-FX_SUB / (0.050 * fs));
-    const double fade = FX_SUB / (0.020 * fs), send_t = fx_send(t, t->rev_level), sc = rev_scale(t->rev_size) * fs / 1000.0;
+    const double fade = FX_SUB / (0.020 * fs), sc = rev_scale(t->rev_size) * fs / 1000.0;
     const double pre_t = fmax(1.0, round(t->rev_pre * fs / 1000.0)), H = 0.35355339059327373;
     double peak = 0.0, lt[REV_N];
     int out_t, s0, i, j, k, c;
@@ -1908,8 +2066,10 @@ static void rev_block(dsp_t *d, double (*y)[BLOCK], int n)
     for (i = 0; i < REV_N; i++)
         lt[i] = round(REV_LEN_MS[i] * sc);
     if (!x->ract) {
-        if (send_t <= 0.0)
-            return;
+        if (send_t <= 0.0 || !fed) {
+            x->rsend = fed ? 0.0 : send_t;
+            return 0;
+        }
         x->ract = 1;                                 /* départ : lignes effacées (≈ 0,8 Mo à 96 kHz), réglages pris tels quels */
         for (i = 0; i < REV_N; i++) {
             rev_clear(&x->rl[i]);
@@ -1922,7 +2082,6 @@ static void rev_block(dsp_t *d, double (*y)[BLOCK], int n)
                 rev_clear(&x->ra[c][k]);
         }
         x->rpre = pre_t;
-        x->rsend = 0.0;
         x->rout = 1.0;
         x->rquiet = x->rtrail = 0;
         d->cur.rev_time = t->rev_time;
@@ -1945,7 +2104,7 @@ static void rev_block(dsp_t *d, double (*y)[BLOCK], int n)
         for (c = 0; c < 2; c++) {
             dline_t *l = &x->rp[c];
             for (j = 0; j < len; j++)
-                l->buf[(l->w + j) & l->mask] = (float)((e0 + (e1 - e0) * (j + 1) * inv) * y[c][s0 + j]);
+                l->buf[(l->w + j) & l->mask] = (float)((e0 + (e1 - e0) * (j + 1) * inv) * in[c][s0 + j]);
             rl_read(l, p0, p1, len, u[c]);           /* relative au début de la tranche, déjà écrite */
             l->w += len;
         }
@@ -2000,7 +2159,7 @@ static void rev_block(dsp_t *d, double (*y)[BLOCK], int n)
         for (i = 0; i < REV_N; i++)
             x->rl[i].w += len;
         /* 5. plus rien n'entre : énergie restant dans l'effet (sans compensation possible), pour l'arrêter */
-        if (e0 == 0.0 && e1 == 0.0)
+        if ((e0 == 0.0 && e1 == 0.0) || !fed)
             for (j = 0; j < len; j++) {
                 double e = u[0][j] * u[0][j] + u[1][j] * u[1][j];
                 for (i = 0; i < REV_N; i++)
@@ -2011,12 +2170,182 @@ static void rev_block(dsp_t *d, double (*y)[BLOCK], int n)
         else
             peak = 1.0;
     }
-    if (x->rsend == 0.0 && send_t == 0.0 && peak < FX_QUIET * FX_QUIET)
+    if (((x->rsend == 0.0 && send_t == 0.0) || !fed) && peak < FX_QUIET * FX_QUIET)
         x->rquiet += n;
     else
         x->rquiet = 0;
+    if (x->rout == 0.0)
+        x->rsend = 0.0;
     if (x->rout == 0.0 || x->rquiet > x->rpre + 2.0 * x->rlen[REV_N - 1] + 50.0 * fs / 1000.0 + n)
         x->ract = 0;
+    return 1;
+}
+
+/* ------------------------------------------------------------------ Mixage
+ *
+ * Plugin « Mixage » en service et hors bypass : les effets ne sont plus en série dans le son, mais branchés comme sur une
+ * table de mixage. Deux voies, l'entrée son (après les égaliseurs) et la sirène, avec chacune un fader, une coupure et un
+ * départ vers chaque effet ; quatre effets (filtres résonants, délai, écho, réverbération), chacun avec un retour réglable
+ * et une coupure. La sortie est la somme des deux voies et des quatre retours.
+ * - Les effets ne rendent ici que leur son propre : les départs remplacent l'envoi de l'écho et de la réverbération
+ *   (« niveau ») et le mélange du délai, sans effet tant que le mixage est en service. Un effet en bypass ou dont le plugin
+ *   est arrêté ne reçoit plus rien et se tait (répétitions et traîne s'éteignent d'elles-mêmes, comme d'habitude).
+ * - Départs pris après le fader (la voie baissée, ses départs baissent avec elle) ou avant (l'effet seul s'entend, fader
+ *   fermé). Voie coupée : ses départs aussi, dans les deux cas ; ce qui est déjà dans les effets s'y éteint.
+ * - Filtres résonants : en départ et retour, ou en série sur une des deux voies, avant son fader et ses départs.
+ * - Un effet peut en alimenter un autre, placé après lui (filtre, délai, écho, réverbération) : son retour, réglage et
+ *   coupure compris, part aussi dans l'autre. Jamais en arrière : aucune boucle, donc aucun accrochage possible.
+ * - Passage des effets en série au mixage, et retour : les effets en série sont un cas particulier de cette matrice
+ *   (filtres sur l'entrée, tous les chemins vers l'avant ouverts). Le mixage part donc de ces gains-là et glisse vers les
+ *   siens en quelques dizaines de ms, sans clic et sans vider les effets ; pareil au retour.
+ * - Un effet qui ne reçoit rien n'est plus calculé une fois éteint ; entrée à 0 dB et effets muets : son au bit près. */
+#define MX_IDLE 5.0                                  /* s sans son à l'entrée des filtres avant de ne plus les calculer */
+
+/* Somme dans b les sources qui partent vers dst, chacune avec sa rampe de gain de g0 à g1 ; dry : gain du son direct des
+ * voies (NULL : 1). peak (facultatif) : crête de chaque source dans cette somme. Renvoie 1 si une source y entre. */
+static int mx_bus(double (*const src[MX_SRC])[BLOCK], const int act[MX_SRC], int nsrc, int dst,
+                  double g0[MX_SRC][MX_DST], double g1[MX_SRC][MX_DST], const double *dry, double (*b)[BLOCK], int n, double *peak)
+{
+    const double rn = 1.0 / n;
+    int s, ch, i, fed = 0;
+    memset(b[0], 0, n * sizeof(double));
+    memset(b[1], 0, n * sizeof(double));
+    for (s = 0; s < nsrc; s++) {
+        const double a = g0[s][dst], st = (g1[s][dst] - a) * rn;
+        double pk = 0.0;
+        if (!act[s] || (a == 0.0 && st == 0.0))
+            continue;
+        fed = 1;
+        for (ch = 0; ch < 2; ch++) {
+            const double *x = src[s][ch];
+            double *o = b[ch];
+            if (st == 0.0 && !(dry && s < MX_CH))    /* cas courant : gain stable */
+                for (i = 0; i < n; i++) {
+                    const double v = x[i] * a;
+                    o[i] += v;
+                    if (peak && fabs(v) > pk) pk = fabs(v);
+                }
+            else
+                for (i = 0; i < n; i++) {
+                    const double v = x[i] * (a + st * (i + 1)) * (dry && s < MX_CH ? dry[i] : 1.0);
+                    o[i] += v;
+                    if (peak && fabs(v) > pk) pk = fabs(v);
+                }
+        }
+        if (peak && pk > peak[s])
+            peak[s] = pk;
+    }
+    return fed;
+}
+
+/* Voies, effets et retours, sur les n trames de y (en place), à la place des effets en série. sra : la sirène sonne.
+ * Renvoie 1 si le son a été modifié. */
+static int mix_block(dsp_t *d, meters_t *m, double (*y)[BLOCK], int n, int sra)
+{
+    mixer_t *x = &d->mx;
+    const eq_t *t = &d->tgt;
+    const double fs = d->fs, tau = 0.010 * fs, k = 1.0 - exp(-n / tau), fstep = n / (0.020 * fs);
+    const int want = mx_want(t), place = want ? t->mix_flt : MXF_IN;
+    const double fxs = t->fx_on && !t->fx_bypass ? 1.0 : 0.0;
+    double tg[MX_SRC][MX_DST], g0[MX_SRC][MX_DST], sig[MX_SRC][2][BLOCK], b[2][BLOCK], dry[BLOCK], f0, f1;
+    double (*src[MX_SRC])[BLOCK], (*fl)[BLOCK];
+    int act[MX_SRC] = { 1 }, i, j, ch, fed, fon, same = 1, mod;
+    const double *dr = NULL;
+    fset_t fs2[2] = { fset(t, 0), fset(t, 1) };
+
+    for (i = 0; i < MX_SRC; i++)
+        src[i] = i == MX_IN ? y : sig[i];
+    if (!x->act) {                                   /* départ : gains des effets en série, filtres sur l'entrée */
+        mx_gains(t, 0, x->g);
+        x->act = 1;
+        x->place = MXF_IN;
+        x->fon = 0.0;
+        x->fidle = 0;
+    }
+    mx_gains(t, want, tg);
+    memcpy(g0, x->g, sizeof g0);
+    for (i = 0; i < MX_SRC; i++)
+        for (j = 0; j < MX_DST; j++) {
+            approach(&x->g[i][j], tg[i][j], k, 1e-4);
+            same &= x->g[i][j] == tg[i][j];
+        }
+
+    /* sirène : sa voie */
+    if (sra) {
+        memset(sig[MX_SIR], 0, sizeof sig[MX_SIR]);
+        sir_block(&d->sir, t, fs, sig[MX_SIR], n);
+        act[MX_SIR] = 1;
+    }
+    /* filtres : sur leur départ, ou en série sur une voie. Place changée : fondu vers le son sans filtre (retour fermé, en
+     * départ et retour), puis reprise à l'autre place */
+    fon = t->flt_on && place == x->place;
+    f0 = f1 = x->fon;
+    if (x->place == MXF_SEND) {
+        fl = sig[MX_CH + MX_FLT];
+        fed = mx_bus(src, act, MX_CH, MX_FLT, g0, x->g, NULL, fl, n, NULL);
+        f1 = fon && (!t->flt_bypass || !t->flt2_bypass) ? fmin(1.0, f0 + fstep) : fmax(0.0, f0 - fstep);
+    } else {
+        fed = x->place == MXF_IN || sra;
+        fl = src[x->place == MXF_IN ? MX_IN : MX_SIR];
+    }
+    x->fidle = fed ? 0 : x->fidle + n;
+    if (x->fidle > (long)(MX_IDLE * fs)) {           /* plus rien n'entre, résonance éteinte : prêts à repartir, sans calcul */
+        x->fidle = (long)(MX_IDLE * fs) + 1;
+        for (j = 0; j < 2; j++)
+            fltu_init(&d->fu[j], &fs2[j], fon);
+        x->fon = x->place == MXF_SEND && (d->fu[0].mix != 0.0 || d->fu[1].mix != 0.0) ? 1.0 : 0.0;
+        mod = 0;
+    } else {
+        if (x->place == MXF_SIR && !act[MX_SIR]) {   /* sirène muette : la résonance du filtre s'éteint */
+            memset(sig[MX_SIR], 0, sizeof sig[MX_SIR]);
+            act[MX_SIR] = d->fu[0].mix != 0.0 || d->fu[1].mix != 0.0;
+        }
+        mod = flt_unit(&d->fu[0], &fs2[0], fon, fs, tau, fl, n);
+        mod |= flt_unit(&d->fu[1], &fs2[1], fon, fs, tau, fl, n);
+        mod &= x->place == MXF_IN;                   /* ailleurs, l'entrée son n'est pas touchée : leur retour compte à part */
+        x->fon = f1;
+        if (x->place == MXF_SEND) {
+            act[MX_CH + MX_FLT] = f0 != 0.0 || f1 != 0.0;
+            if (f0 != 1.0 || f1 != 1.0)
+                for (ch = 0; ch < 2; ch++)
+                    for (i = 0; i < n; i++)
+                        fl[ch][i] *= f0 + (f1 - f0) * (i + 1.0) / n;
+        }
+    }
+    if (place != x->place && d->fu[0].mix == 0.0 && d->fu[1].mix == 0.0 && x->fon == 0.0) {
+        x->place = place;
+        x->fidle = 0;
+        for (j = 0; j < 2; j++)
+            fltu_init(&d->fu[j], &fs2[j], 0);
+    }
+    /* délai, écho, réverbération : chacun sur la somme de ses départs */
+    if (d->dly.ok) {
+        const double r0 = d->dly.act ? d->dly.dry : 1.0;
+        fed = mx_bus(src, act, MX_CH + MX_DLY, MX_DLY, g0, x->g, NULL, b, n, NULL);
+        act[MX_CH + MX_DLY] = dly_block(d, b, sig[MX_CH + MX_DLY], n, dry, fed, want);
+        if (act[MX_CH + MX_DLY] && (r0 != 1.0 || d->dly.dry != 1.0))
+            dr = dry;
+    }
+    if (d->fx.ok) {
+        const double es = want ? fxs : fx_send(t, t->echo_level), rs = want ? fxs : fx_send(t, t->rev_level);
+        fed = mx_bus(src, act, MX_CH + MX_ECHO, MX_ECHO, g0, x->g, dr, b, n, NULL);
+        memset(sig[MX_CH + MX_ECHO], 0, sizeof sig[0]);
+        act[MX_CH + MX_ECHO] = echo_block(d, b, sig[MX_CH + MX_ECHO], n, es, fed);
+        fed = mx_bus(src, act, MX_CH + MX_REV, MX_REV, g0, x->g, dr, b, n, NULL);
+        memset(sig[MX_CH + MX_REV], 0, sizeof sig[0]);
+        act[MX_CH + MX_REV] = rev_block(d, b, sig[MX_CH + MX_REV], n, rs, fed);
+    }
+    /* sortie ; entrée à 0 dB et rien d'autre : y reste tel quel */
+    mod |= dr != NULL || g0[MX_IN][MX_OUT] != 1.0 || x->g[MX_IN][MX_OUT] != 1.0;
+    for (i = 1; i < MX_SRC; i++)
+        mod |= act[i] && (g0[i][MX_OUT] != 0.0 || x->g[i][MX_OUT] != 0.0);
+    mx_bus(src, act, MX_SRC, MX_OUT, g0, x->g, dr, b, n, m->mix);
+    if (mod)
+        for (ch = 0; ch < 2; ch++)
+            memcpy(y[ch], b[ch], n * sizeof(double));
+    if (!want && same && x->place == MXF_IN)         /* revenu aux effets en série : ils reprennent là où ils en sont */
+        x->act = 0;
+    return mod;
 }
 
 /* Traite au plus BLOCK trames, par étapes : chaque filtre passe sur tout le bloc. */
@@ -2027,7 +2356,7 @@ static void process_block(dsp_t *d, meters_t *m, const int32_t *in, int n, int32
     const double inv = 1.0 / 2147483648.0;
     double g0, g1, m0, m1, i0, i1, q0, q1, xb[2][BLOCK], yb[2][BLOCK];
     const double rn = 1.0 / n;                       /* rampes de gain et fondus : (i + 1) / n */
-    int i, j, ch, exact, changed = 0, ga[NG], gn = 0, pon, fxa, dla, pwant, fla, sra, ria, lim;
+    int i, j, ch, exact, changed = 0, ga[NG], gn = 0, pon, fxa, dla, pwant, fla, sra, ria, lim, mxa;
 
     for (i = 0; i < NB; i++) {
         band_t *c = &d->cur.b[i];
@@ -2085,10 +2414,12 @@ static void process_block(dsp_t *d, meters_t *m, const int32_t *in, int n, int32
     lim = d->tgt.lim_on || d->lim.mix != 0.0;
     if (!lim)
         d->lim.warm = 0;
+    /* mixage : en service, ou en route vers les effets en série ; il dit lui-même s'il a touché au son */
+    mxa = d->mx.act || mx_want(&d->tgt);
     /* correction RIAA, égaliseurs, filtres et effets en bypass (ou le graphique à plat), gains d'entrée et de sortie nuls, sirène
      * muette : copie au bit près */
-    exact = m0 == 0.0 && m1 == 0.0 && gn == 0 && i0 == 1.0 && i1 == 1.0 && g0 == 1.0 && g1 == 1.0 && !fla && !fxa
-            && !dla && !sra && !ria && !lim;
+    exact = m0 == 0.0 && m1 == 0.0 && gn == 0 && i0 == 1.0 && i1 == 1.0 && g0 == 1.0 && g1 == 1.0
+            && (mxa || (!fla && !fxa && !dla && !sra)) && !ria && !lim;
 
     /* 1. gain d'entrée et vumètres d'entrée ; xb : signal sec, yb : copie filtrée par le paramétrique.
      * Les filtres tournent aussi en bypass : leur état reste chaud pour le retour. */
@@ -2152,22 +2483,27 @@ static void process_block(dsp_t *d, meters_t *m, const int32_t *in, int n, int32
                 for (i = 0; i < n; i++)
                     yb[ch][i] += (xb[ch][i] - yb[ch][i]) * (q0 + (q1 - q0) * ((i + 1) * rn));
     }
-    /* 3 bis. filtres résonants 1 puis 2, par tranches de FLT_SUB trames : fréquence, résonance et gain lissés
-     *        (~10 ms), coefficients recalculés à chaque tranche ; fondu avec le son qui leur arrive (bypass) */
-    for (j = 0; j < 2; j++) {
-        fset_t t = fset(&d->tgt, j);
-        if (flt_unit(&d->fu[j], &t, d->tgt.flt_on, d->fs, tau, yb, n))
-            fla = 1;
-    }
-    /* 3 bis 2. sirène dub (plugin), après les filtres, avant le délai et l'écho */
-    if (sra)
-        sir_block(&d->sir, &d->tgt, d->fs, yb, n);
-    /* 3 ter. délai analogique (plugin), puis écho et réverbération (plugin), sur le son qui leur arrive */
-    if (dla)
-        dly_block(d, yb, n);
-    if (fxa) {
-        echo_block(d, yb, n);
-        rev_block(d, yb, n);
+    if (mxa) {
+        /* 3 bis. mixage (plugin) : voies, départs et retours */
+        if (mix_block(d, m, yb, n, sra))
+            exact = 0;
+    } else {
+        /* 3 bis. filtres résonants 1 puis 2, par tranches de FLT_SUB trames : fréquence, résonance et gain lissés
+         *        (~10 ms), coefficients recalculés à chaque tranche ; fondu avec le son qui leur arrive (bypass) */
+        for (j = 0; j < 2; j++) {
+            fset_t t = fset(&d->tgt, j);
+            flt_unit(&d->fu[j], &t, d->tgt.flt_on, d->fs, tau, yb, n);
+        }
+        /* 3 bis 2. sirène dub (plugin), après les filtres, avant le délai et l'écho */
+        if (sra)
+            sir_block(&d->sir, &d->tgt, d->fs, yb, n);
+        /* 3 ter. délai analogique (plugin), puis écho et réverbération (plugin), sur le son qui leur arrive */
+        if (dla)
+            dly_block(d, yb, yb, n, NULL, 1, 0);
+        if (fxa) {
+            echo_block(d, yb, yb, n, fx_send(&d->tgt, d->tgt.echo_level), 1);
+            rev_block(d, yb, yb, n, fx_send(&d->tgt, d->tgt.rev_level), 1);
+        }
     }
     /* 3 quater. gain général (sortie), lissé sur le bloc quand il change ; 0 dB : rien à calculer */
     if (g0 != 1.0 || g1 != 1.0) {
@@ -2548,7 +2884,7 @@ typedef struct {
 static void write_levels(const char *path, meters_t *m, const dsp_t *d, const stats_t *s, unsigned rate,
                          snd_pcm_uframes_t period, snd_pcm_uframes_t buffer, snd_pcm_format_t fmt)
 {
-    char buf[5600], eqs[3400], bands[256], pbands[96];
+    char buf[7200], eqs[4800], bands[256], pbands[96], mix[96];
     struct timespec ts;
     const eq_t *e = &d->tgt;
     double v[2][2][2];
@@ -2596,7 +2932,22 @@ static void write_levels(const char *path, meters_t *m, const dsp_t *d, const st
         el += snprintf(eqs + el, sizeof eqs - el, ",\"ria_on\":%d,\"ria_bypass\":%d,\"ria_sub\":%d,\"ria_gain\":%.2f,"
                        "\"ria_freq\":%.1f", e->ria_on, e->ria_bypass, e->ria_sub, e->ria_gain, e->ria_freq);
     if (el > 0 && el < (int)sizeof eqs)
-        el += snprintf(eqs + el, sizeof eqs - el, ",\"lim_on\":%d", e->lim_on);
+        el += snprintf(eqs + el, sizeof eqs - el, ",\"lim_on\":%d,\"mix_on\":%d,\"mix_bypass\":%d,\"mix_flt_pos\":%d", e->lim_on,
+                       e->mix_on, e->mix_bypass, e->mix_flt);
+    for (i = 0; i < MX_CH && el > 0 && el < (int)sizeof eqs; i++) {
+        static const char *const cn[MX_CH] = { "in", "sir" };
+        const double *q = e->mix_send[i];
+        el += snprintf(eqs + el, sizeof eqs - el, ",\"mix_%s_level\":%.2f,\"mix_%s_mute\":%d,\"mix_%s_pre\":%d,\"mix_%s_flt\":%.2f,"
+                       "\"mix_%s_dly\":%.2f,\"mix_%s_echo\":%.2f,\"mix_%s_rev\":%.2f", cn[i], e->mix_level[i], cn[i], e->mix_mute[i],
+                       cn[i], e->mix_pre[i], cn[i], q[MX_FLT], cn[i], q[MX_DLY], cn[i], q[MX_ECHO], cn[i], q[MX_REV]);
+    }
+    for (i = 0; i < MX_FX && el > 0 && el < (int)sizeof eqs; i++) {
+        static const char *const fn[MX_FX] = { "flt", "dly", "echo", "rev" };
+        int j;
+        el += snprintf(eqs + el, sizeof eqs - el, ",\"mix_%s_ret\":%.2f,\"mix_%s_mute\":%d", fn[i], e->mix_ret[i], fn[i], e->mix_rmute[i]);
+        for (j = i + 1; j < MX_FX && el > 0 && el < (int)sizeof eqs; j++)
+            el += snprintf(eqs + el, sizeof eqs - el, ",\"mix_%s_%s\":%d", fn[i], fn[j], e->mix_feed[i][j]);
+    }
     if (el <= 0 || el + 2 > (int)sizeof eqs)
         return;
     strcpy(eqs + el, "}");
@@ -2621,6 +2972,15 @@ static void write_levels(const char *path, meters_t *m, const dsp_t *d, const st
     if (on)
         strcpy(pbands + el, "]");
 
+    /* mixage : crête de l'entrée, de la sirène et des retours (filtre, délai, écho, réverbération), dBFS ; null hors service */
+    el = snprintf(mix, sizeof mix, d->mx.act ? "[" : "null");
+    for (i = 0; d->mx.act && i < MX_SRC && el > 0 && el < (int)sizeof mix; i++)
+        el += snprintf(mix + el, sizeof mix - el, "%s%.1f", i ? "," : "", s->stall ? -120.0 : fmin(to_db(m->mix[i]), 99.9));
+    if (el <= 0 || el + 2 > (int)sizeof mix)
+        return;
+    if (d->mx.act)
+        strcpy(mix + el, "]");
+
     for (io = 0; io < 2; io++)
         for (ch = 0; ch < 2; ch++) {
             meter_t *mt = io ? &m->out[ch] : &m->in[ch];
@@ -2633,11 +2993,11 @@ static void write_levels(const char *path, meters_t *m, const dsp_t *d, const st
         "{\"t\":%.3f,\"pid\":%d,\"version\":\"" VERSION "\",\"engine\":1,\"rate\":%u,\"bits\":%d,\"ch\":2,"
         "\"bus\":\"%s\",\"frames\":%lu,"
         "\"period\":%lu,\"buffer\":%lu,\"fmt\":\"%s\",\"xrun\":%lu,\"blown\":%lu,\"stall\":%d,\"mix\":%.3f,"
-        "\"mclk\":%d,\"adc\":%d,\"lr_fix\":%d,\"lr_switches\":%lu,\"eq_src\":\"%s\",\"eq\":%s,\"gmix\":%.3f,\"fmix\":%.3f,\"fmix2\":%.3f,\"sir\":%d,\"fx\":[%d,%d],\"dly\":%d,\"lim\":%.1f,\"bitperfect\":%d,\"bands\":%s,\"pbands\":%s,"
+        "\"mclk\":%d,\"adc\":%d,\"lr_fix\":%d,\"lr_switches\":%lu,\"eq_src\":\"%s\",\"eq\":%s,\"gmix\":%.3f,\"fmix\":%.3f,\"fmix2\":%.3f,\"sir\":%d,\"fx\":[%d,%d],\"dly\":%d,\"lim\":%.1f,\"mixer\":%s,\"bitperfect\":%d,\"bands\":%s,\"pbands\":%s,"
         "\"in\":[[%.1f,%.1f,%d],[%.1f,%.1f,%d]],\"out\":[[%.1f,%.1f,%d],[%.1f,%.1f,%d]]}\n",
         ts.tv_sec + ts.tv_nsec / 1e9, (int)getpid(), rate, BUS_VALID_BITS, s->bus, (unsigned long)s->frames,
         (unsigned long)period, (unsigned long)buffer, snd_pcm_format_name(fmt),
-        s->xruns, s->blown, s->stall, d->mix, s->mclk, s->adc, s->lr_fix, s->lr_switches, s->eq_src, eqs, d->gmix, d->fu[0].mix, d->fu[1].mix, d->sir.act, d->fx.eact, d->fx.ract, d->dly.act, -20.0 * log10(fmax(1.0 - m->lim, 1e-6)), !s->stall && m->frames && !m->processed, bands, pbands,
+        s->xruns, s->blown, s->stall, d->mix, s->mclk, s->adc, s->lr_fix, s->lr_switches, s->eq_src, eqs, d->gmix, d->fu[0].mix, d->fu[1].mix, d->sir.act, d->fx.eact, d->fx.ract, d->dly.act, -20.0 * log10(fmax(1.0 - m->lim, 1e-6)), mix, !s->stall && m->frames && !m->processed, bands, pbands,
         v[0][0][0], v[0][0][1], m->in[0].clip, v[0][1][0], v[0][1][1], m->in[1].clip,
         v[1][0][0], v[1][0][1], m->out[0].clip, v[1][1][0], v[1][1][1], m->out[1].clip);
     if (n > 0 && n < (int)sizeof buf)

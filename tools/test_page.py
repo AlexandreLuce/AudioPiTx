@@ -217,7 +217,7 @@ def catalog_ids():
     return sorted(n for n in os.listdir(d) if os.path.isfile(os.path.join(d, n, "plugin.json")))
 
 
-DSP_KEYS = ("EQ_ON", "GEQ_ON", "FLT_ON", "FX_ON", "DLY_ON", "SIR_ON", "RIA_ON")   # traitements des plugins activés
+DSP_KEYS = ("EQ_ON", "GEQ_ON", "FLT_ON", "FX_ON", "DLY_ON", "SIR_ON", "RIA_ON", "MIX_ON")   # traitements des plugins activés
 
 
 def install_plugins(T):
@@ -375,8 +375,8 @@ LEFT_JS = r"""(() => {
 
 # Phrases composées par le serveur ou les plugins, jamais montrées par l'essai : LANG.T doit les traduire en entier
 COMPOSED = [
-    "BitPerfect éteint : le son est recalculé (puis arrondi à 24 bits). Pour l'allumer : gain d'entrée à 0 dB, égaliseurs, filtre et effets en bypass, limiteur éteint.",
-    "BitPerfect éteint : le son est recalculé (puis arrondi à 24 bits) (transition en cours). Pour l'allumer : gain d'entrée à 0 dB, égaliseurs, filtre et effets en bypass, limiteur éteint.",
+    "BitPerfect éteint : le son est recalculé (puis arrondi à 24 bits). Pour l'allumer : gain d'entrée à 0 dB, égaliseurs, filtre, effets et mixage en bypass, limiteur éteint.",
+    "BitPerfect éteint : le son est recalculé (puis arrondi à 24 bits) (transition en cours). Pour l'allumer : gain d'entrée à 0 dB, égaliseurs, filtre, effets et mixage en bypass, limiteur éteint.",
     "téléchargement impossible : <urlopen error [Errno -2] Name or service not known>",
     "Connexion à « Freebox » impossible : mot de passe refusé",
     "Point d'accès de secours : nom du point d'accès : 1 à 32 caractères",
@@ -390,6 +390,8 @@ COMPOSED = [
     "12 (dernière il y a 5 min)", "enregistre · automatique suspendu", "Akai MPK mini mk2 prêt : apprentissage en cours",
     "« Enceinte » introuvable : appareil allumé, en mode appairage, et à portée ?", "3,2 Go libres sur 29,1 Go · retirée sans être éjectée",
     "Adaptateur éteint : radio Bluetooth bloquée (rfkill) : désactiver puis réactiver le plugin", "Délai bande 350 ms",
+    "entrée −3 dB, délai 25 % ; sirène coupée ; retours délai −6,5 dB, écho coupé", "entrée fermée, filtre 40 %, réverb 100 % ; sirène 0 dB",
+    "Départs de la sirène avant son fader · filtre en série sur l'entrée son · retour du délai dans l'écho",
     "Désinstaller Discord ? Ses réglages et ses données (enregistrements…) seront effacés.",
     "Le Wi-Fi est la seule connexion du Pi : cette page sera injoignable pendant la coupure.\nCouper le Wi-Fi pendant combien de minutes (1 à 60) ? Il revient seul ensuite.",
 ]
@@ -483,6 +485,43 @@ def check_listen(dt, label):
           ", ".join(f"{v:.1f}" for v in lv) + " dBFS")
 
 
+def check_mix(dt, label):
+    """Carte Mixage : chaque geste arrive dans le réglage du Pi (/api/eq), et lui seul."""
+    dt.js("""window.MIXT = {
+      wait: ms => new Promise(r => setTimeout(r, ms)), at: s => document.querySelector("#mixCard " + s),
+      eq: async () => { await MIXT.wait(350); return (await fetch("/api/eq")).json(); },
+      set: b => api("/api/eq", b)}""")
+    got = dt.js("""(async () => {
+      const {at, eq, set} = MIXT, bad = [], f = at('[data-k="mix_in_level"] .fader');
+      const key = (el, k) => el.dispatchEvent(new KeyboardEvent("keydown", {key: k, bubbles: true})), want = (what, ok) => ok || bad.push(what);
+      await set({mix_in_level: 0, mix_flt_pos: 1, mix_dly_rev: 1, mix_in_dly: 25, mix_bypass: 0, dly_bypass: 1});
+      key(f, "Home");
+      want("fader fermé au clavier", (await eq()).mix_in_level === -40 && f.getAttribute("aria-valuetext") === "fermé");
+      f.dispatchEvent(new MouseEvent("dblclick", {bubbles: true}));
+      want("double-clic : 0 dB", (await eq()).mix_in_level === 0);
+      const k = at('[data-k="mix_sir_dly"] .knob'); key(k, "End");
+      want("départ à 100 %", (await eq()).mix_sir_dly === 100);
+      at('[data-mix="mix_rev_mute"]').click();
+      want("retour coupé", (await eq()).mix_rev_mute === 1 && at('[data-mix="mix_rev_mute"]').getAttribute("aria-pressed") === "true");
+      const on = EQ.dly_bypass; at('[data-mixfx="dly"]').click();
+      want("voyant : bypass de l'effet", (await eq()).dly_bypass === (on ? 0 : 1));
+      const r = at('[data-rst="mixer"]'); r.click();
+      want("par défaut : le premier appui arme", (await eq()).mix_sir_dly === 100 && r.classList.contains("arm"));
+      r.click();
+      const e = await eq();
+      want("par défaut : départs et coupures", e.mix_sir_dly === 0 && e.mix_sir_echo === 50 && e.mix_rev_mute === 0 && e.mix_in_dly === 0);
+      want("par défaut : ni le routage ni le bypass", e.mix_flt_pos === 1 && e.mix_dly_rev === 1 && e.mix_bypass === 0);
+      f.scrollIntoView({block: "center"});
+      const b = f.getBoundingClientRect(); return [bad.join(", "), b.x + b.width / 2, b.y + 60]; })()""")
+    check(f"{label} : console : mixage : faders, départs, coupures, voyants, réglages par défaut", got[0] == "", got[0])
+    # fader pris à la souris : il suit le geste sans sauter, d'où qu'on le prenne
+    for kind, y in (("mousePressed", 0), ("mouseMoved", 20), ("mouseMoved", 41), ("mouseReleased", 41)):
+        dt.call("Input.dispatchMouseEvent", type=kind, x=got[1], y=got[2] + y, button="left", buttons=1, clickCount=1)
+    v = dt.js("MIXT.eq().then(e => e.mix_in_level)")
+    check(f"{label} : console : mixage : fader glissé d'un quart de course : -8,5 dB", abs(v + 8.5) <= 0.5, str(v))
+    dt.js("MIXT.set(Object.fromEntries(Object.keys(EQDEF).filter(k => k.startsWith('mix_')).map(k => [k, EQDEF[k]])))")
+
+
 def run_screen(dt, url, label, w, h, mobile, installed, shots):
     dt.call("Emulation.setDeviceMetricsOverride", width=w, height=h, deviceScaleFactor=1, mobile=mobile)
     dt.call("Emulation.setTouchEmulationEnabled", enabled=mobile)
@@ -530,6 +569,7 @@ def run_screen(dt, url, label, w, h, mobile, installed, shots):
                 back = dt.js(f"""(() => {{ const c = document.getElementById("{cid}");
                     c.querySelector("h2.ctog .cfold").click(); return c.classList.contains("folded"); }})()""")
                 check(f"{label} : console : carte {cid} repliable", folded and not back, f"repliée={folded} après={back}")
+            check_mix(dt, label)
         if t == "status":                               # boîte noire : les événements de update_fixture, tous lisibles
             few = dt.js("document.querySelectorAll('#evList li').length")
             dt.js("document.getElementById('evMore').click()")

@@ -52,7 +52,8 @@ USB_GROUP = "audiopitx-usb"
 USB_PARENT = "/media/audiopitx"
 # Traitements de l'émetteur qu'un plugin met en service tant qu'il est activé (champ « dsp » de plugin.json)
 DSP = {"peq": "égaliseur paramétrique", "geq10": "égaliseur 10 bandes", "filter": "filtre résonant",
-       "echo": "écho et réverbération", "delay": "délai analogique", "siren": "sirène dub", "riaa": "correction RIAA"}
+       "echo": "écho et réverbération", "delay": "délai analogique", "siren": "sirène dub", "riaa": "correction RIAA",
+       "mixer": "mixage"}
 # Catégorie d'un plugin (champ « category » de plugin.json), dans l'ordre de l'onglet Plugins : ce à quoi il sert, une seule
 # par plugin. Absente ou inconnue (plugin écrit pour une autre version de la page) : OTHER, jamais un refus
 CATEGORIES = {"tone": "Correction et égalisation", "effects": "Effets pour le direct", "capture": "Enregistrement et mesure",

@@ -161,7 +161,8 @@ function dspText(d) {                                      // traitement de l'é
           d.includes("filter") ? "Ajoute le filtre résonant double à la console" : "",
           d.includes("siren") ? "Ajoute la sirène dub à la console" : "",
           d.includes("echo") ? "Ajoute l'écho et la réverbération à la console" : "",
-          d.includes("delay") ? "Ajoute le délai analogique à la console" : ""].filter(Boolean).join(" ; ");
+          d.includes("delay") ? "Ajoute le délai analogique à la console" : "",
+          d.includes("mixer") ? "Ajoute la table de mixage à la console" : ""].filter(Boolean).join(" ; ");
 }
 function storageText(st) {                                 // supports où le plugin écrit en plus de son dossier
   return (st || []).includes("usb") ? "Écrit sur la clé USB (dossier AudioPiTx)" : "";

@@ -385,5 +385,37 @@
    "target": "neutral",
    "reference": false
   }
+ },
+ "mixer": {
+  "text": "En service",
+  "ok": true,
+  "items": [
+   [
+    "Entrée",
+    "−1,5 dB, délai 25 %, réverb 10 %"
+   ],
+   [
+    "Sirène",
+    "0 dB, délai 60 %, réverb 35 %"
+   ],
+   [
+    "Retours",
+    "délai −3 dB"
+   ],
+   [
+    "Préréglage",
+    "aucun (réglage modifié)"
+   ]
+  ],
+  "data": {
+   "bypass": false,
+   "preset": 0,
+   "p1": "Dub",
+   "p1d": "entrée 0 dB, délai 25 %, réverb 10 % ; sirène 0 dB, délai 60 %, réverb 35 %",
+   "p2": "Sirène dans l'écho",
+   "p2d": "entrée 0 dB ; sirène −3 dB, écho 75 %, réverb 40 %",
+   "p3": "Ambiance",
+   "p3d": "entrée 0 dB, écho 10 %, réverb 30 % ; sirène 0 dB, écho 30 %, réverb 60 %"
+  }
  }
 }

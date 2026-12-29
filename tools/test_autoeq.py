@@ -249,6 +249,25 @@ class Run:
         return out
 
 
+def blocker_tests():
+    """Mesure refusée seulement si le son de l'entrée passe par un effet ; avec le mixage, selon ses départs."""
+    flt, dly, fx = {"flt_bypass": 0}, {"dly_bypass": 0}, {"fx_bypass": 0}
+    mix = {"mix_on": 1, "mix_bypass": 0, "mix_flt_pos": 0, "mix_sir_echo": 50.0, "mix_sir_rev": 30.0}
+    for what, eq, want in (
+            ("rien en service", {}, None), ("délai en série", dly, "délai"), ("filtre en série", flt, "filtre"),
+            ("mixage en bypass : effets en série", {**mix, **dly, "mix_bypass": 1}, "délai"),
+            ("mixage : effets pour la sirène seule", {**mix, **flt, **dly, **fx}, None),
+            ("mixage : entrée dans le délai", {**mix, **dly, "mix_in_dly": 20.0}, "délai"),
+            ("mixage : entrée dans la réverbération", {**mix, **fx, "mix_in_rev": 5.0}, "réverbération"),
+            ("mixage : départ ouvert, effet en bypass", {**mix, "mix_in_echo": 40.0}, None),
+            ("mixage : entrée dans le filtre", {**mix, **flt, "mix_in_flt": 50.0}, "filtre"),
+            ("mixage : filtre en série sur l'entrée", {**mix, **flt, "mix_flt_pos": 1}, "filtre"),
+            ("mixage : filtre en série sur la sirène", {**mix, **flt, "mix_flt_pos": 2, "mix_in_flt": 50.0}, None),
+            ("mixage : la sirène sonne", {**mix, "sir_act": 1}, "sirène")):
+        got = A.blocker({**FLAT, **eq})
+        check(f"mesure possible ou refusée : {what}", got is None if want is None else bool(got) and want in got, str(got))
+
+
 def loop_tests():
     rate, neutral = 48000, A.TARGETS["neutral"][1]
     b = Bench(noise(rate, neutral + TILT, frames=LOOP), rate)
@@ -338,6 +357,7 @@ def silence_tests():
     b.close()
 
 
+blocker_tests()
 compute_tests()
 waiting = threading.Thread(target=silence_tests)            # 18 s d'attente : pendant les autres
 waiting.start()

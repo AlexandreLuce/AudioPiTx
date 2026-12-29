@@ -150,6 +150,43 @@
 #dlyTap[aria-pressed="true"]{background:var(--c);color:var(--ink)}
 #dlyInfo{margin-top:8px;color:var(--muted);font:500 12px/1.4 var(--mono)}
 #dlyInfo.warn{color:#fde047}
+/* mixage (plugin) : une tranche par voie (départs, fader, vumètre), une par retour d'effet */
+.mix{--c:#34d399}.mix .hpre{--c:#34d399}
+.mixrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.06fr);gap:16px}
+.mixrow h4{margin:0 0 8px;font:600 11px/1 var(--mono);letter-spacing:.06em;color:var(--muted)}
+.mixrow section{min-width:0;display:flex;flex-direction:column}
+.mixg{display:grid;gap:10px;grid-template-columns:repeat(2,minmax(0,1fr));flex:1}#mixRet{grid-template-columns:repeat(4,minmax(0,1fr))}
+.mst{display:flex;flex-direction:column;gap:10px;min-width:0;padding:10px 10px 12px;border:1px solid var(--line);border-top:3px solid var(--c);border-radius:14px;
+  background:linear-gradient(180deg,rgba(255,255,255,.035),rgba(0,0,0,.18))}
+.msth{display:flex;align-items:center;justify-content:space-between;gap:4px 6px;min-height:22px}
+.mst .led{gap:4px;padding:4px 6px;letter-spacing:.04em}
+.msth h3{margin:0;font-size:14px;color:var(--c);white-space:nowrap}
+.mnote{font:500 11px/1.25 system-ui,sans-serif;color:#fde047;text-align:center}
+.mstb{display:flex;align-items:center;justify-content:space-around;gap:10px;flex:1}
+.msnd{display:grid;grid-template-columns:repeat(2,auto);gap:12px 10px}
+.mfad{display:flex;flex-direction:column;align-items:center;gap:8px}
+.fw{display:flex;align-items:stretch;gap:5px;height:190px}
+.fw .glv{width:10px;height:auto;margin:13px 0;background:#0c1220}
+/* échelle de couleurs en retrait d'un pixel : le cache la couvre toujours, même à une position fractionnaire */
+.fw .glv::before{content:"";position:absolute;inset:1px;border-radius:2px;background:linear-gradient(0deg,#15803d 0%,#22c55e 45%,#84cc16 68%,#eab308 82%,#f97316 91%,#ef4444 97%)}
+/* fader : --p, position de 0 (fermé) à 1 (+6 dB) ; le capuchon fait 26 px, la course le reste */
+.fader{position:relative;width:32px;touch-action:none;cursor:ns-resize;outline:none;border-radius:8px}
+.ftrk{position:absolute;left:50%;top:9px;bottom:9px;width:6px;margin-left:-3px;border-radius:3px;background:rgba(0,0,0,.6);box-shadow:inset 0 1px 3px rgba(0,0,0,.8),0 0 0 1px rgba(255,255,255,.06)}
+.ftrk::after{content:"";position:absolute;left:1px;right:1px;bottom:0;height:calc(var(--p)*100%);border-radius:2px;background:var(--c);opacity:.75}
+.fcap{position:absolute;left:1px;right:1px;height:26px;bottom:calc(var(--p)*(100% - 26px));border-radius:6px;border:1px solid rgba(0,0,0,.6);
+  background:linear-gradient(180deg,#4b566b,#232c3d 45%,#1a2231 55%,#3a4559);box-shadow:0 4px 8px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.18)}
+.fcap::after{content:"";position:absolute;left:3px;right:3px;top:50%;height:2px;margin-top:-1px;border-radius:1px;background:var(--c);box-shadow:0 0 6px var(--c)}
+.fader:focus-visible{box-shadow:0 0 0 2px var(--c)}
+.fscale{position:relative;width:20px;margin:13px 0;font:500 9px/1 var(--mono);color:var(--faint)}
+.fscale span{position:absolute;right:0;bottom:calc(var(--p)*100%);transform:translateY(50%)}
+.mst .kill{max-width:none;padding:7px 0}.mst:has(.kill[aria-pressed=true]){border-top-color:var(--bad)}
+.mst.off .mstb,.mst.ser .mstb,.msnd .off{opacity:.4;filter:saturate(.2)}
+.mix.byp .mst{opacity:.5;filter:saturate(.3)}
+.bymix{opacity:.35;filter:saturate(.2)}
+.mixinfo{margin:12px 0 0;color:var(--muted);font-size:13px;display:flex;flex-wrap:wrap;gap:4px 12px;justify-content:space-between}
+@media(max-width:1050px){.mixrow{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:560px){.mixg{grid-template-columns:minmax(0,1fr)}#mixRet{gap:6px}#mixRet .mst{padding:8px 4px 10px;align-items:center}#mixRet .msth{flex-direction:column}
+  #mixRet .kill{width:calc(100% - 4px)}#mixRet .fscale{display:none}#mixRet .msth h3{font-size:13px}}
 /* enregistreur (plugin) : une ligne au-dessus des niveaux, tant qu'il est en marche */
 .card.rec{padding:12px 20px}.rec .chead{margin:0;gap:10px 16px}
 .recst{display:flex;align-items:center;gap:8px 16px;flex:1 1 320px;min-width:0}

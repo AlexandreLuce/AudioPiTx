@@ -19,7 +19,7 @@
   "usage : .*|release\\.json n'est pas à jour.*"
  ],
  "valeurs des réglages des plugins (jamais affichées : la page montre leur libellé)": [
-  "auto|medium|high|low|soxr|swr|always|signal|manual|direct|pickup|multicast|targets|fast|slow|[Nn]ormal|aptX-HD|POST|GET|neutral|warm|party|voice|reference"
+  "auto|medium|high|low|soxr|swr|always|signal|manual|direct|pickup|multicast|targets|fast|slow|[Nn]ormal|aptX-HD|POST|GET|neutral|warm|party|voice|reference|post|pre|send|input|siren"
  ],
  "fichiers et services écrits sur le Pi": [
   "# .*",

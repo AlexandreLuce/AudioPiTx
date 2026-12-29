@@ -24,7 +24,7 @@ import audiopitx_watchdog as watchdog
 import audiopitx_wifi as wifi
 
 RELEASE = "0.9.5"   # version du projet (tags GitHub) ; VERSION est celle de la page web
-VERSION = "2.45.1"
+VERSION = "2.46.0"
 CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 # Fichiers de commande lus par des services root (émetteur, Wi-Fi) : dans un dossier où seul root écrit. Dans
 # /dev/shm, partagé avec les services sans droits (plugins, DLNA, Sendspin), ils pourraient être créés par eux.
@@ -231,8 +231,29 @@ EQ_FLAGS |= {"ria_on", "ria_bypass", "ria_sub"}
 # Limiteur de sortie, dernier traitement, après le gain général : les crêtes sont retenues à -1 dBFS au lieu d'être coupées
 EQ["lim_on"] = ("LIM_ON", 0, 1, 0)
 EQ_FLAGS |= {"lim_on"}
-EQ_INTS = {"flt_type", "flt2_type", "dly_mode", "sir_wave", "sir_lfo"}   # valeurs entières (choix)
-EQ_SERVER = {"eq_on", "geq_on", "flt_on", "fx_on", "dly_on", "sir_on", "ria_on"}   # jamais pris d'une requête ni d'une sauvegarde
+# Mixage (plugin « Mixage »), à la place des effets en série : deux voies (in : l'entrée son, sir : la sirène) avec fader
+# (dB, -40 = fermé), coupure et un départ par effet (%, après le fader, ou avant : pre) ; un retour par effet (fader et
+# coupure). Routage : filtre en départ (0), en série sur l'entrée (1) ou sur la sirène (2) ; retour d'un effet envoyé dans
+# un effet suivant, jamais dans un précédent (pas de boucle). En bypass par défaut : activer le plugin ne change rien
+MIX_FX = ("flt", "dly", "echo", "rev")      # dans l'ordre de la chaîne
+EQ["mix_on"] = ("MIX_ON", 0, 1, 0)          # plugin activé : écrit par la page seule
+EQ["mix_bypass"] = ("MIX_BYPASS", 0, 1, 1)
+EQ["mix_flt_pos"] = ("MIX_FLT_POS", 0, 2, 0)
+EQ_FLAGS |= {"mix_on", "mix_bypass"}
+for _c, _s in (("in", {}), ("sir", {"echo": 50.0, "rev": 30.0})):
+    EQ[f"mix_{_c}_level"] = (f"MIX_{_c.upper()}_LEVEL", -40, 6, 0.0)
+    for _k in ("mute", "pre"):
+        EQ[f"mix_{_c}_{_k}"] = (f"MIX_{_c.upper()}_{_k.upper()}", 0, 1, 0)
+        EQ_FLAGS |= {f"mix_{_c}_{_k}"}
+    for _k in MIX_FX:
+        EQ[f"mix_{_c}_{_k}"] = (f"MIX_{_c.upper()}_{_k.upper()}", 0, 100, _s.get(_k, 0.0))
+for _i, _c in enumerate(MIX_FX):
+    EQ[f"mix_{_c}_ret"] = (f"MIX_{_c.upper()}_RET", -40, 6, 0.0)
+    for _k in ("mute",) + MIX_FX[_i + 1:]:
+        EQ[f"mix_{_c}_{_k}"] = (f"MIX_{_c.upper()}_{_k.upper()}", 0, 1, 0)
+        EQ_FLAGS |= {f"mix_{_c}_{_k}"}
+EQ_INTS = {"flt_type", "flt2_type", "dly_mode", "sir_wave", "sir_lfo", "mix_flt_pos"}   # valeurs entières (choix)
+EQ_SERVER = {"eq_on", "geq_on", "flt_on", "fx_on", "dly_on", "sir_on", "ria_on", "mix_on"}   # jamais pris d'une requête ni d'une sauvegarde
 # Traitements du moteur mis en service par un plugin (« dsp » de plugin.json) : clé d'activation, et réglages remis
 # à leur valeur par défaut quand plus aucun plugin installé ne le déclare
 DSP_KEYS = {"peq": ("eq_on", ["bypass"] + [k for k in EQ if re.match(r"b\d_", k)]),   # gain : gain de sortie, à part
@@ -241,7 +262,8 @@ DSP_KEYS = {"peq": ("eq_on", ["bypass"] + [k for k in EQ if re.match(r"b\d_", k)
             "echo": ("fx_on", ["fx_bypass"] + [k for k in EQ if k.startswith(("echo_", "rev_"))]),
             "delay": ("dly_on", [k for k in EQ if k.startswith("dly_") and k != "dly_on"]),
             "siren": ("sir_on", [k for k in EQ if k.startswith("sir_") and k != "sir_on"]),
-            "riaa": ("ria_on", [k for k in EQ if k.startswith("ria_") and k != "ria_on"])}
+            "riaa": ("ria_on", [k for k in EQ if k.startswith("ria_") and k != "ria_on"]),
+            "mixer": ("mix_on", [k for k in EQ if k.startswith("mix_") and k != "mix_on"])}
 
 
 def host_allowed(host):
@@ -617,9 +639,9 @@ EQ_LOCK = threading.Lock()                  # lecture + modification + écriture
 
 def dsp_sync():
     """L'égaliseur paramétrique (« dsp » : peq), l'égaliseur 10 bandes (geq10), le filtre résonant (filter), l'écho avec
-    la réverbération (echo), le délai analogique (delay) et la correction RIAA (riaa) sont en service tant qu'un plugin
-    qui les déclare est activé ; plugin désinstallé : leurs réglages repartent par défaut (bandes à 0 dB, filtre et
-    effets en bypass), comme ceux de tout plugin."""
+    la réverbération (echo), le délai analogique (delay), la correction RIAA (riaa) et le mixage (mixer) sont en service
+    tant qu'un plugin qui les déclare est activé ; plugin désinstallé : leurs réglages repartent par défaut (bandes à
+    0 dB, filtre, effets et mixage en bypass), comme ceux de tout plugin."""
     with EQ_LOCK:
         eq = read_eq()
         new = dict(eq)
@@ -1585,7 +1607,7 @@ class H(BaseHTTPRequestHandler):
             except Exception as e:
                 self.send(500, {"error": str(e)})
         elif path == "/api/console":              # plugins qui ont une carte dans la console, s'ils sont en marche
-            self.send(200, {k: plugins.running(k) for k in ("recorder", "echo", "peq", "eq10", "filter", "delay", "siren", "riaa")})
+            self.send(200, {k: plugins.running(k) for k in ("recorder", "echo", "peq", "eq10", "filter", "delay", "siren", "riaa", "mixer")})
         elif path == "/api/storage":              # clé ou disque USB des plugins (Enregistreur)
             self.send(200, storage.info())
         elif path == "/api/plugins/image":
