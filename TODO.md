@@ -61,13 +61,14 @@ Hors chantiers :
   publié en 0.9.4) : câble débranché, le Pi passé du câble au Wi-Fi, le flux échouait à chaque paquet (« Network is unreachable »),
   réseau pourtant revenu, jusqu'au redémarrage du service. La prise réseau est maintenant rouverte, et le journal n'a plus qu'une
   ligne par coupure. Essai : `vban/test_vban.c` ; sur le Pi 3, dans un réseau isolé : 0 paquet/s avant, 401 après.
-- [x] **Ordre des voies : fausse trame I2S décalée sur certains morceaux** (2026-12-29, Pi 3, PCM1802 ; corrigé par le moteur 2.11.2) :
+- [x] **Ordre des voies : fausse trame I2S décalée sur certains morceaux** (2026-12-29, Pi 3, PCM1802 ; corrigé par le moteur 2.11.2,
+  publié en 0.9.5) :
   la fiche RCA droite débranchée pendant la lecture a montré que la carte livrait les voies dans le bon ordre ; la correction mise à
   17:52:25 et retirée à 17:55:54 était donc fausse, et les voies ont été inversées pendant ce temps. Cause : le morceau a lui-même, entre
   ses voies, un retard proche d'un échantillon (0,9 à 1,2 à 96 kHz). La détection demande maintenant des voies très ressemblantes
   (corrélation 0,8 au lieu de 0,3) et un retard entier à 5 % près (25 % avant) ; un retard net mais non entier compte comme un
   doute, et une correction retirée n'est plus remise avant la prochaine ouverture de la capture. Sur quatre extraits (125 s), ancien
-  moteur : trois fausses corrections ; nouveau : aucune. Bilans des deux Pi, décalage simulé : toujours corrigé (8 et 78 s, contre 7
+  moteur : fausse correction sur deux ; nouveau : aucune. Bilans des deux Pi, décalage simulé : toujours corrigé (8 et 78 s, contre 7
   et 66). Limite acceptée : sur un tel morceau ou sur le seul bruit de fond, un vrai décalage n'est plus corrigé ; il attend un
   morceau au centre plus marqué. Essais dans `engine/test_dsp.c`.
 - [ ] **Fil de masse sur la PCM1802 du Pi 3** (noté le 2026-12-29, attend un fil) : fil court et épais entre la masse de l'entrée RCA
