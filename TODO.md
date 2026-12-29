@@ -61,13 +61,14 @@ Hors chantiers :
   publié en 0.9.4) : câble débranché, le Pi passé du câble au Wi-Fi, le flux échouait à chaque paquet (« Network is unreachable »),
   réseau pourtant revenu, jusqu'au redémarrage du service. La prise réseau est maintenant rouverte, et le journal n'a plus qu'une
   ligne par coupure. Essai : `vban/test_vban.c` ; sur le Pi 3, dans un réseau isolé : 0 paquet/s avant, 401 après.
-- [ ] **Ordre des voies : la détection de la trame I2S décalée se trompe sur certains disques** (2026-12-29, Pi 3, PCM1802) : à trame
-  inchangée, le moteur 2.11.1 juge « juste » sur un morceau (32 fenêtres contre 0) et « décalée » sur les suivants (58 et 72 contre 0),
-  et inverse les voies d'un morceau à l'autre. Certains disques ont un vrai retard d'environ un échantillon à 96 kHz entre les voies
-  (10 µs). Se limiter à l'aigu (x(n) − 2 x(n−2) + x(n−4)) corrige trois extraits sur quatre, pas le dernier : essai non gardé. Pistes :
-  ne juger que sur un son presque identique dans les deux voies (corrélation d'au moins 0,7 : aucun faux avis sur les quatre extraits),
-  et demander bien plus de preuves pour revenir sur un avis. D'abord, savoir quel ordre est le bon : débrancher la fiche RCA gauche
-  pendant la lecture et regarder quelle voie se tait.
+- [ ] **Ordre des voies : la détection de la trame I2S décalée se contredit avec de la musique** (2026-12-29, Pi 3, PCM1802, moteur
+  2.11.1) : « de nouveau alignée » à 17 h 36, puis « décalée » vers 17 h 41 et à 17 h 52, alors que l'orientation du signal reçu n'avait
+  pas changé (raie de la source à 44,1 kHz et bruit au-dessus de 28 kHz, comparés avant et après sept ouvertures de la capture). Un des
+  deux avis est faux, on ne sait pas lequel. Un filtre limité à l'aigu a été essayé et non gardé : les extraits, pris après les
+  effets (écho, filtre), ne permettent pas de conclure.
+  À faire : débrancher la fiche RCA gauche pendant la lecture et regarder quelle voie se tait (niveaux d'entrée), puis reprendre la
+  détection avec des extraits pris effets en bypass. Piste : exiger un son presque identique dans les deux voies, et bien plus de
+  preuves pour revenir sur un avis.
 - [ ] **Fil de masse sur la PCM1802 du Pi 3** (noté le 2026-12-29, attend un fil) : fil court et épais entre la masse de l'entrée RCA
   et une broche GND libre du Pi (9, 14 ou 39 ; jamais 2 ni 4, en 5 V), Pi débranché pendant le branchement. Puis CD en pause,
   `capture_flux.py 32` et `analyser.py --silence`. À comparer : −65,4 dBFS RMS sans le fil, −101,7 / −98,5 câble RCA débranché.
