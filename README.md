@@ -43,7 +43,7 @@ fois avec Snapcast, dans le navigateur, sur le téléphone, dans un salon Discor
   - **égaliseurs** paramétrique 4 bandes et graphique 10 bandes, que l'égaliseur automatique règle d'après le son
     (expérimental) ;
   - **deux filtres résonants** en série (passe-bas, passe-haut ou passe-bande, 12 ou 24 dB par octave) ;
-  - **délai analogique** à bande ou à BBD, **écho et réverbération**, **sirène dub** jouable en direct ;
+  - **délai analogique** à bande ou à BBD, **écho et réverbération**, **sirène dub** et **sons 8 bits** jouables en direct ;
   - **table de mixage** : départs et retours d'effets pour l'entrée son et la sirène ;
   - **correction RIAA** pour une platine vinyle branchée sans préampli phono.
 
@@ -84,7 +84,7 @@ fois avec Snapcast, dans le navigateur, sur le téléphone, dans un salon Discor
   - 4-band parametric and 10-band graphic **equalizers**, the latter set from the sound itself by the automatic
     equalizer (experimental);
   - **two resonant filters** in series (low-pass, high-pass or band-pass, 12 or 24 dB per octave);
-  - tape or BBD **analog-style delay**, **echo and reverb**, and a **dub siren** you can play live;
+  - tape or BBD **analog-style delay**, **echo and reverb**, and a **dub siren** and **8-bit sounds** you can play live;
   - **mixer**: effect sends and returns for the audio input and the siren;
   - **RIAA equalization** for a turntable connected without a phono preamp.
 
@@ -126,7 +126,7 @@ fois avec Snapcast, dans le navigateur, sur le téléphone, dans un salon Discor
   - parametrischer 4-Band- und grafischer 10-Band-**Equalizer**; den zweiten stellt der automatische Equalizer nach dem
     Klang ein (experimentell);
   - **zwei resonante Filter** in Reihe (Tiefpass, Hochpass oder Bandpass, 12 oder 24 dB pro Oktave);
-  - **Delay im Analogstil** (Band oder BBD), **Echo und Hall** sowie eine live spielbare **Dub-Sirene**;
+  - **Delay im Analogstil** (Band oder BBD), **Echo und Hall** sowie live spielbar eine **Dub-Sirene** und **8-Bit-Klänge**;
   - **Mixer**: Effekt-Sends und -Returns für Audioeingang und Sirene;
   - **RIAA-Entzerrung** für einen Plattenspieler ohne Phono-Vorverstärker.
 
@@ -256,7 +256,7 @@ DLNA/UPnP player. It streams the analog input at up to **96 kHz / 24-bit**, bit-
 
 Audio goes through an **input gain** and, as plugins, a 4-band **parametric equalizer**, a **10-band graphic
 equalizer**, two **resonant filters** in series (low-pass, high-pass, band-pass, 12 or 24 dB/octave, each with a kill,
-MIDI "DJ" sweep), a tape or BBD **analog delay**, **echo and reverb**, a playable **dub siren**, a **mixer** (effect sends and returns)
+MIDI "DJ" sweep), a tape or BBD **analog delay**, **echo and reverb**, a playable **dub siren** with **8-bit sounds**, a **mixer** (effect sends and returns)
 and **RIAA equalization** for a turntable; a
 **BitPerfect** indicator lights up when the output is bit-identical to the ADC. A built-in web interface (in English, French or German) shows level meters, lets you **listen in the browser**, turns each
 stream on and off, manages Wi-Fi with a **fallback access point**, backs up the configuration and installs sandboxed

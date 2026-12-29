@@ -1190,7 +1190,10 @@ filtre double, délai, écho et réverbération allumés : moteur à 24,0 % d'un
 - aucun son en cours : rien de calculé, son au bit près. Essais : `CHP_ONLY=1 test_dsp`, `tools/test_api.py`.
 
 **Essayé sur le Pi 3 le 2026-12-29**, réuni avec le mixage (chantier 40), pendant que de la musique passait : les huit sons sortent
-au niveau prévu (à 1 % près), 10 à 20 ms après la demande ; moteur à 11,0 % d'un cœur au lieu de 9,8 %, aucune coupure.
+au niveau prévu (à 1 % près), 10 à 20 ms après la demande ; moteur à 11,0 % d'un cœur au lieu de 9,8 % en les jouant à la suite,
+aucune coupure.
 
-**Reste à faire** : jugement à l'oreille ; charge sur un Pi 2 ; wiki (trois langues) et README à la publication. Pas encore
+**Documentation** : wiki en trois langues (page de la sirène, avec image) et README, écrits le 2026-12-29.
+
+**Reste à faire** : jugement à l'oreille ; charge sur un Pi 2. Pas encore
 faits : sons 8 bits sur les pads MIDI et dans l'appli Companion.
