@@ -76,8 +76,11 @@ Hors chantiers :
   `POST /api/siren {"chip": n, "mode": "latch" | "toggle" | "stop"}` (prêt pour les pads MIDI et l'appli). Vérifié sur le Pi 3 : son continu, arrêt à la demande,
   2,2 % d'un cœur en plus. Reste : le jugement à l'oreille.
 - [ ] **Rafraîchir l'interface** (noté le 2026-12-29, demande de l'utilisateur) : dessin plus professionnel, plus intuitif et plus
-  épuré, sans texte inutile. Commencer par la carte Sirène dub et ses sons 8 bits, puis le reste de la page. Maquette de la carte
-  Sirène dub faite le 2026-12-29, à valider avant de coder ; refaire ensuite les images du README et du wiki.
+  épuré, sans texte inutile. Commencer par la carte Sirène dub et ses sons 8 bits, puis le reste de la page. Carte Sirène dub
+  faite le 2026-12-29 d'après une maquette validée (page 2.51.0, pas encore installée ni publiée) : courbe à glisser (hauteur, vitesse),
+  réglages de la sirène et du son 8 bits repliés derrière une icône (choix retenu), boutons plats avec la valeur au centre, forme de
+  chaque son sur sa touche, « Enregistrer le son » au lieu de Rec puis un numéro. Reste : son avis en service, puis les autres cartes
+  (`Slide`, `.sbtn`, `.wsel`, `.sirset` sont réutilisables) et les images du README.
 - [x] **Sons 8 bits et Mixage depuis la surface MIDI et l'appli Companion** (faits le 2026-12-29 ; MIDI 1.8.0, page 2.50.0, appli non
   numérotée ; installés sur le Pi 3, le téléphone et la tablette, pas encore publiés) :
   - MIDI : huit pads de sons, Maintenir, niveau, hauteur et vitesse ; faders, départs, retours, coupures, bypass et préréglages du

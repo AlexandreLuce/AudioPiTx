@@ -542,6 +542,52 @@ def check_mix(dt, label):
     dt.js("MIXT.set(Object.fromEntries(Object.keys(EQDEF).filter(k => k.startsWith('mix_')).map(k => [k, EQDEF[k]])))")
 
 
+def check_siren(dt, label):
+    """Carte Sirène dub : réglages repliés puis ouverts (retenus), courbe à glisser, niveau, son modifié à enregistrer."""
+    got = dt.js("""(async () => {
+      const bad = [], $1 = id => document.getElementById(id), want = (what, ok) => ok || bad.push(what), was = {...EQ}, real = window.api, sent = [];
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      window.api = async (u, b) => { if (!b) return real(u, b); sent.push([u, b]); return {}; };
+      try {
+        for (const [set, btn] of [["sirSet", "sirEdit"], ["chipSet", "chipEdit"]]) {
+          want(set + " replié au départ", !$1(set).offsetParent);
+          $1(btn).click();
+          want(set + " ouvert", !!$1(set).offsetParent && $1(btn).getAttribute("aria-expanded") === "true");
+        }
+        want("ouverts : retenus", JSON.parse(localStorage.getItem("audiopitx-sirene")).length === 2);
+        const cv = $1("sirCurve"), r = cv.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+        const ev = (t, dx, dy) => cv.dispatchEvent(new PointerEvent(t, {bubbles: true, button: 0, pointerId: 1, clientX: x + dx, clientY: y + dy}));
+        cv.setPointerCapture = () => {};
+        EQ.sir_pitch = 600; EQ.sir_rate = 4; renderEq();
+        const d0 = $1("sirPath").getAttribute("d");
+        ev("pointerdown", 0, 0); ev("pointermove", 3, -3);
+        want("toucher la courbe ne change rien", EQ.sir_pitch === 600 && EQ.sir_rate === 4);
+        ev("pointermove", 2, -20);
+        want("vers le haut : plus aigu, même vitesse", EQ.sir_pitch > 900 && EQ.sir_rate === 4);
+        ev("pointermove", -60, -20);
+        want("vers la gauche : plus lent", EQ.sir_rate < 4);
+        ev("pointerup", -60, -20);
+        ev("pointermove", 80, 80);
+        want("lâchée : ne suit plus", EQ.sir_rate < 4 && !dragging);
+        want("courbe redessinée", $1("sirPath").getAttribute("d") !== d0 && !/NaN/.test($1("sirPath").getAttribute("d")));
+        const lv = document.querySelector('[data-k="chp_level"] input'); lv.value = -30; lv.dispatchEvent(new Event("input"));
+        want("niveau au curseur", EQ.chp_level === -30);
+        Object.assign(EQ, {chp_sel: 2, ...CHIP.snd[1].v}); renderEq();
+        want("son tel quel : rien à enregistrer", $1("chipSave").disabled);
+        eqChange({chp_len: EQ.chp_len + 100});
+        want("son modifié : à enregistrer, touche marquée", !$1("chipSave").disabled && !!document.querySelector('.chpad.edited[data-chip="2"]'));
+        sent.length = 0; $1("chipSave").click(); await wait(80);
+        want("enregistré dans le son choisi", sent.some(([u, b]) => u === "/api/eq" && b.chp_sel === 2 && b.chp_len === EQ.chp_len)
+          && sent.some(([u, b]) => u === "/api/plugins" && b.command === "chipsave"));
+        want("formes des sons dessinées", [...document.querySelectorAll(".chpad path")].every(p => p.getAttribute("d") && !/NaN|undefined/.test(p.getAttribute("d"))));
+      } finally {
+        window.api = real; clearTimeout(sendT); sendT = 0; eqDirty = {};
+        Object.assign(EQ, was); renderEq();
+      }
+      return bad.join(", "); })()""")
+    check(f"{label} : console : sirène : réglages repliables, courbe, niveau, enregistrement d'un son", got == "", got)
+
+
 def check_chip(dt, label):
     """Carte Sirène dub, sons 8 bits : « Maintenir », les pads et l'arrêt envoient la bonne demande, dans l'ordre."""
     got = dt.js("""(async () => {
@@ -618,6 +664,7 @@ def run_screen(dt, url, label, w, h, mobile, installed, shots):
                 back = dt.js(f"""(() => {{ const c = document.getElementById("{cid}");
                     c.querySelector("h2.ctog .cfold").click(); return c.classList.contains("folded"); }})()""")
                 check(f"{label} : console : carte {cid} repliable", folded and not back, f"repliée={folded} après={back}")
+            check_siren(dt, label)
             check_chip(dt, label)
             check_mix(dt, label)
             check_pills(dt, label)

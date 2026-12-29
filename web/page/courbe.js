@@ -206,6 +206,22 @@ function Knob(host, o) {
   };
 }
 
+// Curseur de niveau (icône et réglette) : même usage qu'un bouton rotatif, double-clic : valeur par défaut
+function Slide(host, o) {
+  host.innerHTML = `<label class="vol"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L13 19V5L7.5 9.5z"/><path d="M16.2 9a4.2 4.2 0 0 1 0 6"/></svg>
+    <input type="range" min="${o.min}" max="${o.max}" step="${o.step}" aria-label="${esc(o.aria)}"></label>`;
+  const el = $("input", host);
+  let v = null, held = false;
+  const show = nv => { v = nv; el.value = nv; el.title = o.fmt(nv).join(" "); el.setAttribute("aria-valuetext", el.title); };
+  const user = nv => { show(nv); o.change(nv); };
+  el.oninput = () => user(+el.value);
+  el.ondblclick = () => user(o.def);
+  el.addEventListener("pointerdown", () => { held = dragging = true; });
+  for (const ev of ["pointerup", "pointercancel", "change"]) el.addEventListener(ev, () => { if (held) held = dragging = false; });
+  show(o.def);
+  return {set(nv) { if (!held && nv !== v) show(nv); }};
+}
+
 const KN = {};
 (function buildBands() {
   const box = $("#bands");

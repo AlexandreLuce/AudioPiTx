@@ -42,42 +42,72 @@
 .fu.off .fuk .kw{opacity:.45;filter:saturate(.3)}.fu.off .fkill{opacity:.5}
 #fltInfo{margin-top:8px;color:#fde047;font:500 12px/1.4 var(--mono)}
 @media(max-width:1100px){.fltu{grid-template-columns:1fr}}
-/* sirène dub (plugin) : pad à tenir, maintien, oscillateur et modulation */
-.sir{--c:#fb7185}.sir .hpre{--c:#fb7185}
-.sirlive{margin-left:10px;padding:2px 8px;border-radius:999px;font:700 10px/1.6 var(--mono);letter-spacing:.08em;color:#fff;
-  background:var(--c);box-shadow:0 0 12px rgba(251,113,133,.6);vertical-align:middle}
-.sirrow{display:grid;grid-template-columns:auto minmax(0,1fr);gap:18px;align-items:center}
-.sirplay{display:flex;flex-direction:column;align-items:center;gap:12px}
-.sirpad{width:132px;height:132px;border-radius:50%;border:2px solid rgba(251,113,133,.55);cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none;
-  background:radial-gradient(circle at 50% 35%,#3a1d27,#170c11 70%);color:#fecdd3;font:800 14px/1 system-ui,sans-serif;letter-spacing:.2em;
-  box-shadow:inset 0 2px 12px rgba(0,0,0,.7),0 0 0 6px rgba(251,113,133,.06);transition:background .08s,box-shadow .08s}
-.sirpad:hover{border-color:var(--c)}
-.sirpad[aria-pressed="true"]{background:radial-gradient(circle at 50% 35%,#ffe4e6,#fb7185 55%,#be123c);color:#4c0519;
-  box-shadow:0 0 34px rgba(251,113,133,.75),0 0 0 6px rgba(251,113,133,.18)}
-.sirk{display:flex;flex-direction:column;gap:10px;min-width:0}
-.sirsel{display:flex;align-items:center;gap:10px}
-.sirsel .klab{width:96px;flex:none;letter-spacing:.08em}
-.seg.wav{width:auto;max-width:none}.seg.wav button{padding:4px 10px;display:grid;place-items:center}
-.seg.wav svg{width:24px;height:12px}
-.sirknobs{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start}
-@media(max-width:700px){.sirrow{grid-template-columns:1fr}.sirsel .klab{width:auto}}
-/* sons 8 bits (même plugin) : huit pads, réglages du son choisi repliés */
-.chip{margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
-.chplay{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:center}
-.chpads{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-.chpad{min-width:0;height:52px;padding:0 4px;border-radius:6px;border:2px solid rgba(251,113,133,.4);cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none;
-  background:#170c11;color:#fecdd3;font:700 13px/1.15 var(--mono);overflow:hidden;text-overflow:ellipsis;box-shadow:inset 0 -5px 0 rgba(0,0,0,.45);transition:background .08s}
-.chpad:hover:not(:disabled){border-color:var(--c)}.chpad:disabled{opacity:.45;cursor:default}
-.chpad[aria-current="true"]{border-color:var(--c);background:#3a1d27}
-.chpad.edited::after{content:" *"}
-.chpad:active:not(:disabled),.chpad[aria-pressed="true"]{background:var(--c);color:#4c0519;box-shadow:0 0 18px rgba(251,113,133,.6)}
-.chip.arm .chpad{animation:prearm 1.6s ease-in-out infinite}
-.chip .fxh{gap:10px 14px}.chip .fxh .sw{font-size:13px}
-.chset{display:flex;flex-direction:column;gap:10px;margin-top:14px}
-.chset .seg{flex-wrap:wrap}.chset .seg button{flex:none}
-.chset .sirknobs .btn{align-self:center}
-@media(max-width:700px){.chip .fxh h3{flex:1 0 100%}.chip .fxh .sw{margin-right:auto}.chplay{gap:10px}.chpads{gap:6px}.chpad{height:46px;padding:0 1px;font-size:10.5px}
-  .chset .sirsel{align-items:flex-start;flex-direction:column;gap:6px}.chset .seg button{padding:4px 6px}}
+/* sirène dub (plugin) : pad à tenir, courbe de hauteur à glisser, réglages repliés ; dessin plat, valeur au centre des boutons */
+.sir{--c:#fb7185;--on:#2a0a12;--sf:rgba(255,255,255,.08)}
+.sir h2{font-size:18px;font-weight:650;letter-spacing:0;text-transform:none;color:var(--text)}
+.sir h3{margin:0;font-size:13px;font-weight:600;color:#9aa5ba}
+.sir .eqtools{gap:4px}
+.sir .hpre{--c:#fb7185;padding:0;gap:4px;border:0;background:none}
+.sir .hpre button{width:36px;height:36px;min-width:0;padding:0;margin:0;border-radius:10px;font-size:14px;color:var(--text);background:var(--sf);display:grid;place-items:center}
+.sir .hpre button:hover:not(:disabled){background:rgba(255,255,255,.14)}
+.sir .hpre button[data-preset][aria-current="true"]{background:var(--text);color:#131926;border-color:transparent}
+.sir .hpre .prerec{background:none}.sir .hpre .prerec i{width:12px;height:12px;opacity:1}
+.sir .rst{width:36px;height:36px;border-color:transparent;border-radius:10px}.sir .rst:not(.arm){background:none}.sir .rst:not(.arm):hover{background:var(--sf)}
+.sbtn{height:40px;padding:0 16px;border:0;border-radius:20px;background:var(--sf);color:var(--text);font-weight:600;font-size:14px;cursor:pointer;white-space:nowrap;transition:background .15s}
+.sbtn:hover:not(:disabled){background:rgba(255,255,255,.14)}.sbtn:disabled{color:#9aa5ba;cursor:default}
+.sbtn.ico{width:40px;padding:0;display:grid;place-items:center;flex:none}.sbtn svg{width:18px;height:18px}
+.sbtn[aria-expanded="true"],.sbtn[aria-expanded="true"]:hover{background:var(--text);color:#131926}
+.sbtn[aria-checked="true"],.sbtn[aria-checked="true"]:hover,.sbtn.go:not(:disabled){background:var(--c);color:var(--on)}
+.sirrow{display:grid;grid-template-columns:152px minmax(0,1fr);gap:28px}
+.sirplay{display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:20px;padding-top:8px}
+.sirbar{display:flex;gap:8px}
+.sirpad{width:132px;height:132px;padding:0;border:0;border-radius:50%;display:grid;place-items:center;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none;
+  background:#4a1a27;color:#ffd5db;box-shadow:0 0 0 8px rgba(251,113,133,.07);transition:background .08s,box-shadow .08s}
+.sirpad svg{width:50px;height:50px}.sirpad:hover{background:#5a2030}
+.sirpad[aria-pressed="true"]{background:var(--c);color:var(--on);box-shadow:0 0 0 8px rgba(251,113,133,.22)}
+.sirview{display:flex;flex-direction:column;gap:12px;min-width:0}
+.sircv{position:relative;flex:1;min-height:132px;border-radius:12px;overflow:hidden;background:var(--in);cursor:move;touch-action:none;user-select:none;-webkit-user-select:none}
+.sircv svg{position:absolute;inset:0;width:100%;height:100%}
+.sircv path{fill:none;vector-effect:non-scaling-stroke}.sircv .gl{stroke:rgba(255,255,255,.055)}
+#sirPath{stroke:url(#sirGrad);stroke-width:2.5;stroke-linejoin:round}.sir.live #sirPath{stroke-width:4}
+#sirHz{position:absolute;left:12px;top:8px;font-size:20px;font-weight:650;font-variant-numeric:tabular-nums;pointer-events:none}
+#sirHz.low{top:auto;bottom:8px}
+.vol{display:flex;align-items:center;gap:10px;height:40px;margin:0;color:#9aa5ba}.vol svg{width:18px;height:18px;flex:none}
+.vol input{flex:1;min-width:0;height:24px;margin:0;accent-color:var(--c);cursor:pointer}
+.sirview .vol{width:160px;margin-left:auto}
+.sirset{display:flex;flex-wrap:wrap;justify-content:space-between;gap:20px 24px;margin-top:16px;padding:16px;border-radius:12px;background:var(--in)}
+.sgrp{display:flex;flex-direction:column;gap:12px;min-width:0}
+.sgh{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;min-height:32px}
+.sgk{display:flex;gap:14px}
+.wsel{display:flex;flex-wrap:wrap;gap:2px}
+.wsel button{width:34px;height:32px;padding:0;border:0;border-radius:8px;background:none;color:#8d98ad;cursor:pointer;display:grid;place-items:center}
+.wsel button:hover{color:var(--text);background:rgba(255,255,255,.05)}.wsel button[aria-pressed="true"]{color:#fff;background:rgba(255,255,255,.13)}
+.wsel svg{width:24px;height:12px}#chipSeq path{stroke-width:2}
+.sgact{display:flex;align-items:center;gap:8px;align-self:flex-end;margin-left:auto}
+/* boutons rotatifs plats : anneau seul, valeur et unité au centre */
+.sir .kw{position:relative;width:72px;gap:2px}
+.sir .knob.sm{width:68px;height:68px}
+.sir .knob .cap,.sir .knob .tk{display:none}
+.sir .knob.sm .trk{stroke:rgba(255,255,255,.1);stroke-width:7}.sir .knob.sm .val{stroke-width:7;filter:none}
+.sir .kval{position:absolute;left:0;right:0;top:20px;display:flex;flex-direction:column;align-items:center;gap:2px;font:650 15px/1.05 system-ui,sans-serif;color:var(--text);pointer-events:none}
+.sir .kval em{margin:0;font-size:11px;font-weight:500;color:#9aa5ba}
+.sir .klab{font-size:12px;letter-spacing:0;color:#b3bccd}
+/* sons 8 bits (même plugin) : huit pads avec la forme du son, réglages du son choisi repliés */
+.chip{margin-top:20px;padding-top:18px;border-top:1px solid var(--line)}
+.chiph{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;margin-bottom:14px}
+.chiph h3{font-size:15px;font-weight:650;color:var(--text);flex:1}.chiph .vol{width:160px}
+.chpads{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px}
+.chpad{position:relative;min-width:0;height:72px;padding:0 4px;border:0;border-radius:12px;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none;
+  background:rgba(255,255,255,.055);color:var(--text);font-size:13px;font-weight:600;line-height:1.15;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;transition:background .08s}
+.chpad svg{width:44px;height:18px;flex:none;fill:none;stroke:var(--c);stroke-width:2.4;stroke-linejoin:round}
+.chpad span{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.chpad:hover{background:rgba(255,255,255,.1)}
+.chpad[aria-current="true"]{background:rgba(251,113,133,.2)}
+.chpad.edited::after{content:"";position:absolute;top:8px;right:8px;width:7px;height:7px;border-radius:50%;background:var(--c)}
+.chpad:active,.chpad[aria-pressed="true"]{background:var(--c);color:var(--on)}
+.chpad:active svg,.chpad[aria-pressed="true"] svg{stroke:var(--on)}.chpad.edited[aria-pressed="true"]::after{background:var(--on)}
+@media(max-width:700px){.sirrow{grid-template-columns:minmax(0,1fr);gap:20px}.sirplay{flex-direction:row;justify-content:center;gap:24px}.sirpad{width:112px;height:112px}
+  .sirview .vol,.chiph .vol{width:100%}.chiph [data-k]{flex:1 0 100%}.chpads{grid-template-columns:repeat(4,minmax(0,1fr))}.chpad{padding:0 2px;font-size:12.5px}.sirset{padding:14px}}
 /* bouton « réglages par défaut », le même sur toutes les cartes : deux appuis (le premier arme) */
 .rst{display:inline-grid;place-items:center;width:32px;height:32px;padding:0;border-radius:9px;border:1px solid var(--line);
   background:rgba(255,255,255,.05);color:var(--muted);cursor:pointer;transition:.15s;flex:none}
