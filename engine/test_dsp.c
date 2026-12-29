@@ -99,9 +99,10 @@ static eq_t band(int i, int shelf, double g, double f, double q)
 }
 
 /* Trame I2S décalée : source stéréo de synthèse, reçue juste (slip 0), décalée (1), ou décalée 45 s puis juste
- * (2, réalignement sans réouverture vue). Renvoie l'instant (s) de la première mise en service de la correction
+ * (2, réalignement sans réouverture vue), ou de nouveau décalée après 90 s (3). Renvoie l'instant (s) de la première mise en service de la correction
  * (-1 : jamais) ; *after : après la correction (ou sans elle), la sortie est-elle exactement la source ? */
-enum { LR_MUSIC, LR_ANTI, LR_HALF, LR_UNCORR, LR_LEFT, LR_SINE, LR_XTALK20, LR_XTALK12 };
+enum { LR_MUSIC, LR_ANTI, LR_HALF, LR_UNCORR, LR_LEFT, LR_SINE, LR_XTALK20, LR_XTALK12, LR_WIDE, LR_TONES, LR_OLD };
+#define LR_NT 40                                     /* sons purs de LR_TONES et LR_OLD */
 static uint32_t lr_seed = 12345;
 static double lr_noise(void)                         /* à peu près gaussien, écart type ~0,29 */
 {
@@ -113,7 +114,15 @@ static double lr_run(int kind, int slip, int secs, int *after, int *switches)
 {
     const unsigned fs = 96000; const long per = 256, total = (long)fs * secs;
     lrfix_t z; int32_t buf[2 * 256], *L, *R; long n, i, fix_at = -1; int ok = 1;
-    double c = 0, c1 = 0, a = 0, b = 0;
+    double c = 0, c1 = 0, a = 0, b = 0, tw[LR_NT], tl[LR_NT][2], tr[LR_NT][2];
+    for (i = 0; i < LR_NT; i++) {                    /* 200 Hz à 18 kHz, plus faibles dans l'aigu ; à gauche, le vrai
+                                                      * retard d'un enregistrement à un seul convertisseur (11,3 µs) */
+        double w = 2 * M_PI * 200.0 * pow(90.0, (i + 0.37 * (i % 3)) / LR_NT) / fs, ph = 2.4 * i * i, g = 3.0 / (1 + i);
+        double d = kind == LR_OLD ? fs / 88200.0 : 0.0;
+        tw[i] = 2 * cos(w);
+        tl[i][0] = g * sin(ph - w * (d + 1)); tl[i][1] = g * sin(ph - w * (d + 2));
+        tr[i][0] = g * sin(ph - w); tr[i][1] = g * sin(ph - 2 * w);
+    }
     L = malloc((total + 2) * sizeof *L); R = malloc((total + 2) * sizeof *R);
     for (n = 0; n < total + 2; n++) {                /* source (gauche, droite) */
         double l, r;
@@ -123,6 +132,14 @@ static double lr_run(int kind, int slip, int secs, int *after, int *switches)
         case LR_ANTI:   l = c + 0.3 * a; r = -c + 0.3 * b; break;
         case LR_HALF:   l = c + 0.3 * a; r = 0.5 * (c + c1) + 0.3 * b; break;
         case LR_UNCORR: l = a; r = b; break;
+        case LR_WIDE:   l = c1 + a; r = c + b; break;   /* image large, gauche un échantillon en retard : voies à moitié
+                                                      * ressemblantes, comme les morceaux du 2026-12-29 */
+        case LR_TONES: case LR_OLD:
+            for (l = r = 0, i = 0; i < LR_NT; i++) {
+                double y = tw[i] * tl[i][0] - tl[i][1]; tl[i][1] = tl[i][0]; l += tl[i][0] = y;
+                y = tw[i] * tr[i][0] - tr[i][1]; tr[i][1] = tr[i][0]; r += tr[i][0] = y;
+            }
+            break;
         case LR_LEFT:   l = c + 0.3 * a; r = 0; break;
         case LR_SINE:   l = r = 3 * sin(2 * M_PI * 1000.0 * n / fs); break;
         case LR_XTALK20: case LR_XTALK12: {          /* sinus à droite seule (−6 dBFS) ; à gauche, la diaphonie
@@ -138,7 +155,7 @@ static double lr_run(int kind, int slip, int secs, int *after, int *switches)
     }
     lr_init(&z, fs);
     for (n = 0; n + per <= total; n += per) {
-        int s = slip == 1 || (slip == 2 && n < 45L * (long)fs);
+        int s = slip == 1 || (slip >= 2 && n < 45L * (long)fs) || (slip == 3 && n >= 90L * (long)fs);
         for (i = 0; i < per; i++) {                  /* décalée : (droite n, gauche n+1) */
             buf[2 * i] = s ? R[n + i] : L[n + i];
             buf[2 * i + 1] = s ? L[n + i + 1] : R[n + i];
@@ -1659,6 +1676,19 @@ int main(void)
             int sw = 0;
             lr_run(LR_MUSIC, 2, 90, NULL, &sw);
             TRUE("trame décalée puis juste : correction mise puis retirée", sw == 2);
+            lr_run(LR_MUSIC, 3, 130, NULL, &sw);
+            TRUE("correction retirée : plus remise tant que la capture reste ouverte", sw == 2);
+        }
+        t = lr_run(LR_WIDE, 0, 60, &after, NULL);
+        TRUE("musique à image large, gauche un échantillon en retard : aucune correction", t < 0 && after);
+        t = lr_run(LR_TONES, 1, 30, &after, NULL);
+        TRUE("trame décalée (accord de 40 sons) : corrigée", t > 0 && t < 10 && after);
+        t = lr_run(LR_OLD, 0, 30, &after, NULL);
+        TRUE("vieil enregistrement numérique, 11,3 µs entre les voies : aucune correction", t < 0 && after);
+        {
+            int sw = 0;
+            lr_run(LR_OLD, 1, 30, NULL, &sw);
+            TRUE("  le même, trame décalée : pas de va-et-vient", sw <= 1);
         }
     }
     TRUE("flux commun : octet de poids faible toujours nul (24 bits utiles)", low_fails == 0);

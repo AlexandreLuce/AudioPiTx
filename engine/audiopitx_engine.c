@@ -83,7 +83,7 @@
 #include <arm_neon.h>                                /* indicateurs de bandes : 4 filtres par instruction */
 #endif
 
-#define VERSION "2.11.1"
+#define VERSION "2.11.2"
 
 static volatile sig_atomic_t running = 1;
 static void on_signal(int s) { (void)s; running = 0; }
@@ -2352,16 +2352,28 @@ static void to_s32(const void *raw, int32_t *dst, long samples, snd_pcm_format_t
  * des voies sans rapport, ne donnent pas d'avis. Une voie seule non plus : l'autre ne porte que la diaphonie, vers
  * −70 dB, et sur un sinus aigu sa phase peut tomber à un échantillon près (plage 66 du disque de test, 20 kHz à droite
  * seule : fausse correction de 30 s avant la 2.4.1). Il faut donc les deux voies à moins de 20 dB l'une de l'autre
- * (énergies des dérivées). Il faut LR_NEED fenêtres concordantes sur les LR_HIST dernières, et
- * aucune contraire, pour changer d'état. Correction : gauche(n) = droite reçue(n-1), droite(n) = gauche reçue(n),
- * avec un fondu de 20 ms (pas de clic). Une réouverture de la capture repart sans correction (cas le plus
- * fréquent), la détection reprend. */
+ * (énergies des dérivées).
+ *
+ * La musique peut avoir elle-même un écart proche d'un échantillon : prise de son à deux micros, ou vieux
+ * enregistrement numérique à un seul convertisseur pour les deux voies (un demi-échantillon à 44,1 kHz, soit 11,3 µs :
+ * 1,09 échantillon ici). Jusqu'à la 2.11.1, un tel morceau faisait inverser les voies à tort (2026-12-29, carte
+ * vérifiée en débranchant une fiche RCA). D'où trois gardes : les deux voies doivent se ressembler beaucoup
+ * (LR_MIN_R), l'écart doit être entier à 5 % près (LR_MAX_D), et des fenêtres nettes mais à un écart non entier
+ * comptent comme un doute. Sans certitude, pas de correction : un vrai décalage, rare, dure tant que la
+ * capture reste ouverte, et un morceau plus net le révélera.
+ *
+ * Il faut LR_NEED fenêtres concordantes sur les LR_HIST dernières, aucune contraire et peu de douteuses, pour changer
+ * d'état. L'alignement ne change pas tant que la capture reste ouverte : si la correction est retirée, c'est qu'elle
+ * était fausse, et elle n'est plus remise avant la prochaine ouverture. Correction : gauche(n) = droite reçue(n-1),
+ * droite(n) = gauche reçue(n), avec un fondu de 20 ms (pas de clic). Une réouverture de la capture repart sans
+ * correction (cas le plus fréquent), la détection reprend. */
 #define LR_WIN_S   0.5
 #define LR_HIST    60          /* fenêtres gardées : 30 s */
 #define LR_NEED    10          /* fenêtres concordantes pour changer d'état */
-#define LR_MIN_R   0.3         /* corrélation minimale des dérivées */
+#define LR_MIN_R   0.8         /* corrélation minimale des dérivées */
 #define LR_MIN_C   0.01        /* le pic dépasse ses voisins d'au moins autant */
-#define LR_MAX_D   0.25        /* sommet interpolé à moins d'un quart d'échantillon du décalage entier */
+#define LR_MAX_D   0.05        /* sommet interpolé à moins de 5 % d'un échantillon du décalage entier */
+#define LR_DOUBT   4           /* au plus une fenêtre douteuse pour 4 concordantes */
 #define LR_MAX_E   100.0       /* rapport des énergies des dérivées des deux voies : 20 dB au plus */
 
 typedef struct {
@@ -2369,8 +2381,9 @@ typedef struct {
     double l1, r1, dl1, dr1, dr2;
     long   n, win;
     signed char hist[LR_HIST];
-    int    pos, n_slip, n_ok;
+    int    pos, n_slip, n_ok, n_off;
     int    fix;                /* 1 = correction en service */
+    int    lock;               /* correction retirée : plus remise avant la prochaine ouverture */
     double mix, step;          /* fondu vers l'état demandé */
     int32_t prev_r;            /* dernier échantillon droit reçu */
     int    sim;                /* essai : trame décalée simulée (variable AUDIOPITX_TEST_SLIP=1) */
@@ -2384,8 +2397,8 @@ static void lr_reset(lrfix_t *z)
     z->el = z->er = z->l1 = z->r1 = z->dl1 = z->dr1 = z->dr2 = 0;
     z->n = 0;
     memset(z->hist, 0, sizeof z->hist);
-    z->pos = z->n_slip = z->n_ok = 0;
-    z->fix = 0;
+    z->pos = z->n_slip = z->n_ok = z->n_off = 0;
+    z->fix = z->lock = 0;
     z->mix = 0;
 }
 
@@ -2397,7 +2410,7 @@ static void lr_init(lrfix_t *z, unsigned rate)
     lr_reset(z);
 }
 
-/* Avis d'une fenêtre : 1 = trame décalée, -1 = trame juste, 0 = pas d'avis. */
+/* Avis d'une fenêtre : 1 = trame décalée, -1 = trame juste, 2 = douteuse (écart net mais non entier), 0 = pas d'avis. */
 static int lr_verdict(const double s[4], double el, double er)
 {
     double e = sqrt(el * er), r[4], g;
@@ -2419,8 +2432,8 @@ static int lr_verdict(const double s[4], double el, double er)
         c = r[k] - fmax(r[k - 1], r[k + 1]);
         den = r[k - 1] - 2 * r[k] + r[k + 1];
         d = den != 0 ? 0.5 * (r[k - 1] - r[k + 1]) / den : 0.0;
-        if (c >= LR_MIN_C && fabs(d) <= LR_MAX_D)
-            res = k == 2 ? 1 : -1;
+        if (c >= LR_MIN_C)
+            res = fabs(d) > LR_MAX_D ? 2 : k == 2 ? 1 : -1;
     }
     return res;
 }
@@ -2431,21 +2444,26 @@ static int lr_window(lrfix_t *z)
     int v = lr_verdict(z->s, z->el, z->er), old = z->hist[z->pos];
     z->n_slip -= old == 1;
     z->n_ok -= old == -1;
+    z->n_off -= old == 2;
     z->hist[z->pos] = (signed char)v;
     z->n_slip += v == 1;
     z->n_ok += v == -1;
+    z->n_off += v == 2;
     z->pos = (z->pos + 1) % LR_HIST;
     memset(z->s, 0, sizeof z->s);
     z->el = z->er = 0;
     z->n = 0;
-    if (z->n_ok == 0 && z->n_slip >= LR_NEED && !z->fix) {
+    if (z->n_off * LR_DOUBT > z->n_slip + z->n_ok)
+        return 0;
+    if (z->n_ok == 0 && z->n_slip >= LR_NEED && !z->fix && !z->lock) {
         z->fix = 1;
     } else if (z->n_slip == 0 && z->n_ok >= LR_NEED && z->fix) {
         z->fix = 0;
+        z->lock = 1;
     } else
         return 0;
     memset(z->hist, 0, sizeof z->hist);              /* nouveaux avis pour le changement suivant */
-    z->n_slip = z->n_ok = 0;
+    z->n_slip = z->n_ok = z->n_off = 0;
     z->switches++;
     return 1;
 }

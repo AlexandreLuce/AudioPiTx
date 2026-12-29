@@ -4,7 +4,7 @@
  "repo": "AlexandreLuce/AudioPiTx",
  "components": {
   "page": "2.45.1",
-  "engine": "2.11.1",
+  "engine": "2.11.2",
   "vban": "1.1.1",
   "sendspin": "1.2.3",
   "dlna": "1.3.7",
