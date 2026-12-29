@@ -171,7 +171,8 @@ suit son 5 V) : le 0 dBFS du CD arrive à −0,4 dBFS.
 **Troisième bilan (2026-12-29)**, sur le Pi 3 avec 20 kΩ, moteur 2.11.1, deux tours, 0 paquet perdu (wiki en trois langues ;
 `AudioPiTx-disque/bilans/2026-12-29-pi3-pcm1802-20k`) : même gain (−0,7 dB), réponse, THD, diaphonie et gigue (8 ps) que
 sur le Pi 2, mais un bruit de fond de −64 dBFS RMS avec le secteur à 50 Hz. Ampli et appareils voisins éteints : aucun
-changement. Pistes non essayées : câble débranché, fil de masse, flux arrêtés. La « Trame I2S décalée » existe aussi avec la
+changement. Câble RCA débranché côté Pi : −101,7 / −98,5 dBFS RMS, donc boucle
+de masse par le câble ; carte, Pi et alimentation propres. À essayer : fil de masse court, multiprise commune, isolateur. La « Trame I2S décalée » existe aussi avec la
 PCM1802 : corrigée par le moteur 8 min après son démarrage, correction vérifiée sur une capture.
 
 Clos le 2026-12-24 : livrable publié dans le wiki, fiche « Bilan PCM1802 » (méthode, résultats, section « Réglages
