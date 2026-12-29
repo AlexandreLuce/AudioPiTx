@@ -9,6 +9,7 @@
  * - Tourne sans droits (utilisateur créé par systemd) : il ne fait que lire le flux commun et envoyer de l'UDP.
  * - Réseau saturé (Wi-Fi lent…) : le paquet est abandonné sans attendre. Lecteur rattrapé par le moteur (Pi
  *   très chargé) : il repart au son en cours ; les deux sont comptés.
+ * - Adresse du Pi changée (câble débranché, passage au Wi-Fi…) : la prise réseau est rouverte, le flux repart seul.
  * - Moteur redémarré (autre fréquence…) : le nouveau flux commun est repris seul.
  * - Publie son état (compteurs, format, destination) dans /run/audiopitx-vban/status.json, lu par la page web.
  *
@@ -31,7 +32,7 @@
 #include "../engine/audiobus.h"
 #include "../engine/watchdog.h"
 
-#define VERSION          "1.1.0"
+#define VERSION          "1.1.1"
 #define VBAN_HEADER      28
 #define VBAN_MAX_PACKET  1464
 #define VBAN_MAX_DATA    (VBAN_MAX_PACKET - VBAN_HEADER)
@@ -108,6 +109,14 @@ static int dest_open(const char *ip, const char *port, int *logged)
     }
     freeaddrinfo(ai);
     return sock;
+}
+
+/* Erreurs d'envoi après lesquelles la prise réseau ne remarchera plus : connect() la lie à l'adresse du Pi du
+ * moment ; cette adresse disparue (câble débranché, autre réseau Wi-Fi), tous les envois échouent, même une fois le
+ * réseau revenu. Les autres erreurs (récepteur arrêté, machine éteinte) passent seules : la prise est gardée. */
+static int sock_dead(int e)
+{
+    return e == ENETUNREACH || e == EINVAL || e == EADDRNOTAVAIL || e == ENETDOWN || e == ENODEV;
 }
 
 typedef struct {
@@ -292,6 +301,14 @@ int main(int argc, char **argv)
                     if (st.drops++ % 1000 == 0)
                         logmsg("Réseau saturé : paquets VBAN abandonnés (%lu), le moteur et les autres flux continuent",
                                st.drops);
+                } else if (sock_dead(errno)) {
+                    st.send_err++;
+                    logmsg("Envoi UDP impossible : %s ; destination cherchée de nouveau", strerror(errno));
+                    close(sock);
+                    sock = -1;
+                    st.sock_ok = 0;
+                    dest_logged = 1;                 /* le retour sera signalé */
+                    next_dns = now + 500000000LL;
                 } else if (st.send_err++ % 1000 == 0)
                     logmsg("Envoi UDP impossible (%lu) : %s", st.send_err, strerror(errno));
             } else

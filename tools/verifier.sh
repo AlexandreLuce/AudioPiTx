@@ -3,9 +3,9 @@
 #   sh tools/verifier.sh [c] [strict] [python] [api] [fuzz] [services] [airplay] [html] [page] [liens] [contrat] [plugins] [shell]
 #                        [release]      (rien : tout)
 # c       : moteur audio et flux VBAN compilés avec les options d'install.sh, avertissements bloquants ; overlays
-#           de la carte ADC (dtc) ; test_dsp et test_bus. Réglables par l'environnement : CC (compilateur, croisé ou
+#           de la carte ADC (dtc) ; test_dsp, test_bus et test_vban (réseau du Pi qui change). Réglables par l'environnement : CC (compilateur, croisé ou
 #           non), CPU_FLAGS (sinon ceux d'install.sh), RUN (lanceur des tests, par exemple « qemu-arm -L / »).
-# strict  : test_dsp et test_bus avec le détecteur de comportements indéfinis du compilateur (débordements, décalages,
+# strict  : test_dsp, test_bus et test_vban avec le détecteur de comportements indéfinis du compilateur (débordements, décalages,
 #           accès mal alignés) : arrêt à la première faute.
 # python  : compilation de tous les fichiers Python, noms inconnus et imports inutiles (pyflakes, s'il est là), tests
 #           sans matériel (flux commun, qualité des sorties, rapport anonyme, Bluetooth, infrarouge, attaques, santé des flux,
@@ -70,6 +70,8 @@ for s in $STEPS; do
     $CC -O2 -Wall -Werror $CPU_FLAGS -o "$OUT/test_dsp" engine/test_dsp.c -lasound -lm || bad "test_dsp (compilation)"
     # shellcheck disable=SC2086
     $CC -O2 -Wall -Werror $CPU_FLAGS -o "$OUT/test_bus" engine/test_bus.c || bad "test_bus (compilation)"
+    # shellcheck disable=SC2086
+    $CC -O2 -Wall -Werror $CPU_FLAGS -o "$OUT/test_vban" vban/test_vban.c -lm -pthread || bad "test_vban (compilation)"
     if command -v dtc >/dev/null; then              # overlay de la carte ADC, comme install.sh
       dtc -q -@ -I dts -O dtb -o "$OUT/i2s-adc-slave.dtbo" i2s-adc-slave.dts && echo "overlay i2s-adc-slave : OK" \
         || bad "overlay i2s-adc-slave"
@@ -90,12 +92,20 @@ for s in $STEPS; do
       grep -i 'échec\|erreur' "$OUT/test_bus.log" || true
       tail -n 1 "$OUT/test_bus.log"
     fi
+    step "test_vban"
+    if [ -x "$OUT/test_vban" ]; then
+      # shellcheck disable=SC2086
+      $RUN "$OUT/test_vban" > "$OUT/test_vban.log" 2>&1 || bad "test_vban"
+      grep 'ÉCHEC' "$OUT/test_vban.log" || true
+      tail -n 1 "$OUT/test_vban.log"
+    fi
     ;;
   strict)
-    step "Comportements indéfinis (test_dsp, test_bus)"
+    step "Comportements indéfinis (test_dsp, test_bus, test_vban)"
     # Compilateur de la machine, sans CPU_FLAGS : le code C ordinaire est vérifié (celui de NEON l'est par l'étape c)
-    for t in test_dsp test_bus; do
-      if gcc -O1 -g -Wall -fsanitize=undefined -fno-sanitize-recover=all -o "$OUT/$t-strict" "engine/$t.c" -lasound -lm \
+    for t in test_dsp test_bus test_vban; do
+      case $t in test_vban) src=vban ;; *) src=engine ;; esac
+      if gcc -O1 -g -Wall -fsanitize=undefined -fno-sanitize-recover=all -o "$OUT/$t-strict" "$src/$t.c" -lasound -lm -pthread \
          && (cd "$OUT" && "./$t-strict") > "$OUT/$t-strict.log" 2>&1; then
         printf '%-36s OK\n' "$t"
       else

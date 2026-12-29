@@ -53,10 +53,18 @@ Après ces chantiers :
 - [ ] **35. Platine vinyle : correction RIAA** (2026-12-28 ; fait, publié en 0.9.3, à essayer avec une vraie platine)
 - [ ] **36. Qualité du son : relecture de toute la chaîne** (2026-12-28 ; fait, publié en 0.9.3, à écouter)
 - [x] **37. Plugins rangés par catégorie** (2026-12-28 ; fait, publié en 0.9.3)
-- [ ] **38. Limiteur de sortie** (2026-12-28 ; fait, publié en 0.9.3, mesuré sur le Pi 3 ; appli Companion à publier, écoute à faire)
+- [ ] **38. Limiteur de sortie** (2026-12-28 ; fait, publié en 0.9.3, mesuré sur le Pi 3 ; dans l'appli Companion 0.9.3 ; écoute à faire)
 - [ ] **39. Égaliseur automatique** (2026-12-28 ; « Régler maintenant » publié en 0.9.3, essayé sur le Pi 3 avec de la musique, à juger à l'oreille)
 
 Hors chantiers :
+- [x] **Flux VBAN muet après un changement d'adresse du Pi** (2026-12-29, trouvé dans le journal du Pi 3 ; flux VBAN 1.1.1, pas
+  encore publié) : câble débranché, le Pi passé du câble au Wi-Fi, le flux échouait à chaque paquet (« Network is unreachable »),
+  réseau pourtant revenu, jusqu'au redémarrage du service. La prise réseau est maintenant rouverte, et le journal n'a plus qu'une
+  ligne par coupure. Essai : `vban/test_vban.c` ; sur le Pi 3, dans un réseau isolé : 0 paquet/s avant, 401 après.
+- [ ] **Correction de la trame I2S sans signal** (noté le 2026-12-29) : sur le Pi 3 (PCM1802, bruit à −63 dBFS), correction retirée
+  à 16 h 26 puis remise à 16 h 31. Le bruit seul ne donne pas de retard sûr entre les voies (−1,4 échantillon vers 5-16 kHz, +0,5 à
+  44 kHz) : à vérifier avec de la musique, puis ne plus juger sur le bruit si c'est confirmé (sans gêner une cellule de platine en
+  direct, elle aussi très faible).
 - [ ] **Fil de masse sur la PCM1802 du Pi 3** (noté le 2026-12-29, attend un fil) : fil court et épais entre la masse de l'entrée RCA
   et une broche GND libre du Pi (9, 14 ou 39 ; jamais 2 ni 4, en 5 V), Pi débranché pendant le branchement. Puis CD en pause,
   `capture_flux.py 32` et `analyser.py --silence`. À comparer : −65,4 dBFS RMS sans le fil, −101,7 / −98,5 câble RCA débranché.
