@@ -55,7 +55,7 @@ Après ces chantiers :
 - [x] **37. Plugins rangés par catégorie** (2026-12-28 ; fait, publié en 0.9.3)
 - [ ] **38. Limiteur de sortie** (2026-12-28 ; fait, publié en 0.9.3, mesuré sur le Pi 3 ; dans l'appli Companion 0.9.4 ; écoute à faire)
 - [ ] **39. Égaliseur automatique** (2026-12-28 ; « Régler maintenant » publié en 0.9.3, essayé sur le Pi 3 avec de la musique, à juger à l'oreille)
-- [ ] **41. Sons 8 bits dans le plugin Sirène dub** (2026-12-29 ; fait, pas publié, à essayer et à écouter sur un Pi)
+- [ ] **41. Sons 8 bits dans le plugin Sirène dub** (2026-12-29 ; fait, essayé sur le Pi 3, pas publié, à juger à l'oreille)
 
 Hors chantiers :
 - [x] **Flux VBAN muet après un changement d'adresse du Pi** (2026-12-29, trouvé dans le journal du Pi 3 ; flux VBAN 1.1.1,
@@ -1189,5 +1189,8 @@ filtre double, délai, écho et réverbération allumés : moteur à 24,0 % d'un
   carte SD ; une demande de plus d'une seconde est ignorée (pas de son au démarrage du moteur) ;
 - aucun son en cours : rien de calculé, son au bit près. Essais : `CHP_ONLY=1 test_dsp`, `tools/test_api.py`.
 
-**Reste à faire** : écoute, retard à l'appui et charge sur un vrai Pi ; wiki (trois langues) et README à la publication. Pas encore
+**Essayé sur le Pi 3 le 2026-12-29**, réuni avec le mixage (chantier 40), pendant que de la musique passait : les huit sons sortent
+au niveau prévu (à 1 % près), 10 à 20 ms après la demande ; moteur à 11,0 % d'un cœur au lieu de 9,8 %, aucune coupure.
+
+**Reste à faire** : jugement à l'oreille ; charge sur un Pi 2 ; wiki (trois langues) et README à la publication. Pas encore
 faits : sons 8 bits sur les pads MIDI et dans l'appli Companion.
