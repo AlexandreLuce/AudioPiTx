@@ -2166,7 +2166,6 @@
 "Remplacer le préréglage 2 par les réglages actuels du mixage ?": "Preset 2 durch die aktuellen Mixer-Einstellungen ersetzen?",
 "Remplacer le préréglage 3 par les réglages actuels du mixage ?": "Preset 3 durch die aktuellen Mixer-Einstellungen ersetzen?",
 "Ajoute à la console une table de mixage à deux voies, l'entrée son et la sirène dub : fader, coupure, vumètre, et un départ vers chaque effet (filtre résonant, délai, écho, réverbération), qui a son propre retour. Tant qu'elle est en service, elle remplace les effets en série. Trois préréglages ; départs avant ou après le fader, place du filtre et enchaînement des effets dans les réglages. Le mélange est fait par le moteur audio, tant que ce plugin est activé.": "Fügt der Konsole einen Mixer mit zwei Kanälen hinzu, Audioeingang und Dub-Sirene: Fader, Stummschaltung, Pegelanzeige und ein Send in jeden Effekt (Resonanzfilter, Delay, Echo, Hall), der seinen eigenen Return hat. Solange er aktiv ist, ersetzt er die Effekte in Reihe. Drei Presets; Sends vor oder nach dem Fader, Platz des Filters und Verkettung der Effekte in den Einstellungen. Gemischt wird in der Audio-Engine, solange dieses Plugin aktiviert ist.",
-"Enregistrer un préréglage": "Ein Preset speichern",
 "Maintenir": "Halten",
 "Réglages de la sirène": "Einstellungen der Sirene",
 "Glisser : hauteur de haut en bas, vitesse de la modulation de gauche à droite": "Ziehen: Tonhöhe auf und ab, Tempo der Modulation nach links und rechts",
