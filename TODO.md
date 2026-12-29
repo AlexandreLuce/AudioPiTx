@@ -50,7 +50,7 @@ Après ces chantiers :
 - [x] **32. Page web en français, anglais ou allemand** (2026-12-26 ; fait, publié en 0.9.1)
 - [ ] **33. Prise en charge du protocole AirPlay** (2026-12-27 ; fait en AirPlay 1, publié en 0.9.3 ; recherche d'appareils essayée sur le Pi 3, écoute à essayer)
 - [ ] **34. Boîte noire, enregistrements protégés, entretien du code** (2026-12-27 ; fait, publié en 0.9.3 ; coupure de courant à essayer sur un vrai Pi)
-- [ ] **35. Platine vinyle : correction RIAA** (2026-12-28 ; fait, publié en 0.9.3, à essayer avec une vraie platine)
+- [ ] **35. Platine vinyle : correction RIAA** (2026-12-28 ; publié en 0.9.3 ; abandonné le 2026-12-29, à supprimer : voir « Hors chantiers »)
 - [ ] **36. Qualité du son : relecture de toute la chaîne** (2026-12-28 ; fait, publié en 0.9.3, à écouter)
 - [x] **37. Plugins rangés par catégorie** (2026-12-28 ; fait, publié en 0.9.3)
 - [ ] **38. Limiteur de sortie** (2026-12-28 ; fait, publié en 0.9.3, mesuré sur le Pi 3 ; dans l'appli Companion 0.9.4 ; écoute à faire)
@@ -66,6 +66,13 @@ Hors chantiers :
   3. attendre les tests de GitHub, les seuls à tourner sous Linux ;
   4. écouter Mixage et les sons 8 bits, mesurer leur charge sur le Pi 2 ;
   5. publier la version suivante, signée. Le Pi 3 a déjà ce code (moteur 2.13.0, page 2.47.0) : ne pas baisser ces numéros.
+- [ ] **Supprimer le plugin Platine vinyle (correction RIAA)** (noté le 2026-12-29, demande de l'utilisateur : pas pertinent, pas
+  assez performant ; annule le chantier 35, publié en 0.9.3). À retirer :
+  - `plugins/riaa`, la correction du moteur (`RIA_…`, essais `RIA_ONLY`), les réglages `ria_*`, la carte et `web/page/riaa.js`, les
+    textes traduits, la mention dans l'égaliseur automatique (`plugins/autoeq`), les essais et leurs états d'exemple ;
+  - README et wiki en trois langues : la page Platine vinyle et les pages qui la citent ;
+  - à prévoir pour les Pi où il est déjà installé (dont le Pi 3) : `install.sh` ne touche pas aux plugins installés, il faut donc le
+    désinstaller à la mise à jour ; les anciens réglages et sauvegardes qui contiennent `ria_*` doivent rester lisibles.
 - [ ] **Sons 8 bits depuis les pads MIDI et l'appli Companion** (noté le 2026-12-29, facultatif) : `POST /api/siren {"chip": 1 à 8}`
   suffit, le Pi connaît déjà les sons. Corriger ensuite la page Sirène dub du wiki, qui dit que ce n'est pas encore possible.
 - [x] **Flux VBAN muet après un changement d'adresse du Pi** (2026-12-29, trouvé dans le journal du Pi 3 ; flux VBAN 1.1.1,
