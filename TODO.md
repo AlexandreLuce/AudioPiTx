@@ -53,8 +53,8 @@ Après ces chantiers :
 - [ ] **35. Platine vinyle : correction RIAA** (2026-12-28 ; fait, publié en 0.9.3, à essayer avec une vraie platine)
 - [ ] **36. Qualité du son : relecture de toute la chaîne** (2026-12-28 ; fait, publié en 0.9.3, à écouter)
 - [x] **37. Plugins rangés par catégorie** (2026-12-28 ; fait, publié en 0.9.3)
-- [ ] **38. Limiteur de sortie** (2026-12-28 ; fait, publié en 0.9.3 ; appli Companion à publier, écoute à faire)
-- [ ] **39. Égaliseur automatique** (2026-12-28 ; « Régler maintenant » publié en 0.9.3, à essayer sur un Pi)
+- [ ] **38. Limiteur de sortie** (2026-12-28 ; fait, publié en 0.9.3, mesuré sur le Pi 3 ; appli Companion à publier, écoute à faire)
+- [ ] **39. Égaliseur automatique** (2026-12-28 ; « Régler maintenant » publié en 0.9.3, essayé sur le Pi 3 avec de la musique, à juger à l'oreille)
 
 Hors chantiers :
 - [x] **Appli Companion en 0.9.6** : build 19 signé, release v0.9.6 du dépôt Companion (2026-12-24).
@@ -167,6 +167,12 @@ Outils corrigés au passage : `capture_flux.py --seuil` (et seuil relevé seul a
 Second bilan le même jour, autre bloc d'alimentation du Pi 2 : bruit −72 dBFS RMS (−89 dB A), raies de 375 et
 187 Hz en baisse, 23,4 et 93 Hz inchangées : la boucle de masse reste. Gain +0,36 dB (la pleine échelle de la carte
 suit son 5 V) : le 0 dBFS du CD arrive à −0,4 dBFS.
+
+**Troisième bilan (2026-12-29)**, sur le Pi 3 avec 20 kΩ, moteur 2.11.1, deux tours, 0 paquet perdu (wiki en trois langues ;
+`AudioPiTx-disque/bilans/2026-12-29-pi3-pcm1802-20k`) : même gain (−0,7 dB), réponse, THD, diaphonie et gigue (8 ps) que
+sur le Pi 2, mais un bruit de fond de −64 dBFS RMS avec le secteur à 50 Hz. Ampli et appareils voisins éteints : aucun
+changement. Pistes non essayées : câble débranché, fil de masse, flux arrêtés. La « Trame I2S décalée » existe aussi avec la
+PCM1802 : corrigée par le moteur 8 min après son démarrage, correction vérifiée sur une capture.
 
 Clos le 2026-12-24 : livrable publié dans le wiki, fiche « Bilan PCM1802 » (méthode, résultats, section « Réglages
 conseillés ») et section « Brancher la source » de « Branchement PCM1802 ». Les corrections sur le matériel n'ont pas
@@ -1105,11 +1111,15 @@ formule (écart d'affichage seulement, dans l'aigu).
 - appli Companion : interrupteur dans la carte Gains, réduction en cours aussi dans les vumètres de l'onglet Direct ; ligne
   absente avec un Pi plus ancien. Essayée sur l'émulateur avec un faux Pi.
 
-**Reste à faire** : écoute et charge sur un vrai Pi ; publier l'appli avec la prochaine version.
+**Essayé le 2026-12-29 sur le Pi 3** (PCM1802, disque de test) : gain +9 dB sur des sinus à −6 dBFS, sortie à −1,00 dBFS et
+distorsion de la carte seule (−91 à −96 dB) ; +6 dB sur la musique : crête à −1,0 dBFS, 2 dB de réduction au plus ; aucun
+débordement ; charge du moteur + 0,7 point (8,0 → 8,7 %).
+
+**Reste à faire** : écoute ; publier l'appli avec la prochaine version.
 
 ## 39. Égaliseur automatique
 
-**Fait le 2026-12-28** (plugin Égaliseur automatique 1.0.0, `plugins/autoeq` ; publié en 0.9.3, pas encore essayé sur un Pi) :
+**Fait le 2026-12-28** (plugin Égaliseur automatique 1.0.0, `plugins/autoeq` ; publié en 0.9.3) :
 - « Régler maintenant » : écoute 20 s de son (silences exclus), mesure l'énergie de chaque octave, compare à une courbe visée
   (neutre, chaleureuse, soirée, voix, disque de référence mémorisé) et règle une fois l'égaliseur 10 bandes ;
 - le plugin entend le son après les traitements : l'effet des deux égaliseurs est retiré de la mesure. Recommencer donne le même
@@ -1120,5 +1130,9 @@ formule (écart d'affichage seulement, dans l'aigu).
 - courbe neutre : moyenne des disques du commerce (Pestana, Ma et Reiss, AES 135, 2013), lue sur les figures de l'article ;
 - essai : `tools/test_autoeq.py`, plugin en boucle fermée avec un faux moteur (écart à la courbe visée sous 0,5 dB).
 
-**Reste à faire** : charge et écoute sur un vrai Pi (Pi 2 surtout) ; courbes visées à juger à l'oreille ; page du wiki et README.
+**Essayé le 2026-12-29 sur le Pi 3** avec la musique du disque de test (courbe neutre) : correction réelle de −6,4 à +5,6 dB par
+octave, écart moyen à la courbe de 6,3 à 2,9 dB (calcul indépendant), pas de saturation ; 7 % d'un cœur pendant l'écoute. Un curseur
+peut descendre sous −6 dB (−8,9 pour le 16 kHz) pour compenser ses voisins : voulu, expliqué dans le wiki.
+
+**Reste à faire** : charge sur un Pi 2 ; courbes visées à juger à l'oreille.
 Ensuite, si le résultat plaît : mode « suivi » (sans user la carte SD), puis choix de la courbe selon le type de son.
