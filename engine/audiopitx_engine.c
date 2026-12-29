@@ -40,6 +40,8 @@
  *   page web), avec leur bypass commun (voir « Écho et réverbération ») : écho à bande (temps, répétitions,
  *   tonalité, ping-pong), réverbération à 8 lignes bouclées (taille, durée, amortissement, pré-délai). Les niveaux
  *   sont des envois : bypass ou niveau à zéro, la traîne s'éteint d'elle-même, puis plus rien n'est calculé.
+ * - Sirène dub et sons 8 bits, tant que le plugin « Sirène dub » est activé (SIR_ON, écrit par la page web) : générés ici,
+ *   seulement sur un geste, avant le délai et l'écho (voir « Sirène dub »).
  * - Mixage, en service tant que le plugin « Mixage » est activé (MIX_ON, écrit par la page web), avec son bypass : l'entrée
  *   son et la sirène deviennent deux voies (fader, coupure, un départ vers chaque effet), le filtre, le délai, l'écho et la
  *   réverbération quatre effets avec leur retour ; routage réglable (voir « Mixage »).
@@ -87,7 +89,7 @@
 #include <arm_neon.h>                                /* indicateurs de bandes : 4 filtres par instruction */
 #endif
 
-#define VERSION "2.12.0"
+#define VERSION "2.13.0"
 
 static volatile sig_atomic_t running = 1;
 static void on_signal(int s) { (void)s; running = 0; }
@@ -177,6 +179,15 @@ typedef struct {
     double sir_release;         /* relâchement, ms */
     double sir_tone;            /* tonalité : passe-bas de la sirène, Hz */
     double sir_level;           /* niveau, dBFS (crête de l'oscillateur) */
+    int    chp_wave;            /* sons 8 bits (même plugin), son en cours : onde, CHP_P12 à CHP_METAL */
+    double chp_pitch;           /* hauteur de départ, Hz */
+    double chp_slide;           /* glissé de la hauteur du début à la fin du son, demi-tons */
+    int    chp_seq;             /* motif : suite de notes jouée par le son (CHP_SEQ) */
+    double chp_rate;            /* vitesse du motif, notes par seconde */
+    double chp_len;             /* durée du son, ms */
+    double chp_hold;            /* tenue : part de la durée à plein niveau, avant la descente, 0 à 100 % */
+    double chp_level;           /* niveau, dBFS (crête), commun à tous les sons */
+    int    chp_sel;             /* numéro du son choisi (0 : aucun) : pour l'affichage seulement */
     int    ria_on;              /* correction RIAA en service : plugin « Platine vinyle » activé (écrit par la page) */
     int    ria_bypass;          /* correction RIAA en bypass */
     int    ria_sub;             /* 1 = filtre subsonique (disque voilé, moteur), 0 = coupure à RIA_DC seulement */
@@ -207,7 +218,10 @@ enum { DLY_TAPE, DLY_BBD };
 #define DLY_FB_MAX   110.0
 enum { SIR_SINE, SIR_TRI, SIR_SQUARE, SIR_SAW };
 enum { LFO_SINE, LFO_TRI, LFO_SQUARE, LFO_UP, LFO_DOWN };
-#define SIR_LEVEL_MAX  (-3.0)   /* niveau le plus fort de la sirène, dBFS */
+#define SIR_LEVEL_MAX  (-3.0)   /* niveau le plus fort de la sirène et des sons 8 bits, dBFS */
+enum { CHP_P12, CHP_P25, CHP_P50, CHP_TRI, CHP_NOISE, CHP_METAL, CHP_NWAVE };   /* impulsion 12,5, 25 et 50 %, triangle, bruits */
+#define CHP_NSEQ       8        /* motifs des sons 8 bits */
+#define CHP_NSEL       8        /* sons mémorisés par le plugin */
 #define RIA_GAIN_MAX   60.0     /* gain de la correction RIAA : une cellule branchée sur l'entrée ligne en demande 35 à 60 */
 #define RIA_DC         2.0      /* Hz : sans filtre subsonique, la composante continue de la carte ADC est quand même retirée */
 #define MIX_OFF        (-40.0)  /* fader ou retour tout en bas : fermé (silence) */
@@ -240,6 +254,8 @@ static const eq_t EQ_DEFAULT = { 0, 0.0, {
     /* sirène dub : hors service ; carré 600 Hz, modulation triangle 4 Hz ± 5 demi-tons, glissé -12 demi-tons,
      * attaque 5 ms, relâchement 600 ms, tonalité 6 kHz, -18 dBFS */
     0, SIR_SQUARE, 600.0, LFO_TRI, 4.0, 5.0, -12.0, 5.0, 600.0, 6000.0, -18.0,
+    /* son 8 bits : carré 880 Hz, deux notes à 14 par seconde, 450 ms dont 15 % de tenue, -18 dBFS, premier son */
+    CHP_P50, 880.0, 0.0, 1, 14.0, 450.0, 15.0, -18.0, 1,
     /* correction RIAA : hors service, en bypass, filtre subsonique 20 Hz, gain 0 dB */
     0, 1, 1, 0.0, 20.0,
     /* limiteur : éteint */
@@ -322,6 +338,15 @@ static void eq_sanitize(eq_t *e, double fs)
     e->sir_release = clampd(e->sir_release, 5.0, 8000.0);
     e->sir_tone = clampd(e->sir_tone, 200.0, fmin(20000.0, fs * 0.45));
     e->sir_level = clampd(e->sir_level, -60.0, SIR_LEVEL_MAX);
+    e->chp_wave = e->chp_wave >= 0 && e->chp_wave < CHP_NWAVE ? e->chp_wave : CHP_P50;
+    e->chp_pitch = clampd(e->chp_pitch, 30.0, 5000.0);
+    e->chp_slide = clampd(e->chp_slide, -48.0, 48.0);
+    e->chp_seq = e->chp_seq >= 0 && e->chp_seq < CHP_NSEQ ? e->chp_seq : 0;
+    e->chp_rate = clampd(e->chp_rate, 1.0, 40.0);
+    e->chp_len = clampd(e->chp_len, 20.0, 3000.0);
+    e->chp_hold = clampd(e->chp_hold, 0.0, 100.0);
+    e->chp_level = clampd(e->chp_level, -60.0, SIR_LEVEL_MAX);
+    e->chp_sel = e->chp_sel >= 0 && e->chp_sel <= CHP_NSEL ? e->chp_sel : 0;
     e->ria_on = e->ria_on ? 1 : 0;
     e->ria_bypass = e->ria_bypass ? 1 : 0;
     e->ria_sub = e->ria_sub ? 1 : 0;
@@ -391,7 +416,8 @@ static void mix_key(eq_t *e, const char *k, double d)    /* k : la clé, sans «
  * FLT_GAIN, EQ_ON, FX_ON, FX_BYPASS, ECHO_LEVEL, ECHO_TIME, ECHO_FB, ECHO_TONE, ECHO_PING, REV_LEVEL, REV_SIZE,
  * REV_TIME, REV_DAMP, REV_PRE, DLY_ON, DLY_BYPASS, DLY_MODE, DLY_TIME, DLY_FB, DLY_MIX, DLY_TONE, DLY_LOW, DLY_DRIVE,
  * DLY_MOD, FLT_KILL, FLT2_BYPASS, FLT2_TYPE, FLT2_SLOPE, FLT2_FREQ, FLT2_RES, FLT2_GAIN, FLT2_KILL, SIR_ON, SIR_WAVE,
- * SIR_PITCH, SIR_LFO, SIR_RATE, SIR_DEPTH, SIR_SWEEP, SIR_ATTACK, SIR_RELEASE, SIR_TONE, SIR_LEVEL,
+ * SIR_PITCH, SIR_LFO, SIR_RATE, SIR_DEPTH, SIR_SWEEP, SIR_ATTACK, SIR_RELEASE, SIR_TONE, SIR_LEVEL, CHP_WAVE,
+ * CHP_PITCH, CHP_SLIDE, CHP_SEQ, CHP_RATE, CHP_LEN, CHP_HOLD, CHP_LEVEL, CHP_SEL,
  * RIA_ON, RIA_BYPASS, RIA_SUB, RIA_GAIN, RIA_FREQ, LIM_ON, MIX_... : voir mix_key).
  * Clés absentes : valeurs par défaut. */
 static int eq_load(const char *path, eq_t *e)
@@ -473,6 +499,15 @@ static int eq_load(const char *path, eq_t *e)
         else if (!strcmp(k, "SIR_RELEASE")) e->sir_release = d;
         else if (!strcmp(k, "SIR_TONE"))   e->sir_tone = d;
         else if (!strcmp(k, "SIR_LEVEL"))  e->sir_level = d;
+        else if (!strcmp(k, "CHP_WAVE"))   e->chp_wave = (int)lrint(d);
+        else if (!strcmp(k, "CHP_PITCH"))  e->chp_pitch = d;
+        else if (!strcmp(k, "CHP_SLIDE"))  e->chp_slide = d;
+        else if (!strcmp(k, "CHP_SEQ"))    e->chp_seq = (int)lrint(d);
+        else if (!strcmp(k, "CHP_RATE"))   e->chp_rate = d;
+        else if (!strcmp(k, "CHP_LEN"))    e->chp_len = d;
+        else if (!strcmp(k, "CHP_HOLD"))   e->chp_hold = d;
+        else if (!strcmp(k, "CHP_LEVEL"))  e->chp_level = d;
+        else if (!strcmp(k, "CHP_SEL"))    e->chp_sel = (int)lrint(d);
         else if (!strcmp(k, "RIA_ON"))     e->ria_on = d != 0;
         else if (!strcmp(k, "RIA_BYPASS")) e->ria_bypass = d != 0;
         else if (!strcmp(k, "RIA_SUB"))    e->ria_sub = d != 0;
@@ -890,9 +925,42 @@ static int flt_unit(fltu_t *u, const fset_t *t, int on, double fs, double tau, d
  * calculé tant qu'elle se tait : le son reste alors identique au bit près. */
 #define SIR_CTL  16             /* trames entre deux calculs de la hauteur (modulation, glissé) */
 
+/* Sons 8 bits, joués par la même voie que la sirène (donc aussi envoyés dans le délai et l'écho) : une voix, comme sur
+ * les puces des consoles 8 bits. Impulsion de 12,5, 25 ou 50 % (PolyBLEP), triangle en 32 marches, bruit d'un registre à
+ * décalage de 15 bits, long (souffle, explosion) ou court (93 pas : métallique) ; volume en 15 pas. Un son : hauteur de
+ * départ, glissé jusqu'à la fin, motif (notes en demi-tons, joué une fois ou en boucle), durée et tenue à plein niveau
+ * avant la descente. Réglages pris au déclenchement ; seul le niveau est suivi pendant le son. Un nouveau son coupe le
+ * précédent ; amplitude lissée (~0,7 ms), donc sans claquement.
+ * Déclenchement : fichier RUN_DIR/chip écrit par la page (instant de la demande) après les réglages du son. */
+#define CHP_REST (-128)         /* silence dans un motif */
+static const struct { int n, loop; signed char st[12]; } CHP_SEQ[CHP_NSEQ] = {
+    { 1, 0, { 0 } },                                                /* une note */
+    { 2, 0, { 0, 7 } },                                             /* deux notes */
+    { 7, 0, { 0, 4, 7, 12, 16, 19, 24 } },                          /* montée */
+    { 4, 0, { 0, -4, -7, -12 } },                                   /* chute */
+    { 11, 0, { 0, CHP_REST, 0, 0, 4, 4, 7, 7, CHP_REST, 4, 12 } },  /* fanfare */
+    { 3, 1, { 0, 4, 7 } },                                          /* arpège, en boucle */
+    { 2, 1, { 0, 12 } },                                            /* alternance d'octaves, en boucle */
+    { 8, 1, { 0, 12, -5, 7, 3, 15, -9, 10 } },                      /* ordinateur, en boucle */
+};
+
+typedef struct {
+    int      act;           /* en calcul */
+    int      wave, seq;     /* réglages du son, pris au déclenchement */
+    double   pitch, slide, rate, hold;
+    long     pos, len;      /* trames jouées, durée */
+    int      semi;          /* note en cours du motif, demi-tons */
+    double   amp;           /* amplitude appliquée (lissée) */
+    double   ph;            /* phase de l'oscillateur, ou de l'horloge du bruit, 0 à 1 */
+    uint32_t reg;           /* registre à décalage du bruit */
+    double   n0, n1;        /* bruit : valeurs avant et après le dernier pas */
+} chp_t;
+
 typedef struct {
     int    gate;            /* déclenchée (fichier de commande, échéance comprise) */
-    int    act;             /* en calcul : déclenchée, ou relâchement pas fini */
+    int    act;             /* en calcul : sirène ou son 8 bits */
+    int    osc;             /* sirène en calcul : déclenchée, ou relâchement pas fini */
+    chp_t  chp;             /* son 8 bits */
     double env;             /* enveloppe, 0 à 1 */
     double ph, lph;         /* phases de l'oscillateur et de la modulation, 0 à 1 */
     double sw;              /* glissé en cours, demi-tons */
@@ -922,8 +990,113 @@ static inline double polyblep(double t, double dt)
     return 0.0;
 }
 
+/* Déclenche le son 8 bits réglé dans t. */
+static void chp_start(sir_t *s, const eq_t *t, double fs)
+{
+    chp_t *c = &s->chp;
+    if (!t->sir_on)
+        return;
+    if (!c->act)
+        c->ph = c->amp = 0.0;
+    c->wave = t->chp_wave;
+    c->seq = t->chp_seq;
+    c->pitch = t->chp_pitch;
+    c->slide = t->chp_slide;
+    c->rate = t->chp_rate;
+    c->hold = t->chp_hold * 0.01;
+    c->len = (long)fmax(1.0, t->chp_len * 0.001 * fs);
+    c->pos = 0;
+    c->semi = 0;
+    c->reg = 7;                                      /* départ où la suite courte n'a presque pas de composante continue */
+    c->n0 = c->n1 = 0.0;
+    c->act = s->act = 1;
+}
+
+/* Triangle des puces 8 bits : 32 marches (15 à 0, puis 0 à 15), chaque marche adoucie par PolyBLEP. Trop aigu pour que ses
+ * marches s'entendent : triangle ordinaire. */
+static double chp_tri(double p, double dt)
+{
+    const double d32 = dt * 32.0, w = clampd((0.5 - d32) * 5.0, 0.0, 1.0);
+    const double tri = p < 0.5 ? 1.0 - 4.0 * p : 4.0 * p - 3.0;
+    double x = p * 32.0, v;
+    int k = (int)x & 31, m;
+    if (w == 0.0)
+        return tri;
+    x -= floor(x);
+    v = (k < 16 ? 15 - k : k - 16) / 7.5 - 1.0;
+    m = x < 0.5 ? k : (k + 1) & 31;                  /* marche la plus proche : descendante de 1 à 15, montante de 17 à 31 */
+    if (m & 15)
+        v += (m < 16 ? -1.0 : 1.0) / 15.0 * polyblep(x, d32);
+    return tri + (v - tri) * w;
+}
+
+/* Ajoute le son 8 bits aux deux voies de y, jusqu'à sa fin. */
+static void chp_block(chp_t *c, const eq_t *t, double fs, double (*y)[BLOCK], int n)
+{
+    const double ka = 1.0 - exp(-1.0 / (0.0007 * fs)), lvl = pow(10.0, t->chp_level / 20.0);
+    const double duty = c->wave == CHP_P12 ? 0.125 : c->wave == CHP_P25 ? 0.25 : 0.5;
+    int i, c0;
+
+    if (!t->sir_on)                                  /* plugin désactivé : fin tout de suite */
+        c->pos = c->len;
+    for (c0 = 0; c0 < n; c0 += SIR_CTL) {
+        const int len = n - c0 < SIR_CTL ? n - c0 : SIR_CTL;
+        const double x = (double)c->pos / c->len;
+        double env = 0.0, dt, goal;
+        if (x < 1.0) {
+            const long k = (long)(c->pos * c->rate / fs);
+            const int sn = CHP_SEQ[c->seq].n, st = CHP_SEQ[c->seq].st[CHP_SEQ[c->seq].loop ? k % sn : k < sn ? k : sn - 1];
+            if (st != CHP_REST) {
+                c->semi = st;
+                env = x < c->hold ? 1.0 : fmin(15.0, ceil(15.0 * (1.0 - x) / (1.0 - c->hold))) / 15.0;
+            }
+        }
+        dt = clampd(c->pitch * exp2((c->semi + c->slide * x) / 12.0), 5.0, fmin(12000.0, fs * 0.2)) / fs;
+        if (c->wave >= CHP_NOISE)                    /* horloge du bruit : 16 pas par période */
+            dt = fmin(1.0, dt * 16.0);
+        goal = env * lvl;
+        for (i = c0; i < c0 + len; i++) {
+            const double p = c->ph;
+            double v;
+            if (c->wave >= CHP_NOISE) {
+                v = c->n1;
+                c->ph = p + dt;
+                if (c->ph >= 1.0) {                  /* pas du registre pendant cette trame : moyenne des deux valeurs */
+                    c->ph -= 1.0;
+                    c->n0 = c->n1;
+                    c->reg |= ((c->reg ^ (c->reg >> (c->wave == CHP_METAL ? 6 : 1))) & 1) << 15;
+                    c->reg >>= 1;
+                    c->n1 = c->reg & 1 ? -1.0 : 1.0;
+                    v = c->n0 + (c->n1 - c->n0) * fmin(1.0, c->ph / dt);
+                }
+            } else {
+                if (c->wave == CHP_TRI)
+                    v = chp_tri(p, dt);
+                else {                               /* impulsion sans composante continue, crête à 1 */
+                    double q = p - duty;
+                    q -= floor(q);
+                    v = ((p < duty ? 1.0 : -1.0) + polyblep(p, dt) - polyblep(q, dt) + 1.0 - 2.0 * duty) / (2.0 - 2.0 * duty);
+                }
+                c->ph = p + dt;
+                if (c->ph >= 1.0)
+                    c->ph -= 1.0;
+            }
+            c->amp += (goal - c->amp) * ka;
+            v *= c->amp;
+            y[0][i] += v;
+            y[1][i] += v;
+        }
+        if (c->pos < c->len)
+            c->pos += len;
+    }
+    if (c->pos >= c->len && c->amp < 1e-6) {         /* fini : plus rien à calculer */
+        c->act = 0;
+        c->amp = 0.0;
+    }
+}
+
 /* Ajoute la sirène aux deux voies de y. Renvoie 1 si elle a sonné pendant ce bloc. */
-static int sir_block(sir_t *s, const eq_t *t, double fs, double (*y)[BLOCK], int n)
+static int sir_osc(sir_t *s, const eq_t *t, double fs, double (*y)[BLOCK], int n)
 {
     const int gate = s->gate && t->sir_on;
     const double up = 1.0 / (t->sir_attack * 0.001 * fs), rel = exp(-6.907755 / (t->sir_release * 0.001 * fs));
@@ -931,10 +1104,10 @@ static int sir_block(sir_t *s, const eq_t *t, double fs, double (*y)[BLOCK], int
     const double lvl_t = pow(10.0, t->sir_level / 20.0), rel8 = pow(rel, 8.0);
     int i, c0;
 
-    if (!gate && !s->act)
+    if (!gate && !s->osc)
         return 0;
-    if (gate && !s->act) {                           /* départ : réglages pris tels quels, sans lissage */
-        s->act = 1;
+    if (gate && !s->osc) {                           /* départ : réglages pris tels quels, sans lissage */
+        s->osc = 1;
         s->pitch = t->sir_pitch;
         s->lvl = lvl_t;
         s->tone = t->sir_tone;
@@ -993,10 +1166,22 @@ static int sir_block(sir_t *s, const eq_t *t, double fs, double (*y)[BLOCK], int
         }
     }
     if (!gate && s->env < 1e-6 && fabs(s->ts.s1) + fabs(s->ts.s2) < 1e-6) {   /* éteinte : plus rien à calculer */
-        s->act = 0;
+        s->osc = 0;
         s->env = 0.0;
     }
     return 1;
+}
+
+/* Sirène et son 8 bits, ajoutés aux deux voies de y. Renvoie 1 si l'un des deux a sonné pendant ce bloc. */
+static int sir_block(sir_t *s, const eq_t *t, double fs, double (*y)[BLOCK], int n)
+{
+    int on = sir_osc(s, t, fs, y, n);
+    if (s->chp.act) {
+        chp_block(&s->chp, t, fs, y, n);
+        on = 1;
+    }
+    s->act = s->osc || s->chp.act;
+    return on;
 }
 
 /* ------------------------------------------------------------------ Écho et réverbération
@@ -2494,7 +2679,7 @@ static void process_block(dsp_t *d, meters_t *m, const int32_t *in, int n, int32
             fset_t t = fset(&d->tgt, j);
             flt_unit(&d->fu[j], &t, d->tgt.flt_on, d->fs, tau, yb, n);
         }
-        /* 3 bis 2. sirène dub (plugin), après les filtres, avant le délai et l'écho */
+        /* 3 bis 2. sirène dub et sons 8 bits (plugin), après les filtres, avant le délai et l'écho */
         if (sra)
             sir_block(&d->sir, &d->tgt, d->fs, yb, n);
         /* 3 ter. délai analogique (plugin), puis écho et réverbération (plugin), sur le son qui leur arrive */
@@ -2929,6 +3114,10 @@ static void write_levels(const char *path, meters_t *m, const dsp_t *d, const st
                        e->sir_on, e->sir_wave, e->sir_pitch, e->sir_lfo, e->sir_rate, e->sir_depth, e->sir_sweep,
                        e->sir_attack, e->sir_release, e->sir_tone, e->sir_level, d->sir.gate && e->sir_on, d->sir.act);
     if (el > 0 && el < (int)sizeof eqs)
+        el += snprintf(eqs + el, sizeof eqs - el, ",\"chp_wave\":%d,\"chp_pitch\":%.2f,\"chp_slide\":%.2f,\"chp_seq\":%d,"
+                       "\"chp_rate\":%.3f,\"chp_len\":%.1f,\"chp_hold\":%.1f,\"chp_level\":%.2f,\"chp_sel\":%d", e->chp_wave,
+                       e->chp_pitch, e->chp_slide, e->chp_seq, e->chp_rate, e->chp_len, e->chp_hold, e->chp_level, e->chp_sel);
+    if (el > 0 && el < (int)sizeof eqs)
         el += snprintf(eqs + el, sizeof eqs - el, ",\"ria_on\":%d,\"ria_bypass\":%d,\"ria_sub\":%d,\"ria_gain\":%.2f,"
                        "\"ria_freq\":%.1f", e->ria_on, e->ria_bypass, e->ria_sub, e->ria_gain, e->ria_freq);
     if (el > 0 && el < (int)sizeof eqs)
@@ -3096,6 +3285,36 @@ static int sir_poll(sirwatch_t *w, const char *path)
             return 0;                                /* client disparu : la sirène se relâche */
     }
     return 1;
+}
+
+/* Son 8 bits demandé ? Fichier « instant de la demande » (ns, CLOCK_MONOTONIC), écrit par la page web. Un son se joue une
+ * fois, tout de suite : une demande de plus d'une seconde (moteur ou plugin qui vient de démarrer) est ignorée. */
+#define CHP_FRESH_NS 1000000000LL
+static int chp_poll(sirwatch_t *w, const char *path)
+{
+    struct stat st;
+    struct timespec now;
+    char buf[32];
+    long long t = 0, age;
+    int len;
+    if (stat(path, &st) != 0) {
+        w->seen = 0;
+        return 0;
+    }
+    if (w->seen && st.st_ino == w->st.st_ino && st.st_size == w->st.st_size && st.st_mtim.tv_sec == w->st.st_mtim.tv_sec
+        && st.st_mtim.tv_nsec == w->st.st_mtim.tv_nsec)
+        return 0;
+    len = sir_read(path, buf, sizeof buf, &st);
+    w->seen = 1;
+    w->st = st;
+    if (len <= 0)
+        return 0;
+    buf[len] = 0;
+    if (sscanf(buf, "%lld", &t) != 1 || t <= 0)
+        return 0;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    age = (long long)now.tv_sec * 1000000000LL + now.tv_nsec - t;
+    return age > -CHP_FRESH_NS && age < CHP_FRESH_NS;
 }
 
 /* ------------------------------------------------------------------ Horloge SCKI (carte sans quartz) */
@@ -3278,8 +3497,8 @@ int main(int argc, char **argv)
 {
     const char *dev = "hw:CARD=I2SADC,DEV=0", *bus_path = BUS_PATH;
     const char *eq_live = RUN_DIR "/eq", *eq_saved = "/etc/default/audiopitx-eq", *lvl = "/dev/shm/audiopitx-level";
-    const char *bands_flag = BANDS_FLAG, *sir_path = RUN_DIR "/siren";
-    sirwatch_t sirw = { 0 };
+    const char *bands_flag = BANDS_FLAG, *sir_path = RUN_DIR "/siren", *chp_path = RUN_DIR "/chip";
+    sirwatch_t sirw = { 0 }, chpw = { 0 };
     unsigned rate = 48000, bufsize = 1024, persize = 0;
     int mclk = 2, adc = 0, verifying = 0, stall_logged = 0, c;
     struct sigaction sa;
@@ -3533,6 +3752,11 @@ int main(int argc, char **argv)
             since_eq = 0;
             if (eq_poll(&watch, eq_live, eq_saved, rate, &eq, &stats.eq_src))
                 dsp.tgt = eq;
+        }
+        if (dsp.tgt.sir_on && chp_poll(&chpw, chp_path)) {   /* son 8 bits : ses réglages viennent d'être écrits, juste avant */
+            if (eq_poll(&watch, eq_live, eq_saved, rate, &eq, &stats.eq_src))
+                dsp.tgt = eq;
+            chp_start(&dsp.sir, &dsp.tgt, rate);
         }
         since_bands += got;
         if (since_bands >= bands_every) {

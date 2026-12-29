@@ -562,6 +562,57 @@ def test_dropins(T):
     check("Ancien réglage du service : rien à faire la deuxième fois", a.migrate_dropins(d) == 0)
 
 
+def test_chip(p, T):
+    """Sons 8 bits de la sirène : un plugin « Sirène dub » en marche (état publié dans T/prun), activé dans le réglage en cours."""
+    pid, run, live, chip = "siren", f"{T}/prun/audiopitx-plugin-siren", f"{T}/run/audiopitx/eq", f"{T}/run/audiopitx/chip"
+    shutil.copytree(os.path.join(ROOT, "plugins", pid), f"{T}/opt/audiopitx-plugins/{pid}", dirs_exist_ok=True,
+                    ignore=shutil.ignore_patterns("__pycache__"))
+    os.makedirs(run, exist_ok=True)
+
+    def publish(**data):
+        with open(f"{run}/status.json", "w", encoding="utf-8") as f:
+            json.dump({"t": time.time(), "text": "Prête", "ok": True, "items": [], "data": data}, f)
+
+    def play(body):
+        try:
+            os.unlink(chip)
+        except OSError:
+            pass
+        st, _, js, _ = p.req("POST", "/api/siren", body)
+        return st, js or {}, os.path.exists(chip)
+
+    publish(s2="Saut|wave=1,pitch=240,slide=19,seq=0,rate=14,len=260,hold=50", s3="Laser|wave=0,pitch=2400",
+            s4="Un, nom = drôle|wave=99,pitch=nan,slide=-999,seq=x,rate=2,len=1e9,hold=5,inconnu=3")
+    p.req("POST", "/api/eq", {"chp_level": -30, "chp_pitch": 500})
+    check("Son 8 bits, plugin non activé : 409, rien de joué", play({"chip": 2})[::2] == (409, False))
+    with open(live, encoding="utf-8") as f:
+        txt = f.read().replace("SIR_ON=0", "SIR_ON=1")
+    with open(live, "w", encoding="utf-8", newline="\n") as f:
+        f.write(txt)
+    time.sleep(2.5)                                          # l'écriture différée du réglage précédent est faite
+    saved = kv(f"{T}/etc/default/audiopitx-eq")
+    st, js, asked = play({"chip": 2})
+    now = kv(live)
+    check("Son 8 bits mémorisé : 200, réglages renvoyés", st == 200 and js.get("chp_pitch") == 240 and js.get("chp_sel") == 2, f"{st} {js}")
+    check("Son 8 bits mémorisé : écrit pour le moteur, demande faite", asked and float(now.get("CHP_PITCH", 0)) == 240 and now.get("CHP_WAVE") == "1", str(now)[-300:])
+    check("Son 8 bits mémorisé : niveau commun gardé", float(now.get("CHP_LEVEL", 0)) == -30)
+    with open(chip) as f:
+        at = f.read()
+    check("Son 8 bits : instant de la demande", abs(time.monotonic_ns() - int(at)) < 5e9, at)
+    st, js, asked = play({"chip": 0})
+    check("Son 8 bits en cours : 200, joué sans changement", st == 200 and asked and js.get("chp_pitch") == 240 and js.get("chp_sel") == 2, f"{st} {js}")
+    st, js, asked = play({"chip": 4})
+    check("Son 8 bits aux valeurs abîmées : ramenées aux bornes ou par défaut", st == 200 and js.get("chp_wave") == 5 and js.get("chp_pitch") == 880
+          and js.get("chp_slide") == -48 and js.get("chp_seq") == 1 and js.get("chp_len") == 3000, f"{st} {js}")
+    check("Son 8 bits incomplet ou absent : 409, rien de joué", play({"chip": 3})[::2] == (409, False) and play({"chip": 7})[::2] == (409, False))
+    check("Son 8 bits, numéro invalide : 400, rien de joué", all(play({"chip": n})[::2] == (400, False) for n in (-1, 9, "2", 1.5, True, None, [1])))
+    time.sleep(2.5)
+    check("Sons 8 bits joués : rien écrit sur la carte SD", kv(f"{T}/etc/default/audiopitx-eq") == saved)
+    st, _, js, _ = p.req("POST", "/api/siren", {"gate": 1})
+    check("Sirène : toujours déclenchée comme avant", st == 200 and js.get("gate") is True, f"{st} {js}")
+    p.req("POST", "/api/siren", {"gate": 0})
+
+
 def web_version():
     with open(WEB, encoding="utf-8") as f:
         for line in f:
@@ -595,6 +646,12 @@ def main():
     test_password(T)
     test_password_choice(T)
     test_dropins(T)
+    p = Page(T, auth_file=f"{T}/etc/default/auth-chip", extra_env={"AUDIOPITX_PLUGIN_RUN": f"{T}/prun"})
+    try:
+        test_chip(p, T)
+        check("Sons 8 bits : aucune erreur Python au journal", "Traceback" not in p.output(), p.output()[-1500:])
+    finally:
+        p.stop()
     if VERBOSE:
         print("Commandes système demandées (leurres) :\n  " + "\n  ".join(sorted(set(calls(T).split("\n")) - {""})))
     shutil.rmtree(T, ignore_errors=True)

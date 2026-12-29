@@ -2,7 +2,7 @@
  * égaliseur graphique 10 bandes, son bypass et son plugin, filtre résonant, écho et réverbération, niveaux par bande des deux égaliseurs, trame I2S
  * décalée, sortie 24 bits du flux commun et conversion des protocoles, délai analogique), sans carte son :
  *   gcc -O2 -o test_dsp engine/test_dsp.c -lasound -lm && ./test_dsp      (FX_ONLY=1 : écho et réverbération seulement ;
- *   DLY_ONLY=1 : délai analogique seulement ; FLT2_ONLY=1 : filtre double, kill et sirène dub seulement ; RIA_ONLY=1 : correction RIAA seulement ;
+ *   DLY_ONLY=1 : délai analogique seulement ; FLT2_ONLY=1 : filtre double, kill et sirène dub seulement ; CHP_ONLY=1 : sons 8 bits seulement ; RIA_ONLY=1 : correction RIAA seulement ;
  *   EQ_ONLY=1 : courbe des égaliseurs et tramage des sorties en 16 bits seulement ; LIM_ONLY=1 : limiteur seulement ;
  *   MIX_ONLY=1 : mixage, départs et retours d'effets, seulement) */
 #define main engine_main
@@ -976,6 +976,165 @@ static void flt2_sir_tests(void)
     }
 }
 
+/* ------------------------------------------------------------------ Sons 8 bits (plugin « Sirène dub ») */
+
+typedef struct { double peak, mean, jump, ms, hz[2]; int finite, same; } chp_res_t;
+
+/* Joue le son réglé dans e, sur un silence : crête, moyenne, plus grand saut entre deux trames, durée (dernière trame non
+ * nulle) et hauteur (passages par zéro montants) dans deux fenêtres d0-d1 et d2-d3, en ms. */
+static chp_res_t chp_play(eq_t e, double fs, const double *win)
+{
+    static double y[2][BLOCK];
+    chp_res_t r = { 0 }; sir_t s; double prev = 0, first[2] = { -1, -1 }, last[2] = { 0, 0 }; long n = 0, end = 0, cnt[2] = { 0, 0 }; int i, w;
+    e.sir_on = 1; eq_sanitize(&e, fs); sir_init(&s); chp_start(&s, &e, fs);
+    r.finite = r.same = 1;
+    while (s.act && n < (long)(4 * fs)) {
+        memset(y, 0, sizeof y);
+        sir_block(&s, &e, fs, y, BLOCK);
+        for (i = 0; i < BLOCK; i++, n++) {
+            double v = y[0][i], t = n * 1000.0 / fs;
+            if (!isfinite(v)) r.finite = 0;
+            if (v != y[1][i]) r.same = 0;
+            r.peak = fmax(r.peak, fabs(v)); r.mean += v; r.jump = fmax(r.jump, fabs(v - prev));
+            if (fabs(v) > 1e-5) end = n;
+            for (w = 0; win && w < 2; w++)
+                if (t >= win[2 * w] && t < win[2 * w + 1] && prev <= 0 && v > 0) {
+                    if (first[w] < 0) first[w] = n; else cnt[w]++;
+                    last[w] = n;
+                }
+            prev = v;
+        }
+    }
+    for (w = 0; w < 2; w++) if (cnt[w]) r.hz[w] = cnt[w] * fs / (last[w] - first[w]);
+    r.mean /= fmax(1, end); r.ms = end * 1000.0 / fs;
+    if (s.act) r.finite = 0;
+    return r;
+}
+
+static void chp_tests(void)
+{
+    static const char *const WN[CHP_NWAVE] = { "impulsion 12,5 %", "impulsion 25 %", "carré", "triangle", "bruit", "bruit métallique" };
+    static const double RATES[] = { 44100, 48000, 96000, 192000 };
+    const double fs = 96000, lvl = pow(10, -18 / 20.0);
+    eq_t e, l; chp_res_t r; char name[96]; int i, k, q, ok, fin;
+
+    printf("\n--- sons 8 bits ---\n");
+    {
+        FILE *f = fopen("/tmp/test_dsp_chp.conf", "w");
+        fputs("SIR_ON=1\nCHP_WAVE=4\nCHP_PITCH=900\nCHP_SLIDE=-30\nCHP_SEQ=3\nCHP_RATE=8.5\nCHP_LEN=1200\nCHP_HOLD=5\nCHP_LEVEL=-12\nCHP_SEL=4\n", f);
+        fclose(f); ok = eq_load("/tmp/test_dsp_chp.conf", &l) == 0; remove("/tmp/test_dsp_chp.conf"); eq_sanitize(&l, fs);
+        TRUE("lecture des réglages", ok && l.chp_wave == CHP_NOISE && l.chp_pitch == 900 && l.chp_slide == -30 && l.chp_seq == 3
+             && l.chp_rate == 8.5 && l.chp_len == 1200 && l.chp_hold == 5 && l.chp_level == -12 && l.chp_sel == 4);
+        l.chp_wave = 9; l.chp_pitch = 1e9; l.chp_slide = -99; l.chp_seq = -1; l.chp_rate = 0; l.chp_len = 1e9; l.chp_hold = 200; l.chp_level = 20; l.chp_sel = 12;
+        eq_sanitize(&l, fs);
+        TRUE("réglages bornés", l.chp_wave == CHP_P50 && l.chp_pitch == 5000 && l.chp_slide == -48 && l.chp_seq == 0 && l.chp_rate == 1
+             && l.chp_len == 3000 && l.chp_hold == 100 && l.chp_level == SIR_LEVEL_MAX && l.chp_sel == 0);
+    }
+    {   /* deux notes : 880 puis 1 318,5 Hz (une quinte) */
+        const double win[4] = { 5, 65, 80, 400 };
+        r = chp_play(EQ_DEFAULT, fs, win);
+        printf("deux notes : %.1f puis %.1f Hz, %.0f ms, crête %.4f\n", r.hz[0], r.hz[1], r.ms, r.peak);
+        TRUE("  première note : 880 Hz (±0,5 %)", fabs(r.hz[0] / 880 - 1) < 0.005);
+        TRUE("  seconde note : 1 318,5 Hz (±0,5 %)", fabs(r.hz[1] / 1318.51 - 1) < 0.005);
+        TRUE("  durée : 450 ms (±10)", fabs(r.ms - 450) < 10);
+        TRUE("  même son sur les deux voies", r.same && r.finite);
+    }
+    for (i = 0; i < CHP_NWAVE; i++) {                /* crête au niveau réglé, pas de composante continue */
+        e = EQ_DEFAULT; e.chp_wave = i; e.chp_seq = 0; e.chp_pitch = 440; e.chp_len = 1000; e.chp_hold = 100;
+        r = chp_play(e, fs, NULL);
+        snprintf(name, sizeof name, "%s : crête à -18 dBFS", WN[i]);
+        CHECK(name, 20 * log10(r.peak), -18, 0.1);
+        snprintf(name, sizeof name, "%s : pas de composante continue", WN[i]);
+        TRUE(name, fabs(r.mean) < 0.05 * lvl);
+    }
+    for (k = ok = 1; k <= 100; k++) {                /* début de la descente : un arrondi ne doit pas ajouter un pas de volume */
+        e = EQ_DEFAULT; e.chp_seq = 0; e.chp_len = 150; e.chp_hold = k;
+        if (chp_play(e, 48000, NULL).peak > lvl * 1.0001) ok = 0;
+    }
+    TRUE("tenue de 1 à 100 % : jamais au-dessus du niveau", ok);
+    {   /* glissé d'une octave vers le grave */
+        const double win[4] = { 5, 30, 960, 995 };
+        e = EQ_DEFAULT; e.chp_seq = 0; e.chp_pitch = 1000; e.chp_slide = -12; e.chp_len = 1000; e.chp_hold = 100;
+        r = chp_play(e, fs, win);
+        printf("glissé -12 demi-tons : %.0f Hz au début, %.0f Hz à la fin\n", r.hz[0], r.hz[1]);
+        TRUE("  de 1 000 à 500 Hz (±3 %)", fabs(r.hz[0] / 1000 - 1) < 0.03 && fabs(r.hz[1] / 500 - 1) < 0.03);
+    }
+    for (ok = fin = 1, k = 0; k < 4; k++)            /* tous les motifs et toutes les ondes, réglages extrêmes */
+        for (i = 0; i < CHP_NWAVE; i++)
+            for (q = 0; q < CHP_NSEQ; q++) {
+                e = EQ_DEFAULT; e.chp_wave = i; e.chp_seq = q; e.chp_rate = 40; e.chp_len = 60; e.chp_hold = 50 * (q % 3);
+                e.chp_pitch = q & 1 ? 5000 : 30; e.chp_slide = q & 2 ? 48 : -48; e.chp_level = -3;
+                r = chp_play(e, RATES[k], NULL);
+                if (!r.finite) fin = 0;
+                if (r.peak > pow(10, -3 / 20.0) * 1.001 || r.peak < 0.3) ok = 0;
+            }
+    TRUE("réglages extrêmes, 44,1 à 192 kHz : fini, terminé", fin);
+    TRUE("réglages extrêmes : jamais au-dessus du niveau", ok);
+    {   /* dans la chaîne : son au bit près avant et après, plugin désactivé, second son pendant le premier */
+        static int32_t in[2 * 256], out[2 * 256]; dsp_t d; meters_t m; double prev = 0, jump = 0; int ex = 1, snd = 0, n;
+        for (i = 0; i < 2 * 256; i++) in[i] = (int32_t)((i * 7919) % 65536 - 32768) * 256;
+        e = EQ_DEFAULT; e.sir_on = 1; e.chp_len = 100; eq_sanitize(&e, fs); dsp_init(&d, fs, &e); memset(&m, 0, sizeof m);
+        process(&d, &m, in, 256, out);
+        TRUE("en service, sans demande : au bit près", !memcmp(in, out, sizeof in));
+        chp_start(&d.sir, &d.tgt, fs);
+        for (n = 0; n < 50; n++) {
+            process(&d, &m, in, 256, out);
+            if (n < 30 && memcmp(in, out, sizeof in)) snd = 1;
+            if (n >= 45 && memcmp(in, out, sizeof in)) ex = 0;
+        }
+        TRUE("son joué, puis de nouveau au bit près", snd && ex && !d.sir.act);
+        d.tgt.sir_on = 0; chp_start(&d.sir, &d.tgt, fs); process(&d, &m, in, 256, out);
+        TRUE("plugin désactivé : demande sans effet", !memcmp(in, out, sizeof in) && !d.sir.act);
+        d.tgt.sir_on = 1; d.tgt.chp_len = 3000; chp_start(&d.sir, &d.tgt, fs); process(&d, &m, in, 256, out);
+        d.tgt.sir_on = 0;
+        for (n = 0; n < 8; n++) process(&d, &m, in, 256, out);
+        TRUE("plugin désactivé pendant un son : arrêté en 20 ms", !d.sir.act);
+        d.tgt.sir_on = 1; d.tgt.chp_wave = CHP_TRI; d.tgt.chp_pitch = 110; d.tgt.chp_seq = 0; memset(in, 0, sizeof in);
+        for (n = 0; n < 60; n++) {
+            if (n % 7 == 0) chp_start(&d.sir, &d.tgt, fs);
+            process(&d, &m, in, 256, out);
+            for (i = 0; i < 256; i++) { double v = out[2 * i] / 2147483648.0; jump = fmax(jump, fabs(v - prev)); prev = v; }
+        }
+        printf("triangle 110 Hz relancé toutes les 19 ms : plus grand saut %.4f (crête %.4f)\n", jump, lvl);
+        TRUE("son relancé : sans claquement", jump < 0.12 * lvl);
+        d.sir.gate = 1; process(&d, &m, in, 256, out);
+        TRUE("sirène et son 8 bits ensemble", d.sir.osc && d.sir.chp.act && d.sir.act);
+    }
+    {   /* relevé : toutes les valeurs les plus longues tiennent dans le fichier */
+        static char buf[8192]; dsp_t d; meters_t m; stats_t st = { 0 }; FILE *f; size_t len = 0;
+        e = EQ_DEFAULT; e.gain = e.in_gain = -24; e.eq_on = e.geq_on = e.flt_on = e.fx_on = e.dly_on = e.sir_on = e.ria_on = 1;
+        for (i = 0; i < NB; i++) { e.b[i].gain = -12; e.b[i].freq = 20000; }
+        for (i = 0; i < NG; i++) e.geq[i] = -12;
+        e.flt_freq = e.flt2_freq = e.echo_tone = e.dly_tone = e.sir_tone = 20000; e.flt_gain = e.flt2_gain = -24; e.flt_res = e.flt2_res = 100;
+        e.echo_time = e.dly_time = 2000; e.echo_level = e.rev_level = e.rev_size = e.rev_damp = e.dly_mix = e.dly_drive = e.dly_mod = 100; e.rev_pre = 250;
+        e.dly_fb = 110; e.dly_low = 1000; e.sir_pitch = e.chp_pitch = 5000; e.sir_rate = e.chp_rate = 40; e.sir_depth = 24; e.sir_sweep = -36;
+        e.sir_attack = 2000; e.sir_release = 8000; e.sir_level = e.chp_level = -60; e.chp_slide = -48; e.chp_len = 3000; e.chp_hold = 100;
+        eq_sanitize(&e, fs); dsp_init(&d, fs, &e); memset(&m, 0, sizeof m); d.bands_on = 1;
+        st.eq_src = "default"; st.bus = BUS_PATH; st.xruns = st.lr_switches = st.blown = 0xFFFFFFFFul; st.frames = 0xFFFFFFFFu;
+        write_levels("/tmp/test_dsp_level", &m, &d, &st, 192000, 1024, 4096, SND_PCM_FORMAT_S32_LE);
+        if ((f = fopen("/tmp/test_dsp_level", "r"))) { len = fread(buf, 1, sizeof buf - 1, f); fclose(f); }
+        remove("/tmp/test_dsp_level");
+        printf("relevé le plus long : %zu octets\n", len);
+        TRUE("relevé complet, réglages les plus longs", len > 0 && strstr(buf, "\"chp_sel\":1") && strstr(buf, "\"out\":") && buf[len - 2] == '}');
+    }
+    {   /* fichier de déclenchement */
+        const char *path = "/tmp/test_dsp_chip"; sirwatch_t w = { 0 }; struct timespec now; long long t; FILE *f;
+        clock_gettime(CLOCK_MONOTONIC, &now); t = (long long)now.tv_sec * 1000000000LL + now.tv_nsec;
+        remove(path);
+        TRUE("demande : fichier absent -> rien", !chp_poll(&w, path));
+        f = fopen(path, "w"); fprintf(f, "%lld\n", t); fclose(f);
+        TRUE("demande à l'instant -> son", chp_poll(&w, path) == 1);
+        TRUE("même demande relue -> un seul son", !chp_poll(&w, path));
+        usleep(20000); f = fopen(path, "w"); fprintf(f, "%lld\n", t + 1000); fclose(f);
+        TRUE("nouvelle demande -> son", chp_poll(&w, path) == 1);
+        usleep(20000); f = fopen(path, "w"); fprintf(f, "%lld\n", t > 5000000000LL ? t - 5000000000LL : 1); fclose(f);
+        TRUE("demande vieille de 5 s -> rien", !chp_poll(&w, path));
+        usleep(20000); f = fopen(path, "w"); fputs("abc\n", f); fclose(f);
+        TRUE("contenu invalide -> rien", !chp_poll(&w, path));
+        remove(path);
+    }
+}
+
 /* ------------------------------------------------------------------ Correction RIAA (platine vinyle) */
 
 static eq_t ria(double gain, int sub, double freq)
@@ -1579,6 +1738,11 @@ int main(void)
         printf("\n%s\n", fails ? "*** ÉCHECS ***" : "Tous les tests passent.");
         return fails != 0;
     }
+    if (getenv("CHP_ONLY")) {                        /* CHP_ONLY=1 ./test_dsp : sons 8 bits seulement */
+        chp_tests();
+        printf("\n%s\n", fails ? "*** ÉCHECS ***" : "Tous les tests passent.");
+        return fails != 0;
+    }
     if (getenv("FX_ONLY")) {                         /* FX_ONLY=1 ./test_dsp : écho et réverbération seulement */
         fx_tests();
         printf("\n%s\n", fails ? "*** ÉCHECS ***" : "Tous les tests passent.");
@@ -1953,6 +2117,7 @@ int main(void)
     fx_tests();
     dly_tests();
     flt2_sir_tests();
+    chp_tests();
     ria_tests();
     eq_tests();
     dither_tests();

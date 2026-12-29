@@ -25,6 +25,8 @@ Object.assign(EQDEF, {dly_on: 0, dly_bypass: 1, dly_mode: 0, dly_time: 350, dly_
   dly_low: 80, dly_drive: 20, dly_mod: 20});                                   // délai analogique (plugin)
 Object.assign(EQDEF, {sir_on: 0, sir_wave: 2, sir_pitch: 600, sir_lfo: 1, sir_rate: 4, sir_depth: 5, sir_sweep: -12,
   sir_attack: 5, sir_release: 600, sir_tone: 6000, sir_level: -18});           // sirène dub (plugin)
+Object.assign(EQDEF, {chp_wave: 2, chp_pitch: 880, chp_slide: 0, chp_seq: 1, chp_rate: 14, chp_len: 450, chp_hold: 15,
+  chp_level: -18, chp_sel: 1});                                                // son 8 bits en cours (même plugin)
 Object.assign(EQDEF, {ria_on: 0, ria_bypass: 1, ria_sub: 1, ria_gain: 0, ria_freq: 20});   // correction RIAA (plugin « Platine vinyle »)
 EQDEF.lim_on = 0;                           // limiteur de sortie (moteur 2.11)
 // mixage (plugin) : voies (faders en dB, départs en %), retours, routage (réglages du plugin) ; moteur 2.12

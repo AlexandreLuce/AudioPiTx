@@ -24,7 +24,7 @@ import audiopitx_watchdog as watchdog
 import audiopitx_wifi as wifi
 
 RELEASE = "0.9.5"   # version du projet (tags GitHub) ; VERSION est celle de la page web
-VERSION = "2.46.0"
+VERSION = "2.47.0"
 CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 # Fichiers de commande lus par des services root (émetteur, Wi-Fi) : dans un dossier où seul root écrit. Dans
 # /dev/shm, partagé avec les services sans droits (plugins, DLNA, Sendspin), ils pourraient être créés par eux.
@@ -220,6 +220,19 @@ EQ["sir_release"] = ("SIR_RELEASE", 5, 8000, 600.0)
 EQ["sir_tone"] = ("SIR_TONE", 200, 20000, 6000.0)
 EQ["sir_level"] = ("SIR_LEVEL", -60, -3, -18.0)
 EQ_FLAGS |= {"sir_on"}
+# Sons 8 bits (même plugin), réglages du son en cours : onde (0, 1, 2 impulsion 12,5, 25, 50 % ; 3 triangle ; 4 bruit ; 5 bruit
+# métallique), hauteur de départ (Hz), glissé jusqu'à la fin (demi-tons), motif (0 à 7) et sa vitesse (notes par seconde), durée
+# (ms), tenue avant la descente (%) ; niveau (dBFS) commun à tous ; numéro du son choisi (0 : aucun). Joués par /api/siren
+EQ["chp_wave"] = ("CHP_WAVE", 0, 5, 2)
+EQ["chp_pitch"] = ("CHP_PITCH", 30, 5000, 880.0)
+EQ["chp_slide"] = ("CHP_SLIDE", -48, 48, 0.0)
+EQ["chp_seq"] = ("CHP_SEQ", 0, 7, 1)
+EQ["chp_rate"] = ("CHP_RATE", 1, 40, 14.0)
+EQ["chp_len"] = ("CHP_LEN", 20, 3000, 450.0)
+EQ["chp_hold"] = ("CHP_HOLD", 0, 100, 15.0)
+EQ["chp_level"] = ("CHP_LEVEL", -60, -3, -18.0)
+EQ["chp_sel"] = ("CHP_SEL", 0, 8, 1)
+CHIP_KEYS = ("chp_wave", "chp_pitch", "chp_slide", "chp_seq", "chp_rate", "chp_len", "chp_hold")   # gardés pour chaque son
 # Correction RIAA (plugin « Platine vinyle »), premier traitement après le gain d'entrée : gain à 1 kHz (dB), filtre
 # subsonique (0/1) et sa coupure (Hz) ; en bypass par défaut : activer le plugin ne change rien
 EQ["ria_on"] = ("RIA_ON", 0, 1, 0)          # plugin activé : écrit par la page seule
@@ -252,7 +265,7 @@ for _i, _c in enumerate(MIX_FX):
     for _k in ("mute",) + MIX_FX[_i + 1:]:
         EQ[f"mix_{_c}_{_k}"] = (f"MIX_{_c.upper()}_{_k.upper()}", 0, 1, 0)
         EQ_FLAGS |= {f"mix_{_c}_{_k}"}
-EQ_INTS = {"flt_type", "flt2_type", "dly_mode", "sir_wave", "sir_lfo", "mix_flt_pos"}   # valeurs entières (choix)
+EQ_INTS = {"flt_type", "flt2_type", "dly_mode", "sir_wave", "sir_lfo", "chp_wave", "chp_seq", "chp_sel", "mix_flt_pos"}   # valeurs entières (choix)
 EQ_SERVER = {"eq_on", "geq_on", "flt_on", "fx_on", "dly_on", "sir_on", "ria_on", "mix_on"}   # jamais pris d'une requête ni d'une sauvegarde
 # Traitements du moteur mis en service par un plugin (« dsp » de plugin.json) : clé d'activation, et réglages remis
 # à leur valeur par défaut quand plus aucun plugin installé ne le déclare
@@ -261,7 +274,7 @@ DSP_KEYS = {"peq": ("eq_on", ["bypass"] + [k for k in EQ if re.match(r"b\d_", k)
             "filter": ("flt_on", [k for k in EQ if k.startswith(("flt_", "flt2_")) and k != "flt_on"]),
             "echo": ("fx_on", ["fx_bypass"] + [k for k in EQ if k.startswith(("echo_", "rev_"))]),
             "delay": ("dly_on", [k for k in EQ if k.startswith("dly_") and k != "dly_on"]),
-            "siren": ("sir_on", [k for k in EQ if k.startswith("sir_") and k != "sir_on"]),
+            "siren": ("sir_on", [k for k in EQ if k.startswith(("sir_", "chp_")) and k != "sir_on"]),
             "riaa": ("ria_on", [k for k in EQ if k.startswith("ria_") and k != "ria_on"]),
             "mixer": ("mix_on", [k for k in EQ if k.startswith("mix_") and k != "mix_on"])}
 
@@ -604,9 +617,11 @@ class EqStore:
         self.due = None                     # échéance de l'écriture sur la carte SD (time.monotonic), ou None
         threading.Thread(target=self._writer, daemon=True, name="eq-store").start()
 
-    def set(self, eq):
+    def set(self, eq, save=True):
         with self.lock:
             write_atomic(EQ_LIVE, eq_text(eq))
+        if not save:                        # son 8 bits joué : seulement enregistré avec le prochain vrai réglage
+            return
         with self.cond:                     # un seul fil pour l'écriture différée, pas un nouveau à chaque réglage
             self.due = time.monotonic() + self.DELAY
             self.cond.notify()
@@ -664,6 +679,7 @@ class Siren:
     HOLD_S = 2.5
     LATCH_S = 600
     PATH = os.path.join(RUN, "siren")
+    CHIP = os.path.join(RUN, "chip")
 
     def __init__(self):
         self.lock = threading.Lock()
@@ -693,8 +709,30 @@ class Siren:
     def toggle(self):
         return self.set(0) if self.state()["gate"] else self.set(1, "latch")
 
+    def chip(self, n):
+        """Joue une fois un son 8 bits : n de 1 à 8, son mémorisé par le plugin, qui devient le son en cours ; 0, le son en
+        cours. Ses réglages sont écrits d'abord : le moteur les relit dès qu'il voit la demande (fichier RUN/chip : son
+        instant). Renvoie les réglages du son ; ValueError si le plugin ne publie pas ce son."""
+        with EQ_LOCK:
+            eq = read_eq()
+            if n:
+                eq = eq_clean({**eq, **chip_sound(n), "chp_sel": n})
+                EQSTORE.set(eq, save=False)
+            write_atomic(self.CHIP, f"{time.monotonic_ns()}\n")
+        return {k: v for k, v in eq.items() if k.startswith("chp_")}
+
 
 SIREN = Siren()
+
+
+def chip_sound(n):
+    """Son 8 bits n tel que le plugin « Sirène dub » le publie dans son état : « nom|wave=2,pitch=880,… »."""
+    st = (plugins.running("siren") or {}).get("status") or {}
+    vals = dict(v.split("=", 1) for v in str(st.get("data", {}).get(f"s{n}", "")).rpartition("|")[2].split(",") if "=" in v)
+    out = {k: vals.get(k[4:]) for k in CHIP_KEYS}
+    if None in out.values():
+        raise ValueError("son 8 bits indisponible : plugin « Sirène dub » arrêté ou à mettre à jour")
+    return out
 
 
 def peq_migrate():
@@ -1766,10 +1804,19 @@ class H(BaseHTTPRequestHandler):
 
         if self.path == "/api/siren":
             # {"gate": 1, "mode": "hold"} (renouvelé chaque seconde tant que le bouton est tenu), {"gate": 1, "mode":
-            # "latch"} (maintenue), {"gate": 0}, ou {"toggle": 1} (pad MIDI, raccourci)
+            # "latch"} (maintenue), {"gate": 0}, ou {"toggle": 1} (pad MIDI, raccourci) ; {"chip": 1 à 8} : son 8 bits
+            # mémorisé, {"chip": 0} : celui des réglages en cours
             if not read_eq().get("sir_on"):
                 SIREN.set(0)
                 return self.send(409, {"error": "plugin « Sirène dub » non activé"})
+            if "chip" in body:
+                n = body["chip"]
+                if type(n) is not int or not 0 <= n <= EQ["chp_sel"][2]:
+                    return self.send(400, {"error": "chip : 0 à 8"})
+                try:
+                    return self.send(200, SIREN.chip(n))
+                except ValueError as e:
+                    return self.send(409, {"error": str(e)})
             if body.get("toggle"):
                 return self.send(200, SIREN.toggle())
             gate = body.get("gate")

@@ -281,6 +281,10 @@
    [
     "Préréglage",
     "aucun (réglage modifié)"
+   ],
+   [
+    "Son 8 bits",
+    "3 (Laser)"
    ]
   ],
   "data": {
@@ -291,7 +295,15 @@
    "p2": "Alerte",
    "p2d": "Sinus 900 Hz, modulation sinus 0,6 Hz ± 7 dt, glissé -5 dt",
    "p3": "Laser",
-   "p3d": "Dent de scie 1,20 kHz, modulation rampe descendante 9 Hz ± 12 dt, glissé -24 dt"
+   "p3d": "Dent de scie 1,20 kHz, modulation rampe descendante 9 Hz ± 12 dt, glissé -24 dt",
+   "s1": "Pièce|wave=2,pitch=880,slide=0,seq=1,rate=14,len=450,hold=15",
+   "s2": "Saut|wave=1,pitch=240,slide=19,seq=0,rate=14,len=260,hold=50",
+   "s3": "Laser|wave=0,pitch=2400,slide=-40,seq=0,rate=14,len=280,hold=40",
+   "s4": "Explosion|wave=4,pitch=900,slide=-30,seq=0,rate=14,len=1200,hold=5",
+   "s5": "Bonus|wave=2,pitch=330,slide=0,seq=2,rate=18,len=600,hold=75",
+   "s6": "Victoire|wave=1,pitch=523,slide=0,seq=4,rate=11,len=1500,hold=70",
+   "s7": "Mon son 7|wave=5,pitch=700,slide=0,seq=6,rate=8,len=1500,hold=95",
+   "s8": "Perdu|wave=1,pitch=440,slide=-3,seq=3,rate=4.5,len=1500,hold=65"
   }
  },
  "wled": {

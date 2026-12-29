@@ -142,6 +142,19 @@
           <div class="sirknobs"><div data-k="sir_rate"></div><div data-k="sir_depth"></div><div data-k="sir_attack"></div><div data-k="sir_release"></div><div data-k="sir_sweep"></div></div>
         </div>
       </div>
+      <div class="chip" id="chip" hidden>
+        <div class="fxh"><h3>Sons 8 bits</h3>
+          <button class="btn sm" type="button" id="chipEdit" aria-expanded="false" aria-controls="chipSet" title="Régler le son choisi : onde, hauteur, motif, durée">Réglages du son</button>
+          <button class="btn sm prerec" type="button" id="chipRec" aria-pressed="false" title="Enregistrer : appuyer sur Rec, puis sur le son à remplacer par les réglages en cours (Rec de nouveau, ou Échap : annuler)"><i></i>Rec</button>
+        </div>
+        <div class="chplay"><div class="chpads" id="chipPads" role="group" aria-label="Sons 8 bits mémorisés"></div><div data-k="chp_level"></div></div>
+        <div class="chset" id="chipSet" hidden>
+          <div class="sirsel"><span class="klab">ONDE</span><div class="seg wav" id="chipWave" role="group" aria-label="Onde du son 8 bits"></div></div>
+          <div class="sirsel"><span class="klab">MOTIF</span><div class="seg wav" id="chipSeq" role="group" aria-label="Motif du son 8 bits : suite de notes"></div></div>
+          <div class="sirknobs"><div data-k="chp_pitch"></div><div data-k="chp_slide"></div><div data-k="chp_rate"></div><div data-k="chp_len"></div><div data-k="chp_hold"></div>
+            <button class="btn" type="button" id="chipPlay" title="Jouer le son avec les réglages en cours">Jouer</button></div>
+        </div>
+      </div>
     </div>
 
     <div class="card eq dly" id="dlyCard" style="display:none">

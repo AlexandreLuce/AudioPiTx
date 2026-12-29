@@ -55,6 +55,7 @@ Après ces chantiers :
 - [x] **37. Plugins rangés par catégorie** (2026-12-28 ; fait, publié en 0.9.3)
 - [ ] **38. Limiteur de sortie** (2026-12-28 ; fait, publié en 0.9.3, mesuré sur le Pi 3 ; dans l'appli Companion 0.9.4 ; écoute à faire)
 - [ ] **39. Égaliseur automatique** (2026-12-28 ; « Régler maintenant » publié en 0.9.3, essayé sur le Pi 3 avec de la musique, à juger à l'oreille)
+- [ ] **41. Sons 8 bits dans le plugin Sirène dub** (2026-12-29 ; fait, pas publié, à essayer et à écouter sur un Pi)
 
 Hors chantiers :
 - [x] **Flux VBAN muet après un changement d'adresse du Pi** (2026-12-29, trouvé dans le journal du Pi 3 ; flux VBAN 1.1.1,
@@ -1175,3 +1176,18 @@ Ensuite, si le résultat plaît : mode « suivi » (sans user la carte SD), puis
 filtre double, délai, écho et réverbération allumés : moteur à 24,0 % d'un cœur en série, 26,2 % par le mixage, aucune coupure.
 
 **Reste à faire** : à juger à l'oreille ; charge sur un Pi 2. Ensuite, si utile : réglage par la surface MIDI et l'appli Android.
+
+## 41. Sons 8 bits dans le plugin Sirène dub
+
+**Fait le 2026-12-29** (plugin Sirène dub 1.1.0, moteur 2.13.0, page 2.47.0 ; pas publié) :
+- générateur dans la voie de la sirène du moteur, donc envoyé lui aussi dans le délai et l'écho : impulsion 12,5, 25 et 50 %,
+  triangle en marches, deux bruits, volume en 15 pas ; hauteur, glissé, motif (huit suites de notes) et sa vitesse, durée, tenue ;
+- huit sons mémorisés, un appui par son : Pièce, Saut, Laser, Explosion, Bonus, Victoire, Alarme, Perdu, dans l'esprit des consoles
+  8 bits (aucun n'est repris d'un jeu). Rec puis un son : remplacé par les réglages en cours ; « Sons 8 bits d'usine » dans la carte
+  du plugin. Niveau commun à tous ;
+- `POST /api/siren {"chip": 1 à 8}` joue un son mémorisé, `{"chip": 0}` celui des réglages en cours ; jouer n'écrit rien sur la
+  carte SD ; une demande de plus d'une seconde est ignorée (pas de son au démarrage du moteur) ;
+- aucun son en cours : rien de calculé, son au bit près. Essais : `CHP_ONLY=1 test_dsp`, `tools/test_api.py`.
+
+**Reste à faire** : écoute, retard à l'appui et charge sur un vrai Pi ; wiki (trois langues) et README à la publication. Pas encore
+faits : sons 8 bits sur les pads MIDI et dans l'appli Companion.
