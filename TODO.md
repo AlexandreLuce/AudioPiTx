@@ -55,9 +55,19 @@ Après ces chantiers :
 - [x] **37. Plugins rangés par catégorie** (2026-12-28 ; fait, publié en 0.9.3)
 - [ ] **38. Limiteur de sortie** (2026-12-28 ; fait, publié en 0.9.3, mesuré sur le Pi 3 ; dans l'appli Companion 0.9.4 ; écoute à faire)
 - [ ] **39. Égaliseur automatique** (2026-12-28 ; « Régler maintenant » publié en 0.9.3, essayé sur le Pi 3 avec de la musique, à juger à l'oreille)
+- [ ] **40. Mixage : départs et retours d'effets** (2026-12-29 ; fait, essayé sur le Pi 3, pas publié, à juger à l'oreille)
 - [ ] **41. Sons 8 bits dans le plugin Sirène dub** (2026-12-29 ; fait, essayé sur le Pi 3, pas publié, à juger à l'oreille)
 
 Hors chantiers :
+- [ ] **Envoyer sur GitHub Mixage, les pastilles des flux et les sons 8 bits** (noté le 2026-12-29 ; tout est validé sur le PC, dans
+  `main` et dans le wiki, rien n'est envoyé). Dans l'ordre :
+  1. wiki, page Mixage en trois langues : retirer « pas encore essayé sur un Raspberry Pi » (essayé et mesuré sur le Pi 3) ;
+  2. envoyer `main`, puis le wiki (ses nouvelles images sont dans `main`) ;
+  3. attendre les tests de GitHub, les seuls à tourner sous Linux ;
+  4. écouter Mixage et les sons 8 bits, mesurer leur charge sur le Pi 2 ;
+  5. publier la version suivante, signée. Le Pi 3 a déjà ce code (moteur 2.13.0, page 2.47.0) : ne pas baisser ces numéros.
+- [ ] **Sons 8 bits depuis les pads MIDI et l'appli Companion** (noté le 2026-12-29, facultatif) : `POST /api/siren {"chip": 1 à 8}`
+  suffit, le Pi connaît déjà les sons. Corriger ensuite la page Sirène dub du wiki, qui dit que ce n'est pas encore possible.
 - [x] **Flux VBAN muet après un changement d'adresse du Pi** (2026-12-29, trouvé dans le journal du Pi 3 ; flux VBAN 1.1.1,
   publié en 0.9.4) : câble débranché, le Pi passé du câble au Wi-Fi, le flux échouait à chaque paquet (« Network is unreachable »),
   réseau pourtant revenu, jusqu'au redémarrage du service. La prise réseau est maintenant rouverte, et le journal n'a plus qu'une
@@ -1195,5 +1205,4 @@ aucune coupure.
 
 **Documentation** : wiki en trois langues (page de la sirène, avec image) et README, écrits le 2026-12-29.
 
-**Reste à faire** : jugement à l'oreille ; charge sur un Pi 2. Pas encore
-faits : sons 8 bits sur les pads MIDI et dans l'appli Companion.
+**Reste à faire** : jugement à l'oreille ; charge sur un Pi 2. Ensuite, si utile : pads MIDI et appli Companion (voir « Hors chantiers »).
