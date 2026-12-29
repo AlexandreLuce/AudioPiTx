@@ -70,12 +70,13 @@
 .chpad:hover:not(:disabled){border-color:var(--c)}.chpad:disabled{opacity:.45;cursor:default}
 .chpad[aria-current="true"]{border-color:var(--c);background:#3a1d27}
 .chpad.edited::after{content:" *"}
-.chpad:active:not(:disabled),.chpad.hit{background:var(--c);color:#4c0519;box-shadow:0 0 18px rgba(251,113,133,.6)}
+.chpad:active:not(:disabled),.chpad[aria-pressed="true"]{background:var(--c);color:#4c0519;box-shadow:0 0 18px rgba(251,113,133,.6)}
 .chip.arm .chpad{animation:prearm 1.6s ease-in-out infinite}
+.chip .fxh{gap:10px 14px}.chip .fxh .sw{font-size:13px}
 .chset{display:flex;flex-direction:column;gap:10px;margin-top:14px}
 .chset .seg{flex-wrap:wrap}.chset .seg button{flex:none}
 .chset .sirknobs .btn{align-self:center}
-@media(max-width:700px){.chplay{gap:10px}.chpads{gap:6px}.chpad{height:46px;padding:0 1px;font-size:10.5px}
+@media(max-width:700px){.chip .fxh h3{flex:1 0 100%}.chip .fxh .sw{margin-right:auto}.chplay{gap:10px}.chpads{gap:6px}.chpad{height:46px;padding:0 1px;font-size:10.5px}
   .chset .sirsel{align-items:flex-start;flex-direction:column;gap:6px}.chset .seg button{padding:4px 6px}}
 /* bouton « réglages par défaut », le même sur toutes les cartes : deux appuis (le premier arme) */
 .rst{display:inline-grid;place-items:center;width:32px;height:32px;padding:0;border-radius:9px;border:1px solid var(--line);

@@ -86,7 +86,7 @@
 #include <arm_neon.h>                                /* indicateurs de bandes : 4 filtres par instruction */
 #endif
 
-#define VERSION "2.14.0"
+#define VERSION "2.15.0"
 
 static volatile sig_atomic_t running = 1;
 static void on_signal(int s) { (void)s; running = 0; }
@@ -909,7 +909,10 @@ static int flt_unit(fltu_t *u, const fset_t *t, int on, double fs, double tau, d
  * départ, glissé jusqu'à la fin, motif (notes en demi-tons, joué une fois ou en boucle), durée et tenue à plein niveau
  * avant la descente. Réglages pris au déclenchement ; seul le niveau est suivi pendant le son. Un nouveau son coupe le
  * précédent ; amplitude lissée (~0,7 ms), donc sans claquement.
- * Déclenchement : fichier RUN_DIR/chip écrit par la page (instant de la demande) après les réglages du son. */
+ * Son maintenu : rejoué du début dès qu'il finit, sans silence ni saut de phase ; tous ses réglages sont suivis, une
+ * nouvelle onde après un bref creux (~5 ms). Arrêté, il s'éteint en quelques millisecondes.
+ * Déclenchement : fichier RUN_DIR/chip écrit par la page après les réglages du son : « <instant de la demande> » (joué une
+ * fois), « <instant> <échéance> » (maintenu jusque-là) ou « 0 » (arrêt). */
 #define CHP_REST (-128)         /* silence dans un motif */
 static const struct { int n, loop; signed char st[12]; } CHP_SEQ[CHP_NSEQ] = {
     { 1, 0, { 0 } },                                                /* une note */
@@ -924,6 +927,7 @@ static const struct { int n, loop; signed char st[12]; } CHP_SEQ[CHP_NSEQ] = {
 
 typedef struct {
     int      act;           /* en calcul */
+    int      loop;          /* maintenu : rejoué jusqu'à l'arrêt */
     int      wave, seq;     /* réglages du son, pris au déclenchement */
     double   pitch, slide, rate, hold;
     long     pos, len;      /* trames jouées, durée */
@@ -968,7 +972,18 @@ static inline double polyblep(double t, double dt)
     return 0.0;
 }
 
-/* Déclenche le son 8 bits réglé dans t. */
+/* Réglages du son, sauf l'onde. */
+static void chp_take(chp_t *c, const eq_t *t, double fs)
+{
+    c->seq = t->chp_seq;
+    c->pitch = t->chp_pitch;
+    c->slide = t->chp_slide;
+    c->rate = t->chp_rate;
+    c->hold = t->chp_hold * 0.01;
+    c->len = (long)fmax(1.0, t->chp_len * 0.001 * fs);
+}
+
+/* Déclenche le son 8 bits réglé dans t, joué une fois (loop mis à 1 ensuite : maintenu). */
 static void chp_start(sir_t *s, const eq_t *t, double fs)
 {
     chp_t *c = &s->chp;
@@ -976,18 +991,21 @@ static void chp_start(sir_t *s, const eq_t *t, double fs)
         return;
     if (!c->act)
         c->ph = c->amp = 0.0;
+    c->loop = 0;
     c->wave = t->chp_wave;
-    c->seq = t->chp_seq;
-    c->pitch = t->chp_pitch;
-    c->slide = t->chp_slide;
-    c->rate = t->chp_rate;
-    c->hold = t->chp_hold * 0.01;
-    c->len = (long)fmax(1.0, t->chp_len * 0.001 * fs);
+    chp_take(c, t, fs);
     c->pos = 0;
     c->semi = 0;
     c->reg = 7;                                      /* départ où la suite courte n'a presque pas de composante continue */
     c->n0 = c->n1 = 0.0;
     c->act = s->act = 1;
+}
+
+/* Arrête le son en cours : fin en quelques millisecondes. */
+static void chp_stop(chp_t *c)
+{
+    c->loop = 0;
+    c->pos = c->len;
 }
 
 /* Triangle des puces 8 bits : 32 marches (15 à 0, puis 0 à 15), chaque marche adoucie par PolyBLEP. Trop aigu pour que ses
@@ -1012,11 +1030,19 @@ static double chp_tri(double p, double dt)
 static void chp_block(chp_t *c, const eq_t *t, double fs, double (*y)[BLOCK], int n)
 {
     const double ka = 1.0 - exp(-1.0 / (0.0007 * fs)), lvl = pow(10.0, t->chp_level / 20.0);
-    const double duty = c->wave == CHP_P12 ? 0.125 : c->wave == CHP_P25 ? 0.25 : 0.5;
-    int i, c0;
+    double duty;
+    int i, c0, dip;
 
     if (!t->sir_on)                                  /* plugin désactivé : fin tout de suite */
-        c->pos = c->len;
+        chp_stop(c);
+    if (c->loop) {
+        chp_take(c, t, fs);
+        c->pos %= c->len;
+        if (c->wave != t->chp_wave && c->amp < 0.002 * lvl)
+            c->wave = t->chp_wave;
+    }
+    dip = c->loop && c->wave != t->chp_wave;         /* nouvelle onde : le son s'efface d'abord, le changement ne s'entend pas */
+    duty = c->wave == CHP_P12 ? 0.125 : c->wave == CHP_P25 ? 0.25 : 0.5;
     for (c0 = 0; c0 < n; c0 += SIR_CTL) {
         const int len = n - c0 < SIR_CTL ? n - c0 : SIR_CTL;
         const double x = (double)c->pos / c->len;
@@ -1032,7 +1058,7 @@ static void chp_block(chp_t *c, const eq_t *t, double fs, double (*y)[BLOCK], in
         dt = clampd(c->pitch * exp2((c->semi + c->slide * x) / 12.0), 5.0, fmin(12000.0, fs * 0.2)) / fs;
         if (c->wave >= CHP_NOISE)                    /* horloge du bruit : 16 pas par période */
             dt = fmin(1.0, dt * 16.0);
-        goal = env * lvl;
+        goal = dip ? 0.0 : env * lvl;
         for (i = c0; i < c0 + len; i++) {
             const double p = c->ph;
             double v;
@@ -1066,6 +1092,8 @@ static void chp_block(chp_t *c, const eq_t *t, double fs, double (*y)[BLOCK], in
         }
         if (c->pos < c->len)
             c->pos += len;
+        if (c->loop && c->pos >= c->len)             /* maintenu : le son repart du début */
+            c->pos %= c->len;
     }
     if (c->pos >= c->len && c->amp < 1e-6) {         /* fini : plus rien à calculer */
         c->act = 0;
@@ -2971,8 +2999,9 @@ static void write_levels(const char *path, meters_t *m, const dsp_t *d, const st
                        e->sir_attack, e->sir_release, e->sir_tone, e->sir_level, d->sir.gate && e->sir_on, d->sir.act);
     if (el > 0 && el < (int)sizeof eqs)
         el += snprintf(eqs + el, sizeof eqs - el, ",\"chp_wave\":%d,\"chp_pitch\":%.2f,\"chp_slide\":%.2f,\"chp_seq\":%d,"
-                       "\"chp_rate\":%.3f,\"chp_len\":%.1f,\"chp_hold\":%.1f,\"chp_level\":%.2f,\"chp_sel\":%d", e->chp_wave,
-                       e->chp_pitch, e->chp_slide, e->chp_seq, e->chp_rate, e->chp_len, e->chp_hold, e->chp_level, e->chp_sel);
+                       "\"chp_rate\":%.3f,\"chp_len\":%.1f,\"chp_hold\":%.1f,\"chp_level\":%.2f,\"chp_sel\":%d,\"chp_gate\":%d", e->chp_wave,
+                       e->chp_pitch, e->chp_slide, e->chp_seq, e->chp_rate, e->chp_len, e->chp_hold, e->chp_level, e->chp_sel,
+                       d->sir.chp.act && d->sir.chp.loop);
     if (el > 0 && el < (int)sizeof eqs)
         el += snprintf(eqs + el, sizeof eqs - el, ",\"lim_on\":%d,\"mix_on\":%d,\"mix_bypass\":%d,\"mix_flt_pos\":%d", e->lim_on,
                        e->mix_on, e->mix_bypass, e->mix_flt);
@@ -3140,34 +3169,54 @@ static int sir_poll(sirwatch_t *w, const char *path)
     return 1;
 }
 
-/* Son 8 bits demandé ? Fichier « instant de la demande » (ns, CLOCK_MONOTONIC), écrit par la page web. Un son se joue une
- * fois, tout de suite : une demande de plus d'une seconde (moteur ou plugin qui vient de démarrer) est ignorée. */
+/* Son 8 bits demandé ? Fichier « <instant de la demande> », « <instant> <échéance> » (son maintenu jusque-là) ou « 0 »
+ * (arrêt), écrit par la page web ; ns, CLOCK_MONOTONIC. Un son se joue tout de suite : une demande de plus d'une seconde
+ * (moteur ou plugin qui vient de démarrer) est ignorée, sauf maintenue et pas encore échue, comme pour la sirène.
+ * Renvoie CHP_ONCE, CHP_HELD ou CHP_STOP une seule fois par demande (CHP_STOP aussi à l'échéance), sinon 0. */
 #define CHP_FRESH_NS 1000000000LL
+enum { CHP_STOP = -1, CHP_ONCE = 1, CHP_HELD = 2 };
+static int chp_expired(sirwatch_t *w, long long now)
+{
+    if (!w->flag || now < w->deadline)
+        return 0;
+    w->flag = 0;
+    return CHP_STOP;
+}
+
 static int chp_poll(sirwatch_t *w, const char *path)
 {
     struct stat st;
     struct timespec now;
-    char buf[32];
-    long long t = 0, age;
-    int len;
+    char buf[64];
+    long long t = 0, dl = 0, ns, age;
+    int len, held = w->flag;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    ns = (long long)now.tv_sec * 1000000000LL + now.tv_nsec;
     if (stat(path, &st) != 0) {
-        w->seen = 0;
-        return 0;
+        w->seen = w->flag = 0;
+        return held ? CHP_STOP : 0;
     }
     if (w->seen && st.st_ino == w->st.st_ino && st.st_size == w->st.st_size && st.st_mtim.tv_sec == w->st.st_mtim.tv_sec
         && st.st_mtim.tv_nsec == w->st.st_mtim.tv_nsec)
-        return 0;
+        return chp_expired(w, ns);
     len = sir_read(path, buf, sizeof buf, &st);
     w->seen = 1;
     w->st = st;
-    if (len <= 0)
-        return 0;
-    buf[len] = 0;
-    if (sscanf(buf, "%lld", &t) != 1 || t <= 0)
-        return 0;
-    clock_gettime(CLOCK_MONOTONIC, &now);
-    age = (long long)now.tv_sec * 1000000000LL + now.tv_nsec - t;
-    return age > -CHP_FRESH_NS && age < CHP_FRESH_NS;
+    w->flag = 0;
+    buf[len > 0 ? len : 0] = 0;
+    if (sscanf(buf, "%lld %lld", &t, &dl) < 1 || t < 0)
+        return held ? CHP_STOP : 0;                  /* illisible : un son maintenu ne doit pas rester sans fin */
+    if (t == 0)
+        return CHP_STOP;
+    age = ns - t;
+    if (age > -CHP_FRESH_NS && dl > ns) {
+        w->flag = 1;
+        w->deadline = dl;
+        return CHP_HELD;
+    }
+    if (age > -CHP_FRESH_NS && age < CHP_FRESH_NS && dl <= 0)
+        return CHP_ONCE;
+    return held ? CHP_STOP : 0;
 }
 
 /* ------------------------------------------------------------------ Horloge SCKI (carte sans quartz) */
@@ -3587,7 +3636,7 @@ int main(int argc, char **argv)
         if (dsp.blown) {                             /* état d'un filtre ou d'un effet devenu non fini : sans remise
                                                       * à zéro, le son resterait cassé jusqu'au redémarrage du moteur */
             eq_t t = dsp.tgt;
-            int bo = dsp.bands_on, gate = dsp.sir.gate;
+            int bo = dsp.bands_on, gate = dsp.sir.gate, held = dsp.sir.chp.act && dsp.sir.chp.loop;
             stats.blown++;
             if (stats.blown <= 3 || !(stats.blown & (stats.blown - 1)))   /* journal mesuré si cela se répète */
                 logmsg("Calcul instable (valeur non finie en sortie, %lu fois) : traitements remis à zéro", stats.blown);
@@ -3595,6 +3644,10 @@ int main(int argc, char **argv)
             dsp_init(&dsp, rate, &t);
             dsp.bands_on = bo;
             dsp.sir.gate = gate;
+            if (held) {                              /* son 8 bits maintenu : reprend, comme la sirène */
+                chp_start(&dsp.sir, &dsp.tgt, rate);
+                dsp.sir.chp.loop = 1;
+            }
         }
         if (dsp.tgt.sir_on || dsp.sir.gate)          /* sirène : déclenchement relu à chaque période */
             dsp.sir.gate = dsp.tgt.sir_on && sir_poll(&sirw, sir_path);
@@ -3606,10 +3659,16 @@ int main(int argc, char **argv)
             if (eq_poll(&watch, eq_live, eq_saved, rate, &eq, &stats.eq_src))
                 dsp.tgt = eq;
         }
-        if (dsp.tgt.sir_on && chp_poll(&chpw, chp_path)) {   /* son 8 bits : ses réglages viennent d'être écrits, juste avant */
-            if (eq_poll(&watch, eq_live, eq_saved, rate, &eq, &stats.eq_src))
-                dsp.tgt = eq;
-            chp_start(&dsp.sir, &dsp.tgt, rate);
+        if (dsp.tgt.sir_on) {
+            const int ask = chp_poll(&chpw, chp_path);
+            if (ask == CHP_STOP)
+                chp_stop(&dsp.sir.chp);
+            else if (ask) {                          /* son 8 bits : ses réglages viennent d'être écrits, juste avant */
+                if (eq_poll(&watch, eq_live, eq_saved, rate, &eq, &stats.eq_src))
+                    dsp.tgt = eq;
+                chp_start(&dsp.sir, &dsp.tgt, rate);
+                dsp.sir.chp.loop = ask == CHP_HELD;
+            }
         }
         since_bands += got;
         if (since_bands >= bands_every) {

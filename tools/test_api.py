@@ -606,6 +606,26 @@ def test_chip(p, T):
           and js.get("chp_slide") == -48 and js.get("chp_seq") == 1 and js.get("chp_len") == 3000, f"{st} {js}")
     check("Son 8 bits incomplet ou absent : 409, rien de joué", play({"chip": 3})[::2] == (409, False) and play({"chip": 7})[::2] == (409, False))
     check("Son 8 bits, numéro invalide : 400, rien de joué", all(play({"chip": n})[::2] == (400, False) for n in (-1, 9, "2", 1.5, True, None, [1])))
+    def ask():
+        with open(chip) as f:
+            return [int(x) for x in f.read().split()]
+    held = lambda: p.req("GET", "/api/siren")[2].get("chip")                              # noqa: E731
+    st, js, _ = play({"chip": 2, "mode": "latch"})
+    a = ask()
+    check("Son 8 bits maintenu : 10 min au plus, réglages renvoyés", st == 200 and js.get("chp_sel") == 2 and len(a) == 2
+          and a[1] - a[0] == 600 * 10**9 and held() is True, f"{st} {js} {a}")
+    p.req("POST", "/api/siren", {"gate": 0})
+    check("Sirène arrêtée : le son 8 bits maintenu continue", held() is True and len(ask()) == 2)
+    p.req("POST", "/api/siren", {"chip": 0, "mode": "toggle"})
+    check("Son 8 bits maintenu : le second appui l'arrête", ask() == [0] and held() is False)
+    p.req("POST", "/api/siren", {"chip": 0, "mode": "toggle"})
+    check("Son 8 bits : le premier appui le maintient", len(ask()) == 2 and held() is True)
+    p.req("POST", "/api/siren", {"chip": 0})
+    check("Son 8 bits joué une fois : plus maintenu", len(ask()) == 1 and held() is False)
+    p.req("POST", "/api/siren", {"chip": 2, "mode": "latch"})
+    st, _, js, _ = p.req("POST", "/api/siren", {"chip": 0, "mode": "stop"})
+    check("Son 8 bits maintenu : arrêt", st == 200 and ask() == [0] and held() is False, f"{st} {js}")
+    check("Son 8 bits, mode invalide : 400, rien de joué", all(play({"chip": 0, "mode": m})[::2] == (400, False) for m in ("hold", 1, None, [], {})))
     time.sleep(2.5)
     check("Sons 8 bits joués : rien écrit sur la carte SD", kv(f"{T}/etc/default/audiopitx-eq") == saved)
     st, _, js, _ = p.req("POST", "/api/siren", {"gate": 1})

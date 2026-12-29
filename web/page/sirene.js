@@ -50,6 +50,10 @@ function sirLive() {                                     // sirène qui sonne : 
   $("#sirPad").setAttribute("aria-pressed", SIR.held || SIR.latch || (calm && gate));
   $("#sirLive").hidden = !(SIR.held || SIR.latch || gate || (!!e && !!e.sir_act));
   $("#sirHold").setAttribute("aria-checked", SIR.latch);
+  // son 8 bits maintenu ou arrêté ailleurs (autre page, carte du plugin, 10 min passées) : suivi de même
+  if (e && "chp_gate" in e && performance.now() - CHIP.lt > 1000) CHIP.on = !!e.chp_gate;
+  $("#chipHold").setAttribute("aria-checked", CHIP.on);
+  for (const b of $("#chipPads").children) b.setAttribute("aria-pressed", CHIP.on && +b.dataset.chip === EQ.chp_sel);
 }
 function renderSir() {
   const c = $("#sirCard");
@@ -63,7 +67,7 @@ function renderSir() {
 
 /* ---------- Sons 8 bits (même plugin) : huit pads, un son par appui ; réglages du son en cours ----------
  * Les sons mémorisés viennent de l'état du plugin (« nom|wave=2,pitch=880,… ») ; le Pi les joue lui-même (/api/siren) */
-const CHIP = {snd: [], arm: 0};                          // snd : [{name, v}] ; arm : Rec appuyé (minuterie)
+const CHIP = {snd: [], arm: 0, on: false, lt: -1e9};      // snd : [{name, v}] ; arm : Rec appuyé (minuterie) ; on : son maintenu ; lt : dernier geste
 const CHK = ["wave", "pitch", "slide", "seq", "rate", "len", "hold"];
 const CHW = [["Impulsion 12,5 %", "M1 10V2h2v8h9V2h2v8h8"], ["Impulsion 25 %", "M1 10V2h3v8h8V2h3v8h7"], ["Carré", "M1 10V2h5.5v8H12V2h5.5v8H23"],
   ["Triangle en marches", "M1 10h2V8h2V6h2V4h2V2h4v2h2v2h2v2h2v2h3"], ["Bruit", "M1 7h1V3h2v7h1V5h3V2h1v6h2V4h1v6h3V3h1v5h2V2h1v7h2V5h2"],
@@ -81,12 +85,24 @@ function chipSounds(d) {
 }
 const chipDesc = v => [(CHW[v.chp_wave] || CHW[2])[0], fmtHz(v.chp_pitch).join(" "), (CHQ[v.chp_seq] || CHQ[0])[0], fmtMs(v.chp_len).join(" ")].join(" · ");
 const chipSame = v => CHK.every(k => Math.abs(v["chp_" + k] - EQ["chp_" + k]) <= 0.06);
-function chipSend(n) {                                   // après les réglages en attente, dans l'ordre d'appui
+function chipSend(n, mode = CHIP.on ? "latch" : "once") {   // après les réglages en attente, dans l'ordre d'appui
+  CHIP.lt = performance.now();
   SIR.busy = SIR.busy.then(async () => {
-    if (!n) for (let i = 0; i < 50 && (sendT || sending); i++) await new Promise(r => setTimeout(r, 20));
-    const v = await api("/api/siren", {chip: n});
+    if (!n && mode !== "stop") for (let i = 0; i < 50 && (sendT || sending); i++) await new Promise(r => setTimeout(r, 20));
+    const v = await api("/api/siren", {chip: n, mode});
+    CHIP.lt = performance.now();
     if (n) { eqTouched = performance.now(); Object.assign(EQ, v); renderEq(); }
   }).catch(e => toast("Son 8 bits", e.message, "err"));
+}
+function chipHold(on) {
+  CHIP.on = on;
+  chipSend(0, on ? "latch" : "stop");
+  sirLive();
+}
+function chipPad(n) {                                    // maintenu : le même son l'arrête, un autre prend sa place
+  if (CHIP.arm) chipSave(n);
+  else if (CHIP.on && n === EQ.chp_sel) chipHold(false);
+  else chipSend(n);
 }
 async function chipSave(n) {
   chipArm(false);
@@ -113,7 +129,7 @@ function chipRender(p) {                                 // plugin arrêté, ou 
   if (box.childElementCount !== snd.length) {
     box.innerHTML = snd.map((_, i) => `<button class="chpad" type="button" data-chip="${i + 1}"></button>`).join("");
     for (const b of box.children) {
-      const go = () => CHIP.arm ? chipSave(+b.dataset.chip) : chipSend(+b.dataset.chip);
+      const go = () => chipPad(+b.dataset.chip);
       b.addEventListener("pointerdown", e => { if (!e.button) { e.preventDefault(); b.focus({preventScroll: true}); go(); } });   // son dès l'appui
       b.addEventListener("keydown", e => { if ((e.key === " " || e.key === "Enter") && !e.repeat) { e.preventDefault(); go(); } });
     }
@@ -149,6 +165,7 @@ function chipDraw() {
   mk("chp_len", {label: "Durée", aria: "Durée du son 8 bits", min: 20, max: 3000, log: true, snap: v => v < 100 ? Math.round(v) : Math.round(v / 10) * 10, fmt: fmtMs});
   mk("chp_hold", {label: "Tenue", aria: "Tenue à plein niveau, avant la descente, en pourcentage de la durée", min: 0, max: 100, step: 5, fmt: v => [nf(v, 0), "%"]});
   $("#chipPlay").onclick = () => chipSend(0);
+  $("#chipHold").onclick = () => chipHold(!CHIP.on);
   $("#chipRec").onclick = () => chipArm(!CHIP.arm);
   $("#chipEdit").onclick = e => { const s = $("#chipSet"); s.hidden = !s.hidden; e.currentTarget.setAttribute("aria-expanded", !s.hidden); };
   document.addEventListener("keydown", e => { if (e.key === "Escape" && CHIP.arm) chipArm(false); });

@@ -69,9 +69,10 @@ Hors chantiers :
   plugins installés : la page désinstalle donc celui-ci elle-même au démarrage (`RETIRED` et `retire()` de `audiopitx_plugins.py`).
   Les anciens réglages et sauvegardes restent lisibles, leurs valeurs `ria_*` sont ignorées.
   Le Pi 3 n'avait plus ce plugin : la désinstallation automatique n'est vérifiée que par les essais.
-- [ ] **Sons 8 bits : bouton Maintenir** (noté le 2026-12-29, demande de l'utilisateur) : comme celui de la sirène, le son choisi
-  continue jusqu'au prochain appui. À prévoir : boucle sans claquement dans le moteur (un son s'arrête aujourd'hui de lui-même au bout
-  de 3 s au plus), et arrêt automatique au bout de 10 minutes, comme la sirène.
+- [x] **Sons 8 bits : bouton Maintenir** (demandé et fait le 2026-12-29 ; moteur 2.15.0, page 2.49.0, Sirène dub 1.2.0 ; pas encore
+  installé ni publié) : le son choisi se répète jusqu'au prochain appui, 10 minutes au plus, sans silence ni claquement. Un autre son
+  prend sa place, le même l'arrête ; les réglages sont suivis pendant qu'il sonne. Aussi dans la carte du plugin, et par
+  `POST /api/siren {"chip": n, "mode": "latch" | "toggle" | "stop"}` (prêt pour les pads MIDI et l'appli). Reste : l'écoute sur un Pi.
 - [ ] **Rafraîchir l'interface** (noté le 2026-12-29, demande de l'utilisateur) : dessin plus professionnel, plus intuitif et plus
   épuré, sans texte inutile. Commencer par la carte Sirène dub et ses sons 8 bits, puis le reste de la page. Maquette à faire valider
   avant de coder ; refaire ensuite les images du README et du wiki.

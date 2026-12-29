@@ -106,12 +106,13 @@ SOUNDS = Sounds()
 
 def show(eq):
     try:
-        gate = ap.api("GET", "/api/siren").get("gate")
+        st = ap.api("GET", "/api/siren")
     except ap.ApiError:
-        gate = False
+        st = {}
+    gate, held = st.get("gate"), st.get("chip")
     data = {"gate": bool(gate), **PRESETS.data(eq), **SOUNDS.data(eq)}
-    ap.status("Sonne" if gate else "Prête", True, data=data, Réglage=describe(eq),
-              Préréglage=PRESETS.label(eq), **{"Son 8 bits": SOUNDS.label(eq)})
+    ap.status("Sonne" if gate or held else "Prête", True, data=data, Réglage=describe(eq),
+              Préréglage=PRESETS.label(eq), **{"Son 8 bits maintenu" if held else "Son 8 bits": SOUNDS.label(eq)})
 
 
 def trigger(_):
@@ -121,10 +122,15 @@ def trigger(_):
 
 def stop(_):
     ap.api("POST", "/api/siren", {"gate": 0})
+    ap.api("POST", "/api/siren", {"chip": 0, "mode": "stop"})
 
 
 def play(_):
     ap.api("POST", "/api/siren", {"chip": 0})
+
+
+def hold(_):
+    ap.api("POST", "/api/siren", {"chip": 0, "mode": "toggle"})
 
 
 def reset(_):
@@ -133,7 +139,7 @@ def reset(_):
 
 
 def main():
-    ap.effect(PRESETS, {"trigger": trigger, "stop": stop, "reset": reset, "chip": play, "chipsave": SOUNDS.store,
+    ap.effect(PRESETS, {"trigger": trigger, "stop": stop, "reset": reset, "chip": play, "chiphold": hold, "chipsave": SOUNDS.store,
                         "chipfactory": SOUNDS.restore}, show, every=1.0)
 
 

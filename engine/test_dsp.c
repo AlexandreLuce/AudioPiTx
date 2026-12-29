@@ -1100,6 +1100,44 @@ static void chp_tests(void)
         d.sir.gate = 1; process(&d, &m, in, 256, out);
         TRUE("sirène et son 8 bits ensemble", d.sir.osc && d.sir.chp.act && d.sir.act);
     }
+    {   /* maintenu : rejoué sans silence ni claquement, réglages suivis, arrêt court, puis de nouveau au bit près */
+        static double y[2][BLOCK]; sir_t s; double prev = 0, jump = 0, peak = 0, rms = 1, sum; long n, blocks = (long)(2.0 * fs / BLOCK); int up = 0;
+        e = EQ_DEFAULT; e.sir_on = 1; e.chp_wave = CHP_TRI; e.chp_seq = 0; e.chp_pitch = 110; e.chp_len = 70; e.chp_hold = 100;
+        eq_sanitize(&e, fs); sir_init(&s); chp_start(&s, &e, fs); s.chp.loop = 1;
+        for (n = 0; n < blocks; n++) {               /* 28 fois 70 ms */
+            memset(y, 0, sizeof y); sir_block(&s, &e, fs, y, BLOCK);
+            for (i = 0; i < BLOCK; i++) { jump = fmax(jump, fabs(y[0][i] - prev)); up += prev <= 0 && y[0][i] > 0; prev = y[0][i]; peak = fmax(peak, fabs(prev)); }
+        }
+        printf("triangle 110 Hz maintenu 2 s : %d périodes, plus grand saut %.4f, crête %.4f\n", up, jump, peak);
+        TRUE("maintenu : hauteur continue d'un tour à l'autre", s.act && abs(up - 220) <= 2);
+        TRUE("maintenu : sans claquement, au niveau", jump < 0.12 * lvl && fabs(peak / lvl - 1) < 0.01);
+        for (n = 0; n < 400; n++) {                  /* durée, tenue et hauteur changées pendant la boucle : ni silence, ni dépassement */
+            e.chp_pitch = 110 + n; e.chp_len = 20 + (n * 37) % 300; eq_sanitize(&e, fs);
+            memset(y, 0, sizeof y); sir_block(&s, &e, fs, y, BLOCK);
+            for (i = 0, sum = 0; i < BLOCK; i++) { jump = fmax(jump, fabs(y[0][i] - prev)); prev = y[0][i]; peak = fmax(peak, fabs(prev)); sum += prev * prev; }
+            if (BLOCK >= 256) rms = fmin(rms, sqrt(sum / BLOCK));
+        }
+        TRUE("maintenu : réglages suivis sans coupure ni claquement", s.act && jump < 0.2 * lvl && peak < 1.01 * lvl && rms > 0.2 * lvl && s.chp.pitch == e.chp_pitch);
+        e.chp_wave = CHP_P25;
+        for (n = 0; n < (long)(0.05 * fs / BLOCK); n++) { memset(y, 0, sizeof y); sir_block(&s, &e, fs, y, BLOCK); }
+        TRUE("maintenu : nouvelle onde prise en moins de 50 ms", s.chp.wave == CHP_P25 && s.act);
+        for (k = 0, q = 0, ok = 1; k < CHP_NSEQ; k++)    /* tous les motifs de 3 s et de 20 ms tournent sans fin */
+            for (i = 0; i < 2; i++) {
+                e.chp_seq = k; e.chp_len = i ? 20 : 3000; eq_sanitize(&e, fs); chp_start(&s, &e, fs); s.chp.loop = 1;
+                for (n = 0; n < (long)(4 * fs / BLOCK); n++) { memset(y, 0, sizeof y); sir_block(&s, &e, fs, y, BLOCK); for (q = 0; q < BLOCK; q++) if (!isfinite(y[0][q])) ok = 0; }
+                if (!s.act || s.chp.pos >= s.chp.len) ok = 0;
+            }
+        TRUE("maintenu : chaque motif, 4 s, toujours là", ok);
+        chp_stop(&s.chp);
+        for (n = 0; s.act && n < 1000; n++) { memset(y, 0, sizeof y); sir_block(&s, &e, fs, y, BLOCK); }
+        printf("arrêt : fini en %.1f ms\n", n * BLOCK * 1000.0 / fs);
+        TRUE("arrêt d'un son maintenu : fini en 20 ms", !s.act && n * BLOCK <= 0.020 * fs);
+        chp_start(&s, &e, fs); s.chp.loop = 1; e.sir_on = 0;
+        for (n = 0; s.act && n < 1000; n++) { memset(y, 0, sizeof y); sir_block(&s, &e, fs, y, BLOCK); }
+        TRUE("plugin désactivé pendant un son maintenu : arrêté", !s.act && !s.chp.loop);
+        e.sir_on = 1; chp_start(&s, &e, fs); s.chp.loop = 1; chp_start(&s, &e, fs);
+        TRUE("son joué une fois : le son maintenu ne reprend pas", !s.chp.loop);
+    }
     {   /* relevé : toutes les valeurs les plus longues tiennent dans le fichier */
         static char buf[8192]; dsp_t d; meters_t m; stats_t st = { 0 }; FILE *f; size_t len = 0;
         e = EQ_DEFAULT; e.gain = e.in_gain = -24; e.eq_on = e.geq_on = e.flt_on = e.fx_on = e.dly_on = e.sir_on = 1;
@@ -1131,6 +1169,27 @@ static void chp_tests(void)
         TRUE("demande vieille de 5 s -> rien", !chp_poll(&w, path));
         usleep(20000); f = fopen(path, "w"); fputs("abc\n", f); fclose(f);
         TRUE("contenu invalide -> rien", !chp_poll(&w, path));
+#define ASK(...) do { usleep(20000); f = fopen(path, "w"); fprintf(f, __VA_ARGS__); fclose(f); clock_gettime(CLOCK_MONOTONIC, &now); t = (long long)now.tv_sec * 1000000000LL + now.tv_nsec; } while (0)
+        ASK("%lld %lld\n", t, t + 600000000000LL);
+        TRUE("demande maintenue -> une fois, puis rien", chp_poll(&w, path) == CHP_HELD && !chp_poll(&w, path));
+        ASK("0\n");
+        TRUE("arrêt demandé -> arrêt, une fois", chp_poll(&w, path) == CHP_STOP && !chp_poll(&w, path));
+        ASK("%lld %lld\n", t, t + 150000000LL);
+        k = chp_poll(&w, path); usleep(200000);
+        TRUE("échéance passée -> arrêt, une fois", k == CHP_HELD && chp_poll(&w, path) == CHP_STOP && !chp_poll(&w, path));
+        ASK("%lld %lld\n", t, t + 600000000000LL);
+        k = chp_poll(&w, path); remove(path);
+        TRUE("fichier disparu -> arrêt", k == CHP_HELD && chp_poll(&w, path) == CHP_STOP && !chp_poll(&w, path));
+        ASK("%lld %lld\n", t, t + 600000000000LL);
+        k = chp_poll(&w, path); ASK("abc\n");
+        TRUE("maintenu, puis contenu invalide -> arrêt", k == CHP_HELD && chp_poll(&w, path) == CHP_STOP);
+        ASK("%lld %lld\n", t > 5000000000LL ? t - 5000000000LL : 1, t + 600000000000LL);
+        memset(&w, 0, sizeof w);
+        TRUE("moteur redémarré pendant un son maintenu -> reprend", chp_poll(&w, path) == CHP_HELD);
+        ASK("%lld %lld\n", t > 5000000000LL ? t - 5000000000LL : 1, t - 1);
+        memset(&w, 0, sizeof w);
+        TRUE("moteur redémarré après l'échéance -> rien", !chp_poll(&w, path));
+#undef ASK
         remove(path);
     }
 }

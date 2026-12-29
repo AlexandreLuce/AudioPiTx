@@ -120,6 +120,7 @@
    "chp_hold": 40.0,
    "chp_level": -18.0,
    "chp_sel": 3,
+   "chp_gate": 0,
    "lim_on": 1,
    "mix_on": 1,
    "mix_bypass": 0,

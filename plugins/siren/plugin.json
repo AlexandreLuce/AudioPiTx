@@ -1,7 +1,7 @@
 {
   "id": "siren",
   "name": "Sirène dub",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "author": "AudioPiTx",
   "category": "effects",
   "description": "Ajoute à la console une sirène dub jouable en direct : oscillateur (sinus, triangle, carré, dent de scie), hauteur, modulation à cinq formes, glissé au relâchement, attaque, tonalité, niveau, déclenchement tenu ou maintenu, trois préréglages, surface MIDI. Avec aussi un générateur de sons 8 bits et huit sons prêts à jouer (pièce, saut, laser, explosion…), modifiables. Le tout part dans le délai et l'écho ; jamais sans un geste.",
@@ -12,6 +12,7 @@
     {"id": "trigger", "label": "Déclencher / arrêter (maintenue)"},
     {"id": "stop", "label": "Arrêter"},
     {"id": "chip", "label": "Jouer le son 8 bits choisi"},
+    {"id": "chiphold", "label": "Maintenir / arrêter le son 8 bits choisi"},
     {"id": "reset", "label": "Réglages par défaut", "confirm": "Remettre la sirène à ses réglages par défaut (carré 600 Hz, modulation triangle 4 Hz ± 5 demi-tons, glissé -12, -18 dBFS) ?"},
     {"id": "preset1", "label": "Préréglage 1"},
     {"id": "preset2", "label": "Préréglage 2"},

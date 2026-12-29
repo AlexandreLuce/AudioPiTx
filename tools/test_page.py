@@ -542,6 +542,35 @@ def check_mix(dt, label):
     dt.js("MIXT.set(Object.fromEntries(Object.keys(EQDEF).filter(k => k.startsWith('mix_')).map(k => [k, EQDEF[k]])))")
 
 
+def check_chip(dt, label):
+    """Carte Sirène dub, sons 8 bits : « Maintenir », les pads et l'arrêt envoient la bonne demande, dans l'ordre."""
+    got = dt.js("""(async () => {
+      const bad = [], sent = [], real = window.api, wait = ms => new Promise(r => setTimeout(r, ms)), h = document.getElementById("chipHold");
+      const pad = n => document.querySelector(`[data-chip="${n}"]`), want = (what, ok) => ok || bad.push(what);
+      const press = n => pad(n).dispatchEvent(new PointerEvent("pointerdown", {bubbles: true, button: 0}));
+      const lit = () => [...document.querySelectorAll('.chpad[aria-pressed="true"]')].map(b => +b.dataset.chip).join();
+      const last = () => JSON.stringify(sent.at(-1)), level = g => { LV = {...LV, eq: {...LV.eq, chp_gate: g}}; CHIP.lt = -1e9; sirLive(); };
+      window.api = async (u, b) => { if (u !== "/api/siren" || !b) return real(u, b); sent.push(b); return b.chip ? {chp_sel: b.chip} : {}; };
+      try {
+        const was = EQ.chp_sel;
+        press(2); await wait(60);
+        want("un appui : joué une fois", last() === '{"chip":2,"mode":"once"}' && lit() === "");
+        h.click(); await wait(60);
+        want("maintenir : son choisi", last() === '{"chip":0,"mode":"latch"}' && h.getAttribute("aria-checked") === "true" && lit() === "2");
+        press(4); await wait(60);
+        want("autre son : prend sa place", last() === '{"chip":4,"mode":"latch"}' && lit() === "4");
+        press(4); await wait(60);
+        want("même son : arrêt", last() === '{"chip":0,"mode":"stop"}' && h.getAttribute("aria-checked") === "false" && lit() === "");
+        h.click(); h.click(); await wait(60);
+        want("deux appuis rapides : arrêté", last() === '{"chip":0,"mode":"stop"}' && h.getAttribute("aria-checked") === "false");
+        level(1); want("maintenu ailleurs : vu", h.getAttribute("aria-checked") === "true" && lit() === "4");
+        level(0); want("arrêté ailleurs : vu", h.getAttribute("aria-checked") === "false" && lit() === "");
+        EQ.chp_sel = was; renderEq();
+      } finally { window.api = real; }
+      return bad.join(", "); })()""")
+    check(f"{label} : console : sons 8 bits : maintenir, changer de son, arrêter", got == "", got)
+
+
 def run_screen(dt, url, label, w, h, mobile, installed, shots):
     dt.call("Emulation.setDeviceMetricsOverride", width=w, height=h, deviceScaleFactor=1, mobile=mobile)
     dt.call("Emulation.setTouchEmulationEnabled", enabled=mobile)
@@ -589,6 +618,7 @@ def run_screen(dt, url, label, w, h, mobile, installed, shots):
                 back = dt.js(f"""(() => {{ const c = document.getElementById("{cid}");
                     c.querySelector("h2.ctog .cfold").click(); return c.classList.contains("folded"); }})()""")
                 check(f"{label} : console : carte {cid} repliable", folded and not back, f"repliée={folded} après={back}")
+            check_chip(dt, label)
             check_mix(dt, label)
             check_pills(dt, label)
         if t == "status":                               # boîte noire : les événements de update_fixture, tous lisibles
