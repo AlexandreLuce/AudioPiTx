@@ -39,7 +39,7 @@ def _f(fid, group, label, kind, **kw):
 # Préfixe des identifiants -> (plugin, nom pour les messages, nombre de préréglages)
 PRESETS = {"peq": ("peq", "Égaliseur paramétrique", 3), "geq": ("eq10", "Égaliseur 10 bandes", 3),
            "flt": ("filter", "Filtre résonant", 3), "fx": ("echo", "Écho et réverbération", 5),
-           "dly": ("delay", "Délai analogique", 3), "sir": ("siren", "Sirène dub", 3)}
+           "dly": ("delay", "Délai analogique", 3), "sir": ("siren", "Sirène dub", 3), "mix": ("mixer", "Mixage", 3)}
 
 
 def _presets(pfx, group, what=""):
@@ -109,6 +109,14 @@ _f("sir_level", SIR_G, "Sirène : niveau", "knob", key="sir_level", lo=-60.0, hi
 _f("sir_wave", SIR_G, "Sirène : forme suivante (sinus, triangle, carré, dent de scie)", "button")
 _f("sir_lfo", SIR_G, "Sirène : modulation suivante", "button")
 _presets("sir", SIR_G)
+CHP_G = "Sons 8 bits (plugin Sirène dub)"
+for _n in range(1, 9):
+    _f(f"chip_{_n}", CHP_G, f"Jouer le son 8 bits {_n} (maintenu : il prend la place du son en cours, ou s'arrête si c'est lui)",
+       "button", chip=_n)
+_f("chip_hold", CHP_G, "Maintenir le son 8 bits choisi (marche / arrêt)", "button")
+_f("chp_level", CHP_G, "Sons 8 bits : niveau", "knob", key="chp_level", lo=-60.0, hi=-3.0, step=0.5, unit="dB")
+_f("chp_pitch", CHP_G, "Son 8 bits en cours : hauteur", "knob", key="chp_pitch", lo=30.0, hi=5000.0, log=True, unit="Hz")
+_f("chp_rate", CHP_G, "Son 8 bits en cours : vitesse du motif", "knob", key="chp_rate", lo=1.0, hi=40.0, step=0.5, unit="/s")
 DLY_G = "Délai analogique (plugin)"
 _f("dly_bypass", DLY_G, "Bypass du délai (marche / arrêt ; les répétitions s'éteignent d'elles-mêmes)", "toggle", key="dly_bypass")
 _f("dly_mix", DLY_G, "Délai : mélange (0 % son direct seul, 100 % répétitions seules)", "knob", key="dly_mix", lo=0.0, hi=100.0, step=1.0, unit="%")
@@ -121,6 +129,20 @@ _f("dly_mod", DLY_G, "Délai : modulation", "knob", key="dly_mod", lo=0.0, hi=10
 _f("dly_mode", DLY_G, "Délai : BBD (marche ; arrêt : bande)", "toggle", key="dly_mode")
 _f("dly_tap", DLY_G, "Délai : tap tempo (taper au rythme, deux fois ou plus)", "button")
 _presets("dly", DLY_G)
+MIX_G = "Mixage (plugin)"
+MIX_CH = (("in", "Entrée"), ("sir", "Sirène"))
+MIX_FX = (("flt", "filtre"), ("dly", "délai"), ("echo", "écho"), ("rev", "réverbération"))
+_FAD = dict(lo=-40.0, hi=6.0, step=0.5, unit="dB", pow=1.6, off=True)   # même course que les faders de la console ; tout en bas : fermé
+for _c, _b in MIX_CH:
+    _f(f"mix_{_c}_level", MIX_G, f"{_b} : fader", "knob", key=f"mix_{_c}_level", **_FAD)
+    _f(f"mix_{_c}_mute", MIX_G, f"{_b} : coupure (marche / arrêt)", "toggle", key=f"mix_{_c}_mute")
+    for _e, _b2 in MIX_FX:
+        _f(f"mix_{_c}_{_e}", MIX_G, f"{_b} : départ vers {_b2}", "knob", key=f"mix_{_c}_{_e}", lo=0.0, hi=100.0, step=1.0, unit="%")
+for _e, _b in MIX_FX:
+    _f(f"mix_{_e}_ret", MIX_G, f"Retour {_b}", "knob", key=f"mix_{_e}_ret", **_FAD)
+    _f(f"mix_{_e}_mute", MIX_G, f"Retour {_b} : coupure (marche / arrêt)", "toggle", key=f"mix_{_e}_mute")
+_f("mix_bypass", MIX_G, "Bypass du mixage : effets en série (marche / arrêt)", "toggle", key="mix_bypass")
+_presets("mix", MIX_G)
 FX_G = "Écho et réverbération (plugin)"
 _f("fx_bypass", FX_G, "Bypass de l'écho et de la réverbération (marche / arrêt ; la traîne s'éteint d'elle-même)", "toggle", key="fx_bypass")
 _f("echo_level", FX_G, "Écho : niveau (envoi)", "knob", key="echo_level", lo=0.0, hi=100.0, step=1.0, unit="%")
@@ -150,7 +172,7 @@ SHORT.update({"fx_bypass": "Bypass effets", "echo_level": "Écho : niveau", "ech
               "rev_level": "Réverb : niveau", "rev_size": "Réverb : taille", "rev_time": "Réverb : durée",
               "rev_damp": "Réverb : amortis.", "rev_pre": "Réverb : pré-délai", "fx_rec": "Effets : Rec préréglage"})
 SHORT.update({f"fx_preset{_n}": f"Effets : préréglage {_n}" for _n in range(1, 6)})
-for _p, _s in (("peq", "Égaliseur"), ("geq", "10 bandes"), ("flt", "Filtre"), ("dly", "Délai"), ("sir", "Sirène")):
+for _p, _s in (("peq", "Égaliseur"), ("geq", "10 bandes"), ("flt", "Filtre"), ("dly", "Délai"), ("sir", "Sirène"), ("mix", "Mixage")):
     SHORT.update({f"{_p}_preset{_n}": f"{_s} : préréglage {_n}" for _n in range(1, 4)})
     SHORT[f"{_p}_rec"] = f"{_s} : Rec préréglage"
 SHORT.update({"flt_freq": "Filtre : fréquence", "flt_res": "Filtre : résonance", "flt_gain": "Filtre : gain",
@@ -166,6 +188,14 @@ SHORT.update({"flt_kill": "Kill filtre 1", "flt2_freq": "Filtre 2 : fréquence",
               "sir_depth": "Sirène : profondeur", "sir_sweep": "Sirène : glissé", "sir_release": "Sirène : relâchement",
               "sir_tone": "Sirène : tonalité", "sir_level": "Sirène : niveau", "sir_wave": "Sirène : forme",
               "sir_lfo": "Sirène : modulation"})
+SHORT.update({f"chip_{_n}": f"Son 8 bits {_n}" for _n in range(1, 9)})
+SHORT.update({"chip_hold": "Son 8 bits maintenu", "chp_level": "Sons 8 bits : niveau", "chp_pitch": "Son 8 bits : hauteur",
+              "chp_rate": "Son 8 bits : vitesse", "mix_bypass": "Bypass mixage"})
+for _c, _b in MIX_CH:
+    SHORT.update({f"mix_{_c}_level": f"{_b} : fader", f"mix_{_c}_mute": f"{_b} : coupure"})
+    SHORT.update({f"mix_{_c}_{_e}": f"{_b} vers {_b2}" for _e, _b2 in MIX_FX})
+for _e, _b in MIX_FX:
+    SHORT.update({f"mix_{_e}_ret": f"Retour {_b}", f"mix_{_e}_mute": f"Retour {_b} coupé"})
 # Balayage DJ : zone neutre au milieu (filtre en bypass) ; passe-bas de 20 kHz à 60 Hz vers la gauche, passe-haut de
 # 20 Hz à 10 kHz vers la droite (le moteur passe d'un type à l'autre par un fondu, sans clic)
 DJ_DEAD = 0.03
@@ -183,6 +213,10 @@ ABBR = {"in_gain": "Entree", "gain": "Gain", "sel_gain": "Sel dB", "sel_freq": "
         "dly_fb": "DlyRep", "dly_tone": "DlyTon", "dly_low": "DlyBas", "dly_drive": "DlySat", "dly_mod": "DlyMod",
         "flt2_freq": "F2 Hz", "flt2_res": "F2 Res", "flt2_gain": "F2 dB", "sir_pitch": "SirHz", "sir_rate": "SirVit",
         "sir_depth": "SirPrf", "sir_sweep": "SirGli", "sir_release": "SirRel", "sir_tone": "SirTon", "sir_level": "SirNiv"}
+ABBR.update({"chp_level": "8bNiv", "chp_pitch": "8bHz", "chp_rate": "8bVit", "mix_in_level": "Entree", "mix_sir_level": "Sirene",
+             "mix_flt_ret": "RetFlt", "mix_dly_ret": "RetDly", "mix_echo_ret": "RetEch", "mix_rev_ret": "RetRev"})
+ABBR.update({f"mix_{_c}_{_e}": f"{_a}>{_b}" for _c, _a in (("in", "En"), ("sir", "Si"))
+             for _e, _b in (("flt", "Flt"), ("dly", "Dly"), ("echo", "Ech"), ("rev", "Rev"))})
 ABBR.update({f"b{_n}_{_k}": f"B{_n} {_u}" for _n in range(1, 5) for _k, _u in (("gain", "dB"), ("freq", "Hz"), ("q", "Q"))})
 ABBR.update({f"geq_{_n}": "G" + _name.replace(" Hz", "").replace(" kHz", "k").replace(",", ".")
              for _n, _name in enumerate(GEQ_NAMES, 1)})
@@ -415,6 +449,10 @@ def fmt_value(fn, v):
         return "—"
     if f["kind"] != "knob":
         return "oui" if v else "non"
+    if f.get("off") and v <= f["lo"]:
+        return "fermé"
+    if f.get("unit") == "/s":
+        return fr(v, 1 if v % 1 else 0) + " /s"
     if f.get("unit") == "dB":
         return ("+" if v > 0 else "") + fr(v) + " dB"
     if f.get("unit") == "Hz":
@@ -460,6 +498,8 @@ def short_value(fn, e):
         return ""
     if f["kind"] != "knob":
         return "on" if v else "off"
+    if f.get("off") and v <= f["lo"]:
+        return "ferme"
     u = f.get("unit")
     if u == "dB":
         return f"{v:+.1f}"
@@ -541,14 +581,14 @@ def to_value(f, x):
         if v < 100 and hi <= 100:                        # oscillateur lent (0,05 à 40 Hz) : l'entier serait trop grossier
             return round(v, 3 if v < 1 else 2 if v < 10 else 1)
         return round(v) if v < 1000 else round(v / 10) * 10
-    v = lo + x * (hi - lo)
+    v = lo + x ** (1 / f.get("pow", 1)) * (hi - lo)
     return round(v / f["step"]) * f["step"]
 
 
 def to_pos(f, v):
     lo, hi = f["lo"], f["hi"]
     v = min(max(v, lo), hi)
-    return math.log(v / lo) / math.log(hi / lo) if f.get("log") else (v - lo) / (hi - lo)
+    return math.log(v / lo) / math.log(hi / lo) if f.get("log") else ((v - lo) / (hi - lo)) ** f.get("pow", 1)
 
 
 def dj_patch(x):
@@ -620,7 +660,7 @@ def knob_rel(fn, d):
         return
     vp = VPOS.get(key)
     pos = vp[0] if vp and abs(vp[1] - cur) <= 1e-3 * max(1.0, abs(cur)) else to_pos(f, cur)
-    tick = f["step"] / (f["hi"] - f["lo"]) if f.get("step") and not f.get("log") else 1 / 120
+    tick = f["step"] / (f["hi"] - f["lo"]) if f.get("step") and not f.get("log") and not f.get("pow") else 1 / 120
     pos = min(1.0, max(0.0, pos + d * tick))
     v = to_value(f, pos)
     VPOS[key] = (pos, v)
@@ -715,6 +755,9 @@ def press(fn):
     if fn == "sir_latch":
         SIREN_Q.put((time.monotonic(), {"toggle": 1}))
         return
+    if "chip" in f or fn == "chip_hold":                 # maintenu ou non : le Pi le sait, et fait comme les touches de la console
+        SIREN_Q.put((time.monotonic(), {"chip": f.get("chip", 0), "mode": "pad" if "chip" in f else "toggle"}))
+        return
     if fn == "flat":
         eq_set({f"b{n}_{k}": 0 for n in range(1, 5) for k in ("gain", "kill", "byp")})
         note(fn, "bandes à 0 dB")
@@ -754,14 +797,29 @@ def note(fn, text, key=None):
 
 
 # ------------------------------------------------------------------ sirène dub (autre plugin)
-SIREN = {"held": False, "gate": False, "key": None, "end": 0.0}   # key : commande qui la tient ; end : fin d'un coup bref
+SIREN = {"held": False, "gate": False, "key": None, "end": 0.0, "chip": False}   # key : commande qui la tient ; end : fin d'un coup bref ; chip : son 8 bits maintenu
 TAP_S = 0.5                                              # s : coup de sirène d'une commande sans relâchement
 SIREN_Q = queue.SimpleQueue()                            # (instant, demande), envoyées dans l'ordre par siren_keeper
 
 
+def chip_name(n):
+    """« 3 (Laser) » : nom publié par le plugin Sirène dub, s'il est connu."""
+    name = str((PLUG.get("siren") or {}).get(f"s{n}") or "").rpartition("|")[0]
+    return f"{n} ({name})" if name else str(n)
+
+
 def siren(body):
+    was = SIREN["chip"]
     try:
         r = ap.api("POST", "/api/siren", body)
+        if "chip" in body:                               # réponse : les réglages du son, repris tout de suite (voyants)
+            with LOCK:
+                EQC["eq"].update({k: v for k, v in r.items() if k in EQC["eq"]})
+            SIREN["chip"] = bool(ap.api("GET", "/api/siren").get("chip"))
+            n = chip_name(r.get("chp_sel") or body["chip"])
+            S["last"] = (time.time(), f"Son 8 bits {n} maintenu" if SIREN["chip"] else f"Son 8 bits {n} arrêté" if was
+                         else f"Son 8 bits {n}")
+            return
         SIREN["gate"] = bool(r.get("gate"))
         if "toggle" in body:
             S["last"] = (time.time(), "Sirène " + ("maintenue" if SIREN["gate"] else "arrêtée"))
@@ -799,9 +857,10 @@ def siren_keeper():
         n += 1
         if SIREN["held"]:
             siren({"gate": 1, "mode": "hold"})
-        elif n % 2 == 0 and any(m["fn"] == "sir_latch" for m in entry()["mapping"]):   # voyant du maintien
+        elif n % 2 == 0 and any(m["fn"] == "sir_latch" or m["fn"].startswith("chip_") for m in entry()["mapping"]):   # voyants du maintien
             try:
-                SIREN["gate"] = bool(ap.api("GET", "/api/siren").get("gate"))
+                r = ap.api("GET", "/api/siren")
+                SIREN["gate"], SIREN["chip"] = bool(r.get("gate")), bool(r.get("chip"))
             except ap.ApiError:
                 pass
 
@@ -1321,6 +1380,9 @@ def fn_state(fn, e):
         return SIREN["held"]
     if fn == "sir_latch":
         return bool(e.get("sir_gate")) if "sir_gate" in e else SIREN["gate"]
+    if fn == "chip_hold" or "chip" in f:                 # touche d'un son : allumée tant qu'il est maintenu, sinon le temps de l'appui
+        held = bool(e.get("chp_gate")) if "chp_gate" in e else SIREN["chip"]
+        return held if fn == "chip_hold" else (held and e.get("chp_sel") == f["chip"]) or None
     if fn == "rec_toggle":
         return bool(REC["active"] and REC["data"].get("recording"))
     if fn == "rec_auto":
@@ -1334,7 +1396,7 @@ def fn_state(fn, e):
 
 def fn_color(fn):
     """Couleur d'un pad de l'APC mini mk2 selon la famille de la fonction."""
-    if fn.endswith("_kill") or fn == "rec_toggle":
+    if fn.endswith(("_kill", "_mute")) or fn == "rec_toggle":
         return APC_COLORS["red"]
     if fn.endswith("bypass") or fn.endswith("_byp"):
         return APC_COLORS["amber"]
@@ -1350,6 +1412,8 @@ def fn_color(fn):
         return APC_COLORS["white"]
     if fn in ("sir_play", "sir_latch"):
         return APC_COLORS["red"]
+    if fn.startswith("chip_"):
+        return APC_COLORS["pink"]
     return APC_COLORS["purple"] if fn.startswith(("flt_", "flt2_", "echo_", "dly_", "sir_")) else APC_COLORS["green"]
 
 

@@ -24,7 +24,7 @@ import audiopitx_watchdog as watchdog
 import audiopitx_wifi as wifi
 
 RELEASE = "0.9.5"   # version du projet (tags GitHub) ; VERSION est celle de la page web
-VERSION = "2.49.0"
+VERSION = "2.50.0"
 CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 # Fichiers de commande lus par des services root (émetteur, Wi-Fi) : dans un dossier où seul root écrit. Dans
 # /dev/shm, partagé avec les services sans droits (plugins, DLNA, Sendspin), ils pourraient être créés par eux.
@@ -716,13 +716,16 @@ class Siren:
     def chip(self, n, mode="once"):
         """Joue un son 8 bits : n de 1 à 8, son mémorisé par le plugin, qui devient le son en cours ; 0, le son en cours.
         mode : « once », une fois ; « latch », maintenu (rejoué sans fin, LATCH_S s au plus) ; « toggle », maintenu, ou arrêté
-        s'il l'était ; « stop », arrêté. Ses réglages sont écrits d'abord : le moteur les relit dès qu'il voit la demande
+        s'il l'était ; « stop », arrêté ; « pad », comme un appui sur une touche de la console : joué une fois, ou, si un son
+        est maintenu, mis à sa place (le même : arrêté). Ses réglages sont écrits d'abord : le moteur les relit dès qu'il voit la demande
         (fichier RUN/chip : son instant, et l'échéance d'un son maintenu). Renvoie les réglages du son ; ValueError si le
         plugin ne publie pas ce son."""
         with EQ_LOCK:
             eq = read_eq()
             if mode == "toggle":
                 mode = "stop" if self.chip_held() else "latch"
+            elif mode == "pad":
+                mode = "once" if not self.chip_held() else "stop" if n in (0, eq.get("chp_sel")) else "latch"
             if mode == "stop":
                 write_atomic(self.CHIP, "0\n")
                 return {k: v for k, v in eq.items() if k.startswith("chp_")}
@@ -1818,7 +1821,7 @@ class H(BaseHTTPRequestHandler):
             # {"gate": 1, "mode": "hold"} (renouvelé chaque seconde tant que le bouton est tenu), {"gate": 1, "mode":
             # "latch"} (maintenue), {"gate": 0}, ou {"toggle": 1} (pad MIDI, raccourci) ; {"chip": 1 à 8} : son 8 bits
             # mémorisé, {"chip": 0} : celui des réglages en cours ; avec "mode" : "once" (par défaut), "latch" (maintenu),
-            # "toggle" ou "stop"
+            # "toggle", "stop" ou "pad" (appui sur une touche : voir Siren.chip)
             if not read_eq().get("sir_on"):
                 SIREN.quiet()
                 return self.send(409, {"error": "plugin « Sirène dub » non activé"})
@@ -1827,8 +1830,8 @@ class H(BaseHTTPRequestHandler):
                 if type(n) is not int or not 0 <= n <= EQ["chp_sel"][2]:
                     return self.send(400, {"error": "chip : 0 à 8"})
                 mode = body.get("mode", "once")
-                if mode not in ("once", "latch", "toggle", "stop"):
-                    return self.send(400, {"error": "mode : once, latch, toggle ou stop"})
+                if mode not in ("once", "latch", "toggle", "stop", "pad"):
+                    return self.send(400, {"error": "mode : once, latch, toggle, stop ou pad"})
                 try:
                     return self.send(200, SIREN.chip(n, mode))
                 except ValueError as e:

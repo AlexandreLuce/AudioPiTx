@@ -3,7 +3,7 @@
  "release": "0.9.5",
  "repo": "AlexandreLuce/AudioPiTx",
  "components": {
-  "page": "2.49.0",
+  "page": "2.50.0",
   "engine": "2.15.0",
   "vban": "1.1.1",
   "sendspin": "1.2.3",
@@ -20,7 +20,7 @@
   "plugin:eq10": "1.1.2",
   "plugin:filter": "2.0.2",
   "plugin:ir": "1.1.1",
-  "plugin:midi": "1.7.2",
+  "plugin:midi": "1.8.0",
   "plugin:mixer": "1.0.0",
   "plugin:peq": "1.2.2",
   "plugin:recorder": "1.5.1",

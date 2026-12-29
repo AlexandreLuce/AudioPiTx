@@ -625,6 +625,11 @@ def test_chip(p, T):
     p.req("POST", "/api/siren", {"chip": 2, "mode": "latch"})
     st, _, js, _ = p.req("POST", "/api/siren", {"chip": 0, "mode": "stop"})
     check("Son 8 bits maintenu : arrêt", st == 200 and ask() == [0] and held() is False, f"{st} {js}")
+    pad = lambda n: (p.req("POST", "/api/siren", {"chip": n, "mode": "pad"}), ask())[1]     # noqa: E731
+    check("Touche, rien de maintenu : joué une fois", len(pad(2)) == 1 and held() is False)
+    p.req("POST", "/api/siren", {"chip": 2, "mode": "latch"})
+    check("Touche d'un autre son pendant le maintien : prend sa place", len(pad(4)) == 2 and held() is True)
+    check("Touche du son maintenu : arrêt", pad(4) == [0] and held() is False)
     check("Son 8 bits, mode invalide : 400, rien de joué", all(play({"chip": 0, "mode": m})[::2] == (400, False) for m in ("hold", 1, None, [], {})))
     time.sleep(2.5)
     check("Sons 8 bits joués : rien écrit sur la carte SD", kv(f"{T}/etc/default/audiopitx-eq") == saved)

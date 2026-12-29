@@ -413,6 +413,47 @@ check("vitesse de la sirène : décimales affichées", (md.fmt_value("sir_rate",
       md.short_value("sir_rate", {"sir_rate": 0.35}), md.fmt_value("sir_pitch", 600)) == ("0,35 Hz", "12,5 Hz", "0.35", "600 Hz"),
       (md.fmt_value("sir_rate", 0.35), md.fmt_value("sir_rate", 12.5)))
 
+CHIP, HELD = [], [False]
+
+
+def chip_api(method, path, body=None, timeout=3.0):
+    if body and "chip" in body:
+        CHIP.append(body)
+        HELD[0] = not HELD[0] if body["mode"] == "toggle" else HELD[0]
+        return {"chp_sel": body["chip"] or 3}
+    return {"gate": False, "chip": HELD[0]}
+
+
+md.ap.api = chip_api
+md.PLUG["siren"] = {"s3": "Laser|wave=0,pitch=2400"}
+md.EQC.update(eq={"chp_sel": 1}, t=0.0)
+md.ap.eq = lambda: dict(md.EQC["eq"])
+for typ, val in (("note", True), ("note", False), ("pc", True)):
+    md.button({"fn": "chip_3", "type": typ, "ch": 0, "num": 9}, "chip_3", val)
+md.button({"fn": "chip_hold", "type": "note", "ch": 0, "num": 10}, "chip_hold", True)
+time.sleep(0.4)
+check("sons 8 bits au pad : une demande par appui, dans l'ordre, rien au relâchement", CHIP == [{"chip": 3, "mode": "pad"}] * 2
+      + [{"chip": 0, "mode": "toggle"}], CHIP)
+check("sons 8 bits au pad : nom du son, maintien, voyants", md.S["last"][1] == "Son 8 bits 3 (Laser) maintenu"
+      and md.fn_state("chip_hold", {"chp_sel": 3}) and md.fn_state("chip_3", {"chp_sel": 3}) and md.fn_state("chip_4", {"chp_sel": 3}) is None
+      and not md.fn_state("chip_hold", {"chp_gate": 0}), md.S["last"])
+F = md.FUNCS["mix_in_level"]
+check("mixage : même course que les faders de la console (0 dB aux quatre cinquièmes), fermé tout en bas", abs(md.to_pos(F, 0) - (40 / 46) ** 1.6) < 1e-9
+      and md.to_value(F, 0) == -40 and md.to_value(F, 1) == 6 and md.fmt_value("mix_in_level", -40) == "fermé" and md.fmt_value("mix_in_level", -6.5) == "−6,5 dB"
+      and all(abs(md.to_value(F, md.to_pos(F, v / 2)) - v / 2) < 1e-9 for v in range(-80, 13)))
+got, md.eq_set = {}, lambda p: (got.update(p), md.EQC["eq"].update(p))
+md.EQC["eq"].update(mix_in_level=-40.0)
+for _ in range(130):
+    md.knob_rel("mix_in_level", 1)
+check("mixage : encodeur relatif, du bas en haut sans rester bloqué", got.get("mix_in_level") == 6, got)
+web_eq = load("web_eq", os.path.join(ROOT, "web", "audiopitx_web.py")).EQ
+check("MIDI : chaque fonction a son étiquette, sa clé et ses bornes existent", all(i in md.SHORT for i in md.FUNCS)
+      and all(f["key"] in web_eq and ("lo" not in f or (f["lo"] >= web_eq[f["key"]][1] and f["hi"] <= web_eq[f["key"]][2]))
+              for f in md.FUNCS.values() if "key" in f), [i for i in md.FUNCS if i not in md.SHORT])
+check("MIDI : noms de 6 caractères pour l'écran Mackie", all(len(v) <= 6 and v.isascii() for v in md.ABBR.values())
+      and all(i in md.ABBR for i, f in md.FUNCS.items() if f["kind"] == "knob" and not i.startswith("sel_")),
+      [i for i, f in md.FUNCS.items() if f["kind"] == "knob" and i not in md.ABBR])
+
 clock, now = md.time.monotonic, [1000.0]
 md.time.monotonic = lambda: now[0]
 md.press("peq_rec")
