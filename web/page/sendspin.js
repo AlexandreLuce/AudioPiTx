@@ -17,6 +17,7 @@ function renderSs(ss) {
   $("#zSs").classList.toggle("zoff", !on);
   const state = ssState(ss), badge = (cls, t) => `<span class="b ${cls}">${esc(t)}</span>`;
   pill("#pSs", state[0], state[1]);
+  $("#pSs").hidden = !on;
   $("#pSs span").innerHTML = `<b>Sendspin</b> · ${esc(state[1].toLowerCase())}`;
   $("#fSs").textContent = !on ? "désactivé" : live && st.connected ? `${st.server || "Music Assistant"} · ${state[1].toLowerCase()}` : state[1].toLowerCase();
   $("#fSsN").classList.toggle("off", !on);

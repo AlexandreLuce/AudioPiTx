@@ -1168,6 +1168,7 @@ Ensuite, si le résultat plaît : mode « suivi » (sans user la carte SD), puis
 - moteur : une matrice de gains, dont la chaîne en série est un cas particulier : on passe de l'une à l'autre sans clic. Sans
   mixage, le son est identique au bit près à celui du moteur 2.11.2 (60 suites de réglages au hasard) ;
 - l'égaliseur automatique (1.0.1) tient compte des départs : mesure possible si l'entrée ne part dans aucun effet en service ;
+- à part, même page : dans l'en-tête, plus de pastille pour un flux désactivé (activé mais en défaut : toujours affichée) ;
 - essais : `MIX_ONLY=1 ./test_dsp` (45), carte essayée au clavier et à la souris par `tools/test_page.py`.
 
 **Essayé sur le Pi 3** le 2026-12-29 (installé par-dessus la 0.9.5, réglages intacts) : 236 essais du moteur réussis sur place ;

@@ -54,6 +54,7 @@ function render(s) {
   $("#hostSub").textContent = [h.hostname, (h.model || "").replace(/^Raspberry Pi/, "Pi").replace(" Model ", " ").replace(/ Rev [\d.]+$/, ""), h.ip]
     .filter(Boolean).join(" · ");
   pill("#pVb", vbCls, vbTxt);
+  $("#pVb").hidden = !vbOn;                              // en-tête : une pastille par flux activé
   $("#pVb span").innerHTML = `<b>VBAN</b> · ${esc(vbTxt.toLowerCase())}`;
   renderHealth(s);
   evSync(s.events);

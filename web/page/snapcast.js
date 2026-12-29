@@ -48,6 +48,7 @@ function renderSc(sc, em) {
   $("#zSc").classList.toggle("zoff", !on);
   const state = scState(sc), badge = (cls, t) => `<span class="b ${cls}">${esc(t)}</span>`;
   pill("#pSc", state[0], state[1]);
+  $("#pSc").hidden = !on;
   $("#pSc span").innerHTML = `<b>Snapcast</b> · ${esc(state[1].toLowerCase())}`;
   const remote = c.SNAPCAST_MODE === "remote";
   const clients = live ? st.clients : [], conn = clients.filter(k => k.connected);

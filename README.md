@@ -53,7 +53,7 @@ fois avec Snapcast, dans le navigateur, sur le téléphone, dans un salon Discor
   ronflement), télécommande infrarouge (l'ampli s'allume quand le son arrive), alertes et entités Home Assistant,
   rubans LED WLED au rythme de la musique, salon vocal Discord, émetteur Bluetooth, accès à distance
   par ZeroTier… ou vos propres plugins, chacun dans un service isolé.
-- 🩺 **L'état du Pi d'un coup d'œil** : une pastille par flux, les incidents de la dernière minute et la qualité de la
+- 🩺 **L'état du Pi d'un coup d'œil** : une pastille par flux activé, les incidents de la dernière minute et la qualité de la
   connexion, en tête de la page.
 - 🌍 **En trois langues** : la page web et la documentation sont en français, en anglais et en allemand.
 - 📱 **Dans la poche** : l'appli Android [AudioPiTx Companion](https://github.com/AlexandreLuce/AudioPiTx-AndroidCompanion)
@@ -94,7 +94,7 @@ fois avec Snapcast, dans le navigateur, sur le téléphone, dans un salon Discor
   infrared remote (the amplifier turns on when sound arrives), Home Assistant alerts and entities, WLED LED strips
   moving to the music, Discord voice channel, Bluetooth transmitter, remote access through ZeroTier…
   or your own plugins, each in an isolated service.
-- 🩺 **The Pi's status at a glance**: one badge per stream, the incidents of the last minute and the connection
+- 🩺 **The Pi's status at a glance**: one badge per enabled stream, the incidents of the last minute and the connection
   quality, at the top of the page.
 - 🌍 **In three languages**: the web page and the documentation are available in English, French and German.
 - 📱 **In your pocket**: the [AudioPiTx Companion](https://github.com/AlexandreLuce/AudioPiTx-AndroidCompanion) Android

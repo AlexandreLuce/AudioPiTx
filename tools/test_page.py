@@ -485,6 +485,26 @@ def check_listen(dt, label):
           ", ".join(f"{v:.1f}" for v in lv) + " dBFS")
 
 
+def check_pills(dt, label):
+    """En-tête : une pastille par flux activé, aucune pour un flux désactivé ; un flux activé en défaut reste affiché."""
+    got = dt.js("""(async () => {
+      const st = await (await fetch("/api/status?log=0")).json(), bad = [];
+      const F = [["pVb", "", "VBAN_ENABLED"], ["pSs", "sendspin", "SENDSPIN_ENABLED"], ["pDl", "dlna", "DLNA_ENABLED"],
+                 ["pSc", "snapcast", "SNAPCAST_ENABLED"], ["pAp", "airplay", "AIRPLAY_ENABLED"]];
+      for (const on of ["0", "1"]) {
+        const s = structuredClone(st);
+        for (const [, part, key] of F) (part ? s[part] : s).conf = {...(part ? s[part] : s).conf, [key]: on};
+        s.airplay.service = "failed";
+        render(s);
+        for (const [id] of F) if ((document.getElementById(id).offsetWidth > 0) !== (on === "1")) bad.push(id + " " + on);
+        for (const id of ["pHealth", "pNet"]) if (!document.getElementById(id).offsetWidth) bad.push(id + " cachée");
+      }
+      render(st);
+      return bad;
+    })()""")
+    check(f"{label} : une pastille par flux activé dans l'en-tête", got == [], got)
+
+
 def check_mix(dt, label):
     """Carte Mixage : chaque geste arrive dans le réglage du Pi (/api/eq), et lui seul."""
     dt.js("""window.MIXT = {
@@ -570,6 +590,7 @@ def run_screen(dt, url, label, w, h, mobile, installed, shots):
                     c.querySelector("h2.ctog .cfold").click(); return c.classList.contains("folded"); }})()""")
                 check(f"{label} : console : carte {cid} repliable", folded and not back, f"repliée={folded} après={back}")
             check_mix(dt, label)
+            check_pills(dt, label)
         if t == "status":                               # boîte noire : les événements de update_fixture, tous lisibles
             few = dt.js("document.querySelectorAll('#evList li').length")
             dt.js("document.getElementById('evMore').click()")

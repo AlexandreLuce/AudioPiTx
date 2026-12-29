@@ -33,6 +33,7 @@ function renderAp(ap) {
   $("#zAp").classList.toggle("zoff", !on);
   const state = airState(ap), badge = (cls, t) => `<span class="b ${cls}">${esc(t)}</span>`;
   pill("#pAp", state[0], state[1]);
+  $("#pAp").hidden = !on;
   $("#pAp span").innerHTML = `<b>AirPlay</b> · ${esc(state[1].toLowerCase())}`;
   const devs = live ? st.devices : [], playing = devs.filter(d => d.state === "playing"), nd = devs.length;
   $("#fAp").textContent = !on ? "désactivé" : !live || playing.length ? state[1].toLowerCase()

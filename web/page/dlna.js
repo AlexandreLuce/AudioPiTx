@@ -43,6 +43,7 @@ function renderDl(dl) {
   $("#zDl").classList.toggle("zoff", !on);
   const state = dlState(dl), badge = (cls, t) => `<span class="b ${cls}">${esc(t)}</span>`;
   pill("#pDl", state[0], state[1]);
+  $("#pDl").hidden = !on;
   $("#pDl span").innerHTML = `<b>DLNA</b> · ${esc(state[1].toLowerCase())}`;
   const clients = live ? st.clients : [], nr = live ? st.renderers.length : 0;
   $("#fDl").textContent = !on ? "désactivé" : !live ? state[1].toLowerCase()
