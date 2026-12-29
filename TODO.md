@@ -62,8 +62,8 @@ Hors chantiers :
 - [ ] **Publier Mixage, les pastilles des flux et les sons 8 bits** (noté le 2026-12-29). `main` et le wiki sont sur GitHub depuis le
   2026-12-29, contrôles réussis. Reste, dans l'ordre :
   1. écouter Mixage et les sons 8 bits, mesurer leur charge sur le Pi 2 ;
-  2. publier la version suivante, signée. Le Pi 3 a déjà le moteur 2.15.0 et la page 2.49.0 : ne pas baisser ces numéros.
-     L'appli Companion sort avec elle (sons 8 bits et mixage) : augmenter son versionCode (encore 24).
+  2. publier la version suivante, signée. Le Pi 3 a déjà le moteur 2.15.0 et la page 2.50.0 : ne pas baisser ces numéros.
+     L'appli Companion sort avec elle (sons 8 bits et mixage) : versionCode 25 déjà installé sur le téléphone et la tablette.
 - [x] **Supprimer le plugin Platine vinyle (correction RIAA)** (demandé et fait le 2026-12-29 : pas pertinent, pas assez performant ;
   annule le chantier 35 ; moteur 2.14.0, page 2.48.0, Égaliseur automatique 1.0.2, installé sur le Pi 3, pas encore publié) : plugin,
   correction du moteur, carte, réglages, textes, essais, images, README et wiki en trois langues. `install.sh` ne touche pas aux
@@ -79,12 +79,12 @@ Hors chantiers :
   épuré, sans texte inutile. Commencer par la carte Sirène dub et ses sons 8 bits, puis le reste de la page. Maquette de la carte
   Sirène dub faite le 2026-12-29, à valider avant de coder ; refaire ensuite les images du README et du wiki.
 - [x] **Sons 8 bits et Mixage depuis la surface MIDI et l'appli Companion** (faits le 2026-12-29 ; MIDI 1.8.0, page 2.50.0, appli non
-  numérotée ; ni installés ni publiés) :
+  numérotée ; installés sur le Pi 3, le téléphone et la tablette, pas encore publiés) :
   - MIDI : huit pads de sons, Maintenir, niveau, hauteur et vitesse ; faders, départs, retours, coupures, bypass et préréglages du
     mixage. Les associations par défaut ne changent pas. Pas encore essayé avec une vraie surface ;
   - `POST /api/siren` : `"mode": "pad"` fait comme une touche de la console (un autre son prend la place du son maintenu, le même l'arrête) ;
   - appli : touches des sons, Maintenir et niveau dans la carte Sirène dub ; carte Mixage (entrée son, sirène, retours). Essayée dans
-    l'émulateur avec la page 2.50.0, pas encore sur le téléphone ni avec un vrai Pi.
+    l'émulateur avec la page 2.50.0, pas encore avec un vrai Pi.
 - [x] **Défauts de la sirène dans le plugin MIDI** (notés et corrigés le 2026-12-29, MIDI 1.7.2, installé sur le Pi 3, pas encore publié ni
   essayé avec une vraie surface ; essais dans `tools/test_robustesse.py`) :
   - vitesse de la modulation (0,05 à 40 Hz) arrondie à l'entier : 0 Hz sur le premier tiers de la course du bouton. Ses décimales sont
