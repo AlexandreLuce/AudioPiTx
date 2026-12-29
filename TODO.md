@@ -57,6 +57,10 @@ Après ces chantiers :
 - [ ] **39. Égaliseur automatique** (2026-12-28 ; « Régler maintenant » publié en 0.9.3, essayé sur le Pi 3 avec de la musique, à juger à l'oreille)
 
 Hors chantiers :
+- [ ] **Fil de masse sur la PCM1802 du Pi 3** (noté le 2026-12-29, attend un fil) : fil court et épais entre la masse de l'entrée RCA
+  et une broche GND libre du Pi (9, 14 ou 39 ; jamais 2 ni 4, en 5 V), Pi débranché pendant le branchement. Puis CD en pause,
+  `capture_flux.py 32` et `analyser.py --silence`. À comparer : −65,4 dBFS RMS sans le fil, −101,7 / −98,5 câble RCA débranché.
+  Si le bruit reste : isolateur de masse RCA à transformateur. Résultat à ajouter au bilan PCM1802 du wiki, en trois langues.
 - [x] **Appli Companion en 0.9.6** : build 19 signé, release v0.9.6 du dépôt Companion (2026-12-24).
 - [x] **Gain général déplacé dans la carte Niveaux** (2026-12-24, demande de l'utilisateur ; publié en 0.9.6) : gain de sortie appliqué en
   fin de chaîne, avec ou sans égaliseur (moteur 2.8.0, page 2.34.0, Égaliseur paramétrique 1.2.0, MIDI 1.6.2, appli :
