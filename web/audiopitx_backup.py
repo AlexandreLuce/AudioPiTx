@@ -201,7 +201,7 @@ def restore(web, d):
 
     # Plugins
     items = [p for p in _list(d.get("plugins")) if isinstance(p, dict) and isinstance(p.get("id"), str)
-             and plugins.ID_RX.match(p["id"])]
+             and plugins.ID_RX.match(p["id"]) and p["id"] not in plugins.RETIRED]
     if items:
         installed = set(plugins.installed_ids())
         catalog_ids = {c["id"] for c in plugins.catalog()}

@@ -52,8 +52,9 @@ USB_GROUP = "audiopitx-usb"
 USB_PARENT = "/media/audiopitx"
 # Traitements de l'émetteur qu'un plugin met en service tant qu'il est activé (champ « dsp » de plugin.json)
 DSP = {"peq": "égaliseur paramétrique", "geq10": "égaliseur 10 bandes", "filter": "filtre résonant",
-       "echo": "écho et réverbération", "delay": "délai analogique", "siren": "sirène dub", "riaa": "correction RIAA",
-       "mixer": "mixage"}
+       "echo": "écho et réverbération", "delay": "délai analogique", "siren": "sirène dub", "mixer": "mixage"}
+# Plugins qu'AudioPiTx ne fournit plus (id -> son traitement, retiré du moteur) : désinstallés au démarrage de la page
+RETIRED = {"riaa": "riaa"}
 # Catégorie d'un plugin (champ « category » de plugin.json), dans l'ordre de l'onglet Plugins : ce à quoi il sert, une seule
 # par plugin. Absente ou inconnue (plugin écrit pour une autre version de la page) : OTHER, jamais un refus
 CATEGORIES = {"tone": "Correction et égalisation", "effects": "Effets pour le direct", "capture": "Enregistrement et mesure",
@@ -1427,7 +1428,11 @@ def uninstall(pid):
 
 def _uninstall(pid):
     with LOCK:
-        pid, m = _manifest(pid)
+        pid = _on_disk(pid, installed_ids())
+        try:
+            name = load_manifest(os.path.join(ROOT, pid))["name"]
+        except ValueError:                      # plugin.json abîmé, ou d'une autre version de la page : retiré quand même
+            name = pid
         unit = unit_name(pid)
         run("systemctl", "disable", "--now", unit)
         for p in (os.path.join(UNIT_DIR, unit), conf_path(pid), token_path(pid), zerotier_env_path(pid),
@@ -1446,4 +1451,18 @@ def _uninstall(pid):
                 shutil.rmtree(p, ignore_errors=True)
         remove_bus_user(pid)
         _MCACHE.pop(os.path.join(ROOT, pid, "plugin.json"), None)
-        return m["name"]
+        return name
+
+
+def retire():
+    """Au démarrage de la page : désinstalle les plugins retirés d'AudioPiTx. Un plugin d'un autre auteur qui porterait le
+    même nom n'a pas ce traitement dans « dsp » : il n'est pas touché."""
+    for pid, block in RETIRED.items():
+        try:
+            with open(os.path.join(ROOT, pid, "plugin.json"), encoding="utf-8") as f:
+                dsp = json.load(f).get("dsp")
+        except (OSError, ValueError, AttributeError):
+            continue
+        if isinstance(dsp, list) and block in dsp:
+            _uninstall(pid)
+            print(f"Plugin {pid} : retiré d'AudioPiTx, désinstallé", flush=True)

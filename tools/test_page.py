@@ -217,7 +217,7 @@ def catalog_ids():
     return sorted(n for n in os.listdir(d) if os.path.isfile(os.path.join(d, n, "plugin.json")))
 
 
-DSP_KEYS = ("EQ_ON", "GEQ_ON", "FLT_ON", "FX_ON", "DLY_ON", "SIR_ON", "RIA_ON", "MIX_ON")   # traitements des plugins activés
+DSP_KEYS = ("EQ_ON", "GEQ_ON", "FLT_ON", "FX_ON", "DLY_ON", "SIR_ON", "MIX_ON")   # traitements des plugins activés
 
 
 def install_plugins(T):

@@ -335,6 +335,29 @@ check("Snapcast : flux commun illisible : rouvert, le fil de lecture continue", 
 sn.STOP.set()
 audiopitx_bus.Reader = real_reader
 
+# ---------------------------------------------------------------- plugins retirés d'AudioPiTx
+def fake_plugin(dsp):
+    d = os.path.join(T, "plugins", "riaa")
+    shutil.rmtree(d, True)
+    os.makedirs(d)
+    json.dump({"id": "riaa", "name": "Platine vinyle (RIAA)", "version": "1.0.0", "description": "x", "exec": ["python3", "main.py"],
+               "dsp": dsp}, open(os.path.join(d, "plugin.json"), "w", encoding="utf-8"))
+    open(os.path.join(d, "main.py"), "w").close()
+    for p in (os.path.join(T, "units", pl.unit_name("riaa")), pl.conf_path("riaa")):
+        open(p, "w").close()
+    return d
+
+
+old = fake_plugin(["riaa"])                          # son traitement est inconnu de cette version : plugin.json refusé
+r = attempt(pl.retire)
+check("plugin retiré d'AudioPiTx : désinstallé au démarrage, service et réglages compris", r is None and not os.path.exists(old)
+      and not os.path.exists(os.path.join(T, "units", pl.unit_name("riaa"))) and not os.path.exists(pl.conf_path("riaa")), r)
+check("plugin retiré, absent : rien à faire", attempt(pl.retire) is None)
+old = fake_plugin([])
+r = attempt(pl.retire)
+check("plugin d'un autre auteur, même nom : gardé", r is None and os.path.exists(old), r)
+shutil.rmtree(old, True)
+
 # ---------------------------------------------------------------- plugins
 wh = load("wh", os.path.join(ROOT, "plugins", "signal-webhook", "main.py"))
 wh.URL_ON = "adresse-sans-http"
@@ -366,6 +389,29 @@ time.sleep(0.2)
 md.rebuild()                                         # associations changées pendant l'appui
 time.sleep(1.5)
 check("sirène au pad : associations changées pendant l'appui, relâchée", SENT[-1:] == [0] and not md.SIREN["held"], SENT)
+SENT.clear()
+md.button({"fn": "sir_play", "type": "pc", "ch": 0, "num": 3}, "sir_play", True)   # aucun relâchement n'arrivera
+time.sleep(0.2)
+sounding = md.SIREN["held"]
+time.sleep(md.TAP_S + 0.4)
+check("sirène par changement de programme : coup bref, relâchée seule", sounding and SENT == [1, 0] and not md.SIREN["held"], SENT)
+SENT.clear()
+md.button({"fn": "sir_play", "type": "pc", "ch": 0, "num": 3}, "sir_play", True)
+md.button({"fn": "sir_play", "type": "note", "ch": 0, "num": 60}, "sir_play", True)   # puis un pad tenu
+time.sleep(md.TAP_S + 0.3)
+check("sirène au pad : tenue, même après un coup bref", md.SIREN["held"] and 0 not in SENT, SENT)
+md.siren_hold(False)
+asked, press_real = [], md.press
+md.press = asked.append
+md.button({"fn": "bypass", "type": "pc", "ch": 0, "num": 4, "btn": "follow"}, "bypass", True)
+md.press = press_real
+check("changement de programme réglé sur « Suit la commande » : bascule, sinon jamais éteint", asked == ["bypass"], asked)
+rate = [md.to_value(md.FUNCS["sir_rate"], i / 127) for i in range(128)]
+check("vitesse de la sirène au bouton : 128 positions distinctes, de 0,05 à 40 Hz, jamais 0",
+      rate[0] == 0.05 and rate[-1] == 40 and all(b > a for a, b in zip(rate, rate[1:])), rate[:12])
+check("vitesse de la sirène : décimales affichées", (md.fmt_value("sir_rate", 0.35), md.fmt_value("sir_rate", 12.5),
+      md.short_value("sir_rate", {"sir_rate": 0.35}), md.fmt_value("sir_pitch", 600)) == ("0,35 Hz", "12,5 Hz", "0.35", "600 Hz"),
+      (md.fmt_value("sir_rate", 0.35), md.fmt_value("sir_rate", 12.5)))
 
 clock, now = md.time.monotonic, [1000.0]
 md.time.monotonic = lambda: now[0]

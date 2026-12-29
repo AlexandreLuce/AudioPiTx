@@ -418,7 +418,9 @@ def fmt_value(fn, v):
     if f.get("unit") == "dB":
         return ("+" if v > 0 else "") + fr(v) + " dB"
     if f.get("unit") == "Hz":
-        return fr(v / 1000, 2 if v < 10000 else 1) + " kHz" if v >= 1000 else f"{round(v)} Hz"
+        if v >= 1000:
+            return fr(v / 1000, 2 if v < 10000 else 1) + " kHz"
+        return (fr(v, 2 if v < 10 else 1) if f["hi"] <= 100 else str(round(v))) + " Hz"
     if f.get("unit") == "%":
         return f"{round(v)} %"
     if f.get("unit") == "ms":
@@ -462,6 +464,8 @@ def short_value(fn, e):
     if u == "dB":
         return f"{v:+.1f}"
     if u == "Hz":
+        if f["hi"] <= 100:
+            return f"{v:.2f}" if v < 10 else f"{v:.1f}"
         return f"{v / 1000:.1f}k" if v >= 1000 else f"{v:.0f}"
     if u == "%":
         return f"{v:.0f}%"
@@ -534,6 +538,8 @@ def to_value(f, x):
         v = lo * (hi / lo) ** x
         if f.get("unit") != "Hz":
             return round(v, 2)
+        if v < 100 and hi <= 100:                        # oscillateur lent (0,05 à 40 Hz) : l'entier serait trop grossier
+            return round(v, 3 if v < 1 else 2 if v < 10 else 1)
         return round(v) if v < 1000 else round(v / 10) * 10
     v = lo + x * (hi - lo)
     return round(v / f["step"]) * f["step"]
@@ -724,9 +730,10 @@ def button(m, fn, pressed):
     est en marche tant que la commande est enfoncée (ou que l'interrupteur du contrôleur est sur marche)."""
     f = FUNCS[fn]
     if fn == "sir_play":                                 # sirène : sonne tant que le pad est tenu
-        siren_hold(pressed, mkey(m))
+        # Changement de programme : aucun message au relâchement ; la sirène sonnerait sans fin, donc un coup bref
+        siren_hold(pressed, mkey(m), TAP_S if m["type"] == "pc" else 0)
         return
-    if f["kind"] == "toggle" and m.get("btn") == "follow":
+    if f["kind"] == "toggle" and m.get("btn") == "follow" and m["type"] != "pc":   # sans relâchement : bascule
         key = f["key"] if "key" in f else f"b{S['sel']}_{f['part']}"
         v = 1 if pressed else 0
         if bool(eq_now().get(key)) != bool(v):
@@ -747,7 +754,8 @@ def note(fn, text, key=None):
 
 
 # ------------------------------------------------------------------ sirène dub (autre plugin)
-SIREN = {"held": False, "gate": False, "key": None}       # key : commande qui la tient
+SIREN = {"held": False, "gate": False, "key": None, "end": 0.0}   # key : commande qui la tient ; end : fin d'un coup bref
+TAP_S = 0.5                                              # s : coup de sirène d'une commande sans relâchement
 SIREN_Q = queue.SimpleQueue()                            # (instant, demande), envoyées dans l'ordre par siren_keeper
 
 
@@ -761,9 +769,10 @@ def siren(body):
         S["last"] = (time.time(), f"Sirène refusée : {e} (plugin « Sirène dub » installé et activé ?)")
 
 
-def siren_hold(on, key=None):
+def siren_hold(on, key=None, tap=0):
     """Pad tenu : déclenchement renouvelé chaque seconde (siren_keeper) ; le Pi la relâche seul 2,5 s après le dernier
-    renouvellement si ce plugin s'arrête."""
+    renouvellement si ce plugin s'arrête. tap : relâchée d'elle-même après ce temps (s), compté du dernier appui."""
+    SIREN["end"] = time.monotonic() + tap if on and tap else 0.0
     if on == SIREN["held"]:
         return
     SIREN["held"], SIREN["key"] = on, key
@@ -776,11 +785,14 @@ def siren_keeper():
     n, tick = 0, time.monotonic() + 1
     while not ap.stopping.is_set():
         try:
-            t, body = SIREN_Q.get(timeout=max(0.0, tick - time.monotonic()))
+            end = SIREN["end"]
+            t, body = SIREN_Q.get(timeout=max(0.0, (min(tick, end) if end else tick) - time.monotonic()))
             if "gate" in body and not body["gate"] or time.monotonic() - t < 2:   # appui en retard (page web lente) : oublié
                 siren(body)
         except queue.Empty:
             pass
+        if SIREN["end"] and time.monotonic() >= SIREN["end"]:
+            siren_hold(False)
         if time.monotonic() < tick:
             continue
         tick = time.monotonic() + 1

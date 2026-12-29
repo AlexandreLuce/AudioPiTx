@@ -50,7 +50,7 @@ Après ces chantiers :
 - [x] **32. Page web en français, anglais ou allemand** (2026-12-26 ; fait, publié en 0.9.1)
 - [ ] **33. Prise en charge du protocole AirPlay** (2026-12-27 ; fait en AirPlay 1, publié en 0.9.3 ; recherche d'appareils essayée sur le Pi 3, écoute à essayer)
 - [ ] **34. Boîte noire, enregistrements protégés, entretien du code** (2026-12-27 ; fait, publié en 0.9.3 ; coupure de courant à essayer sur un vrai Pi)
-- [ ] **35. Platine vinyle : correction RIAA** (2026-12-28 ; publié en 0.9.3 ; abandonné le 2026-12-29, à supprimer : voir « Hors chantiers »)
+- [x] **35. Platine vinyle : correction RIAA** (2026-12-28, publié en 0.9.3 ; abandonné et supprimé le 2026-12-29 : voir « Hors chantiers »)
 - [ ] **36. Qualité du son : relecture de toute la chaîne** (2026-12-28 ; fait, publié en 0.9.3, à écouter)
 - [x] **37. Plugins rangés par catégorie** (2026-12-28 ; fait, publié en 0.9.3)
 - [ ] **38. Limiteur de sortie** (2026-12-28 ; fait, publié en 0.9.3, mesuré sur le Pi 3 ; dans l'appli Companion 0.9.4 ; écoute à faire)
@@ -59,20 +59,15 @@ Après ces chantiers :
 - [ ] **41. Sons 8 bits dans le plugin Sirène dub** (2026-12-29 ; fait, essayé sur le Pi 3, pas publié, à juger à l'oreille)
 
 Hors chantiers :
-- [ ] **Envoyer sur GitHub Mixage, les pastilles des flux et les sons 8 bits** (noté le 2026-12-29 ; tout est validé sur le PC, dans
-  `main` et dans le wiki, rien n'est envoyé). Dans l'ordre :
-  1. wiki, page Mixage en trois langues : retirer « pas encore essayé sur un Raspberry Pi » (essayé et mesuré sur le Pi 3) ;
-  2. envoyer `main`, puis le wiki (ses nouvelles images sont dans `main`) ;
-  3. attendre les tests de GitHub, les seuls à tourner sous Linux ;
-  4. écouter Mixage et les sons 8 bits, mesurer leur charge sur le Pi 2 ;
-  5. publier la version suivante, signée. Le Pi 3 a déjà ce code (moteur 2.13.0, page 2.47.0) : ne pas baisser ces numéros.
-- [ ] **Supprimer le plugin Platine vinyle (correction RIAA)** (noté le 2026-12-29, demande de l'utilisateur : pas pertinent, pas
-  assez performant ; annule le chantier 35, publié en 0.9.3). À retirer :
-  - `plugins/riaa`, la correction du moteur (`RIA_…`, essais `RIA_ONLY`), les réglages `ria_*`, la carte et `web/page/riaa.js`, les
-    textes traduits, la mention dans l'égaliseur automatique (`plugins/autoeq`), les essais et leurs états d'exemple ;
-  - README et wiki en trois langues : la page Platine vinyle et les pages qui la citent ;
-  - à prévoir pour les Pi où il est déjà installé (dont le Pi 3) : `install.sh` ne touche pas aux plugins installés, il faut donc le
-    désinstaller à la mise à jour ; les anciens réglages et sauvegardes qui contiennent `ria_*` doivent rester lisibles.
+- [ ] **Publier Mixage, les pastilles des flux et les sons 8 bits** (noté le 2026-12-29). `main` et le wiki sont sur GitHub depuis le
+  2026-12-29, contrôles réussis. Reste, dans l'ordre :
+  1. écouter Mixage et les sons 8 bits, mesurer leur charge sur le Pi 2 ;
+  2. publier la version suivante, signée. Le Pi 3 a déjà le moteur 2.13.0 et la page 2.47.0 : ne pas baisser ces numéros.
+- [x] **Supprimer le plugin Platine vinyle (correction RIAA)** (demandé et fait le 2026-12-29 : pas pertinent, pas assez performant ;
+  annule le chantier 35 ; moteur 2.14.0, page 2.48.0, Égaliseur automatique 1.0.2, pas encore publié ni installé sur un Pi) : plugin,
+  correction du moteur, carte, réglages, textes, essais, images, README et wiki en trois langues. `install.sh` ne touche pas aux
+  plugins installés : la page désinstalle donc celui-ci elle-même au démarrage (`RETIRED` et `retire()` de `audiopitx_plugins.py`).
+  Les anciens réglages et sauvegardes restent lisibles, leurs valeurs `ria_*` sont ignorées.
 - [ ] **Sons 8 bits : bouton Maintenir** (noté le 2026-12-29, demande de l'utilisateur) : comme celui de la sirène, le son choisi
   continue jusqu'au prochain appui. À prévoir : boucle sans claquement dans le moteur (un son s'arrête aujourd'hui de lui-même au bout
   de 3 s au plus), et arrêt automatique au bout de 10 minutes, comme la sirène.
@@ -81,6 +76,20 @@ Hors chantiers :
   avant de coder ; refaire ensuite les images du README et du wiki.
 - [ ] **Sons 8 bits depuis les pads MIDI et l'appli Companion** (noté le 2026-12-29, facultatif) : `POST /api/siren {"chip": 1 à 8}`
   suffit, le Pi connaît déjà les sons. Corriger ensuite la page Sirène dub du wiki, qui dit que ce n'est pas encore possible.
+- [ ] **Mixage depuis la surface MIDI et l'appli Companion** (noté le 2026-12-29, facultatif) : faders, départs, retours, coupures et
+  les trois préréglages (réglages `mix_*` de `/api/eq`, actions du plugin `mixer`).
+- [x] **Défauts de la sirène dans le plugin MIDI** (notés et corrigés le 2026-12-29, MIDI 1.7.2, pas encore publié ni essayé avec une
+  vraie surface ; essais dans `tools/test_robustesse.py`) :
+  - vitesse de la modulation (0,05 à 40 Hz) arrondie à l'entier : 0 Hz sur le premier tiers de la course du bouton. Ses décimales sont
+    gardées et affichées, les 128 positions sont distinctes ;
+  - « Sirène (tenir) » associée à un changement de programme, message sans relâchement : la sirène sonnait sans fin. Elle donne
+    maintenant un coup d'une demi-seconde ;
+  - même cause : une commande réglée sur « Suit la commande » s'allumait sans jamais s'éteindre. Un changement de programme la bascule.
+- [ ] **Ménage après Mixage et les sons 8 bits** (noté le 2026-12-29) :
+  - sur le PC, une fois `main` et le wiki envoyés : retirer les dossiers de travail `AudioPiTx-mixage`, `AudioPiTx-mixage.wiki` et
+    `AudioPiTx-sons8bits`, et leurs branches `mixage` (code et wiki) et `sons-8-bits`, toutes fusionnées ;
+  - sur le Pi 3, une fois l'écoute faite : `~/pose-mixage` et `~/pose-sons8bits` (sauvegarde des réglages d'avant, archive de la
+    0.9.5 et script de retour).
 - [x] **Flux VBAN muet après un changement d'adresse du Pi** (2026-12-29, trouvé dans le journal du Pi 3 ; flux VBAN 1.1.1,
   publié en 0.9.4) : câble débranché, le Pi passé du câble au Wi-Fi, le flux échouait à chaque paquet (« Network is unreachable »),
   réseau pourtant revenu, jusqu'au redémarrage du service. La prise réseau est maintenant rouverte, et le journal n'a plus qu'une
@@ -1102,6 +1111,8 @@ Analyse audio, MIDI et Télécommande, à refaire sur un vrai Pi.
 
 ## 35. Platine vinyle : correction RIAA
 
+**Supprimé le 2026-12-29** à la demande de l'utilisateur (voir « Hors chantiers »). Ce qui suit décrit ce qui existait.
+
 **Fait le 2026-12-28** (plugin « Platine vinyle » 1.0.0, moteur 2.9.0, page 2.41.0 ; publié en 0.9.3) :
 - correction de la norme calculée par le moteur, juste après le gain d'entrée : moins de 0,02 dB d'écart dès 88,2 kHz ; gain de
   0 à 60 dB, filtre subsonique de 10 à 40 Hz, composante continue de la carte toujours retirée ; au bit près en bypass ;
@@ -1198,7 +1209,7 @@ Ensuite, si le résultat plaît : mode « suivi » (sans user la carte SD), puis
 **Essayé sur le Pi 3** le 2026-12-29 (installé par-dessus la 0.9.5, réglages intacts) : 236 essais du moteur réussis sur place ;
 filtre double, délai, écho et réverbération allumés : moteur à 24,0 % d'un cœur en série, 26,2 % par le mixage, aucune coupure.
 
-**Reste à faire** : à juger à l'oreille ; charge sur un Pi 2. Ensuite, si utile : réglage par la surface MIDI et l'appli Android.
+**Reste à faire** : à juger à l'oreille ; charge sur un Pi 2. Ensuite, si utile : surface MIDI et appli Companion (voir « Hors chantiers »).
 
 ## 41. Sons 8 bits dans le plugin Sirène dub
 

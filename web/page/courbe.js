@@ -27,7 +27,6 @@ Object.assign(EQDEF, {sir_on: 0, sir_wave: 2, sir_pitch: 600, sir_lfo: 1, sir_ra
   sir_attack: 5, sir_release: 600, sir_tone: 6000, sir_level: -18});           // sirène dub (plugin)
 Object.assign(EQDEF, {chp_wave: 2, chp_pitch: 880, chp_slide: 0, chp_seq: 1, chp_rate: 14, chp_len: 450, chp_hold: 15,
   chp_level: -18, chp_sel: 1});                                                // son 8 bits en cours (même plugin)
-Object.assign(EQDEF, {ria_on: 0, ria_bypass: 1, ria_sub: 1, ria_gain: 0, ria_freq: 20});   // correction RIAA (plugin « Platine vinyle »)
 EQDEF.lim_on = 0;                           // limiteur de sortie (moteur 2.11)
 // mixage (plugin) : voies (faders en dB, départs en %), retours, routage (réglages du plugin) ; moteur 2.12
 Object.assign(EQDEF, {mix_on: 0, mix_bypass: 1, mix_flt_pos: 0});
@@ -35,7 +34,7 @@ for (const c of ["in", "sir"]) for (const k of ["level", "mute", "pre", "flt", "
 Object.assign(EQDEF, {mix_sir_echo: 50, mix_sir_rev: 30});
 ["flt", "dly", "echo", "rev"].forEach((a, i, l) => { for (const k of ["ret", "mute", ...l.slice(i + 1)]) EQDEF[`mix_${a}_${k}`] = 0; });
 const isFlag = k => ["eq_on", "bypass", "geq_bypass", "geq_on", "flt_on", "flt_bypass", "flt_slope", "flt2_bypass", "flt2_slope", "fx_on", "fx_bypass",
-  "echo_ping", "dly_on", "dly_bypass", "sir_on", "ria_on", "ria_bypass", "ria_sub", "lim_on"].includes(k)
+  "echo_ping", "dly_on", "dly_bypass", "sir_on", "lim_on"].includes(k)
   || /_(kill|byp|shelf)$/.test(k) || /^mix_(on|bypass|\w+_mute|(in|sir)_pre|(flt|dly|echo)_(dly|echo|rev))$/.test(k);
 const FU = [{n: 1, p: "flt_"}, {n: 2, p: "flt2_"}];           // les deux filtres résonants
 const fltOn = () => !!EQ.flt_on && (!EQ.flt_bypass || !EQ.flt2_bypass);   // un filtre agit sur le son
@@ -43,7 +42,6 @@ const fxOn = () => !!EQ.fx_on && !EQ.fx_bypass && (EQ.echo_level > 0 || EQ.rev_l
 const fxTrail = () => !!EQ.fx_on && !!LV && Array.isArray(LV.fx) && !!(LV.fx[0] || LV.fx[1]);   // moteur 2.3 : effet en calcul
 const dlyOn = () => !!EQ.dly_on && !EQ.dly_bypass && EQ.dly_mix > 0;     // le délai agit sur le son
 const dlyTrail = () => !!EQ.dly_on && !!LV && !!LV.dly;                       // moteur 2.6 : délai en calcul
-const riaOn = () => !!EQ.ria_on && !EQ.ria_bypass;                        // la correction RIAA agit sur le son
 const mixOn = () => !!EQ.mix_on && !EQ.mix_bypass;                       // le mixage remplace les effets en série
 const geqOn = () => !!EQ.geq_on && !EQ.geq_bypass && GEQ.some((f, i) => EQ[`geq_${i + 1}`]);   // agit réellement sur le son
 let EQ = {...EQDEF}, FS = 96000, eqTouched = -1e9, dragging = false;

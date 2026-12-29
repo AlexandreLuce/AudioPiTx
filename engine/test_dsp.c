@@ -2,7 +2,7 @@
  * égaliseur graphique 10 bandes, son bypass et son plugin, filtre résonant, écho et réverbération, niveaux par bande des deux égaliseurs, trame I2S
  * décalée, sortie 24 bits du flux commun et conversion des protocoles, délai analogique), sans carte son :
  *   gcc -O2 -o test_dsp engine/test_dsp.c -lasound -lm && ./test_dsp      (FX_ONLY=1 : écho et réverbération seulement ;
- *   DLY_ONLY=1 : délai analogique seulement ; FLT2_ONLY=1 : filtre double, kill et sirène dub seulement ; CHP_ONLY=1 : sons 8 bits seulement ; RIA_ONLY=1 : correction RIAA seulement ;
+ *   DLY_ONLY=1 : délai analogique seulement ; FLT2_ONLY=1 : filtre double, kill et sirène dub seulement ; CHP_ONLY=1 : sons 8 bits seulement ;
  *   EQ_ONLY=1 : courbe des égaliseurs et tramage des sorties en 16 bits seulement ; LIM_ONLY=1 : limiteur seulement ;
  *   MIX_ONLY=1 : mixage, départs et retours d'effets, seulement) */
 #define main engine_main
@@ -1102,7 +1102,7 @@ static void chp_tests(void)
     }
     {   /* relevé : toutes les valeurs les plus longues tiennent dans le fichier */
         static char buf[8192]; dsp_t d; meters_t m; stats_t st = { 0 }; FILE *f; size_t len = 0;
-        e = EQ_DEFAULT; e.gain = e.in_gain = -24; e.eq_on = e.geq_on = e.flt_on = e.fx_on = e.dly_on = e.sir_on = e.ria_on = 1;
+        e = EQ_DEFAULT; e.gain = e.in_gain = -24; e.eq_on = e.geq_on = e.flt_on = e.fx_on = e.dly_on = e.sir_on = 1;
         for (i = 0; i < NB; i++) { e.b[i].gain = -12; e.b[i].freq = 20000; }
         for (i = 0; i < NG; i++) e.geq[i] = -12;
         e.flt_freq = e.flt2_freq = e.echo_tone = e.dly_tone = e.sir_tone = 20000; e.flt_gain = e.flt2_gain = -24; e.flt_res = e.flt2_res = 100;
@@ -1132,117 +1132,6 @@ static void chp_tests(void)
         usleep(20000); f = fopen(path, "w"); fputs("abc\n", f); fclose(f);
         TRUE("contenu invalide -> rien", !chp_poll(&w, path));
         remove(path);
-    }
-}
-
-/* ------------------------------------------------------------------ Correction RIAA (platine vinyle) */
-
-static eq_t ria(double gain, int sub, double freq)
-{
-    eq_t e = EQ_DEFAULT;
-    e.bypass = 1;
-    e.ria_on = 1; e.ria_bypass = 0; e.ria_sub = sub; e.ria_gain = gain; e.ria_freq = freq;
-    return e;
-}
-
-/* Gain mesuré (dB) sur un sinus d'amplitude amp, régime établi (projection, donc insensible au bruit d'arrondi) */
-static double ria_gain_db(eq_t e, double f, double fs, double amp)
-{
-    static int32_t in[2 * 240], out[2 * 240];
-    dsp_t d; meters_t m; long n, skip = (long)(1.2 * fs), len = (long)(ceil(0.4 * f) / f * fs + 0.5);
-    double re = 0, im = 0; int i;
-    eq_sanitize(&e, fs); dsp_init(&d, fs, &e); memset(&m, 0, sizeof m);
-    for (n = 0; n < skip + len; n += 240) {
-        for (i = 0; i < 240; i++)
-            in[2 * i] = in[2 * i + 1] = (int32_t)lrint(amp * sin(2 * M_PI * fmod(f * (n + i) / fs, 1.0)) * 2147483647.0);
-        process(&d, &m, in, 240, out);
-        for (i = 0; i < 240; i++)
-            if (n + i >= skip && n + i < skip + len) {
-                double w = 2 * M_PI * fmod(f * (n + i) / fs, 1.0), y = out[2 * i + 1] / 2147483648.0;
-                re += y * sin(w); im += y * cos(w);
-            }
-    }
-    return 20 * log10(2 * hypot(re, im) / len / amp);
-}
-
-static void ria_tests(void)
-{
-    /* norme RIAA (CEI 60098), lecture, dB par rapport à 1 kHz */
-    static const double TAB[][2] = { { 20, 19.274 }, { 50, 16.946 }, { 100, 13.088 }, { 200, 8.219 }, { 500, 2.648 }, { 1000, 0 },
-                                     { 2122, -2.866 }, { 5000, -8.210 }, { 10000, -13.734 }, { 20000, -19.620 } };
-    static const double RATES[] = { 44100, 48000, 88200, 96000, 176400, 192000 };
-    eq_t e, l; char name[96]; unsigned i, k; int ex, fin;
-
-    printf("\n--- correction RIAA ---\n");
-    for (i = 0; i < sizeof TAB / sizeof TAB[0]; i++) {
-        snprintf(name, sizeof name, "RIAA, %g Hz, 96 kHz", TAB[i][0]);
-        CHECK(name, ria_gain_db(ria(0, 0, 20), TAB[i][0], 96000, 0.05), TAB[i][1], 0.02);
-    }
-    for (k = 0; k < sizeof RATES / sizeof RATES[0]; k++) {   /* courbe entière, du calcul des coefficients */
-        const double fs = RATES[k], ref = 10 * log10(ria_h2(1000)); coef_t c = ria_design(fs);
-        double worst = 0, w15 = 0, f;
-        for (f = 10; f <= fmin(20000, 0.45 * fs); f *= 1.02) {
-            double err = fabs(cb_db(&c, f, fs) - (10 * log10(ria_h2(f)) - ref));
-            worst = fmax(worst, err);
-            if (f <= 15000) w15 = fmax(w15, err);
-        }
-        printf("écart avec la courbe à %6.0f Hz : %.4f dB au plus (%.4f jusqu'à 15 kHz)\n", fs, worst, w15);
-        snprintf(name, sizeof name, "courbe RIAA à %.0f Hz", fs);
-        TRUE(name, worst < (fs < 50000 ? 0.45 : 0.02) && w15 < (fs < 50000 ? 0.25 : 0.02)
-             && c.a2 < 1 && fabs(c.a1) < 1 + c.a2);
-    }
-    CHECK("gain 40 dB, 1 kHz, cellule à -52 dBFS", ria_gain_db(ria(40, 1, 20), 1000, 96000, 0.0025), 40, 0.05);
-    CHECK("filtre subsonique 20 Hz : -3 dB à 20 Hz", ria_gain_db(ria(0, 1, 20), 20, 96000, 0.05), 19.274 - 3.01, 0.05);
-    CHECK("filtre subsonique 40 Hz, à 10 Hz", ria_gain_db(ria(0, 1, 40), 10, 96000, 0.05), 19.743 - 24.10, 0.1);
-    CHECK("filtre subsonique 20 Hz, à 1 kHz : rien", ria_gain_db(ria(0, 1, 20), 1000, 48000, 0.05), 0, 0.05);
-    e = ria(12, 1, 20); e.ria_bypass = 1;
-    run(e, 1000, 24, 2, &ex);
-    TRUE("RIAA en bypass : au bit près", ex);
-    e = ria(12, 1, 20); e.ria_on = 0;
-    run(e, 1000, 24, 2, &ex);
-    TRUE("RIAA, plugin désactivé : au bit près", ex);
-    e.ria_on = 9; e.ria_gain = 999; e.ria_freq = 1; eq_sanitize(&e, 48000);
-    TRUE("RIAA : bornes", e.ria_on == 1 && e.ria_gain == RIA_GAIN_MAX && e.ria_freq == 10);
-    {
-        const char *path = "/tmp/test_dsp_ria.txt";
-        FILE *f = fopen(path, "w");
-        fputs("RIA_ON=1\nRIA_BYPASS=0\nRIA_SUB=0\nRIA_GAIN=38.5\nRIA_FREQ=25\n", f);
-        fclose(f);
-        eq_load(path, &e); eq_sanitize(&e, 96000);
-        TRUE("lecture de la correction RIAA", e.ria_on == 1 && !e.ria_bypass && !e.ria_sub && e.ria_gain == 38.5 && e.ria_freq == 25);
-        remove(path);
-    }
-    e = ria(6, 1, 20); l = e; l.ria_bypass = 1;
-    CHECK("mise en bypass en cours de lecture", run2(e, &l, 1000, 24, 2, NULL, &fin), 0, 0.01);
-    CHECK("mise en service en cours de lecture", run2(l, &e, 1000, 24, 2, NULL, &fin), 6, 0.05);
-    {   /* bypass, filtre subsonique et gain changés en plein son : aucun saut plus fort que ceux du son lui-même */
-        dsp_t d; meters_t m; static int32_t in[2 * 240], out[2 * 240]; double prev = 0, jump = 0, dc = 0; long n; int j;
-        e = ria(0, 1, 20); eq_sanitize(&e, 96000); dsp_init(&d, 96000, &e); memset(&m, 0, sizeof m);
-        for (n = 0; n < 96000; n += 240) {
-            if (n == 24000) d.tgt.ria_bypass = 1;
-            if (n == 36000) d.tgt.ria_bypass = 0;
-            if (n == 60000) d.tgt.ria_sub = 0;
-            if (n == 72000) d.tgt.ria_gain = 6;
-            for (j = 0; j < 240; j++)
-                in[2 * j] = in[2 * j + 1] = (int32_t)lrint(0.05 * sin(2 * M_PI * fmod(100.0 * (n + j) / 96000, 1.0)) * 2147483647.0);
-            process(&d, &m, in, 240, out);
-            for (j = 0; j < 240; j++) {
-                double y = out[2 * j] / 2147483648.0;
-                if (n + j > 0) jump = fmax(jump, fabs(y - prev));
-                prev = y;
-            }
-        }
-        printf("plus grand pas entre deux échantillons : %.5f (son à pleine correction : %.5f)\n", jump,
-               0.05 * pow(10, 19.09 / 20) * 2 * M_PI * 100 / 96000);
-        TRUE("changements en plein son : pas de clic", jump < 1.3 * 0.05 * pow(10, 19.09 / 20) * 2 * M_PI * 100 / 96000);
-        /* composante continue de la carte (-60 dBFS), gain 40 dB, sans filtre subsonique : retirée quand même */
-        e = ria(40, 0, 20); eq_sanitize(&e, 96000); dsp_init(&d, 96000, &e);
-        for (n = 0; n < 2 * 96000; n += 240) {
-            for (j = 0; j < 480; j++) in[j] = 2147484;
-            process(&d, &m, in, 240, out);
-        }
-        for (j = 0; j < 480; j++) dc = fmax(dc, fabs(out[j] / 2147483648.0));
-        TRUE("composante continue retirée malgré le gain", dc < 1e-5);
     }
 }
 
@@ -1723,11 +1612,6 @@ int main(void)
         printf("\n%s\n", fails ? "*** ÉCHECS ***" : "Tous les tests passent.");
         return fails != 0;
     }
-    if (getenv("RIA_ONLY")) {                        /* RIA_ONLY=1 ./test_dsp : correction RIAA seulement */
-        ria_tests();
-        printf("\n%s\n", fails ? "*** ÉCHECS ***" : "Tous les tests passent.");
-        return fails != 0;
-    }
     if (getenv("DLY_ONLY")) {                        /* DLY_ONLY=1 ./test_dsp : délai analogique seulement */
         dly_tests();
         printf("\n%s\n", fails ? "*** ÉCHECS ***" : "Tous les tests passent.");
@@ -2118,7 +2002,6 @@ int main(void)
     dly_tests();
     flt2_sir_tests();
     chp_tests();
-    ria_tests();
     eq_tests();
     dither_tests();
     lim_tests();

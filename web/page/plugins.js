@@ -155,8 +155,7 @@ function plUpdate(el, p) {
 // Droits « api » d'un plugin : ce qu'il peut piloter dans AudioPiTx
 function dspText(d) {                                      // traitement de l'émetteur mis en service par le plugin
   d = d || [];
-  return [d.includes("riaa") ? "Ajoute la correction RIAA (platine vinyle) à la console" : "",
-          d.includes("peq") ? "Ajoute l'égaliseur paramétrique à la console" : "",
+  return [d.includes("peq") ? "Ajoute l'égaliseur paramétrique à la console" : "",
           d.includes("geq10") ? "Ajoute l'égaliseur 10 bandes à la console" : "",
           d.includes("filter") ? "Ajoute le filtre résonant double à la console" : "",
           d.includes("siren") ? "Ajoute la sirène dub à la console" : "",

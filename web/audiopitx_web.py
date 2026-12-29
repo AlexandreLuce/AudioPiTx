@@ -24,7 +24,7 @@ import audiopitx_watchdog as watchdog
 import audiopitx_wifi as wifi
 
 RELEASE = "0.9.5"   # version du projet (tags GitHub) ; VERSION est celle de la page web
-VERSION = "2.47.0"
+VERSION = "2.48.0"
 CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 # Fichiers de commande lus par des services root (émetteur, Wi-Fi) : dans un dossier où seul root écrit. Dans
 # /dev/shm, partagé avec les services sans droits (plugins, DLNA, Sendspin), ils pourraient être créés par eux.
@@ -233,14 +233,6 @@ EQ["chp_hold"] = ("CHP_HOLD", 0, 100, 15.0)
 EQ["chp_level"] = ("CHP_LEVEL", -60, -3, -18.0)
 EQ["chp_sel"] = ("CHP_SEL", 0, 8, 1)
 CHIP_KEYS = ("chp_wave", "chp_pitch", "chp_slide", "chp_seq", "chp_rate", "chp_len", "chp_hold")   # gardés pour chaque son
-# Correction RIAA (plugin « Platine vinyle »), premier traitement après le gain d'entrée : gain à 1 kHz (dB), filtre
-# subsonique (0/1) et sa coupure (Hz) ; en bypass par défaut : activer le plugin ne change rien
-EQ["ria_on"] = ("RIA_ON", 0, 1, 0)          # plugin activé : écrit par la page seule
-EQ["ria_bypass"] = ("RIA_BYPASS", 0, 1, 1)
-EQ["ria_sub"] = ("RIA_SUB", 0, 1, 1)
-EQ["ria_gain"] = ("RIA_GAIN", 0, 60, 0.0)
-EQ["ria_freq"] = ("RIA_FREQ", 10, 40, 20.0)
-EQ_FLAGS |= {"ria_on", "ria_bypass", "ria_sub"}
 # Limiteur de sortie, dernier traitement, après le gain général : les crêtes sont retenues à -1 dBFS au lieu d'être coupées
 EQ["lim_on"] = ("LIM_ON", 0, 1, 0)
 EQ_FLAGS |= {"lim_on"}
@@ -266,7 +258,7 @@ for _i, _c in enumerate(MIX_FX):
         EQ[f"mix_{_c}_{_k}"] = (f"MIX_{_c.upper()}_{_k.upper()}", 0, 1, 0)
         EQ_FLAGS |= {f"mix_{_c}_{_k}"}
 EQ_INTS = {"flt_type", "flt2_type", "dly_mode", "sir_wave", "sir_lfo", "chp_wave", "chp_seq", "chp_sel", "mix_flt_pos"}   # valeurs entières (choix)
-EQ_SERVER = {"eq_on", "geq_on", "flt_on", "fx_on", "dly_on", "sir_on", "ria_on", "mix_on"}   # jamais pris d'une requête ni d'une sauvegarde
+EQ_SERVER = {"eq_on", "geq_on", "flt_on", "fx_on", "dly_on", "sir_on", "mix_on"}   # jamais pris d'une requête ni d'une sauvegarde
 # Traitements du moteur mis en service par un plugin (« dsp » de plugin.json) : clé d'activation, et réglages remis
 # à leur valeur par défaut quand plus aucun plugin installé ne le déclare
 DSP_KEYS = {"peq": ("eq_on", ["bypass"] + [k for k in EQ if re.match(r"b\d_", k)]),   # gain : gain de sortie, à part
@@ -275,7 +267,6 @@ DSP_KEYS = {"peq": ("eq_on", ["bypass"] + [k for k in EQ if re.match(r"b\d_", k)
             "echo": ("fx_on", ["fx_bypass"] + [k for k in EQ if k.startswith(("echo_", "rev_"))]),
             "delay": ("dly_on", [k for k in EQ if k.startswith("dly_") and k != "dly_on"]),
             "siren": ("sir_on", [k for k in EQ if k.startswith(("sir_", "chp_")) and k != "sir_on"]),
-            "riaa": ("ria_on", [k for k in EQ if k.startswith("ria_") and k != "ria_on"]),
             "mixer": ("mix_on", [k for k in EQ if k.startswith("mix_") and k != "mix_on"])}
 
 
@@ -654,7 +645,7 @@ EQ_LOCK = threading.Lock()                  # lecture + modification + écriture
 
 def dsp_sync():
     """L'égaliseur paramétrique (« dsp » : peq), l'égaliseur 10 bandes (geq10), le filtre résonant (filter), l'écho avec
-    la réverbération (echo), le délai analogique (delay), la correction RIAA (riaa) et le mixage (mixer) sont en service
+    la réverbération (echo), le délai analogique (delay) et le mixage (mixer) sont en service
     tant qu'un plugin qui les déclare est activé ; plugin désinstallé : leurs réglages repartent par défaut (bandes à
     0 dB, filtre, effets et mixage en bypass), comme ceux de tout plugin."""
     with EQ_LOCK:
@@ -1645,7 +1636,7 @@ class H(BaseHTTPRequestHandler):
             except Exception as e:
                 self.send(500, {"error": str(e)})
         elif path == "/api/console":              # plugins qui ont une carte dans la console, s'ils sont en marche
-            self.send(200, {k: plugins.running(k) for k in ("recorder", "echo", "peq", "eq10", "filter", "delay", "siren", "riaa", "mixer")})
+            self.send(200, {k: plugins.running(k) for k in ("recorder", "echo", "peq", "eq10", "filter", "delay", "siren", "mixer")})
         elif path == "/api/storage":              # clé ou disque USB des plugins (Enregistreur)
             self.send(200, storage.info())
         elif path == "/api/plugins/image":
@@ -2198,6 +2189,10 @@ if __name__ == "__main__":
     threading.Thread(target=EVENTS.loop, args=(events_read,), daemon=True).start()
     MONITOR_HUB = Monitor()
     storage.start()                         # clé ou disque USB : montage automatique pour les plugins
+    try:
+        plugins.retire()                    # plugins qu'AudioPiTx ne fournit plus
+    except Exception as e:
+        print("Plugins retirés :", e, flush=True)
     try:
         plugins.refresh_units()
     except Exception as e:                  # la page web doit démarrer même si un plugin est abîmé

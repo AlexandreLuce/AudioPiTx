@@ -1,7 +1,7 @@
 /*
  * audiopitx-engine : moteur audio d'AudioPiTx (Raspberry Pi + ADC I2S), indépendant des protocoles.
  *
- *   ADC (ALSA, S32) -> trame I2S recalée -> gain d'entrée -> correction RIAA (plugin, ou bypass)
+ *   ADC (ALSA, S32) -> trame I2S recalée -> gain d'entrée
  *                   -> égaliseur paramétrique 4 bandes (plugin, ou bypass)
  *                   -> égaliseur graphique 10 bandes (plugin, ou bypass) -> filtres résonants, sirène, délai, écho
  *                   puis réverbération (plugins, ou bypass) -> gain général (sortie) -> flux audio commun
@@ -33,9 +33,6 @@
  *   en service tant que le plugin « Filtre résonant » est activé (FLT_ON, écrit par la page web), avec son propre
  *   bypass. Filtre à variables d'état (intégrateurs trapézoïdaux) : il reste stable et sans « zip » quand on balaie
  *   la fréquence ou la résonance (bouton MIDI tourné vite) ; coefficients recalculés toutes les 32 trames.
- * - Correction RIAA (platine vinyle branchée sans préampli phono), en service tant que le plugin « Platine vinyle » est
- *   activé (RIA_ON, écrit par la page web), avec son bypass : premier traitement, juste après le gain d'entrée ; gain
- *   de 0 à 60 dB, filtre subsonique de 10 à 40 Hz (voir « Correction RIAA »).
  * - Écho et réverbération, en service tant que le plugin « Écho et réverbération » est activé (FX_ON, écrit par la
  *   page web), avec leur bypass commun (voir « Écho et réverbération ») : écho à bande (temps, répétitions,
  *   tonalité, ping-pong), réverbération à 8 lignes bouclées (taille, durée, amortissement, pré-délai). Les niveaux
@@ -89,7 +86,7 @@
 #include <arm_neon.h>                                /* indicateurs de bandes : 4 filtres par instruction */
 #endif
 
-#define VERSION "2.13.0"
+#define VERSION "2.14.0"
 
 static volatile sig_atomic_t running = 1;
 static void on_signal(int s) { (void)s; running = 0; }
@@ -188,11 +185,6 @@ typedef struct {
     double chp_hold;            /* tenue : part de la durée à plein niveau, avant la descente, 0 à 100 % */
     double chp_level;           /* niveau, dBFS (crête), commun à tous les sons */
     int    chp_sel;             /* numéro du son choisi (0 : aucun) : pour l'affichage seulement */
-    int    ria_on;              /* correction RIAA en service : plugin « Platine vinyle » activé (écrit par la page) */
-    int    ria_bypass;          /* correction RIAA en bypass */
-    int    ria_sub;             /* 1 = filtre subsonique (disque voilé, moteur), 0 = coupure à RIA_DC seulement */
-    double ria_gain;            /* gain de la correction à 1 kHz, dB */
-    double ria_freq;            /* coupure du filtre subsonique, Hz */
     int    lim_on;              /* limiteur de sortie en service */
     int    mix_on;              /* mixage en service : plugin « Mixage » activé (écrit par la page) */
     int    mix_bypass;          /* mixage en bypass : effets en série, comme sans le plugin */
@@ -222,8 +214,6 @@ enum { LFO_SINE, LFO_TRI, LFO_SQUARE, LFO_UP, LFO_DOWN };
 enum { CHP_P12, CHP_P25, CHP_P50, CHP_TRI, CHP_NOISE, CHP_METAL, CHP_NWAVE };   /* impulsion 12,5, 25 et 50 %, triangle, bruits */
 #define CHP_NSEQ       8        /* motifs des sons 8 bits */
 #define CHP_NSEL       8        /* sons mémorisés par le plugin */
-#define RIA_GAIN_MAX   60.0     /* gain de la correction RIAA : une cellule branchée sur l'entrée ligne en demande 35 à 60 */
-#define RIA_DC         2.0      /* Hz : sans filtre subsonique, la composante continue de la carte ADC est quand même retirée */
 #define MIX_OFF        (-40.0)  /* fader ou retour tout en bas : fermé (silence) */
 #define MIX_MAX        6.0
 #define SIR_GATE_MAX_S 600.0    /* déclenchement maintenu le plus long accepté d'un client, s */
@@ -256,8 +246,6 @@ static const eq_t EQ_DEFAULT = { 0, 0.0, {
     0, SIR_SQUARE, 600.0, LFO_TRI, 4.0, 5.0, -12.0, 5.0, 600.0, 6000.0, -18.0,
     /* son 8 bits : carré 880 Hz, deux notes à 14 par seconde, 450 ms dont 15 % de tenue, -18 dBFS, premier son */
     CHP_P50, 880.0, 0.0, 1, 14.0, 450.0, 15.0, -18.0, 1,
-    /* correction RIAA : hors service, en bypass, filtre subsonique 20 Hz, gain 0 dB */
-    0, 1, 1, 0.0, 20.0,
     /* limiteur : éteint */
     0,
     /* mixage : hors service, en bypass ; faders et retours à 0 dB, départs fermés sauf sirène vers l'écho (50 %) et la
@@ -347,11 +335,6 @@ static void eq_sanitize(eq_t *e, double fs)
     e->chp_hold = clampd(e->chp_hold, 0.0, 100.0);
     e->chp_level = clampd(e->chp_level, -60.0, SIR_LEVEL_MAX);
     e->chp_sel = e->chp_sel >= 0 && e->chp_sel <= CHP_NSEL ? e->chp_sel : 0;
-    e->ria_on = e->ria_on ? 1 : 0;
-    e->ria_bypass = e->ria_bypass ? 1 : 0;
-    e->ria_sub = e->ria_sub ? 1 : 0;
-    e->ria_gain = clampd(e->ria_gain, 0.0, RIA_GAIN_MAX);
-    e->ria_freq = clampd(e->ria_freq, 10.0, 40.0);
     e->lim_on = e->lim_on ? 1 : 0;
     e->mix_on = e->mix_on ? 1 : 0;
     e->mix_bypass = e->mix_bypass ? 1 : 0;
@@ -418,7 +401,7 @@ static void mix_key(eq_t *e, const char *k, double d)    /* k : la clé, sans «
  * DLY_MOD, FLT_KILL, FLT2_BYPASS, FLT2_TYPE, FLT2_SLOPE, FLT2_FREQ, FLT2_RES, FLT2_GAIN, FLT2_KILL, SIR_ON, SIR_WAVE,
  * SIR_PITCH, SIR_LFO, SIR_RATE, SIR_DEPTH, SIR_SWEEP, SIR_ATTACK, SIR_RELEASE, SIR_TONE, SIR_LEVEL, CHP_WAVE,
  * CHP_PITCH, CHP_SLIDE, CHP_SEQ, CHP_RATE, CHP_LEN, CHP_HOLD, CHP_LEVEL, CHP_SEL,
- * RIA_ON, RIA_BYPASS, RIA_SUB, RIA_GAIN, RIA_FREQ, LIM_ON, MIX_... : voir mix_key).
+ * LIM_ON, MIX_... : voir mix_key).
  * Clés absentes : valeurs par défaut. */
 static int eq_load(const char *path, eq_t *e)
 {
@@ -508,11 +491,6 @@ static int eq_load(const char *path, eq_t *e)
         else if (!strcmp(k, "CHP_HOLD"))   e->chp_hold = d;
         else if (!strcmp(k, "CHP_LEVEL"))  e->chp_level = d;
         else if (!strcmp(k, "CHP_SEL"))    e->chp_sel = (int)lrint(d);
-        else if (!strcmp(k, "RIA_ON"))     e->ria_on = d != 0;
-        else if (!strcmp(k, "RIA_BYPASS")) e->ria_bypass = d != 0;
-        else if (!strcmp(k, "RIA_SUB"))    e->ria_sub = d != 0;
-        else if (!strcmp(k, "RIA_GAIN"))   e->ria_gain = d;
-        else if (!strcmp(k, "RIA_FREQ"))   e->ria_freq = d;
         else if (!strcmp(k, "LIM_ON"))     e->lim_on = d != 0;
         else if (!strncmp(k, "MIX_", 4))   mix_key(e, k + 4, d);
         else if (!strncmp(k, "GEQ_", 4) && k[4] >= '1' && k[4] <= '9') {
@@ -596,7 +574,7 @@ static double eq_h2(int type, double A, double q, double x)
 
 /* Cloches et plateaux des égaliseurs, au plus près de leur courbe analogique jusqu'à 20 kHz. La transformation bilinéaire
  * de design() écrase les aigus contre fs/2 : cloche de 12 dB à 16 kHz, 7 dB de moins que prévu à 20 kHz en 44,1 kHz, et
- * 1,2 dB en 96 kHz. Ici (méthode de M. Vicanek, « Matched Second Order Digital Filters », comme ria_design) : pôles du
+ * 1,2 dB en 96 kHz. Ici (méthode de M. Vicanek, « Matched Second Order Digital Filters ») : pôles du
  * filtre analogique, exacts, et numérateur ajusté sur |H|² (moindres carrés, exact en continu). Écart, tous réglages
  * permis : 0,03 dB au plus dès 88,2 kHz, 0,5 dB en 44,1 kHz (voir test_dsp). Le filtre calculé est celui des deux
  * sens (renforcer, atténuer) dont les pôles sont les plus bas ; l'autre est son inverse exact : +6 dB puis -6 dB
@@ -1508,117 +1486,6 @@ static void meter4(const mcoef4_t *c, mstate4_t *s, const float *x, int n, doubl
 #endif
 }
 
-/* ------------------------------------------------------------------ Correction RIAA (platine vinyle)
- *
- * Un disque est gravé grave atténué et aigu renforcé (norme RIAA) ; le préampli phono fait l'inverse. Ici, l'inverse est
- * calculé par le moteur, pour une platine branchée sans préampli phono (ou avec un préampli sans correction) :
- *   H(s) = (1 + s T2) / ((1 + s T1) (1 + s T3)), T1 = 3180 µs, T2 = 318 µs, T3 = 75 µs ; 0 dB à 1 kHz, puis ria_gain.
- * Un seul filtre du second ordre. Ses pôles sont ceux de H, exacts (z = exp(-1 / (fs T))) ; son numérateur est ajusté
- * sur le module de H de 200 Hz à 20 kHz (moindres carrés sur |H|², méthode de M. Vicanek, « Matched Second Order
- * Digital Filters »), et exact en continu. La transformation bilinéaire perdrait 9 dB à 20 kHz (à 48 kHz). Écart avec la courbe,
- * de 10 Hz à 20 kHz : moins de 0,02 dB dès 88,2 kHz ; à 48 kHz, 0,16 dB jusqu'à 15 kHz et 0,26 dB à 20 kHz ; à 44,1 kHz,
- * 0,23 et 0,41 dB (voir test_dsp).
- * Avant lui, un passe-haut de Butterworth (12 dB par octave) : filtre subsonique, ou RIA_DC. */
-typedef struct {
-    coef_t c;
-    bq_t   st[2];
-    svf_t  hc;              /* passe-haut */
-    svs_t  hs[2];
-    double freq;            /* sa coupure appliquée (lissée), Hz */
-    double gain, glin;      /* gain appliqué (lissé), dB ; en linéaire, fin de tranche précédente */
-    double mix;             /* 0 = bypass, 1 = correction */
-} ria_t;
-
-static double ria_h2(double f)                       /* |H|², 1 en continu */
-{
-    const double w2 = 4.0 * M_PI * M_PI * f * f;
-    return (1.0 + w2 * 318e-6 * 318e-6) / ((1.0 + w2 * 3180e-6 * 3180e-6) * (1.0 + w2 * 75e-6 * 75e-6));
-}
-
-static coef_t ria_design(double fs)
-{
-    const double p = exp(-1.0 / (fs * 3180e-6)), q = exp(-1.0 / (fs * 75e-6)), a1 = -(p + q), a2 = p * q;
-    /* |A|² et |B|² sur la base u0 = 1 - u, u = sin²(w/2), v = 4 u (1 - u) */
-    const double A0 = (1 + a1 + a2) * (1 + a1 + a2), A1 = (1 - a1 + a2) * (1 - a1 + a2), A2 = -4.0 * a2;
-    const double top = fmin(20000.0, 0.45 * fs), k = 1.0 / sqrt(ria_h2(1000.0));
-    double s11 = 0, s12 = 0, s22 = 0, t1 = 0, t2 = 0, det, B1, B2, w, b0, b1;
-    int i;
-    for (i = 0; i < 48; i++) {
-        double f = 200.0 * pow(top / 200.0, i / 47.0), u = sin(M_PI * f / fs), v, t, r;
-        u *= u;
-        v = 4.0 * u * (1.0 - u);
-        t = ria_h2(f) * (A0 * (1.0 - u) + A1 * u + A2 * v);     /* |B|² voulu */
-        r = (t - A0 * (1.0 - u)) / t;
-        u /= t;
-        v /= t;
-        s11 += u * u; s12 += u * v; s22 += v * v; t1 += u * r; t2 += v * r;
-    }
-    det = s11 * s22 - s12 * s12;
-    B1 = fmax(0.0, (t1 * s22 - t2 * s12) / det);
-    B2 = (t2 * s11 - t1 * s12) / det;
-    w = 0.5 * (sqrt(A0) + sqrt(B1));
-    b0 = 0.5 * (w + sqrt(fmax(0.0, w * w + B2)));
-    b1 = 0.5 * (sqrt(A0) - sqrt(B1));
-    return (coef_t){ b0 * k, b1 * k, -B2 / (4.0 * b0) * k, a1, a2 };
-}
-
-static void ria_init(ria_t *r, const eq_t *t, double fs)
-{
-    memset(r, 0, sizeof *r);
-    r->c = ria_design(fs);
-    r->freq = t->ria_sub ? t->ria_freq : RIA_DC;
-    r->hc = svf_coef(fs, r->freq, M_SQRT1_2);
-    r->gain = t->ria_gain;
-    r->glin = pow(10.0, r->gain / 20.0);
-    r->mix = t->ria_on && !t->ria_bypass ? 1.0 : 0.0;
-}
-
-/* Correction sur n trames, en place. À appeler seulement en service ou en fondu (voir process_block). */
-static void ria_block(ria_t *r, const eq_t *t, double fs, double (*y)[BLOCK], int n)
-{
-    const double ks = 1.0 - exp(-FLT_SUB / (0.010 * fs)), want = t->ria_on && !t->ria_bypass ? 1.0 : 0.0;
-    const double freq = t->ria_sub ? t->ria_freq : RIA_DC, m0 = r->mix, step = n / (0.020 * fs);
-    const double m1 = want > m0 ? fmin(want, m0 + step) : fmax(want, m0 - step);
-    double w[2][BLOCK];
-    int ch, i, s0;
-
-    if (m0 == 0.0) {                                 /* repart d'un état neuf, réglages en place */
-        ria_init(r, t, fs);
-        r->mix = 0.0;
-    }
-    for (s0 = 0; s0 < n; s0 += FLT_SUB) {
-        const int len = n - s0 < FLT_SUB ? n - s0 : FLT_SUB;
-        const double g0 = r->glin, inv = 1.0 / len;
-        double g1;
-        if (approach_log(&r->freq, freq, ks))
-            r->hc = svf_coef(fs, r->freq, M_SQRT1_2);
-        if (approach(&r->gain, t->ria_gain, ks, 0.005))
-            r->glin = pow(10.0, r->gain / 20.0);
-        g1 = r->glin;
-        for (ch = 0; ch < 2; ch++) {
-            const svf_t c = r->hc;
-            double a = r->hs[ch].s1, b = r->hs[ch].s2;
-            for (i = 0; i < len; i++) {
-                const double x = y[ch][s0 + i] + 1e-18, v3 = x - b, v1 = c.a1 * a + c.a2 * v3, v2 = b + c.a2 * a + c.a3 * v3;
-                a = 2.0 * v1 - a;
-                b = 2.0 * v2 - b;
-                w[ch][s0 + i] = (x - c.k * v1 - v2) * (g0 + (g1 - g0) * ((i + 1) * inv));
-            }
-            r->hs[ch].s1 = a;
-            r->hs[ch].s2 = b;
-        }
-    }
-    biquad_block2(&r->c, &r->st[0], &r->st[1], w[0], w[1], n);
-    if (m0 == 1.0 && m1 == 1.0)
-        for (ch = 0; ch < 2; ch++)
-            memcpy(y[ch], w[ch], n * sizeof(double));
-    else
-        for (ch = 0; ch < 2; ch++)
-            for (i = 0; i < n; i++)
-                y[ch][i] += (w[ch][i] - y[ch][i]) * (m0 + (m1 - m0) * ((i + 1.0) / n));
-    r->mix = m1;
-}
-
 /* ------------------------------------------------------------------ Limiteur
  *
  * Dernier traitement, après le gain général : aucun échantillon ne dépasse LIM_CEIL. Sans lui, un son poussé au-delà de
@@ -1773,7 +1640,6 @@ typedef struct {
     mstate4_t ms[MV];
     long   peq_idle;        /* trames depuis que le paramétrique est en bypass, fondu fini */
     long   peq_warm;        /* trames calculées par ses filtres depuis leur dernière remise à zéro */
-    ria_t  ria;             /* correction RIAA */
     fltu_t fu[2];           /* filtre résonant double */
     sir_t  sir;             /* sirène dub */
     fx_t   fx;              /* écho et réverbération */
@@ -1866,7 +1732,6 @@ static void dsp_init(dsp_t *d, double fs, const eq_t *e)
         fltu_init(&d->fu[i], &t, e->flt_on);
     }
     sir_init(&d->sir);
-    ria_init(&d->ria, e, fs);
     lim_init(&d->lim, fs, e->lim_on);
     mx_init(&d->mx, e);
     dsp_design(d);
@@ -2541,7 +2406,7 @@ static void process_block(dsp_t *d, meters_t *m, const int32_t *in, int n, int32
     const double inv = 1.0 / 2147483648.0;
     double g0, g1, m0, m1, i0, i1, q0, q1, xb[2][BLOCK], yb[2][BLOCK];
     const double rn = 1.0 / n;                       /* rampes de gain et fondus : (i + 1) / n */
-    int i, j, ch, exact, changed = 0, ga[NG], gn = 0, pon, fxa, dla, pwant, fla, sra, ria, lim, mxa;
+    int i, j, ch, exact, changed = 0, ga[NG], gn = 0, pon, fxa, dla, pwant, fla, sra, lim, mxa;
 
     for (i = 0; i < NB; i++) {
         band_t *c = &d->cur.b[i];
@@ -2593,18 +2458,16 @@ static void process_block(dsp_t *d, meters_t *m, const int32_t *in, int n, int32
     /* filtres : en service ou en fondu ; sirène : déclenchée ou qui s'éteint */
     fla = d->fu[0].mix != 0.0 || d->fu[1].mix != 0.0 || (d->tgt.flt_on && (!d->tgt.flt_bypass || !d->tgt.flt2_bypass));
     sra = d->sir.act || (d->sir.gate && d->tgt.sir_on);
-    /* correction RIAA : en service ou en fondu */
-    ria = d->ria.mix != 0.0 || (d->tgt.ria_on && !d->tgt.ria_bypass);
     /* limiteur : en service ou en fondu (même sans rien retenir, il retarde le son) */
     lim = d->tgt.lim_on || d->lim.mix != 0.0;
     if (!lim)
         d->lim.warm = 0;
     /* mixage : en service, ou en route vers les effets en série ; il dit lui-même s'il a touché au son */
     mxa = d->mx.act || mx_want(&d->tgt);
-    /* correction RIAA, égaliseurs, filtres et effets en bypass (ou le graphique à plat), gains d'entrée et de sortie nuls, sirène
-     * muette : copie au bit près */
+    /* égaliseurs, filtres et effets en bypass (ou le graphique à plat), gains d'entrée et de sortie nuls, sirène muette : copie
+     * au bit près */
     exact = m0 == 0.0 && m1 == 0.0 && gn == 0 && i0 == 1.0 && i1 == 1.0 && g0 == 1.0 && g1 == 1.0
-            && (mxa || (!fla && !fxa && !dla && !sra)) && !ria && !lim;
+            && (mxa || (!fla && !fxa && !dla && !sra)) && !lim;
 
     /* 1. gain d'entrée et vumètres d'entrée ; xb : signal sec, yb : copie filtrée par le paramétrique.
      * Les filtres tournent aussi en bypass : leur état reste chaud pour le retour. */
@@ -2619,13 +2482,6 @@ static void process_block(dsp_t *d, meters_t *m, const int32_t *in, int n, int32
             xb[ch][i] = x;
             yb[ch][i] = x + 1e-18;                   /* évite les nombres dénormalisés */
         }
-    }
-    /* 1 bis. correction RIAA (plugin), avant tout le reste : la suite travaille sur le son corrigé */
-    if (ria) {
-        ria_block(&d->ria, &d->tgt, d->fs, xb, n);
-        for (ch = 0; ch < 2; ch++)
-            for (i = 0; i < n; i++)
-                yb[ch][i] = xb[ch][i] + 1e-18;
     }
     /* 2. égaliseur paramétrique, fondu avec le signal sec (bypass). Ses filtres tournent aussi en
      *    bypass pendant PEQ_COOL s : leur état reste chaud pour un retour sans transitoire ; au-delà (et plugin
@@ -3117,9 +2973,6 @@ static void write_levels(const char *path, meters_t *m, const dsp_t *d, const st
         el += snprintf(eqs + el, sizeof eqs - el, ",\"chp_wave\":%d,\"chp_pitch\":%.2f,\"chp_slide\":%.2f,\"chp_seq\":%d,"
                        "\"chp_rate\":%.3f,\"chp_len\":%.1f,\"chp_hold\":%.1f,\"chp_level\":%.2f,\"chp_sel\":%d", e->chp_wave,
                        e->chp_pitch, e->chp_slide, e->chp_seq, e->chp_rate, e->chp_len, e->chp_hold, e->chp_level, e->chp_sel);
-    if (el > 0 && el < (int)sizeof eqs)
-        el += snprintf(eqs + el, sizeof eqs - el, ",\"ria_on\":%d,\"ria_bypass\":%d,\"ria_sub\":%d,\"ria_gain\":%.2f,"
-                       "\"ria_freq\":%.1f", e->ria_on, e->ria_bypass, e->ria_sub, e->ria_gain, e->ria_freq);
     if (el > 0 && el < (int)sizeof eqs)
         el += snprintf(eqs + el, sizeof eqs - el, ",\"lim_on\":%d,\"mix_on\":%d,\"mix_bypass\":%d,\"mix_flt_pos\":%d", e->lim_on,
                        e->mix_on, e->mix_bypass, e->mix_flt);

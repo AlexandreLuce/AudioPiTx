@@ -51,7 +51,7 @@ function recRender(r) {
 async function recPoll() {
   clearTimeout(recT);
   if (!recOn || document.hidden) return;
-  try { const c = await api("/api/console"); recRender(c.recorder); ["echo", "peq", "eq10", "filter", "delay", "siren", "riaa", "mixer"].forEach(k => presetRender(k, c[k])); chipRender(c.siren); } catch (_) {}
+  try { const c = await api("/api/console"); recRender(c.recorder); ["echo", "peq", "eq10", "filter", "delay", "siren", "mixer"].forEach(k => presetRender(k, c[k])); chipRender(c.siren); } catch (_) {}
   clearTimeout(recT);
   if (recOn && !document.hidden) recT = setTimeout(recPoll, $("#recCard").hidden ? 3000 : 1000);
 }

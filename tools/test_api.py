@@ -246,15 +246,15 @@ def test_get(p):
     check("GET /api/plugins : chaque plugin fourni a son illustration", pl and all(c.get("image") for c in pl),
           ", ".join(c["id"] for c in pl if not c.get("image")))
     c = http.client.HTTPConnection("127.0.0.1", p.port, timeout=10)
-    c.request("GET", "/api/plugins/image?id=riaa", headers={"Host": f"127.0.0.1:{p.port}"})
+    c.request("GET", "/api/plugins/image?id=siren", headers={"Host": f"127.0.0.1:{p.port}"})
     r = c.getresponse()
     body, csp = r.read(), r.headers.get_all("Content-Security-Policy") or []
     c.close()
     check("GET /api/plugins/image : SVG", r.status == 200 and r.getheader("Content-Type", "").startswith("image/svg+xml") and b"<svg" in body, r.status)
     check("GET /api/plugins/image : aucun script, même ouverte seule (CSP)", any("default-src 'none'" in x and "sandbox" in x for x in csp), str(csp))
     check("GET /api/plugins/image : non modifiée (304)",
-          p.req("GET", "/api/plugins/image?id=riaa", headers={"If-None-Match": r.getheader("ETag", "")})[0] == 304)
-    for bad in ("", "inexistant", "lib", "sdk", "../riaa", "..%2Friaa", "riaa%0A", "riaa/../riaa"):
+          p.req("GET", "/api/plugins/image?id=siren", headers={"If-None-Match": r.getheader("ETag", "")})[0] == 304)
+    for bad in ("", "inexistant", "lib", "sdk", "../siren", "..%2Fsiren", "siren%0A", "siren/../siren"):
         st, _, _, _ = p.req("GET", "/api/plugins/image?id=" + bad)
         check(f"GET /api/plugins/image?id={bad} : 404", st == 404, str(st))
     st, _, js, _ = p.req("GET", "/api/inconnue")

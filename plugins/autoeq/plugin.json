@@ -1,7 +1,7 @@
 {
   "id": "autoeq",
   "name": "Égaliseur automatique",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "author": "AudioPiTx",
   "category": "tone",
   "description": "Règle l'égaliseur 10 bandes en fonction du son : « Régler maintenant » écoute la musique, mesure son équilibre entre grave et aigu, le compare à une courbe visée (neutre, chaleureuse, soirée, voix ou votre disque de référence) et règle les bandes une fois. Correction limitée, niveau conservé, retour au réglage d'avant en un appui. Tout se calcule sur le Pi. Il corrige le son de la source, pas l'acoustique de la pièce.",

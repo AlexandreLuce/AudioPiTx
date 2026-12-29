@@ -223,7 +223,7 @@ def blocker(eq):
 
 def signature(eq):
     """Réglages qui changent l'équilibre du son : s'ils bougent pendant l'écoute, la mesure ne vaut plus rien."""
-    return {k: v for k, v in eq.items() if k.startswith(("geq_", "b1_", "b2_", "b3_", "b4_", "ria_")) or k in ("bypass", "eq_on")}
+    return {k: v for k, v in eq.items() if k.startswith(("geq_", "b1_", "b2_", "b3_", "b4_")) or k in ("bypass", "eq_on")}
 
 
 def listen(secs, threshold, show):

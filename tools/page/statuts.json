@@ -351,30 +351,6 @@
   ],
   "data": {}
  },
- "riaa": {
-  "text": "En bypass",
-  "ok": true,
-  "items": [
-   [
-    "Réglage",
-    "gain 40 dB, filtre subsonique 20 Hz"
-   ],
-   [
-    "Préréglage",
-    "2 (Cellule en direct)"
-   ]
-  ],
-  "data": {
-   "bypass": true,
-   "preset": 2,
-   "p1": "Préampli sans correction",
-   "p1d": "gain 0 dB, filtre subsonique 20 Hz",
-   "p2": "Cellule en direct",
-   "p2d": "gain 40 dB, filtre subsonique 20 Hz",
-   "p3": "Disque voilé",
-   "p3d": "gain 40 dB, filtre subsonique 32 Hz"
-  }
- },
  "autoeq": {
   "text": "Réglé, avec 1,2 dB de moins pour ne pas saturer",
   "ok": true,
