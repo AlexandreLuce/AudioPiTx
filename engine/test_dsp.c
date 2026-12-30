@@ -4,7 +4,7 @@
  *   gcc -O2 -o test_dsp engine/test_dsp.c -lasound -lm && ./test_dsp      (FX_ONLY=1 : écho et réverbération seulement ;
  *   DLY_ONLY=1 : délai analogique seulement ; FLT2_ONLY=1 : filtre double, kill et sirène dub seulement ; CHP_ONLY=1 : sons 8 bits seulement ;
  *   EQ_ONLY=1 : courbe des égaliseurs et tramage des sorties en 16 bits seulement ; LIM_ONLY=1 : limiteur seulement ;
- *   MIX_ONLY=1 : mixage, départs et retours d'effets, seulement) */
+ *   MIX_ONLY=1 : mixage, départs et retours d'effets, seulement ; SYN_ONLY=1 : synthé seulement) */
 #define main engine_main
 #include "audiopitx_engine.c"   /* teste les fonctions internes du moteur */
 #undef main
@@ -1652,6 +1652,47 @@ static void mix_tests(void)
     }
 }
 
+/* Synthé (synth.h) : son calculé par le moteur, ajouté à la voie de la sirène ; ici, un sinus à sa place. */
+static void synth_tests(void)
+{
+    enum { L = 48000 };
+    static const char *const NAME[] = { "effets en série", "délai", "mixage" };
+    static double y[L];
+    const double fs = 48000;
+    int32_t in[2 * 256] = { 0 }, out[2 * 256];
+    char name[96];
+    int i, k, n;
+    printf("\n--- synthé ---\n");
+    for (i = 0; i < L; i++)
+        y[i] = 0.25 * sin(2 * M_PI * 440 * i / fs);
+    for (k = 0; k < 3; k++) {
+        eq_t e = EQ_DEFAULT;
+        dsp_t d; meters_t m; double pk = 0; int tail = 0, exact = 1;
+        e.dly_on = k == 1; e.dly_bypass = 0; e.dly_mix = 50;
+        e.mix_on = k == 2; e.mix_bypass = 0;
+        eq_sanitize(&e, fs); dsp_init(&d, fs, &e); memset(&m, 0, sizeof m); memset(in, 0, sizeof in);
+        d.sir.ext = y;
+        for (n = 0; n + 240 <= L; n += 240) {
+            process(&d, &m, in, 240, out);
+            for (i = 0; n > L / 2 && i < 480; i++) pk = fmax(pk, fabs(out[i] / 2147483648.0));
+        }
+        snprintf(name, sizeof name, "synthé, %s : période suivie, sirène au repos", NAME[k]);
+        TRUE(name, d.sir.ext == y + L && !d.sir.act);
+        if (k != 1) {
+            snprintf(name, sizeof name, "synthé, %s : niveau exact", NAME[k]);
+            CHECK(name, 20 * log10(pk / 0.25), 0, 0.1);
+        }
+        d.sir.ext = NULL;
+        for (n = 0; n < 200; n++) {
+            for (i = 0; k == 0 && i < 480; i++) in[i] = (int32_t)((uint32_t)(n * 480 + i) * 2654435761u & 0xFFFFFF00u);
+            process(&d, &m, in, 240, out);
+            for (i = 0; i < 480; i++) { tail += out[i] != 0; exact &= n < 100 || out[i] == in[i]; }
+        }
+        if (k == 0) TRUE("synthé muet : de nouveau au bit près", exact);
+        if (k == 1) TRUE("synthé : le délai le répète après son arrêt", tail > 10000);
+    }
+}
+
 int main(void)
 {
     int ex, fin, i;
@@ -1683,6 +1724,11 @@ int main(void)
     }
     if (getenv("CHP_ONLY")) {                        /* CHP_ONLY=1 ./test_dsp : sons 8 bits seulement */
         chp_tests();
+        printf("\n%s\n", fails ? "*** ÉCHECS ***" : "Tous les tests passent.");
+        return fails != 0;
+    }
+    if (getenv("SYN_ONLY")) {                        /* SYN_ONLY=1 ./test_dsp : synthé seulement */
+        synth_tests();
         printf("\n%s\n", fails ? "*** ÉCHECS ***" : "Tous les tests passent.");
         return fails != 0;
     }
@@ -2061,6 +2107,7 @@ int main(void)
     dly_tests();
     flt2_sir_tests();
     chp_tests();
+    synth_tests();
     eq_tests();
     dither_tests();
     lim_tests();

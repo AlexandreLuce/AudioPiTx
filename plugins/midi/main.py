@@ -9,9 +9,11 @@ changement de programme) est associée à une fonction. Un profil par contrôleu
 disposition d'usine et ses associations par défaut ; l'apprentissage depuis la page (port 8942) les change, et le
 tout est gardé dans STATE_DIR, un jeu d'associations par profil. Le retour vers le contrôleur (voyants, anneaux,
 curseurs motorisés, écran Mackie) montre l'état des réglages, même changés ailleurs (page web, appli).
+Les touches du clavier (hors pads et commandes associées), ses molettes et sa pédale partent vers le plugin « Synthé
+analogique » s'il tourne : un périphérique MIDI n'a qu'un lecteur à la fois.
 Pour un Akai MPK mini mk2, la page lit ses 4 programmes et peut écrire un préréglage « AudioPiTx » (SysEx).
 """
-import errno, glob, json, math, os, queue, re, select, threading, time, unicodedata
+import errno, gc, glob, json, math, os, queue, re, select, socket, struct, threading, time, unicodedata
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import audiopitx_plugin as ap
@@ -157,6 +159,23 @@ _f("rev_time", FX_G, "Réverbération : durée", "knob", key="rev_time", lo=0.2,
 _f("rev_damp", FX_G, "Réverbération : amortissement", "knob", key="rev_damp", lo=0.0, hi=100.0, step=1.0, unit="%")
 _f("rev_pre", FX_G, "Réverbération : pré-délai", "knob", key="rev_pre", lo=0.0, hi=250.0, step=1.0, unit="ms")
 _presets("fx", FX_G)
+SYN_G = "Synthé (plugin)"
+_f("syn_cut", SYN_G, "Synthé : coupure du filtre", "knob", key="syn_cut", lo=20.0, hi=18000.0, log=True, unit="Hz")
+_f("syn_res", SYN_G, "Synthé : résonance", "knob", key="syn_res", lo=0.0, hi=100.0, step=1.0, unit="%")
+_f("syn_env", SYN_G, "Synthé : ouverture du filtre par son enveloppe", "knob", key="syn_env", lo=-7.0, hi=7.0, step=0.1, unit="oct")
+_f("syn_fd", SYN_G, "Synthé : déclin du filtre", "knob", key="syn_fd", lo=5.0, hi=10000.0, log=True, unit="ms")
+_f("syn_aa", SYN_G, "Synthé : attaque", "knob", key="syn_aa", lo=1.0, hi=10000.0, log=True, unit="ms")
+_f("syn_ar", SYN_G, "Synthé : relâchement", "knob", key="syn_ar", lo=5.0, hi=10000.0, log=True, unit="ms")
+_f("syn_glide", SYN_G, "Synthé : glissé", "knob", key="syn_glide", lo=0.0, hi=5000.0, step=1.0, pow=1 / 3, unit="ms")
+_f("syn_drive", SYN_G, "Synthé : saturation", "knob", key="syn_drive", lo=0.0, hi=100.0, step=1.0, unit="%")
+_f("syn_lr", SYN_G, "Synthé : vitesse de l'oscillateur lent", "knob", key="syn_lr", lo=0.05, hi=40.0, log=True, unit="Hz")
+_f("syn_mod", SYN_G, "Synthé : dose de l'oscillateur lent", "knob", key="syn_mod", lo=0.0, hi=100.0, step=1.0, unit="%")
+_f("syn_level", SYN_G, "Synthé : niveau", "knob", key="syn_level", lo=-60.0, hi=-3.0, step=0.5, unit="dB")
+for _n in range(1, 9):
+    _f(f"syn_preset{_n}", SYN_G, f"Synthé : préréglage {_n}", "button", syn={"preset": _n})
+_f("syn_prev", SYN_G, "Synthé : préréglage précédent", "button", syn={"step": -1})
+_f("syn_next", SYN_G, "Synthé : préréglage suivant", "button", syn={"step": 1})
+_f("syn_panic", SYN_G, "Synthé : tout relâcher", "button", syn={"panic": 1})
 _f("rec_toggle", "Enregistreur", "Enregistrement : démarrer / arrêter", "button", rec=True)
 _f("rec_auto", "Enregistreur", "Démarrage automatique : marche / arrêt", "button", rec=True)
 _f("rec_split", "Enregistreur", "Nouveau fichier (coupure sans perte)", "button", rec=True)
@@ -188,6 +207,11 @@ SHORT.update({"flt_kill": "Kill filtre 1", "flt2_freq": "Filtre 2 : fréquence",
               "sir_depth": "Sirène : profondeur", "sir_sweep": "Sirène : glissé", "sir_release": "Sirène : relâchement",
               "sir_tone": "Sirène : tonalité", "sir_level": "Sirène : niveau", "sir_wave": "Sirène : forme",
               "sir_lfo": "Sirène : modulation"})
+SHORT.update({f"syn_preset{_n}": f"Synthé : préréglage {_n}" for _n in range(1, 9)})
+SHORT.update({"syn_cut": "Synthé : coupure", "syn_res": "Synthé : résonance", "syn_env": "Synthé : enveloppe", "syn_fd": "Synthé : déclin",
+              "syn_aa": "Synthé : attaque", "syn_ar": "Synthé : relâche", "syn_glide": "Synthé : glissé", "syn_drive": "Synthé : saturation",
+              "syn_lr": "Synthé : vitesse", "syn_mod": "Synthé : modulation", "syn_level": "Synthé : niveau", "syn_prev": "Synthé : précédent",
+              "syn_next": "Synthé : suivant", "syn_panic": "Synthé : relâcher"})
 SHORT.update({f"chip_{_n}": f"Son 8 bits {_n}" for _n in range(1, 9)})
 SHORT.update({"chip_hold": "Son 8 bits maintenu", "chp_level": "Sons 8 bits : niveau", "chp_pitch": "Son 8 bits : hauteur",
               "chp_rate": "Son 8 bits : vitesse", "mix_bypass": "Bypass mixage"})
@@ -212,7 +236,9 @@ ABBR = {"in_gain": "Entree", "gain": "Gain", "sel_gain": "Sel dB", "sel_freq": "
         "rev_time": "Duree", "rev_damp": "Amorti", "rev_pre": "PreDel", "dly_mix": "DlyMix", "dly_time": "DlyTps",
         "dly_fb": "DlyRep", "dly_tone": "DlyTon", "dly_low": "DlyBas", "dly_drive": "DlySat", "dly_mod": "DlyMod",
         "flt2_freq": "F2 Hz", "flt2_res": "F2 Res", "flt2_gain": "F2 dB", "sir_pitch": "SirHz", "sir_rate": "SirVit",
-        "sir_depth": "SirPrf", "sir_sweep": "SirGli", "sir_release": "SirRel", "sir_tone": "SirTon", "sir_level": "SirNiv"}
+        "sir_depth": "SirPrf", "sir_sweep": "SirGli", "sir_release": "SirRel", "sir_tone": "SirTon", "sir_level": "SirNiv",
+        "syn_cut": "SynHz", "syn_res": "SynRes", "syn_env": "SynEnv", "syn_fd": "SynDec", "syn_aa": "SynAtt", "syn_ar": "SynRel",
+        "syn_glide": "SynGli", "syn_drive": "SynSat", "syn_lr": "SynVit", "syn_mod": "SynMod", "syn_level": "SynNiv"}
 ABBR.update({"chp_level": "8bNiv", "chp_pitch": "8bHz", "chp_rate": "8bVit", "mix_in_level": "Entree", "mix_sir_level": "Sirene",
              "mix_flt_ret": "RetFlt", "mix_dly_ret": "RetDly", "mix_echo_ret": "RetEch", "mix_rev_ret": "RetRev"})
 ABBR.update({f"mix_{_c}_{_e}": f"{_a}>{_b}" for _c, _a in (("in", "En"), ("sir", "Si"))
@@ -461,6 +487,8 @@ def fmt_value(fn, v):
         return (fr(v, 2 if v < 10 else 1) if f["hi"] <= 100 else str(round(v))) + " Hz"
     if f.get("unit") == "%":
         return f"{round(v)} %"
+    if f.get("unit") == "oct":
+        return ("+" if v > 0 else "") + fr(v) + " oct"
     if f.get("unit") == "ms":
         return fr(v / 1000, 2) + " s" if v >= 1000 else f"{round(v)} ms"
     if f.get("unit") == "s":
@@ -501,7 +529,7 @@ def short_value(fn, e):
     if f.get("off") and v <= f["lo"]:
         return "ferme"
     u = f.get("unit")
-    if u == "dB":
+    if u in ("dB", "oct"):
         return f"{v:+.1f}"
     if u == "Hz":
         if f["hi"] <= 100:
@@ -523,7 +551,82 @@ CAUGHT = {}                               # commande -> bouton « accroché » �
 LASTX = {}
 
 
+# ------------------------------------------------------------------ synthé (autre plugin)
+SYN_RUN = os.path.join(os.path.dirname(ap.RUN_DIR.rstrip("/\\")), "audiopitx-plugin-synth")
+SYN = {"v": {}, "t": 0.0, "set": 0.0, "on": False, "look": 0.0, "preset": 0, "sock": None, "held": set(), "lost": False}
+SYN_LOCK = threading.Lock()                              # à part : une touche n'attend ni un enregistrement ni la page
+
+
+def syn_on():
+    """Le plugin « Synthé » tourne-t-il ? (sa prise, regardée une fois par seconde)"""
+    now = time.monotonic()
+    if now - SYN["look"] >= 1:
+        SYN["look"], SYN["on"] = now, hasattr(socket, "AF_UNIX") and os.path.exists(os.path.join(SYN_RUN, "keys.sock"))
+    return SYN["on"]
+
+
+def syn_send(data):
+    """Un datagramme pour le synthé ; False s'il ne l'a pas eu. Un message perdu était peut-être un relâchement : tout est
+    relâché avant le suivant, aucune note ne reste bloquée."""
+    try:
+        with SYN_LOCK:
+            if SYN["sock"] is None:
+                SYN["sock"] = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+                # file pleine (accord et boutons à la fois) : le temps qu'elle se vide, 50 ms au plus
+                SYN["sock"].setsockopt(socket.SOL_SOCKET, socket.SO_SNDTIMEO, struct.pack("ll", 0, 50000))
+            to = os.path.join(SYN_RUN, "keys.sock")
+            if SYN["lost"]:
+                SYN["sock"].sendto(b"m\xb0\x7b\x00", to)
+                SYN["lost"] = False
+            SYN["sock"].sendto(data, to)
+        return True
+    except (OSError, AttributeError):                    # AttributeError : Windows (essais)
+        SYN["on"], SYN["lost"] = False, True
+        return False
+
+
+def syn_now():
+    """Réglages du synthé (clés syn_…), lus dans l'état qu'il publie en mémoire vive ; vide s'il ne tourne pas."""
+    now = time.monotonic()
+    if now - SYN["t"] >= 0.15 and now - SYN["set"] >= 0.4:         # juste après un envoi : son état n'est pas encore à jour
+        SYN["t"] = now
+        try:
+            with open(os.path.join(SYN_RUN, "state.json"), encoding="utf-8") as f:
+                d = json.load(f)
+            SYN["v"], SYN["preset"] = {f"syn_{k}": v for k, v in d["v"].items()}, d.get("preset", 0)
+        except (OSError, ValueError, KeyError, AttributeError, TypeError):
+            SYN["v"], SYN["preset"] = {}, 0
+    return SYN["v"]
+
+
+def syn_set(patch):
+    SYN["v"], SYN["set"] = {**SYN["v"], **patch}, time.monotonic()
+    if not syn_send(b"j" + json.dumps({"set": {k[4:]: v for k, v in patch.items()}}).encode()):
+        S["last"] = (time.time(), "Synthé : plugin arrêté")
+
+
+def syn_key(key, ev):
+    """Message du clavier pour le synthé : touche hors du canal 10 (pads), molettes, pédale, ni dans la disposition du
+    contrôleur, ni associé. Une touche transmise enfoncée l'est toujours relâchée. Renvoie True s'il a été transmis."""
+    typ, ch, num = key
+    if key in SYN["held"] and ev[0] in (0x80, 0x90):
+        if ev[0] == 0x80 or not ev[3]:
+            SYN["held"].discard(key)
+    elif not (typ == "note" and ch != 9 or typ == "pb" or typ == "cc" and num in (1, 64, 120, 123)) or not syn_on() \
+            or find(key, CTL) or find(key, MIDX):
+        return False
+    elif ev[0] == 0x90 and ev[3]:
+        SYN["held"].add(key)
+    if ev[0] == "cc14":
+        ev = (0xB0, ch, num, ev[3] >> 7)
+    return syn_send(b"m" + bytes((ev[0] | ch, *ev[2:])))
+
+
 def eq_now():
+    return {**eq_read(), **syn_now()}
+
+
+def eq_read():
     """Réglages de l'égaliseur : relevé de l'émetteur, sauf juste après un envoi (relevé pas encore à jour)."""
     with LOCK:
         fresh = time.monotonic() - EQC["t"] < 0.6 or PENDING
@@ -544,6 +647,11 @@ def eq_now():
 
 def eq_set(patch):
     with LOCK:
+        syn = {k: patch.pop(k) for k in list(patch) if k.startswith("syn_")}
+        if syn:
+            syn_set(syn)
+        if not patch:
+            return
         PENDING.update(patch)
         EQC["t"] = time.monotonic()
 
@@ -705,6 +813,10 @@ def synced(key_id):
 
 def press(fn):
     f = FUNCS[fn]
+    if "syn" in f:
+        SYN["set"] = 0.0
+        note(fn, "envoyé" if syn_send(b"j" + json.dumps(f["syn"]).encode()) else "plugin arrêté")
+        return
     if f.get("rec"):
         threading.Thread(target=rec_press, args=(fn,), daemon=True).start()
         return
@@ -1107,6 +1219,8 @@ class Midi:
                     self.fd = None
                 S["device"], S["model"], S["programs"] = None, "", {}
                 siren_hold(False)                         # débranché pendant l'appui : relâchement jamais reçu
+                SYN["held"].clear()
+                syn_send(b"m\xb0\x7b\x00")
                 continue
             for ev in pair14(parser.feed(buf)):
                 if ev[0] == "sysex":
@@ -1253,6 +1367,9 @@ def handle(ev):
         S["tpl"] = ch
         FB_SENT.clear()
     release = key[0] == "note" and val == 0
+    if (not S["learn"] or key in SYN["held"]) and syn_key(key, ev):          # sans passer par seen_add : pas une commande à associer
+        S["monitor"].appendleft((time.time(), f"canal {ch + 1} · {desc}", "joué par le synthé"))
+        return
     if not release:
         seen_add(key, val)
     with LOCK:
@@ -1390,6 +1507,8 @@ def fn_state(fn, e):
         return bool(REC["active"] and REC["data"].get("recording"))
     if fn == "rec_auto":
         return bool(REC["active"] and REC["data"].get("auto"))
+    if "syn" in f:
+        return SYN["preset"] == f["syn"]["preset"] if "preset" in f["syn"] else None
     if "arm" in f:
         return time.monotonic() < ARM.get(f["arm"], 0)
     if "fxp" in f:
@@ -1417,7 +1536,7 @@ def fn_color(fn):
         return APC_COLORS["red"]
     if fn.startswith("chip_"):
         return APC_COLORS["pink"]
-    return APC_COLORS["purple"] if fn.startswith(("flt_", "flt2_", "echo_", "dly_", "sir_")) else APC_COLORS["green"]
+    return APC_COLORS["purple"] if fn.startswith(("flt_", "flt2_", "echo_", "dly_", "sir_", "syn_")) else APC_COLORS["green"]
 
 
 def centred(fn):
@@ -1849,6 +1968,8 @@ def main():
     load_map()
     ap.log(f"Contrôleur : {DEVICE}, boutons rotatifs en mode {'rattrapage' if PICKUP else 'direct'}, profil "
            f"{profile()['name']} ({len(entry()['mapping'])} commandes associées), page sur le port {WEB_PORT}")
+    gc.collect()
+    gc.freeze()                              # objets du démarrage : plus relus à chaque ramassage (une touche attendrait)
     threading.Thread(target=MIDI.run, daemon=True).start()
     threading.Thread(target=eq_flusher, daemon=True).start()
     threading.Thread(target=siren_keeper, daemon=True).start()
@@ -1875,7 +1996,7 @@ def main():
             text, ok = f"{S['model'] or S['device']} prêt" + (" : apprentissage en cours" if S["learn"] else ""), True
         else:
             text, ok = "Aucun contrôleur MIDI : brancher un contrôleur USB (MPK mini, APC mini, nanoKONTROL2…)", None
-        ap.status(text, ok, data={"connected": bool(S["device"])}, **items)
+        ap.status(text, ok, data={"connected": bool(S["device"]), "synth": True}, **items)
 
 
 if __name__ == "__main__":

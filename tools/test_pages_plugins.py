@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pages propres des plugins (Surface MIDI, Télécommande, Analyse audio, Enregistreur) dans un navigateur sans écran.
+"""Pages propres des plugins (Surface MIDI, Télécommande, Analyse audio, Enregistreur, Synthé) dans un navigateur sans écran.
 
 Chaque plugin est chargé pour de vrai, dans un programme à part, avec sa vraie page et ses vraies réponses ; seul le
 matériel manque : son état est rempli à la main, dans plusieurs situations (contrôleur branché ou non, chaque profil,
@@ -135,7 +135,26 @@ def scenes_recorder(m):
             usb("mounted", True, "clé USB montée", dir=m.ap.STATE_DIR, free=3.2e9, total=29.1e9)]
 
 
-SCENES = {"midi": scenes_midi, "ir": scenes_ir, "analyzer": scenes_analyzer, "recorder": scenes_recorder}
+def scenes_synth(m):
+    """Une note jouée au clavier ; apprentissage d'un bouton, sans clavier ni moteur ; préréglage modifié."""
+    m.load()
+    m.save = lambda *a, **k: None
+
+    def play():
+        m.S.update(device="MPK mini 2", engine="ok", hint="", last="")
+        m.midi((0x90, 0, 60, 100))
+
+    def learn():
+        m.release()
+        m.S.update(device=None, learn="res", engine="off", hint="Moteur audio arrêté", last="")
+
+    def changed():
+        m.S.update(learn=None, fwd={"synth": True, "connected": True}, engine="ok", hint="")
+        m.command({"set": {"cut": 5000, "res": 80}})
+    return [play, learn, changed]
+
+
+SCENES = {"midi": scenes_midi, "ir": scenes_ir, "analyzer": scenes_analyzer, "recorder": scenes_recorder, "synth": scenes_synth}
 
 
 def child(pid):
@@ -195,7 +214,8 @@ WORDS = """AudioPiTx Akai APC mini MPK Arturia MiniLab Behringer Touch Korg nano
   shift solo tap tempo track transport rel auto audio max EBU ITU LUFS dBFS dBTP maxima RMS THD normal signal sinus FLAC WAV format kHz
   configuration yaml Home Assistant rest command ampli marche url http api send method POST headers rack power Arcam Aux Video Box Pause Stop
   Cambridge Code Denon Kaseikyo Sharp Harman Kardon JVC Kenwood Marantz NAD NEC NECx Samsung Onkyo Panasonic Technics Philips Phono Pioneer Pronto
-  content type application json payload true title name yaml Rotel Silence Sony bits TEAC Topics Tuner Volume Yamaha audiopitx received gpio recv page plugin"""
+  content type application json payload true title name yaml Rotel Silence Sony bits TEAC Topics Tuner Volume Yamaha audiopitx received gpio recv page plugin
+  Lead Mod Octave Triangle oct"""
 SAME = {w.lower() for w in WORDS.split()}
 SAID = re.compile(r"(?<![\w-])(Graves|Aigus|Bas-médium|Haut-médium|passe-(haut|bas|bande)|Diaphonie|Molette|Curseurs?|Niveaux|fois|actif|oui)(?![\w-])")
 FRENCH = {}                             # (plugin, situation) -> textes de la page française

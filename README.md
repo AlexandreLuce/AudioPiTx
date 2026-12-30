@@ -48,6 +48,7 @@ equalizers and live effects if you don't.
     (experimental);
   - **two resonant filters** in series (low-pass, high-pass or band-pass, 12 or 24 dB per octave);
   - tape or BBD **analog-style delay**, **echo and reverb**, and a **dub siren** with **8-bit sounds** you can play live;
+  - Minimoog-style **analogue synth**, played from a USB MIDI keyboard such as the Akai MPK mini, or from its panel in the console;
   - a **mixer** with effect sends and returns.
 
   Everything can be adjusted click-free while listening and recalled from presets, from the browser, the phone or a **MIDI

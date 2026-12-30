@@ -15,7 +15,7 @@ Un plugin est un dossier avec un fichier plugin.json (voir le README) :
 
 Bibliothèque standard uniquement ; les opérations longues (téléchargement, pip) tournent en tâche de fond.
 """
-import hmac, io, ipaddress, json, math, os, re, secrets, shutil, signal, stat, subprocess, tempfile, threading, time
+import hmac, io, ipaddress, json, math, os, re, secrets, shutil, signal, socket, stat, subprocess, tempfile, threading, time
 import urllib.error, urllib.parse, urllib.request, zipfile
 
 import audiopitx_hardware as hardware
@@ -550,6 +550,9 @@ def _groups_present(groups):
     return out
 
 
+LIVE = ("midi", "synth")                                 # plugins joués en direct
+
+
 def unit_text(m):
     d = os.path.join(ROOT, m["id"])
     exe = list(m["exec"])
@@ -575,6 +578,8 @@ def unit_text(m):
     fam = "AF_UNIX AF_INET AF_INET6 AF_NETLINK" + (" AF_BLUETOOTH" if "bluetooth" in m["hardware"] else "")
     port = os.environ.get("AUDIOPITX_WEB_PORT", "80")
     api = f"Environment=AUDIOPITX_API=http://127.0.0.1:{port}\n" if port.isdecimal() and port != "80" else ""   # port changé
+    # Clavier et pads : une note n'attend pas la page ni un autre plugin (le moteur audio, en temps réel, passe toujours avant)
+    nice = "# Joué en direct : passe avant la page et les autres plugins\nNice=-5\n" if m["id"] in LIVE else "# Moins prioritaire que l'émetteur et les flux\nNice=5\n"
     return f"""# Généré par la page web d'AudioPiTx à l'installation du plugin : ne pas modifier.
 [Unit]
 Description=AudioPiTx, plugin : {name}
@@ -619,9 +624,7 @@ MemoryMax=300M
 # Un plugin qui s'emballe ne prend pas plus de 80 % d'un cœur (le plus gourmand, Discord, en prend 43 % sur un Pi 2) :
 # la page, les flux et le moteur gardent de quoi tourner
 CPUQuota=80%
-# Moins prioritaire que l'émetteur et les flux
-Nice=5
-Restart=on-failure
+{nice}Restart=on-failure
 RestartSec=5
 RestartSteps=5
 RestartMaxDelaySec=60
@@ -895,6 +898,20 @@ def web_port(m, conf):
         except ValueError:
             wp = None
     return wp
+
+
+def synth_state():
+    """État du plugin « Synthé » (réglages, préréglages, touches), pour sa carte dans la console ; None s'il ne tourne pas."""
+    raw = read_from_plugin(f"{RUN_ROOT}/{PREFIX}synth/state.json")
+    st = parse_state(raw.decode("utf-8", "replace")) if raw else None
+    return st if st and state_age(st) < 5 else None
+
+
+def synth_send(body):
+    """Commande de la carte, remise au plugin « Synthé » par sa prise locale ; il la vérifie lui-même. OSError : pas remise."""
+    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as s:
+        s.setblocking(False)                 # plugin figé, file pleine : refusé tout de suite
+        s.sendto(b"j" + json.dumps(body).encode(), f"{RUN_ROOT}/{PREFIX}synth/keys.sock")
 
 
 def running(pid):

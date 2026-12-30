@@ -405,5 +405,22 @@
    "p3": "Ambiance",
    "p3d": "entrée 0 dB, écho 10 %, réverb 30 % ; sirène 0 dB, écho 30 %, réverb 60 %"
   }
+ },
+ "synth": {
+  "text": "Prêt",
+  "ok": true,
+  "items": [
+   [
+    "Clavier",
+    "Par la surface de contrôle MIDI"
+   ],
+   [
+    "Préréglage",
+    "4. Lead"
+   ]
+  ],
+  "data": {
+   "preset": 4
+  }
  }
 }

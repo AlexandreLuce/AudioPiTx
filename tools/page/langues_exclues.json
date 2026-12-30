@@ -2,6 +2,7 @@
  "programme de la page : sélecteurs, touches, noms d'erreurs, réglages techniques": [
   "\\.tabs button|button, a, input, select, label|b small|[bw]\\w* (bwarn|bok|bmut|bbad|rstate|ok|err)|zone plz",
   "#.*",
+  "KeyZ KeyS .*|C C♯ D .*",
   "\\.\\w.*",
   "Arrow(Up|Down)|Enter|End|Escape|Model|AbortError|TimeoutError|Content-Type|use strict",
   "apx_lang=.*",

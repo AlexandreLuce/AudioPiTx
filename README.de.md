@@ -50,6 +50,7 @@ Drähte. Bis zu **96 kHz / 24 Bit**, auf Wunsch bitgenau, sonst mit Equalizern u
     Klang ein (experimentell);
   - **zwei resonante Filter** in Reihe (Tiefpass, Hochpass oder Bandpass, 12 oder 24 dB pro Oktave);
   - **Delay im Analogstil** (Band oder BBD), **Echo und Hall** sowie live spielbar eine **Dub-Sirene** und **8-Bit-Klänge**;
+  - **Analog-Synth** im Stil des Minimoog, gespielt über eine USB-MIDI-Tastatur wie das Akai MPK mini oder auf seiner Frontplatte in der Konsole;
   - **Mixer**: Effekt-Sends und -Returns für Audioeingang und Sirene.
 
   Alles lässt sich beim Hören knackfrei einstellen und über Presets abrufen: im Browser, auf dem Smartphone oder mit

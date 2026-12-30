@@ -357,11 +357,19 @@ def read(path):
         return f.read()
 
 
+def plugin_page(d):
+    """page.html d'un plugin, avec les morceaux de son dossier que son programme y met (« /* panneau.js */ »)."""
+    def part(m):
+        p = os.path.join(d, m[1])
+        return read(p) if os.path.exists(p) else m[0]
+    return re.sub(r"/\* ([\w-]+\.(?:js|css)) \*/", part, read(os.path.join(d, "page.html")))
+
+
 def collect_plugin(pid):
     """{texte: première origine} de la page d'un plugin : page.html, puis tout ce que son programme peut y envoyer."""
     found, d = {}, os.path.join(ROOT, "plugins", pid)
     if os.path.exists(os.path.join(d, "page.html")):
-        t = read(os.path.join(d, "page.html"))
+        t = plugin_page(d)
         a, b = t.index("<body"), t.rindex("<script>")
         p, base = Static(), t.count("\n", 0, b)
         p.feed("\n" * t.count("\n", 0, a) + t[a:b])
@@ -387,7 +395,7 @@ def collect_plugin(pid):
 
 def plugin_source(pid):
     d = os.path.join(ROOT, "plugins", pid)
-    paths = [p for x in ("*.py", "*.html", "codes.json") for p in glob.glob(os.path.join(d, x))]
+    paths = [p for x in ("*.py", "*.html", "*.js", "codes.json") for p in glob.glob(os.path.join(d, x))]
     return flat([read(p) for p in [*paths, os.path.join(ROOT, "plugins", "sdk", "audiopitx_plugin.py"), os.path.join(ROOT, "web", "audiopitx_storage.py")]])
 
 

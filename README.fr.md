@@ -50,6 +50,7 @@ AirPlay, navigateur et téléphone. Il suffit d'un Raspberry Pi, d'une carte ADC
     (expérimental) ;
   - **deux filtres résonants** en série (passe-bas, passe-haut ou passe-bande, 12 ou 24 dB par octave) ;
   - **délai analogique** à bande ou à BBD, **écho et réverbération**, **sirène dub** et **sons 8 bits** jouables en direct ;
+  - **synthé analogique** dans l'esprit du Minimoog, joué au clavier d'un contrôleur MIDI USB (Akai MPK mini…) ou sur sa façade dans la console ;
   - **table de mixage** : départs et retours d'effets pour l'entrée son et la sirène.
 
   Tout se règle sans clic pendant l'écoute et se rappelle par préréglages, depuis le navigateur, le téléphone ou un

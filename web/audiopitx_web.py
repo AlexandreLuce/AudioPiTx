@@ -1681,6 +1681,9 @@ class H(BaseHTTPRequestHandler):
             self.send(200, read_eq())
         elif path == "/api/siren":
             self.send(200, SIREN.state())
+        elif path == "/api/synth":                # carte du synthé (plugin) : son état, tel qu'il le publie
+            st = plugins.synth_state()
+            self.send(200 if st else 409, st or {"error": "plugin « Synthé » non activé"})
         elif path == "/api/level":
             self.stream_level()
         elif path == "/api/listen":
@@ -1700,7 +1703,7 @@ class H(BaseHTTPRequestHandler):
             except Exception as e:
                 self.send(500, {"error": str(e)})
         elif path == "/api/console":              # plugins qui ont une carte dans la console, s'ils sont en marche
-            self.send(200, {k: plugins.running(k) for k in ("recorder", "echo", "peq", "eq10", "filter", "delay", "siren", "mixer")})
+            self.send(200, {k: plugins.running(k) for k in ("recorder", "echo", "peq", "eq10", "filter", "delay", "siren", "synth", "mixer")})
         elif path == "/api/storage":              # clé ou disque USB des plugins (Enregistreur)
             self.send(200, storage.info())
         elif path == "/api/plugins/image":
@@ -1882,6 +1885,16 @@ class H(BaseHTTPRequestHandler):
             if gate not in (0, 1, True, False):
                 return self.send(400, {"error": "gate : 0 ou 1"})
             return self.send(200, SIREN.set(int(gate), body.get("mode", "hold")))
+
+        if self.path == "/api/synth":
+            # réglages, touches et préréglages du synthé : voir command() dans plugins/synth/main.py ; un datagramme par commande
+            if len(json.dumps(body)) > 3000:
+                return self.send(400, {"error": "commande trop longue"})
+            try:
+                plugins.synth_send(body)
+            except OSError:
+                return self.send(409, {"error": "plugin « Synthé » non activé"})
+            return self.send(200, {"ok": True})
 
         if self.path == "/api/eq":
             with EQ_LOCK:                   # page, appli et plugins à la fois : aucun changement perdu

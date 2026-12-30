@@ -39,6 +39,8 @@
  *   sont des envois : bypass ou niveau à zéro, la traîne s'éteint d'elle-même, puis plus rien n'est calculé.
  * - Sirène dub et sons 8 bits, tant que le plugin « Sirène dub » est activé (SIR_ON, écrit par la page web) : générés ici,
  *   seulement sur un geste, avant le délai et l'écho (voir « Sirène dub »).
+ * - Synthé (plugin « Synthé », plugins/synth/synth.h) : note et réglages lus à chaque période dans le dossier du plugin, son
+ *   ajouté à la voie de la sirène.
  * - Mixage, en service tant que le plugin « Mixage » est activé (MIX_ON, écrit par la page web), avec son bypass : l'entrée
  *   son et la sirène deviennent deux voies (fader, coupure, un départ vers chaque effet), le filtre, le délai, l'écho et la
  *   réverbération quatre effets avec leur retour ; routage réglable (voir « Mixage »).
@@ -82,6 +84,7 @@
 
 #include "audiobus.h"
 #include "watchdog.h"
+#include "../plugins/synth/synth.h"
 #if defined(__ARM_NEON) || defined(__ARM_NEON__)
 #include <arm_neon.h>                                /* indicateurs de bandes : 4 filtres par instruction */
 #endif
@@ -943,6 +946,7 @@ typedef struct {
     int    act;             /* en calcul : sirène ou son 8 bits */
     int    osc;             /* sirène en calcul : déclenchée, ou relâchement pas fini */
     chp_t  chp;             /* son 8 bits */
+    const double *ext;      /* synthé (plugin « Synthé », synth.h) : la suite de sa période, NULL s'il se tait */
     double env;             /* enveloppe, 0 à 1 */
     double ph, lph;         /* phases de l'oscillateur et de la modulation, 0 à 1 */
     double sw;              /* glissé en cours, demi-tons */
@@ -1178,12 +1182,21 @@ static int sir_osc(sir_t *s, const eq_t *t, double fs, double (*y)[BLOCK], int n
     return 1;
 }
 
-/* Sirène et son 8 bits, ajoutés aux deux voies de y. Renvoie 1 si l'un des deux a sonné pendant ce bloc. */
+/* Sirène, son 8 bits et synthé, ajoutés aux deux voies de y. Renvoie 1 si l'un d'eux a sonné pendant ce bloc. */
 static int sir_block(sir_t *s, const eq_t *t, double fs, double (*y)[BLOCK], int n)
 {
     int on = sir_osc(s, t, fs, y, n);
     if (s->chp.act) {
         chp_block(&s->chp, t, fs, y, n);
+        on = 1;
+    }
+    if (s->ext) {
+        int i;
+        for (i = 0; i < n; i++) {
+            y[0][i] += s->ext[i];
+            y[1][i] += s->ext[i];
+        }
+        s->ext += n;
         on = 1;
     }
     s->act = s->osc || s->chp.act;
@@ -2485,7 +2498,7 @@ static void process_block(dsp_t *d, meters_t *m, const int32_t *in, int n, int32
                        || fx_send(&d->tgt, d->tgt.rev_level) > 0.0);
     /* filtres : en service ou en fondu ; sirène : déclenchée ou qui s'éteint */
     fla = d->fu[0].mix != 0.0 || d->fu[1].mix != 0.0 || (d->tgt.flt_on && (!d->tgt.flt_bypass || !d->tgt.flt2_bypass));
-    sra = d->sir.act || (d->sir.gate && d->tgt.sir_on);
+    sra = d->sir.act || d->sir.ext || (d->sir.gate && d->tgt.sir_on);
     /* limiteur : en service ou en fondu (même sans rien retenir, il retarde le son) */
     lim = d->tgt.lim_on || d->lim.mix != 0.0;
     if (!lim)
@@ -2948,6 +2961,7 @@ typedef struct {
     const char *bus;                                 /* flux commun */
     uint32_t frames;                                 /* trames écrites dans le flux commun */
     unsigned long blown;                             /* remises à zéro après une valeur non finie */
+    int synth;              /* synthé : il sonne */
 } stats_t;
 
 static void write_levels(const char *path, meters_t *m, const dsp_t *d, const stats_t *s, unsigned rate,
@@ -3064,11 +3078,11 @@ static void write_levels(const char *path, meters_t *m, const dsp_t *d, const st
         "{\"t\":%.3f,\"pid\":%d,\"version\":\"" VERSION "\",\"engine\":1,\"rate\":%u,\"bits\":%d,\"ch\":2,"
         "\"bus\":\"%s\",\"frames\":%lu,"
         "\"period\":%lu,\"buffer\":%lu,\"fmt\":\"%s\",\"xrun\":%lu,\"blown\":%lu,\"stall\":%d,\"mix\":%.3f,"
-        "\"mclk\":%d,\"adc\":%d,\"lr_fix\":%d,\"lr_switches\":%lu,\"eq_src\":\"%s\",\"eq\":%s,\"gmix\":%.3f,\"fmix\":%.3f,\"fmix2\":%.3f,\"sir\":%d,\"fx\":[%d,%d],\"dly\":%d,\"lim\":%.1f,\"mixer\":%s,\"bitperfect\":%d,\"bands\":%s,\"pbands\":%s,"
+        "\"mclk\":%d,\"adc\":%d,\"lr_fix\":%d,\"lr_switches\":%lu,\"eq_src\":\"%s\",\"eq\":%s,\"gmix\":%.3f,\"fmix\":%.3f,\"fmix2\":%.3f,\"sir\":%d,\"synth\":%d,\"fx\":[%d,%d],\"dly\":%d,\"lim\":%.1f,\"mixer\":%s,\"bitperfect\":%d,\"bands\":%s,\"pbands\":%s,"
         "\"in\":[[%.1f,%.1f,%d],[%.1f,%.1f,%d]],\"out\":[[%.1f,%.1f,%d],[%.1f,%.1f,%d]]}\n",
         ts.tv_sec + ts.tv_nsec / 1e9, (int)getpid(), rate, BUS_VALID_BITS, s->bus, (unsigned long)s->frames,
         (unsigned long)period, (unsigned long)buffer, snd_pcm_format_name(fmt),
-        s->xruns, s->blown, s->stall, d->mix, s->mclk, s->adc, s->lr_fix, s->lr_switches, s->eq_src, eqs, d->gmix, d->fu[0].mix, d->fu[1].mix, d->sir.act, d->fx.eact, d->fx.ract, d->dly.act, -20.0 * log10(fmax(1.0 - m->lim, 1e-6)), mix, !s->stall && m->frames && !m->processed, bands, pbands,
+        s->xruns, s->blown, s->stall, d->mix, s->mclk, s->adc, s->lr_fix, s->lr_switches, s->eq_src, eqs, d->gmix, d->fu[0].mix, d->fu[1].mix, d->sir.act, s->synth, d->fx.eact, d->fx.ract, d->dly.act, -20.0 * log10(fmax(1.0 - m->lim, 1e-6)), mix, !s->stall && m->frames && !m->processed, bands, pbands,
         v[0][0][0], v[0][0][1], m->in[0].clip, v[0][1][0], v[0][1][1], m->in[1].clip,
         v[1][0][0], v[1][0][1], m->out[0].clip, v[1][1][0], v[1][1][1], m->out[1].clip);
     if (n > 0 && n < (int)sizeof buf)
@@ -3401,6 +3415,8 @@ int main(int argc, char **argv)
     const char *eq_live = RUN_DIR "/eq", *eq_saved = "/etc/default/audiopitx-eq", *lvl = "/dev/shm/audiopitx-level";
     const char *bands_flag = BANDS_FLAG, *sir_path = RUN_DIR "/siren", *chp_path = RUN_DIR "/chip";
     sirwatch_t sirw = { 0 }, chpw = { 0 };
+    syn_t syn;
+    double *synbuf;                                  /* synthé : sa période */
     unsigned rate = 48000, bufsize = 1024, persize = 0;
     int mclk = 2, adc = 0, verifying = 0, stall_logged = 0, c;
     struct sigaction sa;
@@ -3411,7 +3427,7 @@ int main(int argc, char **argv)
     int32_t *cap;
     dsp_t dsp;
     meters_t meters;
-    stats_t stats = { 0, 0, "default", 0, 0, 0, 0, BUS_PATH, 0, 0 };
+    stats_t stats = { 0, 0, "default", 0, 0, 0, 0, BUS_PATH, 0, 0, 0 };
     lrfix_t lrz;
     eqwatch_t watch;
     bus_t bus;
@@ -3528,7 +3544,9 @@ int main(int argc, char **argv)
         logmsg("Essai : trame I2S décalée simulée (AUDIOPITX_TEST_SLIP=1)");
     raw = malloc(period * 2 * 4);
     cap = malloc(period * 2 * sizeof(int32_t));
-    if (!raw || !cap) {
+    synbuf = malloc(period * sizeof(double));
+    syn_init(&syn, rate);
+    if (!raw || !cap || !synbuf) {
         snd_pcm_close(pcm);
         mclk_off();
         bus_close(&bus);
@@ -3625,6 +3643,11 @@ int main(int argc, char **argv)
                            : "Trame I2S de nouveau alignée : correction arrêtée");
         stats.lr_fix = lrz.fix;
         stats.lr_switches = lrz.switches;
+
+        /* synthé (plugin) : note relue à chaque période, son ajouté à la voie de la sirène */
+        syn_poll(&syn, SYN_FILE, t_cap);
+        stats.synth = syn_render(&syn, synbuf, (int)got);
+        dsp.sir.ext = stats.synth ? synbuf : NULL;
 
         /* traitement écrit directement dans l'anneau (en deux fois s'il en atteint la fin), puis publié */
         while (off < got) {
