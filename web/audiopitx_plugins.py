@@ -20,6 +20,7 @@ import urllib.error, urllib.parse, urllib.request, zipfile
 
 import audiopitx_hardware as hardware
 import audiopitx_systemd as systemd
+import audiopitx_update as update
 import audiopitx_zerotier as zerotier
 
 ROOT = os.environ.get("AUDIOPITX_PLUGINS", "/opt/audiopitx-plugins")          # plugins installés
@@ -97,6 +98,31 @@ def apt_missing(pkgs):
     return [p for p in pkgs if p not in ok]
 
 
+def _apt_get(args, timeout):
+    """apt-get dans son propre service passager : la page relancée (mise à jour, install.sh) ne coupe pas dpkg au milieu
+    d'un paquet. Sa sortie va dans un fichier : un tube tenu par la page le ferait échouer à la mort de celle-ci. Renvoie
+    (code, sortie). Sans systemd (conteneur d'essai) : lancé directement."""
+    cmd = ["apt-get", *args]
+    env = {"DEBIAN_FRONTEND": "noninteractive", "LANG": "C.UTF-8"}
+    if not os.path.isdir("/run/systemd/system"):
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=dict(os.environ, **env))
+        return r.returncode, r.stdout + r.stderr
+    env.update({k: os.environ[k] for k in ("http_proxy", "https_proxy", "no_proxy") if k in os.environ})
+    path = os.path.join(os.path.dirname(update.LOCK), "apt.log")
+    t0 = time.monotonic()
+    r = subprocess.run(["systemd-run", "--unit=" + update.APT_UNIT, "--wait", "--collect", "--quiet",
+                        f"--property=StandardOutput=truncate:{path}", "--property=StandardError=inherit",
+                        f"--property=RuntimeMaxSec={timeout}", *(f"--setenv={k}={v}" for k, v in env.items()), "--", *cmd],
+                       stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=timeout + 120)
+    if r.returncode and time.monotonic() - t0 >= timeout:       # arrêté par RuntimeMaxSec
+        raise subprocess.TimeoutExpired(cmd, timeout)
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            return r.returncode, f.read() + r.stderr
+    except OSError:                         # service pas lancé : la raison est dans l'erreur de systemd-run
+        return r.returncode, r.stderr
+
+
 def _apt(pkgs):
     """Installe les paquets Debian du plugin qui manquent (dépôts du système, sans paquets recommandés) ; refusé s'il
     fallait pour cela en retirer d'autres (--no-remove) : un plugin ne désinstalle rien du système."""
@@ -104,21 +130,19 @@ def _apt(pkgs):
     if not todo:
         return
     _job(msg=f"Installation des paquets système : {' '.join(todo)}…")
-    env = dict(os.environ, DEBIAN_FRONTEND="noninteractive", LANG="C.UTF-8")
-    cmd = ["apt-get", "install", "-y", "-q", "--no-install-recommends", "--no-remove", *todo]
+    args = ["install", "-y", "-q", "--no-install-recommends", "--no-remove", *todo]
     for attempt in (1, 2):
         try:
-            r = subprocess.run(cmd, capture_output=True, text=True, timeout=1800, env=env)
+            rc, out = _apt_get(args, 1800)
         except subprocess.TimeoutExpired:
             raise ValueError("apt : délai dépassé (30 min)") from None
-        out = "".join(l + "\n" for l in r.stdout.splitlines() if not l.startswith("(Reading database"))
-        _job_log(f"$ {' '.join(cmd)}\n" + out[-2500:] + r.stderr[-1500:])
-        if r.returncode == 0 and not apt_missing(todo):
+        out = "".join(l + "\n" for l in out.splitlines() if not l.startswith("(Reading database"))
+        _job_log(f"$ {' '.join(['apt-get', *args])}\n" + out[-4000:])
+        if rc == 0 and not apt_missing(todo):
             return
         if attempt == 1:                    # liste des paquets périmée : mise à jour puis nouvel essai
             _job_log("$ apt-get update\n")
-            u = subprocess.run(["apt-get", "update", "-q"], capture_output=True, text=True, timeout=600, env=env)
-            _job_log(u.stdout[-1500:] + u.stderr[-1000:])
+            _job_log(_apt_get(["update", "-q"], 600)[1][-2500:])
     raise ValueError(f"paquets système non installés : {' '.join(apt_missing(todo))} (accès internet ? voir le détail)")
 
 
@@ -302,6 +326,26 @@ def clean_value(spec, v):
     if t == "url" and not re.match(r"^https?://[^\s\"'<>\\]+$", s):
         raise ValueError(f"{label} : adresse http:// ou https:// attendue")
     return s
+
+
+MASK = "••••••••"                   # à la place d'une valeur secrète, dans tout ce que la page reçoit
+
+
+def masked(spec, v):
+    """Valeur d'un réglage telle que la page la reçoit : mot de passe caché ; adresse sans son chemin, qui contient souvent
+    un jeton (webhook), ni nom et mot de passe. La page renvoie ce texte tel quel quand rien n'a été saisi à la place :
+    save_settings garde alors la valeur enregistrée."""
+    if not v or spec["type"] not in ("password", "url"):
+        return v
+    if spec["type"] == "password":
+        return MASK
+    try:
+        u = urllib.parse.urlsplit(v)
+    except ValueError:
+        return f"https://adresse/{MASK}"
+    if "@" not in u.netloc and u.path in ("", "/") and not u.query and not u.fragment:
+        return v
+    return f"{u.scheme}://{u.netloc.rpartition('@')[2]}/{MASK}"     # reste une adresse valable pour le formulaire
 
 
 def _settings(raw):
@@ -529,13 +573,15 @@ def unit_text(m):
     zt = " zerotier-one.service" if "zerotier" in m["hardware"] else ""
     # Familles de sockets : réseau IP, local et netlink (adresses des interfaces) ; Bluetooth seulement s'il est déclaré
     fam = "AF_UNIX AF_INET AF_INET6 AF_NETLINK" + (" AF_BLUETOOTH" if "bluetooth" in m["hardware"] else "")
+    port = os.environ.get("AUDIOPITX_WEB_PORT", "80")
+    api = f"Environment=AUDIOPITX_API=http://127.0.0.1:{port}\n" if port.isdecimal() and port != "80" else ""   # port changé
     return f"""# Généré par la page web d'AudioPiTx à l'installation du plugin : ne pas modifier.
 [Unit]
 Description=AudioPiTx, plugin : {name}
 After=network-online.target audiopitx-engine.service{zt}
 Wants=network-online.target{zt}
-StartLimitIntervalSec=120
-StartLimitBurst=5
+# Relancé tant qu'il s'arrête sur une erreur (réseau ou appareil absent un moment), de plus en plus lentement
+StartLimitIntervalSec=0
 
 [Service]
 Environment=AUDIOPITX_PLUGIN_ID={m['id']}
@@ -543,7 +589,7 @@ Environment=AUDIOPITX_PLUGIN_DIR={d}
 Environment=PYTHONPATH={LIB}
 Environment=PYTHONUNBUFFERED=1
 Environment=PYTHONDONTWRITEBYTECODE=1
-EnvironmentFile=-{conf_path(m['id'])}
+{api}EnvironmentFile=-{conf_path(m['id'])}
 {"EnvironmentFile=-" + token_path(m['id']) if m["api"] else "# Pas d'accès à l'API de la page web (champ « api » de plugin.json)"}
 {"EnvironmentFile=-" + zerotier_env_path(m['id']) + chr(10) if "zerotier" in m["hardware"] else ""}WorkingDirectory={d}
 ExecStart={' '.join(_q(a) for a in exe)}
@@ -577,6 +623,11 @@ CPUQuota=80%
 Nice=5
 Restart=on-failure
 RestartSec=5
+RestartSteps=5
+RestartMaxDelaySec=60
+# Arrêt demandé au plugin seul : il termine lui-même les programmes qu'il a lancés (flac finit son fichier) ; ceux qui
+# restent après lui sont tués
+KillMode=mixed
 
 [Install]
 WantedBy=multi-user.target
@@ -646,10 +697,33 @@ def _on_disk(pid, names):
     raise KeyError(pid)
 
 
+def _clean_stages():
+    """Dossiers de travail (.new-…) laissés par une installation coupée (courant, page relancée), retirés au démarrage de la
+    page. Coupée entre les deux renommages, la version d'avant n'est plus que là : elle est d'abord remise en place."""
+    try:
+        names = [n for n in os.listdir(ROOT) if n.startswith(".new-")]
+    except OSError:
+        return
+    for n in names:
+        stage = os.path.join(ROOT, n)
+        old = os.path.join(stage, "old")
+        try:
+            if os.path.isdir(old):
+                pid = load_manifest(old)["id"]
+                if not os.path.exists(os.path.join(ROOT, pid)):
+                    os.rename(old, os.path.join(ROOT, pid))
+                    print(f"Plugin {pid} : installation coupée, version d'avant remise en place", flush=True)
+        except (OSError, ValueError) as e:
+            print(f"Plugins, {n} : {e}", flush=True)
+            continue                        # peut-être la seule copie : gardée
+        shutil.rmtree(stage, ignore_errors=True)
+
+
 def refresh_units():
     """Au démarrage de la page web : services à jour (après une mise à jour d'AudioPiTx)."""
     changed = []
     with LOCK:
+        _clean_stages()
         for pid in installed_ids():
             try:
                 if write_unit(load_manifest(os.path.join(ROOT, pid))):
@@ -841,8 +915,9 @@ def running(pid):
             "actions": [a["id"] for a in m["actions"]], "web_port": web_port(m, merged_conf(m))}
 
 
-def listing(only=""):
-    """Plugins installés et catalogue ; only : ce plugin seul, sans le catalogue (carte de l'onglet Flux & réglages)."""
+def listing(only="", secret=False):
+    """Plugins installés et catalogue ; only : ce plugin seul, sans le catalogue (carte de l'onglet Flux & réglages).
+    Mots de passe et adresses à jeton cachés (masked), sauf secret=True : jamais pour une réponse de la page."""
     ids = [i for i in installed_ids() if not only or i == only]
     states = unit_states(ids)
     cat = [] if only else catalog()
@@ -858,6 +933,8 @@ def listing(only=""):
             continue
         conf = merged_conf(m)
         wp = web_port(m, conf)
+        if not secret:
+            conf = {s["key"]: masked(s, conf[s["key"]]) for s in m["settings"]}
         plugins.append(dict(m, conf=conf, web_port=wp, service=states.get(pid, {}),
                             category=known.get(pid, OTHER) if m["category"] == OTHER else m["category"],
                             status=read_status(pid), image=image_tag(pid),
@@ -1123,7 +1200,22 @@ def _pip(src, old):
             os.chown(venv, 0, 0)
 
 
-def _install(kind, payload):
+def _replaced(d):
+    """Nom et version du plugin installé qu'une archive reçue remplace : elle a pris son identifiant, et reçoit ses réglages
+    (mots de passe compris) ; la page le dit."""
+    try:
+        old = load_manifest(d)
+        return f"{old['name']} {old['version']}"
+    except ValueError:
+        return os.path.basename(d)
+
+
+def _install(kind, payload, held=None):
+    """held : système réservé (update.claim), rendu avant d'annoncer la fin : l'installation suivante peut alors partir."""
+    def end(**kw):
+        if held:
+            held.close()
+        _job(**kw)
     os.makedirs(ROOT, exist_ok=True)
     stage = tempfile.mkdtemp(dir=ROOT, prefix=".new-")
     os.chmod(stage, 0o755)                  # pip (utilisateur nobody) doit pouvoir y entrer
@@ -1150,30 +1242,32 @@ def _install(kind, payload):
         _pip(base, dest)
         unit = unit_name(m["id"])
         with LOCK:
-            update = os.path.isdir(dest)
-            was_active = update and run("systemctl", "is-active", unit).strip() == "active"
+            newer = os.path.isdir(dest)
+            over = _replaced(dest) if newer and kind != "catalog" else ""
+            was_active = newer and run("systemctl", "is-active", unit).strip() == "active"
             if was_active:
                 run("systemctl", "stop", unit)
             try:
-                if update:
+                if newer:
                     os.rename(dest, os.path.join(stage, "old"))
                 os.rename(base, dest)
                 write_conf(m, merged_conf(m))
                 write_unit(m)
             except Exception:               # carte SD pleine… : la version d'avant est remise en place
-                _put_back(m["id"], stage, update, was_active)
+                _put_back(m["id"], stage, newer, was_active)
                 raise
             run("systemctl", "daemon-reload")
             if was_active:
                 run("systemctl", "reset-failed", unit)
                 run("systemctl", "restart", unit)
-        _job(state="ok", msg=f"{m['name']} {m['version']} {'mis à jour' if update else 'installé'}"
-                              + ("" if update else " : réglez-le puis activez-le."))
+        end(state="ok", msg=f"{m['name']} {m['version']} remplace {over}, ses réglages sont gardés." if over else
+            f"{m['name']} {m['version']} {'mis à jour' if newer else 'installé'}"
+            + ("" if newer else " : réglez-le puis activez-le."))
         _changed()
     except ValueError as e:
-        _job(state="error", msg=str(e))
+        end(state="error", msg=str(e))
     except Exception as e:                  # erreur inattendue : affichée plutôt que perdue
-        _job(state="error", msg=f"erreur : {e!r}")
+        end(state="error", msg=f"erreur : {e!r}")
     finally:
         shutil.rmtree(stage, ignore_errors=True)
 
@@ -1235,9 +1329,10 @@ def start_install(kind, payload, downgrade=False):
             raise ValueError("adresse http:// ou https:// attendue")
         if kind == "url" and payload.startswith("http://") and not _clear_ok(payload):
             raise ValueError("adresse https:// attendue (http:// : seulement depuis une machine du réseau local)")
+        held = update.claim("plugin")       # ni mise à jour ni arrêt du Pi pendant ce temps
         JOB.clear()
         JOB.update(id=None, state="running", msg="Préparation…", log="", t=time.time())
-    threading.Thread(target=_install, args=(kind, payload), daemon=True).start()
+    threading.Thread(target=_install, args=(kind, payload, held), daemon=True).start()
 
 
 # ---------------------------------------------------------------- gestion
@@ -1391,8 +1486,13 @@ def save_settings(pid, values):
         cur, errors = merged_conf(m), []
         for s in m["settings"]:
             if s["key"] in values:
+                v = values[s["key"]]
+                if v and v == masked(s, cur[s["key"]]):      # secret renvoyé tel que la page l'a reçu : inchangé
+                    continue
                 try:
-                    cur[s["key"]] = clean_value(s, values[s["key"]])
+                    if s["type"] in ("password", "url") and MASK in str(v):
+                        raise ValueError(f"{s['label']} : valeur cachée modifiée en partie, la saisir en entier")
+                    cur[s["key"]] = clean_value(s, v)
                 except ValueError as e:
                     errors.append(str(e))
         if errors:
@@ -1403,8 +1503,7 @@ def save_settings(pid, values):
         unit = unit_name(pid)
         active = run("systemctl", "is-active", unit).strip() == "active"
         if active:
-            # redémarrage voulu : il ne compte pas dans la limite des démarrages (5 en 2 min, faite pour un plugin
-            # qui plante en boucle), sinon quelques réglages enregistrés de suite laisseraient le plugin arrêté
+            # redémarrage voulu : le compte des relances, qui les espace pour un plugin qui plante en boucle, repart de zéro
             run("systemctl", "reset-failed", unit)
             run("systemctl", "restart", unit)
         return active

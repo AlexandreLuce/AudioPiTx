@@ -13,18 +13,21 @@ THRESHOLD = ap.setting("THRESHOLD_DB", -50.0, float)
 ON_DELAY = ap.setting("ON_DELAY", 1.0, float)
 OFF_DELAY = ap.setting("OFF_DELAY", 120.0, float)
 
+RETRY_MIN, RETRY_MAX = 5.0, 300.0           # s avant un nouvel essai : doublé à chaque échec, jusqu'à 5 min
+
 last_call = "aucun"
 
 
 def call(event, db):
-    """Appel de l'adresse correspondant à l'événement (on / off) ; résultat noté pour la page web."""
+    """Appel de l'adresse correspondant à l'événement (on / off) ; résultat noté pour la page web. True si l'appel a
+    raté et mérite un nouvel essai (réseau coupé, serveur qui redémarre)."""
     global last_call
     url = URL_ON if event == "on" else URL_OFF
     stamp = time.strftime("%H:%M:%S")
     if not url:
         last_call = f"{stamp} · {event} : pas d'adresse"
         return
-    data = None
+    data, failed = None, None
     if METHOD == "POST":
         data = json.dumps({"event": event, "level_db": round(db, 1), "source": "AudioPiTx"}).encode()
     try:                                    # dès ici : une adresse sans http:// est refusée par Request
@@ -36,11 +39,24 @@ def call(event, db):
         last_call = f"{stamp} · {event} : échec (adresse invalide : http:// ou https:// attendu)"
     except Exception as e:                  # adresse injoignable, refus… : noté, on continue
         last_call = f"{stamp} · {event} : échec ({getattr(e, 'reason', e)})"
+        failed = True
     ap.log(f"Appel {event} -> {last_call}")      # sans l'adresse : elle contient souvent un jeton secret
+    return failed
+
+
+def notify(event, db, wait=0.0):
+    """Appel, et nouvel essai à prévoir s'il rate : (événement, instant, attente), sinon None. Perdu, l'événement
+    laisserait l'ampli allumé (ou éteint) jusqu'au prochain changement ; ce changement-là annule les essais en cours."""
+    if not call(event, db):
+        return None
+    wait = min(wait * 2 or RETRY_MIN, RETRY_MAX)
+    ap.log(f"Nouvel essai dans {wait:g} s")
+    return event, time.monotonic() + wait, wait
 
 
 def main():
     present = False
+    retry = None                            # appel raté à refaire : (événement, instant, attente)
     since = time.monotonic()                # début de l'état contraire (son pendant le silence, ou l'inverse)
     shown = 0.0
     ap.log(f"Seuil {THRESHOLD:g} dBFS, son après {ON_DELAY:g} s, silence après {OFF_DELAY:g} s")
@@ -54,7 +70,9 @@ def main():
         elif now - since >= (ON_DELAY if loud else OFF_DELAY):
             present = loud
             since = now
-            call("on" if present else "off", db)
+            retry = notify("on" if present else "off", db)
+        if retry and now >= retry[1]:
+            retry = notify(retry[0], db, retry[2])
 
         act = ap.command()
         if act in ("test_on", "test_off"):

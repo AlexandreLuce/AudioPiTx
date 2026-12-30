@@ -37,6 +37,7 @@ STATE = os.path.join(LIB, "update.json")              # dernière vérification 
 WORK = os.path.join(LIB, "update")                    # téléchargement et journal de l'installation
 SRC = os.path.join(LIB, "src")                        # sources installées (current) et précédentes (previous)
 JOB = os.environ.get("AUDIOPITX_UPDATE_JOB", "/run/audiopitx/update-job.json")   # avancement de l'installation
+LOCK = os.path.join(os.environ.get("AUDIOPITX_RUN") or os.path.dirname(JOB), "busy.lock")   # voir claim
 SIGNERS = os.environ.get("AUDIOPITX_UPDATE_SIGNERS", os.path.join(HERE, "release-signers"))   # clé publique
 SIG_NS = SIG_ID = "audiopitx-release"                 # espace de noms et identité de la signature
 DOWNLOAD = os.environ.get("AUDIOPITX_UPDATE_DOWNLOAD", f"https://github.com/{REPO}/releases/download/")
@@ -202,6 +203,56 @@ def _unit_state():
         return ""
 
 
+# ---------------------------------------------------------------- une seule opération sur le système à la fois
+
+BUSY = {"update": "mise à jour d'AudioPiTx", "plugin": "installation d'un plugin", "power": "arrêt du Pi"}
+APT_UNIT = "audiopitx-apt"                            # apt-get d'un plugin (audiopitx_plugins.py) : survit à la page
+
+
+def _apt_running():
+    try:
+        return subprocess.run(["systemctl", "is-active", APT_UNIT], capture_output=True, text=True,
+                              timeout=10).stdout.strip() in ("active", "activating", "deactivating")
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def claim(what, wait=0.0):
+    """Réserve le système pour une mise à jour (« update »), l'installation d'un plugin (« plugin ») ou l'arrêt du Pi
+    (« power »). Renvoie un objet à fermer (close, ou with) quand c'est fini ; RuntimeError, avec un message pour la page,
+    si une autre opération est en cours (attendue wait secondes au plus). Le verrou vaut entre la page et le service de mise
+    à jour, et le noyau le rend si le programme meurt."""
+    import fcntl                                      # ici : --manifest sert aussi hors de Linux
+    try:
+        os.makedirs(os.path.dirname(LOCK), exist_ok=True)
+        # root seul : un plugin qui pourrait l'ouvrir pourrait aussi le garder
+        f = os.fdopen(os.open(LOCK, os.O_RDWR | os.O_CREAT, 0o600), "r+", encoding="utf-8", errors="replace")
+    except OSError as e:
+        raise RuntimeError(f"verrou du système inaccessible : {e}") from None
+    end = time.monotonic() + wait
+    try:
+        while True:
+            try:
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= end:
+                    f.seek(0)
+                    by = f.read(20).strip()
+                    raise RuntimeError(f"{BUSY.get(by, 'autre opération')} en cours : réessayer quand ce sera fini") from None
+                time.sleep(0.2)
+        if _apt_running():                            # page relancée pendant l'installation d'un plugin : apt continue
+            raise RuntimeError("installation de paquets système en cours : réessayer quand ce sera fini")
+        f.seek(0)
+        f.truncate()
+        f.write(what)
+        f.flush()
+    except BaseException:
+        f.close()
+        raise
+    return f
+
+
 def summary():
     """Ce que la page affiche : installation, dernière vérification, travail en cours, retour possible."""
     st, loc = read_state(), local_manifest()
@@ -295,17 +346,18 @@ def start(action):
                                "possible, voir le wiki)")
     elif not os.path.isfile(os.path.join(SRC, "previous", "install.sh")):
         raise RuntimeError("pas de version précédente gardée sur ce Pi")
-    os.makedirs(os.path.dirname(JOB), exist_ok=True)
-    _write(JOB, json.dumps({"state": "running", "action": action, "step": "démarrage", "started": time.time()}))
-    subprocess.run(["systemctl", "reset-failed", UNIT], capture_output=True, timeout=10)
-    env = [f"--setenv={k}={os.environ[k]}" for k in ("AUDIOPITX_UPDATE_API", "AUDIOPITX_UPDATE_RAW", "AUDIOPITX_WEB_PORT")
-           if k in os.environ]
-    r = subprocess.run(["systemd-run", "--unit=" + UNIT, "--collect", "--quiet", "--description",
-                        "AudioPiTx : mise à jour", *env, "/usr/bin/python3", os.path.abspath(__file__), "--" + action],
-                       capture_output=True, text=True, timeout=20)
-    if r.returncode:
-        _write(JOB, json.dumps({"state": "error", "action": action, "error": r.stderr.strip()[:300]}))
-        raise RuntimeError("lancement impossible : " + (r.stderr.strip() or "systemd-run"))
+    with claim("update"):                             # repris par le service (_alone), une fois lancé
+        os.makedirs(os.path.dirname(JOB), exist_ok=True)
+        _write(JOB, json.dumps({"state": "running", "action": action, "step": "démarrage", "started": time.time()}))
+        subprocess.run(["systemctl", "reset-failed", UNIT], capture_output=True, timeout=10)
+        env = [f"--setenv={k}={os.environ[k]}" for k in ("AUDIOPITX_UPDATE_API", "AUDIOPITX_UPDATE_RAW", "AUDIOPITX_WEB_PORT")
+               if k in os.environ]
+        r = subprocess.run(["systemd-run", "--unit=" + UNIT, "--collect", "--quiet", "--description",
+                            "AudioPiTx : mise à jour", *env, "/usr/bin/python3", os.path.abspath(__file__), "--" + action],
+                           capture_output=True, text=True, timeout=20)
+        if r.returncode:
+            _write(JOB, json.dumps({"state": "error", "action": action, "error": r.stderr.strip()[:300]}))
+            raise RuntimeError("lancement impossible : " + (r.stderr.strip() or "systemd-run"))
 
 
 class Job:
@@ -606,6 +658,17 @@ def do_rollback():
         jb.end(_err(e))
 
 
+def _alone(action, work):
+    """Travail du service audiopitx-update, système réservé jusqu'au bout (contrôle et retour en arrière compris) ; la page,
+    qui l'a lancé, tient encore le verrou un instant."""
+    try:
+        held = claim("update", wait=15)
+    except RuntimeError as e:
+        return Job(action).end(str(e))
+    with held:
+        work()
+
+
 def main():
     a = sys.argv[1:]
     if a[:1] == ["--manifest"] and len(a) in (2, 3):
@@ -629,9 +692,9 @@ def main():
     elif a == ["--check"]:
         print(json.dumps(check(), ensure_ascii=False, indent=1))
     elif a == ["--install"]:
-        do_install()
+        _alone("install", do_install)
     elif a == ["--rollback"]:
-        do_rollback()
+        _alone("rollback", do_rollback)
     elif a == ["--health"]:
         print(json.dumps(health()))
     else:

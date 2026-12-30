@@ -1399,10 +1399,13 @@ def lang_js(lang):
     return packed("fr", [], lambda: 'window.APX_LANG={"lang":"fr"};\n')
 
 
-def power_later(action):
+def power_later(action, held=None):
     def go():
         time.sleep(1.0)                     # laisse partir la réponse HTTP
         run("systemctl", action)
+        if held:                            # arrêt refusé par systemd : le système est rendu aux autres opérations
+            time.sleep(60)
+            held.close()
     threading.Thread(target=go, daemon=True).start()
 
 
@@ -2121,9 +2124,13 @@ class H(BaseHTTPRequestHandler):
             action = body.get("action")
             if action not in ("poweroff", "reboot"):
                 return self.send(400, {"error": "action inconnue"})
+            try:                            # ni mise à jour ni installation de plugin en cours (dpkg coupé en pleine transaction)
+                held = update.claim("power")
+            except RuntimeError as e:
+                return self.send(409, {"error": str(e)})
             EQSTORE.flush()
             self.send(200, {"ok": True})
-            power_later(action)
+            power_later(action, held)
             return
 
         self.send(404, {"error": "introuvable"})

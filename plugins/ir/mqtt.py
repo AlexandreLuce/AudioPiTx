@@ -150,7 +150,9 @@ class Client:
             pid, rest = rest[:2], rest[2:]
             if qos == 1:
                 self.out.append(_packet(0x40, pid))           # PUBACK
-        if self.on_message:
+        # Message gardé par le broker (« retain »), renvoyé à chaque abonnement : une vieille commande serait rejouée à
+        # chaque reconnexion (ampli rallumé la nuit). Rien n'est perdu : on_connect publie déjà tout l'état
+        if self.on_message and not head & 1:
             try:
                 self.on_message(topic, rest)
             except Exception as e:

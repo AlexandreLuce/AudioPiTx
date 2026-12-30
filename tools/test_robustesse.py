@@ -182,6 +182,45 @@ def lookups(i):
 sys.setswitchinterval(1e-5)
 errs = together(8, lookups)
 check("jeton d'un plugin : jamais refusé pendant une relecture", not miss and not errs, (len(miss), errs[:2]))
+# ---------------------------------------------------------------- service d'un plugin
+def unit_with(port):
+    old = os.environ.get("AUDIOPITX_WEB_PORT")
+    os.environ["AUDIOPITX_WEB_PORT"] = port
+    try:
+        return pl.unit_text(pl.load_manifest(SRC)).splitlines()
+    finally:
+        os.environ.pop("AUDIOPITX_WEB_PORT") if old is None else os.environ.update(AUDIOPITX_WEB_PORT=old)
+
+
+u = unit_with("80")
+check("plugin arrêté : lui seul reçoit le signal, il finit ses programmes (flac)", "KillMode=mixed" in u, u)
+check("plugin qui échoue en boucle : relancé sans fin, de plus en plus lentement", "StartLimitIntervalSec=0" in u
+      and "RestartMaxDelaySec=60" in u and not any(x.startswith("StartLimitBurst") for x in u), u)
+check("port de la page changé : donné aux plugins", "Environment=AUDIOPITX_API=http://127.0.0.1:8080" in unit_with("8080")
+      and not any("AUDIOPITX_API=" in x for x in u))
+if shutil.which("systemd-analyze"):
+    with open(f"{T}/{pl.unit_name(PID)}", "w", encoding="utf-8") as f:
+        f.write("\n".join(u) + "\n")
+    r = subprocess.run(["systemd-analyze", "verify", "--man=no", f"{T}/{pl.unit_name(PID)}"], capture_output=True, text=True, timeout=60)
+    bad = [x for x in (r.stdout + r.stderr).splitlines() if pl.unit_name(PID) in x]
+    check("service d'un plugin : accepté par systemd", not bad, bad)
+
+# ---------------------------------------------------------------- installation coupée (courant, page relancée)
+for name, version in ((PID, "5.0"), ("autre", "6.0")):   # version en place : le reste est jeté ; plus rien en place : remis
+    shutil.copytree(SRC, f"{T}/plugins/.new-{name}/old", ignore=shutil.ignore_patterns("__pycache__"))
+    p = f"{T}/plugins/.new-{name}/old/plugin.json"
+    m = json.load(open(p, encoding="utf-8"))
+    m["id"], m["version"] = name, version
+    json.dump(m, open(p, "w", encoding="utf-8"))
+os.makedirs(f"{T}/plugins/.new-vide/p")
+real_sync, pl.hardware_sync = pl.hardware_sync, lambda: None
+pl.refresh_units()
+pl.hardware_sync = real_sync
+got = sorted(os.listdir(f"{T}/plugins"))
+check("dossiers de travail d'une installation coupée : retirés au démarrage de la page", got == ["autre", PID], got)
+check("… version d'avant remise si elle n'était plus en place", attempt(lambda: pl.load_manifest(f"{T}/plugins/autre")["version"]) == "6.0", got)
+pl._uninstall("autre")
+
 with open(os.path.join(T, "plugins", PID, "plugin.json"), "w") as f:
     f.write("{")
 pl._MCACHE.clear()
@@ -212,6 +251,69 @@ for srv in (CUT, JUNK):
     up.API = srv.url
     r = attempt(up.check)
     check("vérification des mises à jour, réponse abîmée : erreur notée", isinstance(r, dict) and r.get("error"), r)
+
+
+# ---------------------------------------------------------------- une seule opération sur le système à la fois
+RUNNING, apt_real = [False], getattr(up, "_apt_running", None)
+up._apt_running = lambda: RUNNING[0]
+
+
+def message(fn, *a):
+    """« », ou le message du refus."""
+    try:
+        fn(*a)
+        return ""
+    except RuntimeError as e:
+        return str(e)
+
+
+def busy(what="power"):
+    return message(lambda: up.claim(what).close())
+
+
+gate, inside = threading.Event(), threading.Event()
+real_install, pl._install = pl._install, lambda kind, payload, held=None: (inside.set(), gate.wait(10), held.close(), pl._job(state="ok"))
+r = attempt(pl.start_install, "catalog", PID)
+inside.wait(5)
+check("plugin en cours d'installation : ni arrêt du Pi, ni mise à jour", "installation d'un plugin" in busy() and "installation d'un plugin" in busy("update"),
+      (r, attempt(busy)))
+with open(up.STATE, "w") as f:
+    json.dump({"latest": {"tag": "v9", "archive": "x", "signature": "x"}}, f)
+LAUNCHED, sub = [], up.subprocess
+up.subprocess = type("S", (), {"run": staticmethod(lambda cmd, **k: LAUNCHED.append(cmd[0]) or sub.CompletedProcess(cmd, 0, "", ""))})
+r = message(up.start, "install")                     # jamais lancée pour de bon, même si le verrou manquait
+up.subprocess = sub
+check("… mise à jour demandée par la page : refusée", "installation d'un plugin" in r and not LAUNCHED, (r, LAUNCHED))
+gate.set()
+for _ in range(100):
+    if not attempt(busy):
+        break
+    time.sleep(0.05)
+check("… installation finie : système rendu", attempt(busy) == "", attempt(busy))
+pl._install = real_install
+ROLE = "import sys, time; sys.path.insert(0, sys.argv[1]); import audiopitx_update as u; f = u.claim('update'); print('pris', flush=True); time.sleep(60)"
+other = subprocess.Popen([sys.executable, "-c", ROLE, os.path.join(ROOT, "web")], stdout=subprocess.PIPE, text=True)
+other.stdout.readline()                              # le service de mise à jour, dans un autre programme
+pl.JOB.clear()
+r = None
+try:
+    pl.start_install("catalog", PID)
+except RuntimeError as e:
+    r = str(e)
+check("mise à jour en cours (autre programme) : plugin refusé, aucune installation commencée", "mise à jour" in (r or "") and not pl.JOB, (r, pl.JOB))
+check("… arrêt du Pi refusé", "mise à jour" in attempt(busy), attempt(busy))
+other.kill()
+other.wait()
+check("… programme tué : système rendu", attempt(busy) == "", attempt(busy))
+RUNNING[0] = True
+check("page relancée pendant apt-get : rien d'autre avant sa fin", "paquets" in attempt(busy), attempt(busy))
+RUNNING[0] = False
+held = up.claim("plugin")
+threading.Timer(0.5, held.close).start()
+ran = []
+up._alone("install", lambda: ran.append(busy()))
+check("service de mise à jour : attend que la page rende le verrou, puis le tient jusqu'au bout", len(ran) == 1 and "mise à jour" in ran[0], ran)
+up._apt_running = apt_real
 
 sto.STATE_FILE = f"{T}/usb.json"
 sto.EJECT_WAIT = 1
@@ -335,6 +437,89 @@ check("Snapcast : flux commun illisible : rouvert, le fil de lecture continue", 
 sn.STOP.set()
 audiopitx_bus.Reader = real_reader
 
+# ---- Snapcast : snapserver figé mais vivant, réserve épuisée par un trou du son
+sn.FROZEN_S, sn.SNAPSERVER = 2.5, os.path.join(T, "snapserver")
+with open(sn.SNAPSERVER, "w") as f:
+    f.write("#!/bin/sh\nexec sleep 60\n")                 # vivant, ne lit pas son tube, ne répond pas lui-même
+os.chmod(sn.SNAPSERVER, 0o755)
+ANSWER = json.dumps({"server": {"streams": [], "groups": []}})
+
+
+def answering(srv):
+    """API de contrôle qui répond : programme en bonne santé de ce côté."""
+    while True:
+        try:
+            c, _ = srv.accept()
+        except OSError:
+            return
+        with c, c.makefile("rb") as f:
+            for line in f:
+                c.sendall(b'{"id": %d, "jsonrpc": "2.0", "result": %s}\r\n' % (json.loads(line)["id"], ANSWER.encode()))
+
+
+def supervised(answers, blocks, secs):
+    """Serveur intégré suivi pendant secs secondes ; blocks : son envoyé dans son tube. Rend la passerelle."""
+    srv = socket.create_server(("127.0.0.1", 0))
+    if answers:
+        threading.Thread(target=answering, args=(srv,), daemon=True).start()
+    cfg = {"mode": "local", "name": "Essai", "rpc_port": srv.getsockname()[1], "http_port": 1, "stream_port": 2, "control": False,
+           "codec": "flac", "buffer": 1000}
+    g = sn.Gateway(cfg)
+    g.rt = False
+    fmt, end = sn.source_format(), time.monotonic() + secs
+    clock = sn.Clock(fmt[0])
+    g._begin_session(fmt, clock)
+    call, g.rpc.call = g.rpc.call, lambda *a, **k: call(*a, **{**k, "timeout": 0.2})
+    try:
+        while time.monotonic() < end and not g.server_restarts:
+            g.supervise_local(time.monotonic())
+            for _ in range(blocks):
+                g._send_block(fmt, clock, bytes(int(fmt[0] * sn.BLOCK_S) * 4 * fmt[2]), time.monotonic())
+            time.sleep(0.02)
+        first = g.server_restarts, g.server_error
+        while first[0] and g.server is None and time.monotonic() < end + 5:     # délai de relance : 2 s
+            g.supervise_local(time.monotonic())
+            time.sleep(0.05)
+        return first, g.server is not None and g.server.poll() is None
+    finally:
+        g.stop_server()
+        srv.close()
+
+
+r = attempt(supervised, False, 0, 8)
+check("Snapcast : snapserver figé (aucune réponse) : relancé", r == ((1, "snapserver ne répond plus : relancé"), True), r)
+r = attempt(supervised, True, 1, 10)
+check("Snapcast : snapserver qui répond mais ne lit plus son tube : relancé", r == ((1, "snapserver ne répond plus : relancé"), True), r)
+r = attempt(supervised, True, 0, 5)
+check("Snapcast : snapserver qui répond, sans lecteur : jamais relancé", r == ((0, ""), True), r)
+
+
+class FakeSink:
+    open, gen, error = True, 1, ""
+
+    def __init__(self):
+        self.sent = []
+
+    def write(self, data, max_pending):
+        self.sent.append(len(data) // (960 * 8))           # blocs de 20 ms écrits d'un coup
+        return 0
+
+
+gw, now = sn.Gateway({"mode": "local", "name": "Essai", "rpc_port": 0}), 100.0
+gw.sink, clock = FakeSink(), sn.Clock(48000)
+gw._begin_session((48000, 24, 2), clock)
+WRITES = []
+for gap in (0, 0.3, 0.05, 0.05):                           # trous du son ; les deux derniers épuisent la réserve ensemble
+    now += gap
+    gw.sink.sent = []
+    for _ in range(20):
+        gw._send_block((48000, 24, 2), clock, bytes(960 * 8), now)
+        now += 0.02
+    WRITES.append(gw.sink.sent)
+START, STEADY = [4] + [1] * 16, [1] * 20
+check("Snapcast : réserve faite au départ, refaite après un trou qui l'épuise, pas avant",
+      WRITES == [START, START, STEADY, START], WRITES)
+
 # ---------------------------------------------------------------- plugins retirés d'AudioPiTx
 def fake_plugin(dsp):
     d = os.path.join(T, "plugins", "riaa")
@@ -363,6 +548,47 @@ wh = load("wh", os.path.join(ROOT, "plugins", "signal-webhook", "main.py"))
 wh.URL_ON = "adresse-sans-http"
 r = attempt(wh.call, "on", -20.0)
 check("signal-webhook : adresse sans http:// notée, plugin vivant", r is None and "échec" in wh.last_call, r)
+
+# ampli : appel raté (serveur qui redémarre), refait jusqu'à la réussite ; le changement suivant annule les essais
+CODES, ASKED = [503, 503, 200], []
+
+
+def fake_open(req, timeout):
+    ASKED.append(json.loads(req.data)["event"])
+    code = CODES.pop(0) if CODES else 200
+    if code != 200:
+        raise OSError("serveur absent")
+    return type("R", (), {"status": 200, "__enter__": lambda s: s, "__exit__": lambda *a: None})()
+
+
+real_wh = wh.urllib.request.urlopen, wh.ap.level, wh.ap.peak_db, wh.ap.stopping
+wh.URL_ON = wh.URL_OFF = "http://127.0.0.1:1/x"
+wh.ON_DELAY = wh.OFF_DELAY = 0.2
+wh.RETRY_MIN = 0.2
+LOUD = [-10.0]
+wh.urllib.request.urlopen, wh.ap.level, wh.ap.peak_db, wh.ap.stopping = fake_open, lambda: {}, lambda lv=None: LOUD[0], threading.Event()
+th = threading.Thread(target=wh.main, daemon=True)
+th.start()
+time.sleep(2.5)
+check("signal-webhook : appel raté refait jusqu'à la réussite, puis plus rien", ASKED == ["on"] * 3, ASKED)
+CODES[:], ASKED[:] = [503] * 50, []
+LOUD[0] = -90.0
+time.sleep(1.0)
+LOUD[0], CODES[:] = -10.0, []
+time.sleep(1.5)
+check("signal-webhook : le changement suivant annule les essais en cours", ASKED[0] == "off" and ASKED[-1] == "on" and ASKED.count("on") <= 1
+      or ASKED[-1] == "off" and "on" not in ASKED, ASKED)
+wh.ap.stopping.set()
+th.join(5)
+wh.urllib.request.urlopen, wh.ap.level, wh.ap.peak_db, wh.ap.stopping = real_wh
+
+# message MQTT gardé par le broker : renvoyé à chaque reconnexion, il rejouait une vieille commande
+mq = load("mq", os.path.join(ROOT, "plugins", "ir", "mqtt.py"))
+GOT = []
+cl = mq.Client("x", on_message=lambda t, p: GOT.append(p))
+for head in (0x31, 0x30):
+    cl._handle(head, mq._str("a/press") + (b"garde" if head & 1 else b"direct"))
+check("MQTT : commande gardée par le broker ignorée, commande directe reçue", GOT == [b"direct"], GOT)
 
 md = load("md", os.path.join(ROOT, "plugins", "midi", "main.py"))
 SENT = []
@@ -453,6 +679,69 @@ check("MIDI : chaque fonction a son étiquette, sa clé et ses bornes existent",
 check("MIDI : noms de 6 caractères pour l'écran Mackie", all(len(v) <= 6 and v.isascii() for v in md.ABBR.values())
       and all(i in md.ABBR for i, f in md.FUNCS.items() if f["kind"] == "knob" and not i.startswith("sel_")),
       [i for i, f in md.FUNCS.items() if f["kind"] == "knob" and i not in md.ABBR])
+
+
+# clavier MIDI de 88 touches, joué deux fois : la liste des commandes vues tient en mémoire, la carte SD n'est pas réécrite
+SAVES, real_save, md.save_map = [], md.save_map, lambda: SAVES.append(1)
+md.SEEN.clear()
+for n in [*range(88)] * 2:
+    md.seen_add(("note", 0, n), 127)
+check("MIDI : clavier de plus de 64 touches : associations plus réécrites à chaque note", len(SAVES) == 64 and len(md.SEEN) == 64, (len(SAVES), len(md.SEEN)))
+md.save_map = real_save
+
+# ---------------------------------------------------------------- enregistreur : place
+rc = load("rc", os.path.join(ROOT, "plugins", "recorder", "main.py"))
+man = {s["key"]: s.get("default") for s in json.load(open(os.path.join(ROOT, "plugins", "recorder", "plugin.json"), encoding="utf-8"))["settings"]}
+hour = 96000 * 6 * 60 * man["MAX_MINUTES"]                    # WAV 96 kHz · 24 bits, durée par défaut d'un fichier
+check("enregistreur : réglages par défaut : un fichier ne prend pas plus de la moitié de la place", rc.FILE_MAX * 2 <= rc.MAX_BYTES
+      and hour * 2 <= man["MAX_GB"] * 1e9 == rc.MAX_BYTES, (rc.FILE_MAX, rc.MAX_BYTES, hour))
+rdir = os.path.join(T, "enregistrements")
+
+
+def takes(*names):
+    shutil.rmtree(rdir, True)
+    os.makedirs(rdir)
+    for n in names:
+        with open(os.path.join(rdir, n), "wb") as f:
+            f.write(b"x" * 1000)
+
+
+R = [f"rec-20260101-00000{i}.wav" for i in range(5)]
+for what, keep, need, sending, want in (
+        ("les plus anciens effacés, juste ce qu'il faut", "", 1500, [], R[2:]), ("fichier en cours gardé", R[0], 1500, [], [R[0], *R[3:]]),
+        ("fichier en téléchargement gardé", "", 500, [R[0]], [R[0], *R[2:]]), ("tout effacer ne suffirait pas : rien d'effacé", "", 9000, [], R)):
+    takes(*R)
+    rc.SENDING[:] = [os.path.join(rdir, n) for n in sending]
+    attempt(rc.cleanup, rdir, "sd", keep, need)
+    check(f"enregistreur, support presque plein : {what}", sorted(os.listdir(rdir)) == want, os.listdir(rdir))
+rc.SENDING.clear()
+
+# la vraie boucle, sur une carte presque pleine : 1 Mo rendu par fichier effacé
+Pkt = type("Pkt", (), {"rate": 48000, "bits": 24, "ch": 2, "frames": 480, "seq": 0, "pcm": bytes(2880)})
+
+
+class Src:
+    def __init__(self, **k): pass
+    def __enter__(self): return self
+    def __exit__(self, *a): pass
+    def read(self): time.sleep(0.01); return Pkt
+
+
+takes(*R)
+rc.SD_DIR, rc.FORMAT, rc.MIN_FREE = rdir, "wav", 10_000_000
+rc.free_bytes = lambda d: 9_500_000 + 1_000_000 * (5 - len([n for n in os.listdir(rdir) if n in R]))
+rc.recordings = lambda d: [(n, 1_000_000) for n in sorted(os.listdir(d))]
+real_ap = rc.ap.Audio, rc.ap.stopping, rc.serve, rc.ap.peak_db, rc.ap.usb
+rc.ap.Audio, rc.ap.stopping, rc.serve, rc.ap.peak_db, rc.ap.usb = Src, threading.Event(), lambda: None, lambda *a: -10.0, lambda: {"state": "none"}
+th = threading.Thread(target=rc.main, daemon=True)
+th.start()
+time.sleep(2)
+left = sorted(n for n in os.listdir(rdir) if n in R)
+rc.ap.stopping.set()
+th.join(5)
+rc.ap.Audio, rc.ap.stopping, rc.serve, rc.ap.peak_db, rc.ap.usb = real_ap
+check("enregistreur : carte presque pleine au premier son : anciens effacés, enregistrement parti", left == R[2:]
+      and len(os.listdir(rdir)) == 4, (left, os.listdir(rdir)))
 
 clock, now = md.time.monotonic, [1000.0]
 md.time.monotonic = lambda: now[0]

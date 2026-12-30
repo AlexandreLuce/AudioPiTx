@@ -94,21 +94,36 @@ CFG=$BOOT/config.txt
 # empreinte de ce que lit le démarrage : un redémarrage n'est demandé que si elle change
 boot_sum() { cat $CFG $BOOT/overlays/i2s-adc-slave.dtbo 2>/dev/null | md5sum; }
 BOOT_AVANT=$(boot_sum)
-dtc -q -@ -I dts -O dtb -o $BOOT/overlays/i2s-adc-slave.dtbo i2s-adc-slave.dts
+# Fichier du démarrage remplacé d'un coup, écrit jusqu'à la carte avant de prendre la place de l'ancien, et seulement s'il
+# change : une coupure de courant pendant ou juste après l'installation ne laisse jamais un fichier vide ou tronqué
+put_boot() {
+    if cmp -s "$1" "$2"; then
+        rm -f "$1"
+        return 0
+    fi
+    sync "$1"
+    mv -f "$1" "$2"
+    sync "$(dirname "$2")"
+}
+dtc -q -@ -I dts -O dtb -o $BOOT/overlays/i2s-adc-slave.dtbo.audiopitx-tmp i2s-adc-slave.dts
+put_boot $BOOT/overlays/i2s-adc-slave.dtbo.audiopitx-tmp $BOOT/overlays/i2s-adc-slave.dtbo
+NEW=$CFG.audiopitx-tmp                                  # copie modifiée, sur la même partition
+cp -p $CFG $NEW
 # Seconde entrée (deux cartes ADC sur Pi 5, overlay i2s-adc-dual) abandonnée : retour à i2s-adc-slave
-sed -i 's/^dtoverlay=i2s-adc-dual$/dtoverlay=i2s-adc-slave/' $CFG
-rm -f $BOOT/overlays/i2s-adc-dual.dtbo
+sed -i 's/^dtoverlay=i2s-adc-dual$/dtoverlay=i2s-adc-slave/' $NEW
 # Ligne ajoutée dans une section [all] : placée après [pi4], [cm5]… elle ne vaudrait que pour ce modèle
 add_cfg() {
-    grep -Eq "^$1(,|\$)" $CFG && return 0
-    [ -z "$(tail -c 1 $CFG)" ] || echo >> $CFG           # dernière ligne sans fin de ligne : la nôtre s'y collerait
-    [ "$(grep '^\[' $CFG | tail -n 1)" = "[all]" ] || printf '\n[all]\n' >> $CFG
-    echo "$1" >> $CFG
+    grep -Eq "^$1(,|\$)" $NEW && return 0
+    [ -z "$(tail -c 1 $NEW)" ] || echo >> $NEW           # dernière ligne sans fin de ligne : la nôtre s'y collerait
+    [ "$(grep '^\[' $NEW | tail -n 1)" = "[all]" ] || printf '\n[all]\n' >> $NEW
+    echo "$1" >> $NEW
 }
 add_cfg 'dtparam=i2s=on'
 add_cfg 'dtoverlay=i2s-adc-slave'
 # désactive l'audio intégré (jack ; il n'existe pas sur Pi 5) : la carte I2S est seule utilisée
-sed -i 's/^dtparam=audio=on/#dtparam=audio=on/' $CFG
+sed -i 's/^dtparam=audio=on/#dtparam=audio=on/' $NEW
+put_boot $NEW $CFG
+rm -f $BOOT/overlays/i2s-adc-dual.dtbo                  # une fois config.txt sûr de ne plus le demander
 [ "$(boot_sum)" = "$BOOT_AVANT" ] && REBOOT=0 || REBOOT=1
 
 # 4. Configuration (jamais écrasée)

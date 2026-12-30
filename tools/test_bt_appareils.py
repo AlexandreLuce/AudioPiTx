@@ -89,6 +89,31 @@ check("déjà appairé pour de bon : ni coupé ni réappairé", bt.pair() == "" 
 bt.Ctl, bt.call, bt.bluez, bt.ap.stopping.wait = keep
 m.update(twins, 2020)
 
+# ---- questions de bluetoothctl : oui pour l'appareil que l'on appaire, non à un autre
+def answers(line, *prompts):
+    """Réponses de l'agent aux questions, après la commande line."""
+    c, (rd, wr) = bt.Ctl.__new__(bt.Ctl), os.pipe()
+    sent = []
+    c.buf, c.p = "", type("P", (), {"stdout": os.fdopen(rd, "rb"), "stdin": type("I", (), {"write": sent.append, "flush": lambda s: None})()})
+    c.send(line)
+    for q in prompts:
+        os.write(wr, q.encode())
+        c.expect([], [], 0.1)
+    os.close(wr)
+    c.p.stdout.close()
+    return [x.decode().strip() for x in sent[1:]]
+
+
+ACCEPT, SERVICE, PASSKEY = "[agent] Accept pairing (yes/no): ", "[agent] Authorize service 0000110b (yes/no): ", "[agent] Confirm passkey 123456 (yes/no): "
+got = answers("scan bredr", ACCEPT, PASSKEY)
+check("recherche en cours : un inconnu qui demande à s'appairer est refusé", got == ["no", "no"], got)
+got = answers("scan bredr", "Enter PIN code: ")
+check("recherche en cours : code PIN d'un inconnu : jamais le bon", len(got) == 1 and got != ["0000"], got)
+got = answers(f"pair {BUREAU}", PASSKEY, SERVICE, "Enter PIN code: ")
+check("appairage demandé : questions acceptées", got == ["yes", "yes", "0000"], got)
+got = answers(f"pair {BUREAU}", ACCEPT)
+check("appairage demandé : celui d'un autre appareil refusé", got == ["no"], got)
+
 # ---- busctl échoue sur la liste entière à cause d'un appareil du voisinage
 def fake_busctl(*args, timeout=10):
     dev = {"Address": SALON, "Alias": "Salon", "Paired": True, "Connected": True, "Class": 0x240414, "UUIDs": [bt.A2DP_SINK]}

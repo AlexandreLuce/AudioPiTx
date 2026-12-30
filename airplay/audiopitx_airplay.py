@@ -41,7 +41,7 @@ try:
 except ImportError:                             # Windows (essais) : une seule interface, celle de la route par défaut
     fcntl = None
 
-VERSION = "1.0.3"
+VERSION = "1.0.4"
 CONF = os.environ.get("AUDIOPITX_AIRPLAY_CONF", "/etc/default/audiopitx-airplay")
 STATE_DIR = os.environ.get("STATE_DIRECTORY", "/var/lib/audiopitx-airplay").split(":")[0]
 RUN_DIR = os.environ.get("RUNTIME_DIRECTORY", "/run/audiopitx-airplay").split(":")[0]
@@ -61,6 +61,7 @@ KEEPALIVE_S = 5.0                               # signe de vie de l'appareil dem
 STUCK_S = 30.0                                  # lecture du son bloquée (ffmpeg figé) : le service est relancé
 GIVE_UP_S = 3600                                # appareil injoignable : abandon au bout d'une heure
 RESUME_S = 900                                  # au redémarrage, reprise des lectures en cours il y a moins de 15 min
+SAVE_S = 300                                    # lecture en cours : heure notée sur la carte SD toutes les 5 min
 DEVICES_MAX, SEND_MAX = 64, 16                  # bornes : le réseau ne peut pas épuiser le Pi
 MDNS = ("224.0.0.251", 5353)
 SEARCH_S = 60                                   # recherche périodique ; appareil oublié après trois sans réponse
@@ -285,15 +286,18 @@ class Stream:
                 self.subs.remove(sub)
         self.wake.set()
 
-    def begin(self):
+    def begin(self, sub):
         """Premier paquet d'un nouvel appareil : (numéro, numéro RTP, heure RTP)."""
         with self.lock:
+            sub.begun = True
             k = self.count + LEAD
             return k, (self.seq0 + k) & 0xFFFF, (self.ts0 + k * SPF) & 0xFFFFFFFF
 
     def attach(self, sub, k):
         """L'appareil est prêt : son horloge, puis les paquets déjà faits depuis le numéro k, puis la suite."""
         with self.lock:
+            if sub.broken:                              # numéros repartis d'ailleurs depuis begin()
+                raise RtspError(sub.broken)
             sub.next = k
             sub.synced = False
             self._sync_one(sub, time.monotonic())
@@ -353,6 +357,10 @@ class Stream:
             self.count, self.ring = 0, [None] * RING
             self.rest.clear()
             self.gaps = 0
+            for s in self.subs:                         # conversion arrêtée : ces appareils suivent les anciens numéros
+                if s.begun:
+                    s.next = None
+                    s.lost("conversion du son interrompue")
         rd, conv, fed, n, origin = apbus.Reader(), None, 0.0, 0, None
         tol = GAP_S                                     # écart toléré ; 1 ms au raccord, où le son est coupé de toute façon
         last = time.monotonic()
@@ -426,10 +434,6 @@ class Stream:
                     self.ready.set()
         except OSError as e:                            # ffmpeg arrêté net : tout repart
             log.warning("Conversion interrompue : %s", e)
-            with self.lock:
-                subs = list(self.subs)
-            for s in subs:
-                s.lost("conversion du son interrompue")
         finally:
             self.ready.clear()
             self.live = False
@@ -518,6 +522,11 @@ class Rtsp:
         except OSError as e:
             raise RtspError(f"appareil injoignable ({e.strerror or e})") from None
         self.s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        # Appareil débranché : connexion coupée par le noyau au bout de 20 s, même s'il ne répond pas à OPTIONS (skip)
+        self.s.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+        for opt, v in (("TCP_KEEPIDLE", 5), ("TCP_KEEPINTVL", 5), ("TCP_KEEPCNT", 3)):
+            if hasattr(socket, opt):
+                self.s.setsockopt(socket.IPPROTO_TCP, getattr(socket, opt), v)
         self.local, self.remote = self.s.getsockname()[0], ip
         self.sid = secrets.randbits(32)
         self.uri = f"rtsp://{self.local}/{self.sid}"
@@ -647,7 +656,8 @@ class Device:
         self.thread = None
         self.gen = 0                                    # essai en cours : un ancien fil s'arrête de lui-même
         self.wake = threading.Event()
-        self.skip = set()                               # étapes facultatives auxquelles il n'a pas répondu
+        self.skip = set()                               # étapes facultatives qu'il refuse
+        self.silent = set()                             # celles restées sans réponse une fois : refus, ou réseau coupé
         self.sent_volume = None
         self.resent = self.missed = 0
         self.credit, self.credit_t = RING, time.monotonic()     # renvois encore permis, et heure de ce compte
@@ -656,6 +666,7 @@ class Device:
     def reset(self):
         """Envoi en cours (lu par Stream) : adresses, prochain paquet, compteurs."""
         self.next = None
+        self.begun = False                          # premier paquet annoncé (Stream.begin)
         self.synced = False
         self.audio = self.control = None
         self.ctrl = None                            # port de contrôle du Pi pour cet appareil
@@ -665,13 +676,19 @@ class Device:
         self.broken = ""
 
     def optional(self, step, fn):
-        """Étape dont on peut se passer : un appareil qui se tait ou ferme la connexion à cette demande ne la verra plus
-        aux essais suivants."""
+        """Étape dont on peut se passer : un appareil qui ferme la connexion à cette demande, ou se tait deux fois de
+        suite, ne la verra plus aux essais suivants. Un seul silence peut venir d'une coupure du réseau."""
         if step in self.skip:
             return None
-        self.skip.add(step)
-        res = fn()
-        self.skip.discard(step)
+        try:
+            res = fn()
+        except RtspError as e:
+            if e.closed or step in self.silent:
+                self.skip.add(step)
+            elif not e.code:                            # refus clair (mot de passe) : l'étape n'y est pour rien
+                self.silent.add(step)
+            raise
+        self.silent.discard(step)
         return res
 
     def lost(self, why):
@@ -724,9 +741,19 @@ class Manager:
             pass
         self.search_evt = threading.Event()
         self.last_search = 0.0
+        self.save_t = time.monotonic()
+
+    def still_playing(self):
+        """Lecture en cours : heure notée de temps en temps sur la carte SD. L'état publié, dans /run, disparaît avec
+        une coupure de courant ; sans cette heure, la lecture ne reprenait pas."""
+        with self.lock:
+            due = time.monotonic() - self.save_t >= SAVE_S and any(d.desired for d in self.d.values())
+        if due:
+            self.save()
 
     def save(self):
         with self.lock:
+            self.save_t = time.monotonic()
             for d in self.d.values():
                 self.saved[d.id] = {"name": d.name, "volume": d.volume, "password": d.password, "desired": d.desired, "t": time.time()}
             keep = sorted(self.saved.items(), key=lambda kv: -num(kv[1].get("t")))[:50]
@@ -894,7 +921,11 @@ class Manager:
         """Une connexion, jusqu'à l'arrêt demandé (retour) ou une panne (RtspError)."""
         d.reset()
         d.state = "connecting"
-        r = Rtsp(d.ip, d.port, d.password)
+        try:
+            r = Rtsp(d.ip, d.port, d.password)
+        except RtspError:                               # réseau coupé : les silences d'avant ne prouvent rien
+            d.silent.clear()
+            raise
         try:
             d.optional("options", lambda: r.request("OPTIONS", uri="*", ok=True))
             if "4" in d.codes("et"):
@@ -923,7 +954,7 @@ class Manager:
             r.session = hd.get("session", "").split(";")[0].strip() or "1"
             d.audio, d.control = (d.ip, audio), (d.ip, control or audio)
             STREAM.hold(d)
-            k, seq, ts = STREAM.begin()
+            k, seq, ts = STREAM.begin(d)
             info = {"RTP-Info": f"seq={seq};rtptime={ts}"}
             _, hd, _ = r.request("RECORD", {"Range": "npt=0-", **info})
             if hd.get("audio-latency", "").isdecimal() and len(hd["audio-latency"]) < 8:
@@ -1074,22 +1105,23 @@ def clean(s):
 
 
 def interfaces():
-    """Adresses IPv4 du Pi (hors boucle locale) : une recherche part de chacune (Ethernet et Wi-Fi à la fois)."""
+    """(numéro d'interface, adresse IPv4) du Pi, hors boucle locale : une recherche part de chacune (Ethernet et Wi-Fi à la
+    fois). Le numéro change quand l'interface est recréée (clé Wi-Fi rebranchée), même si l'adresse revient."""
     out = []
     if fcntl:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-            for _, name in socket.if_nameindex():
+            for num_if, name in socket.if_nameindex():
                 try:
                     ip = socket.inet_ntoa(fcntl.ioctl(s.fileno(), 0x8915, struct.pack("256s", name.encode()[:15]))[20:24])
                 except OSError:
                     continue
                 if not ip.startswith("127."):
-                    out.append(ip)
+                    out.append((num_if, ip))
         return out
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
         try:
             s.connect(MDNS)
-            return [s.getsockname()[0]]
+            return [(0, s.getsockname()[0])]
         except OSError:
             return []
 
@@ -1099,25 +1131,25 @@ class Browser:
     prendre la place d'avahi. L'adresse d'un appareil est celle d'où vient sa réponse, jamais une adresse annoncée."""
 
     def __init__(self):
-        self.socks = {}                                 # adresse du Pi -> prise des demandes
+        self.socks = {}                                 # (interface, adresse du Pi) -> prise des demandes
         self.group = None                               # prise du groupe : annonces et départs spontanés
         self.joined = set()
         self.partial = collections.OrderedDict()        # réponses incomplètes : (nom, adresse) -> infos
         self.error = ""
 
     def refresh(self):
-        ips = interfaces()
-        for ip in [x for x in self.socks if x not in ips]:
-            self.socks.pop(ip).close()
-        for ip in ips:
-            if ip not in self.socks:
-                s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        ifs = interfaces()
+        for key in [x for x in self.socks if x not in ifs]:    # partie, ou recréée : l'ancienne prise n'y envoie plus rien
+            self.socks.pop(key).close()
+        for key in ifs:
+            if key not in self.socks:
+                ip, s = key[1], socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
                 try:
                     s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(ip))
                     s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 255)
                     s.bind((ip, 0))
                     s.setblocking(False)
-                    self.socks[ip] = s
+                    self.socks[key] = s
                 except OSError as e:
                     log.debug("Recherche impossible depuis %s : %s", ip, e)
                     s.close()
@@ -1132,16 +1164,16 @@ class Browser:
                 log.debug("Annonces mDNS non suivies : %s", e)
                 s.close()
         if self.group:
-            for ip in ips:
-                if ip not in self.joined:
+            for key in ifs:
+                if key not in self.joined:
                     try:
-                        self.group.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, socket.inet_aton(MDNS[0]) + socket.inet_aton(ip))
+                        self.group.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, socket.inet_aton(MDNS[0]) + socket.inet_aton(key[1]))
                     except OSError:
                         pass                            # déjà abonné (adresse revenue)
-            self.joined = set(ips)
+            self.joined = set(ifs)
 
     def ask(self, name=None, rtype=12):
-        for ip, s in self.socks.items():
+        for (_, ip), s in self.socks.items():
             try:
                 s.sendto(query(name or SERVICE.split("."), rtype), MDNS)
             except OSError as e:
@@ -1307,6 +1339,7 @@ def status_loop():
         with STREAM.lock:                               # flux ou appareils bloqués = service figé, relancé par systemd
             pass
         write_status()
+        MANAGER.still_playing()
         if time.monotonic() - STREAM.beat < STUCK_S:
             watchdog.ping()
         if STOP.wait(1.0):

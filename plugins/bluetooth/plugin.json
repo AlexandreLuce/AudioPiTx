@@ -1,7 +1,7 @@
 {
   "id": "bluetooth",
   "name": "Émetteur Bluetooth",
-  "version": "0.3.4",
+  "version": "0.3.5",
   "author": "AudioPiTx",
   "category": "stream",
   "description": "Envoie l'entrée ligne (après l'égaliseur) vers une enceinte, un casque ou un PC Bluetooth (A2DP : aptX HD, aptX ou SBC selon l'appareil) : recherche, appairage, reconnexion automatique. Bluetooth intégré du Pi 3 ou clé USB ; sur un Pi en Wi-Fi, le Bluetooth gêne les flux réseau (même puce, même bande des 2,4 GHz).",

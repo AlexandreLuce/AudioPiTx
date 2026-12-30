@@ -27,7 +27,7 @@ La page web met le Bluetooth en service tant que le plugin est activé (« hardw
 débloquée, bluez-alsa en émetteur seul. Le plugin, lui, n'a aucun droit particulier : BlueZ se pilote par D-Bus
 (busctl, bluetoothctl), bluez-alsa est ouvert au groupe audio.
 """
-import fcntl, json, os, re, select, subprocess, threading, time
+import fcntl, json, os, re, select, secrets, subprocess, threading, time
 
 import audiopitx_plugin as ap
 
@@ -383,7 +383,9 @@ def adapter(st):
 # ---------------------------------------------------------------- bluetoothctl (recherche, appairage)
 
 class Ctl:
-    """Session bluetoothctl interactive, avec un agent sans saisie qui répond aux questions."""
+    """Session bluetoothctl interactive, avec un agent sans saisie qui répond aux questions : oui pour l'appareil que
+    l'on appaire, non à un autre qui demanderait à s'appairer pendant ce temps."""
+    asked = False                           # appairage ou connexion demandé par nous dans cette session
 
     def __init__(self):
         self.p = subprocess.Popen(["bluetoothctl"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -399,6 +401,7 @@ class Ctl:
         self.send("default-agent")
 
     def send(self, line):
+        self.asked = self.asked or line.startswith(("pair ", "connect "))
         self.p.stdin.write((line + "\n").encode())
         self.p.stdin.flush()
 
@@ -414,11 +417,13 @@ class Ctl:
                 return "bluetoothctl s'est arrêté"
             self.buf += ANSI_RX.sub("", chunk.decode(errors="replace"))
             if re.search(r"\(yes/no\)", self.buf[-200:]):
+                # « Accept pairing » : appairage demandé par l'autre appareil (BlueZ accepte seul celui que nous demandons)
+                foreign = not self.asked or re.search(r"Accept pairing[^\n]*\(yes/no\)", self.buf[-200:])
                 self.buf = self.buf.replace("(yes/no)", "(répondu)")
-                self.send("yes")
+                self.send("no" if foreign else "yes")
             if re.search(r"Enter PIN code", self.buf[-200:]):
                 self.buf = self.buf.replace("Enter PIN code", "(code donné)")
-                self.send("0000")
+                self.send("0000" if self.asked else secrets.token_hex(4))    # code faux : refusé, sans bloquer la suite
             for f in fail:
                 m = re.search(f + r"[^\n]*", self.buf)
                 if m:

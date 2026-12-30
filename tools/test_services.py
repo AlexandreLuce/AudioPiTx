@@ -552,9 +552,12 @@ class Capture:
     def __init__(self, fmt): self.fmt, self.f, self._connection = fmt, open(OUT + str(len(OPENED)), "ab"), None; OPENED.append(1)
     async def start(self):
         if FAIL.pop(0) if FAIL else False: raise RuntimeError("refus d'essai")
-    async def stop(self): self.f.close()
-    async def feed(self, pcm, ts): self.f.write(pcm); self.f.flush(); TS.append((ts, len(pcm)))
+    async def stop(self): await net(); self.f.close()
+    async def feed(self, pcm, ts): await net(); self.f.write(pcm); self.f.flush(); TS.append((ts, len(pcm)))
 OUT, FAIL, OPENED, TS, CLIENTS = sys.argv[1], [True], [], [], []
+HANG = []
+async def net():                                            # serveur qui bloque : aucun envoi ne finit
+    if HANG: await asyncio.sleep(3600)
 class Client:
     connected, server_info, activities, pairing_window_open, cmd = True, None, (), False, None
     def __init__(self, *a, **k): self.identity = Id(); CLIENTS.append(self)
@@ -604,6 +607,10 @@ async def drive():
     c("start"); await asyncio.sleep(3.5); c("stop"); await asyncio.sleep(0.5)
     late = max(abs(TS[i + 1][0] - TS[i][0] - TS[i][1] / 6 / 48000 * 1e6) for i in range(len(TS) - 1)) if len(TS) > 1 else -1
     print("ESSAI", json.dumps({"blocs": len(TS), "ecart_us": late}), flush=True)
+    s.SEND_S = 0.5                                          # serveur qui bloque pendant la lecture, puis « stop »
+    c("start"); await asyncio.sleep(0.5); HANG.append(1); await asyncio.sleep(0.3); c("stop"); await asyncio.sleep(2)
+    HANG.clear(); n = len(TS); c("start"); await asyncio.sleep(0.5); c("stop"); await asyncio.sleep(0.3)
+    print("BLOQUE", json.dumps({"ouverts": len(OPENED), "blocs": len(TS) - n}), flush=True)
     c("start")                                              # laissé ouvert : la fréquence change pendant la lecture
 real = s.main
 async def main():
@@ -632,6 +639,10 @@ def sendspin(b, restarted):
         pos, same = find_pcm24(pcm) if len(pcm) > 48 else (None, False)
         check("sendspin : PCM 24 bits au bit près", same and len(pcm) > 48000 * 6 * 2, f"{len(pcm)} octets, position {pos} {p.log()}")
         check("sendspin : horodatage continu (moins de 1 ms d'écart)", 0 <= r["ecart_us"] < 1000, r)
+        m = wait_for(lambda: re.search(r"BLOQUE (\{.*\})", p.log()) or not p.alive(), 10)
+        r = json.loads(m.group(1)) if hasattr(m, "group") else {}
+        check("sendspin : serveur qui bloque pendant un envoi : « stop » puis « start » passent quand même",
+              r.get("ouverts") == 4 and r["blocs"] > 5, f"{r} {p.log()}")
     restarted.wait(60)
     check("sendspin : fréquence changée pendant la lecture : flux fermé, pas muet",
           wait_for(lambda: "Flux Sendspin fermé (fréquence" in p.log(), 10), p.log())

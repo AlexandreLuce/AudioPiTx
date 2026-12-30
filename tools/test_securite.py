@@ -70,11 +70,14 @@ for value in ("zzz", "effects\n", 7, ["effects"], {}, None):
 cmds = []
 real_sub = pl.subprocess
 pl.subprocess = type("S", (), {"run": staticmethod(lambda cmd, **k: (cmds.append(cmd), real_sub.CompletedProcess(cmd, 0, "", ""))[1]),
-                               "TimeoutExpired": real_sub.TimeoutExpired})
+                               "TimeoutExpired": real_sub.TimeoutExpired, "DEVNULL": real_sub.DEVNULL})
 refused(pl._apt, ["flac"])
 pl.subprocess = real_sub
 check("apt-get ne retire jamais un paquet pour en installer un",
       cmds and all("--no-remove" in c for c in cmds if "install" in c), cmds)
+if os.path.isdir("/run/systemd/system"):    # page relancée par install.sh : apt-get continue, et sa sortie n'est pas un tube cassé
+    check("apt-get dans son propre service, sans tube vers la page", all(c[0] != "apt-get" for c in cmds) and "--pipe" not in cmds[1]
+          and any("StandardOutput=truncate:" in x for x in cmds[1]), cmds)
 
 # ---------------------------------------------------------------- archive piégée
 SEEN = []
@@ -98,6 +101,35 @@ for name in (".venv", ".VENV"):
     check(f"archive avec son « {name} » (code exécuté en root par python3 -m venv) : dossier retiré avant pip",
           SEEN == [["main.py", "plugin.json", "requirements.txt"]], (SEEN, pl.JOB))
     check(f"… et absent du plugin installé ({name})", not os.path.exists(f"{T}/plugins/piege/{name}"))
+
+# ---------------------------------------------------------------- secrets des plugins : jamais renvoyés par la page
+HOOK, TOKEN = "https://nom:cle@ha.local:8123/api/webhook/jeton-secret?k=1", "jeton-du-bot"
+sdir = f"{T}/plugins/secret"
+os.makedirs(sdir)
+with open(os.path.join(sdir, "plugin.json"), "w", encoding="utf-8") as f:
+    json.dump(dict(BASE, id="secret", settings=[{"key": "TOKEN", "label": "Jeton", "type": "password", "required": True},
+                                                {"key": "HOOK", "label": "Adresse", "type": "url"},
+                                                {"key": "PLAIN", "label": "Page", "type": "url"}, {"key": "NOM", "label": "Nom"}]), f)
+pl.save_settings("secret", {"TOKEN": TOKEN, "HOOK": HOOK, "PLAIN": "http://192.168.1.5/", "NOM": "Salon"})
+conf = pl.listing("secret")["plugins"][0]["conf"]
+sent = json.dumps(pl.listing())
+check("secrets d'un plugin : absents de la liste envoyée à la page", not any(x in sent for x in (TOKEN, "jeton-secret", "nom:cle")), conf)
+check("… la page voit qu'une valeur est réglée, l'adresse reste valable", conf["TOKEN"] == pl.MASK and conf["NOM"] == "Salon"
+      and conf["HOOK"] == f"https://ha.local:8123/{pl.MASK}" and conf["PLAIN"] == "http://192.168.1.5/", conf)
+err = refused(pl.save_settings, "secret", dict(conf, NOM="Bureau"))      # formulaire entier renvoyé, un autre champ changé
+got = pl.read_conf("secret")
+check("… formulaire renvoyé sans y toucher : secrets gardés", not err and got == {"TOKEN": TOKEN, "HOOK": HOOK,
+      "PLAIN": "http://192.168.1.5/", "NOM": "Bureau"}, (err, got))
+check("… valeur cachée changée en partie : refusée", refused(pl.save_settings, "secret", {"HOOK": f"https://autre.local/{pl.MASK}"})
+      and refused(pl.save_settings, "secret", {"TOKEN": pl.MASK + "x"}) and pl.read_conf("secret")["HOOK"] == HOOK)
+pl.save_settings("secret", {"TOKEN": "nouveau", "HOOK": ""})
+got = pl.read_conf("secret")
+check("… secret changé, adresse effacée", (got["TOKEN"], got["HOOK"]) == ("nouveau", ""), got)
+shutil.rmtree(sdir)
+
+# ---------------------------------------------------------------- archive qui prend l'identifiant d'un plugin installé
+pl._install("zip", archive({}))
+check("archive au nom d'un plugin installé : le remplacement est dit", "remplace Piège 1.0" in pl.JOB.get("msg", ""), pl.JOB)
 
 # ---------------------------------------------------------------- code d'un plugin reçu en clair
 for url, ok in (("http://exemple.org/p.zip", False), ("http://192.168.1.5/p.zip", True), ("http://8.8.8.8/p.zip", False),

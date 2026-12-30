@@ -75,6 +75,25 @@ Hors chantiers :
   prend sa place, le même l'arrête ; les réglages sont suivis pendant qu'il sonne. Aussi dans la carte du plugin, et par
   `POST /api/siren {"chip": n, "mode": "latch" | "toggle" | "stop"}` (prêt pour les pads MIDI et l'appli). Vérifié sur le Pi 3 : son continu, arrêt à la demande,
   2,2 % d'un cœur en plus. Reste : le jugement à l'oreille.
+- [x] **Autres défauts trouvés à la relecture du code** (2026-12-30 ; page 2.52.0, moteur 2.15.1, VBAN 1.1.2, AirPlay 1.0.4,
+  Snapcast 1.2.1, Sendspin 1.2.4 ; chaque correction a son essai, qui échoue sur l'ancien code) :
+  - page : nom en « .box » seul refusé ; entrée ALSA « null » refusée ; une adresse ne prend plus toutes les connexions ; un
+    seul envoi de plugin en mémoire ; clé du réseau Wi-Fi en cours mal tapée : ancienne clé remise ; arrêt du Pi, mise à jour
+    et installation de plugin s'excluent (verrou commun), apt dans son unité ;
+  - moteur : horloge revenue sans réouverture de la capture : alignement des voies revu, trou signalé ; VBAN : nom du
+    récepteur cherché de nouveau toutes les 30 s ;
+  - AirPlay : coupure pendant OPTIONS ou auth-setup, convertisseur en panne, reprise après coupure de courant, interface
+    recréée ; Snapcast : snapserver figé relancé, réserve refaite ; Sendspin : envoi borné à 5 s sous le verrou ;
+  - plugins : secrets masqués dans `GET /api/plugins` ; enregistreur : anciens fichiers effacés quand le disque est plein,
+    8 Go par défaut ; `KillMode=mixed` ; signal-webhook : nouveaux essais ; MQTT « retain » ignoré ; dossiers `.new-*`
+    nettoyés ; clavier MIDI de plus de 64 touches ; appairage Bluetooth non demandé refusé ; `config.txt` remplacé d'un coup ;
+  - page (JavaScript) : volume Snapcast réel, écoute et vumètres repris seuls, stockage du navigateur bloqué, boutons gardés,
+    mot de passe posé ailleurs, page rechargée après une mise à jour ; `signer_release.sh` refuse sans manifeste à jour ni
+    contrôles réussis ; contrat de l'appli vérifié par chemin et par type (558 champs).
+  Pas corrigé : chien de garde des plugins (demande un accord du SDK) ; archive qui reprend l'identifiant d'un plugin (la
+  page le dit maintenant) ; heure de capture pendant un rattrapage ; fréquence réelle de la carte ; `/dev/shm` ; flux gardés
+  après un changement de mot de passe ; `GET /api/wifi/scan` depuis un autre site ; préversions ; essais dépendant du temps.
+  Pas vérifié sur du vrai matériel : fin du fichier FLAC à l'arrêt, appairage BlueZ, apt dans son unité en root, aiosendspin.
 - [x] **Flux DLNA : défauts trouvés à la relecture du code** (2026-12-30 ; flux DLNA 1.3.8, installé sur le Pi 3 le 2026-12-30, pas encore publié ;
   essais dans `tools/test_robustesse.py`, relevés faits par `_poll` comme en service) :
   - lecture abandonnée pour de bon dès qu'un lecteur restait injoignable 12 s (redémarrage, Wi-Fi coupé) ou qu'une seule relance

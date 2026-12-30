@@ -72,5 +72,41 @@ if shutil.which("systemd-analyze"):
             check(f"{u} : accepté par systemd", not bad, bad)
 else:
     print("systemd-analyze absent : fichiers de service non vérifiés")
+
+# ---------------------------------------------------------------- config.txt et overlay : partie 3 lancée sur un faux /boot
+boot = re.search(r"^# empreinte de ce que lit le démarrage.*?(?=^# 4\. )", open("install.sh", encoding="utf-8").read(), re.M | re.S)
+with tempfile.TemporaryDirectory() as T:
+    os.makedirs(os.path.join(T, "bin"))
+    os.makedirs(os.path.join(T, "boot", "overlays"))
+    CFG, LOG = os.path.join(T, "boot", "config.txt"), os.path.join(T, "journal")
+    for name, body in (("dtc", 'while [ "$1" != -o ]; do shift; done; echo overlay > "$2"'), ("sync", f'echo "sync $*" >> {LOG}'),
+                       ("mv", f'[ -z "$COUPE" ] || exit 1; echo "mv $*" >> {LOG}; exec {shutil.which("mv")} "$@"')):
+        with open(os.path.join(T, "bin", name), "w", encoding="utf-8") as f:
+            f.write(f"#!/bin/sh\n{body}\n")
+        os.chmod(os.path.join(T, "bin", name), 0o755)
+
+    def part3(cut=""):
+        """Lance la partie 3 ; (code, REBOOT, config.txt, inodes, commandes sync et mv)."""
+        open(LOG, "w").close()
+        r = subprocess.run(["bash", "-c", f'set -e\nBOOT={T}/boot\nCFG=$BOOT/config.txt\n{boot.group(0)}\necho "R=$REBOOT"'],
+                           capture_output=True, text=True, env={**os.environ, "PATH": f"{T}/bin:{os.environ['PATH']}", "COUPE": cut})
+        with open(CFG) as f, open(LOG) as g:
+            inodes = [os.stat(p).st_ino for p in (CFG, f"{T}/boot/overlays/i2s-adc-slave.dtbo") if os.path.exists(p)]
+            return r.returncode, r.stdout.strip()[-3:], f.read(), inodes, g.read().replace(T + "/boot", "").split("\n")[:-1]
+
+    first = "[pi4]\ndtparam=audio=on\ndtoverlay=i2s-adc-dual\n"
+    with open(CFG, "w") as f:
+        f.write(first)
+    code, _, txt, _, _ = part3(cut="1")
+    check("config.txt : installation coupée avant le remplacement : ancien fichier intact", code and txt == first, (code, txt))
+    code, reboot, txt, ino, log = part3()
+    want = "[pi4]\n#dtparam=audio=on\ndtoverlay=i2s-adc-slave\n\n[all]\ndtparam=i2s=on\n"
+    check("config.txt : lignes ajoutées, redémarrage demandé", (code, reboot, txt) == (0, "R=1", want), (code, reboot, txt))
+    tmp = "/config.txt.audiopitx-tmp"
+    check("config.txt : écrit jusqu'à la carte, puis mis en place d'un coup", log[-3:] == [f"sync {tmp}", f"mv -f {tmp} /config.txt", "sync "], log)
+    again = part3()
+    check("config.txt et overlay : rien de changé, rien de réécrit", again == (0, "R=0", want, ino, []), again)
+    left = [n for _, _, ns in os.walk(os.path.join(T, "boot")) for n in ns if "tmp" in n]
+    check("/boot : aucun fichier de travail oublié", not left, left)
 print("install.sh : " + ("défauts" if FAILS else "tout est bon"))
 sys.exit(bool(FAILS))

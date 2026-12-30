@@ -32,7 +32,7 @@ from aiosendspin.noise import FileClientPairingStore, Identity, b64url_decode, b
 import audiopitx_bus as apbus
 import audiopitx_watchdog as watchdog
 
-VERSION = "1.2.3"
+VERSION = "1.2.4"
 CONF = os.environ.get("AUDIOPITX_SENDSPIN_CONF", "/etc/default/audiopitx-sendspin")
 EMITTER_CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 STATE_DIR = Path(os.environ.get("STATE_DIRECTORY", "/var/lib/audiopitx-sendspin"))
@@ -54,6 +54,7 @@ def cmd_sig():
 
 CHUNK_MS = 20                   # durée des blocs envoyés (spécification : 5 à 150 ms)
 WRONG_MAX = 50                  # flux commun dans un autre format pendant 50 blocs (1 s) : flux Sendspin fermé
+SEND_S = 5                      # échange avec le serveur bloqué plus longtemps : abandonné, verrou du flux rendu
 SIGNAL_ATTACK_S = 0.5           # signal au-dessus du seuil pendant 0,5 s : « présent »
 SIGNAL_RELEASE_S = 5.0          # sous le seuil pendant 5 s : « absent »
 
@@ -94,6 +95,15 @@ def read_level():
         return d if time.time() - d["t"] < 2.5 else None
     except (OSError, ValueError, KeyError, TypeError):
         return None
+
+
+async def in_time(coro):
+    """Échange avec le serveur, SEND_S au plus : une connexion qui n'avance plus (Wi-Fi coupé, serveur figé) garderait
+    sinon le verrou du flux, et ni « stop » ni « start » ne passeraient plus."""
+    try:
+        return await asyncio.wait_for(coro, SEND_S)
+    except TimeoutError:
+        raise TimeoutError("pas de réponse") from None
 
 
 def load_identity(path):
@@ -235,14 +245,14 @@ class Bridge:
             old, self.capture = self.capture, None
             if old is not None:
                 try:
-                    await old.stop()
+                    await in_time(old.stop())
                 except Exception as err:
                     log.debug("Fin du flux précédent : %s", err)
             try:
                 rate, bits, ch = self._current_format()
                 capture = self.client.create_source_capture(
                     SupportedAudioFormat(codec=AudioCodec.PCM, sample_rate=rate, bit_depth=bits, channels=ch))
-                await capture.start()
+                await in_time(capture.start())
             except Exception as err:
                 self.stream_since = None
                 log.warning("Flux Sendspin non démarré : %s", err)
@@ -282,7 +292,7 @@ class Bridge:
             if capture is None:
                 return
             try:
-                await capture.stop()
+                await in_time(capture.stop())
             except Exception as err:
                 log.debug("Fin de flux : %s", err)
             log.info("Flux Sendspin fermé (%s)", why)
@@ -351,9 +361,9 @@ class Bridge:
                 if self.capture is None:
                     continue
                 try:
-                    await self.capture.feed(pcm, ts)
+                    await in_time(self.capture.feed(pcm, ts))
                     self.stats["chunks"] += 1
-                except (RuntimeError, ConnectionError) as err:   # flux fermé par le serveur entre-temps
+                except (RuntimeError, ConnectionError, TimeoutError) as err:   # flux fermé par le serveur entre-temps
                     self.stats["dropped"] += 1
                     log.debug("Bloc abandonné : %s", err)
                     if not self._stream_open(self.capture):

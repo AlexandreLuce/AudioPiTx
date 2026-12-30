@@ -48,6 +48,10 @@ def test_backup():
         back = export(p)
         diff = [(s, mine[s], back[s]) for s in SECTIONS + ("plugins",) if back[s] != mine[s]]
         check("restauration : aller-retour complet, rien de perdu", st == 200 and not diff, f"{st} {msg} {diff}")
+        hook = "http://ha.local:8123/api/webhook/jeton-secret"
+        p.req("POST", "/api/plugins", {"action": "settings", "id": "signal-webhook", "values": {"URL_ON": hook}})
+        check("sauvegarde : adresse à jeton d'un plugin seulement avec les mots de passe", "jeton-secret" not in json.dumps(export(p))
+              and hook in json.dumps(export(p, True)) and b"jeton-secret" not in p.req("GET", "/api/plugins")[3])
         for section in SECTIONS + ("wifi", "plugins"):
             for junk in (None, 5, "x", [5], {"a": [1]}, [[]], [{"id": "recorder", "settings": 5, "name": ["x"]}],
                          {"networks": 5, "ap": 5, "country": 5}, {"networks": [5, {"ssid": 5}, {"ssid": "x", "psk": [1]}]}):
@@ -249,7 +253,7 @@ def test_boot_config():
             f.write(txt)
         for _ in range(2):                                      # install.sh relancé : rien en double
             r = subprocess.run(["sh", "-eu", "-c", m.group(0) + "add_cfg dtparam=i2s=on\nadd_cfg dtoverlay=i2s-adc-slave\n"],
-                               env={**os.environ, "CFG": path}, capture_output=True, text=True)
+                               env={**os.environ, "NEW": path}, capture_output=True, text=True)
             if r.returncode:
                 return "erreur : " + r.stderr
         with open(path) as f:

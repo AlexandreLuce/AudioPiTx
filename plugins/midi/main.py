@@ -1214,7 +1214,10 @@ def seen_add(key, val):
     if s is None:
         SEEN[key] = {"mid": mid}
         if len(SEEN) > 64:
+            # clavier de plus de 64 touches : chaque appui en chasse une autre ; liste à jour en mémoire seulement, sinon
+            # la carte SD était réécrite à chaque note
             SEEN.pop(next(iter(SEEN)))
+            return
         with LOCK:
             try:
                 save_map()

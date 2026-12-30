@@ -29,11 +29,11 @@ THRESHOLD = ap.setting("THRESHOLD_DB", -50.0, float)
 SILENCE_STOP = ap.setting("SILENCE_STOP", 30.0, float)
 PREROLL = min(10.0, max(0.0, ap.setting("PREROLL", 2.0, float)))
 MAX_SECONDS = ap.setting("MAX_MINUTES", 60.0, float) * 60
-MAX_BYTES = int(ap.setting("MAX_GB", 2.0, float) * 1e9)
+MAX_BYTES = int(ap.setting("MAX_GB", 8.0, float) * 1e9)
 MIN_FREE = int(ap.setting("MIN_FREE_MB", 500.0, float) * 1e6)
 # Taille d'un fichier : sous 4 Gio, limite d'un fichier WAV (tailles sur 32 bits) et des clés en FAT32 ; au-delà,
-# l'enregistrement continue dans un nouveau fichier (720 min en WAV 96 kHz · 24 bits : près de 25 Go)
-FILE_MAX = 4_000_000_000
+# l'enregistrement continue dans un nouveau fichier (720 min en WAV 96 kHz · 24 bits : près de 25 Go). Et la moitié de la place permise au plus : un seul fichier n'efface jamais tous les anciens
+FILE_MAX = min(4_000_000_000, MAX_BYTES // 2)
 SAFE_S = 5.0                                # s entre deux écritures forcées sur le support
 WEB_PORT = ap.setting("WEB_PORT", 8940, int)
 SD_DIR = os.path.join(ap.STATE_DIR, "enregistrements")
@@ -255,20 +255,25 @@ def recordings(d):
     return out
 
 
-def cleanup(current):
-    """Efface les plus anciens enregistrements du support en cours au-delà de la place permise (jamais le fichier
-    en cours)."""
-    recs = recordings(current.dir)
+SENDING = []                                # chemins des enregistrements en cours de téléchargement
+
+
+def cleanup(d, sup, current="", need=0):
+    """Efface les plus anciens enregistrements du dossier d au-delà de la place permise, ou pour rendre need octets à un
+    support presque plein ; jamais le fichier en cours, ni un fichier en téléchargement (sa place ne serait pas rendue).
+    Si tout effacer ne rendait pas need octets (support rempli par autre chose), rien n'est effacé pour cela."""
+    recs = recordings(d)
     total = sum(s for _, s in recs)
-    for n, s in recs:
-        if total <= MAX_BYTES:
+    old = [(n, s) for n, s in recs if n != current and os.path.join(d, n) not in SENDING]
+    if need > sum(s for _, s in old):
+        need = 0
+    for n, s in old:
+        if total <= MAX_BYTES and need <= 0:
             break
-        if n == current.name:
-            continue
         try:
-            os.unlink(os.path.join(current.dir, n))
-            total -= s
-            ap.log(f"Place maximale atteinte : {n} effacé ({SUP_NAME[current.sup]})")
+            os.unlink(os.path.join(d, n))
+            ap.log(f"{'Place maximale atteinte' if total > MAX_BYTES else 'Support presque plein'} : {n} effacé ({SUP_NAME[sup]})")
+            total, need = total - s, need - s
         except OSError:
             pass
 
@@ -351,10 +356,13 @@ class Page(BaseHTTPRequestHandler):
             for k, v in ap.SEC_HEADERS:
                 self.send_header(k, v)
             self.end_headers()
+            SENDING.append(os.path.join(d, name))
             try:
                 shutil.copyfileobj(f, self.wfile, 1 << 16)
             except OSError:
                 pass
+            finally:
+                SENDING.remove(os.path.join(d, name))
 
     def index(self):
         cur = STATE["current"]
@@ -472,6 +480,7 @@ def main():
     want = False
     next_seq = None
     shown = checked = cleaned = 0.0
+    freed = -60.0                           # dernier ménage pour support presque plein
     note = ""                               # événement (arrêt forcé…), effacé à la commande suivante
     cond = ""                               # situation en cours (clé absente, support plein), recalculée
     pre = collections.deque()                # pré-enregistrement : derniers paquets reçus hors enregistrement
@@ -507,7 +516,7 @@ def main():
     # Boucle dans sa propre fonction : l'arrêt (exception levée par le signal) peut tomber au retour en haut d'une boucle,
     # et Python 3.13 saute alors le « finally » écrit dans la même fonction : le fichier en cours n'était pas refermé
     def listen(audio):
-        nonlocal checked, cleaned, cond, last_loud, next_seq, note, pre_bytes, rec, saved, shown, split, want
+        nonlocal checked, cleaned, cond, freed, last_loud, next_seq, note, pre_bytes, rec, saved, shown, split, want
         while not ap.stopping.is_set():
             pkt = audio.read()
             now = time.monotonic()
@@ -566,6 +575,11 @@ def main():
                 free = free_bytes(d) if d else None
                 full = free is not None and free < MIN_FREE
                 wanted = STATE["forced"] or (STATE["auto"] and not STATE["hold"] and sound)
+                if full and wanted and now - freed >= 5:    # anciens effacés avant de renoncer, avec un dixième de marge
+                    freed = now
+                    cleanup(d, STORAGE, rec.name if rec else "", MIN_FREE - free + MIN_FREE // 10)
+                    free = free_bytes(d)
+                    full = free is not None and free < MIN_FREE
                 want = wanted and d is not None and not full
                 if not d:
                     cond = f"clé USB : {usb_text(u)}, rien n'est enregistré"
@@ -578,7 +592,7 @@ def main():
                     finish()
                 if rec and now - cleaned >= 5:      # liste tout le dossier : pas à chaque relevé
                     cleaned = now
-                    cleanup(rec)
+                    cleanup(rec.dir, rec.sup, rec.name)
 
             if pkt is not None and want:
                 if rec and (rec.rate, rec.bits, rec.ch) != (pkt.rate, pkt.bits, pkt.ch):
@@ -591,7 +605,7 @@ def main():
                         next_seq = None
                         ap.log(f"Enregistrement de {rec.name} sur la {SUP_NAME[STORAGE]} "
                                f"({pkt.rate} Hz, {pkt.bits} bits, {pkt.ch} canaux)")
-                        cleanup(rec)
+                        cleanup(rec.dir, rec.sup, rec.name)
                         if not split:   # début d'enregistrement : les secondes qui précèdent le déclenchement
                             for p in pre:
                                 if (p.rate, p.bits, p.ch) == (pkt.rate, pkt.bits, pkt.ch):

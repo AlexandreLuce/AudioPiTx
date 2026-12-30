@@ -42,17 +42,19 @@ def export(web, with_secrets=False):
         "airplay": {k: v for k, v in web.read_kv(web.AP_CONF).items() if k in web.AP_FIELDS},
         "plugins": [],
     }
-    lst = plugins.listing()
+    lst = plugins.listing(secret=True)
     catalog_ids = {c["id"] for c in lst["catalog"]}
     for p in lst["plugins"]:
         if p.get("error"):
             continue
-        secret = {s["key"] for s in p.get("settings", []) if s.get("type") == "password"}
+        conf = p.get("conf") or {}
+        secret = {s["key"] for s in p.get("settings", []) if s["type"] == "password"      # et adresses à jeton (webhook)
+                  or plugins.masked(s, conf.get(s["key"], "")) != conf.get(s["key"], "")}
         data["plugins"].append({
             "id": p["id"], "name": p.get("name"), "version": p.get("version"),
             "source": "catalog" if p["id"] in catalog_ids else "external",
             "enabled": p.get("service", {}).get("UnitFileState") == "enabled",
-            "settings": {k: v for k, v in (p.get("conf") or {}).items() if with_secrets or k not in secret},
+            "settings": {k: v for k, v in conf.items() if with_secrets or k not in secret},
         })
     if wifi.wifi_device():
         c = wifi.read_conf()

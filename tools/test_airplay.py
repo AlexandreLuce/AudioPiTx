@@ -5,12 +5,13 @@
 - heure de lecture = heure de capture + retard réglé, la même sur deux appareils à la fois ;
 - moteur arrêté, son sauté, autre fréquence : silence, et l'heure reste juste ;
 - mot de passe, volume, appareil occupé, coupure (reprise), arrêt chez l'appareil (pas de reprise) ;
+- réseau coupé pendant l'échange, conversion impossible, coupure de courant, interface réseau recréée ;
 - réponses mDNS et RTSP abîmées.
 
 Avec --shairport (Linux, shairport-sync et avahi-daemon installés, droits root) : le service trouve un vrai récepteur
 AirPlay sur le réseau et lui envoie le son ; ce que shairport-sync restitue est comparé à la source.
 
-Usage : python3 tools/test_airplay.py [-v] [son] [refus] [ffmpeg] [soxr] [mdns] [--shairport]"""
+Usage : python3 tools/test_airplay.py [-v] [son] [refus] [coupures] [ffmpeg] [soxr] [mdns] [--shairport]"""
 import hashlib, importlib.util, json, os, random, re, shutil, socket, struct, subprocess, sys, tempfile, threading, time, traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -482,6 +483,73 @@ def test_refusals():
         x.STOP.set()
 
 
+def test_cuts():
+    m = load(Source())
+    m.KEEPALIVE_S = 0.3
+    m.Rtsp.__init__.__defaults__ = ("", 1)                  # appareil muet : 1 s d'attente au lieu de 6
+
+    def count(r, method):
+        return sum(c[0] == method for c in r.calls)
+
+    def cut(did, r, method, **txt):
+        """Réseau coupé pendant la première demande « method », puis revenu."""
+        m.MANAGER.seen(did, did, "127.0.0.1", r.port, r.txt(**txt))
+        m.MANAGER.play(did)
+        wait_for(lambda: count(r, method), 5)
+        r.mute = None
+        return wait_for(lambda: state(m, did)["state"] == "playing", 15)
+    a, b, q = Receiver(mute="OPTIONS"), Receiver(mute="POST"), Receiver(mute="OPTIONS")
+    ok, n = cut("A", a, "OPTIONS"), count(a, "OPTIONS")
+    check("coupure pendant OPTIONS : signe de vie toujours envoyé ensuite", ok and wait_for(lambda: count(a, "OPTIONS") > n + 2, 4),
+          (n, count(a, "OPTIONS"), m.MANAGER.d["A"].skip))
+    a.mute = "OPTIONS"
+    check("enceinte qui ne répond plus après une telle coupure : plus « en lecture »", wait_for(lambda: state(m, "A")["state"] != "playing", 5), state(m, "A"))
+    ok = cut("B", b, "POST", et="0,4")
+    check("coupure pendant auth-setup : étape refaite à la reprise", ok and count(b, "POST") >= 2, (count(b, "POST"), m.MANAGER.d["B"].skip))
+    play(m, "Q", q)
+    check("appareil muet à OPTIONS à chaque essai : joue sans", wait_for(lambda: state(m, "Q")["state"] == "playing", 15) and "options" in m.MANAGER.d["Q"].skip, state(m, "Q"))
+    if hasattr(socket, "TCP_KEEPIDLE"):
+        r = m.Rtsp("127.0.0.1", q.port)
+        got = [r.s.getsockopt(socket.IPPROTO_TCP, o) for o in (socket.TCP_KEEPIDLE, socket.TCP_KEEPINTVL, socket.TCP_KEEPCNT)]
+        check("connexion surveillée par le noyau, même sans OPTIONS", r.s.getsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE) and got[0] + got[1] * got[2] <= 20, got)
+        r.close()
+    m.MANAGER.stop_all()
+
+    # convertisseur qui ne démarre pas en cours de lecture (ici : autre fréquence sans ffmpeg), puis de nouveau possible
+    src = Source()
+    m2, c = load(src), Receiver()
+    play(m2, "C", c)
+    wait_for(lambda: state(m2, "C")["state"] == "playing" and len(c.pk) > 50, 10)
+    src.rate = 48000
+    check("conversion impossible en cours de lecture : l'appareil n'est plus « en lecture »",
+          wait_for(lambda: state(m2, "C")["state"] != "playing", 5), state(m2, "C"))
+    check("conversion impossible : raison donnée", wait_for(lambda: "ffmpeg" in state(m2, "C")["error"], 10), state(m2, "C"))
+    src.rate = 44100
+    ok = wait_for(lambda: state(m2, "C")["state"] == "playing", 15)
+    wait_for(lambda: len(c.pk) > 150, 15)
+    ts, pcm, holes = c.pcm()
+    check("conversion de nouveau possible : lecture reprise, paquets numérotés comme annoncé", ok and c.first and c.first[1:] == c.info
+          and len(pcm) > 44100 * 4 and not holes and locate(src, pcm) is not None, (state(m2, "C"), c.first, c.info, len(pcm), holes))
+
+    # coupure de courant : /run est vide au redémarrage, seule la carte SD dit quand la lecture tournait encore
+    f = os.path.join(m2.STATE_DIR, "devices.json")
+    saved = json.load(open(f, encoding="utf-8"))
+    saved["C"]["t"] -= 3 * 3600                             # lecture commencée il y a 3 h
+    json.dump(saved, open(f, "w", encoding="utf-8"))
+    m2.SAVE_S = 0
+    threading.Thread(target=m2.status_loop, daemon=True).start()
+    wait_for(lambda: time.time() - json.load(open(f, encoding="utf-8"))["C"]["t"] < 60, 3)
+    m3 = load(src)
+    m3.STATE_DIR = m2.STATE_DIR
+    m3.MANAGER = m3.Manager()
+    m2.MANAGER.stop_all()
+    m3.MANAGER.seen("C", "C", "127.0.0.1", c.port, c.txt())
+    check("coupure de courant : lecture reprise, même commencée il y a 3 h", state(m3, "C")["desired"], state(m3, "C"))
+    m3.MANAGER.stop_all()
+    for x in (m, m2, m3):
+        x.STOP.set()
+
+
 def test_ffmpeg(soxr=False):
     ff = shutil.which("ffmpeg")
     if not ff:
@@ -571,6 +639,21 @@ def test_mdns():
     check("mDNS : liste et réponses incomplètes bornées", len(m.MANAGER.d) <= m.DEVICES_MAX and len(br.partial) <= m.DEVICES_MAX)
     q = m.query(m.SERVICE.split("."), 12)
     check("mDNS : question bien formée", q == struct.pack(">HHHHHH", 0, 0, 1, 0, 0, 0) + b"\x05_raop\x04_tcp\x05local\0\0\x0c\0\1", q)
+    if m.fcntl:                                             # clé Wi-Fi rebranchée : même adresse, autre interface
+        joins = []
+        br.group = type("Group", (), {"setsockopt": lambda self, *a: joins.append(a)})()
+        m.fcntl = type("Fcntl", (), {"ioctl": staticmethod(lambda *a: bytes(24))})       # adresse 0.0.0.0, partout valable
+        real, m.socket.if_nameindex = m.socket.if_nameindex, lambda: [(2, "wlan9")]
+        br.refresh()
+        old, n = list(br.socks.values()), len(joins)
+        br.refresh()
+        same = list(br.socks.values()) == old and len(joins) == n == 1
+        m.socket.if_nameindex = lambda: [(3, "wlan9")]
+        br.refresh()
+        m.socket.if_nameindex = real
+        check("mDNS : interface inchangée : rien de rouvert", same and len(old) == 1, (old, joins))
+        check("mDNS : interface recréée avec la même adresse : recherche et abonnement refaits", len(br.socks) == 1
+              and old[0].fileno() < 0 and len(joins) == 2, (br.socks, joins))
     m.STOP.set()
 
 
@@ -623,7 +706,7 @@ def test_shairport():
         print(f"shairport-sync{' (mot de passe)' * bool(pw)} : {good}/{total} morceaux de 0,1 s identiques à la source, {len(pcm) / 176400:.1f} s restituées")
 
 
-TESTS = {"son": test_sound, "refus": test_refusals, "ffmpeg": test_ffmpeg, "soxr": lambda: test_ffmpeg(True), "mdns": test_mdns}
+TESTS = {"son": test_sound, "refus": test_refusals, "coupures": test_cuts, "ffmpeg": test_ffmpeg, "soxr": lambda: test_ffmpeg(True), "mdns": test_mdns}
 
 
 if __name__ == "__main__":

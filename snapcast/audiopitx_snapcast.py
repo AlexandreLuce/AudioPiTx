@@ -45,7 +45,7 @@ import time
 
 import audiopitx_watchdog as watchdog
 
-VERSION = "1.2.0"
+VERSION = "1.2.1"
 CONF = os.environ.get("AUDIOPITX_SNAPCAST_CONF", "/etc/default/audiopitx-snapcast")
 EMITTER_CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 RUN_DIR = os.environ.get("RUNTIME_DIRECTORY", "/run/audiopitx-snapcast").split(":")[0]
@@ -77,6 +77,7 @@ PENDING_MAX_S = 0.25            # sortie bloquée plus longtemps : blocs abandon
 PREFILL_LOCAL_S = 0.08
 PREFILL_REMOTE_S = 0.2          # réseau entre le Pi et le serveur : marge plus grande
 LINGER_S = 15                   # serveur intégré : copie gardée encore 15 s après le départ du dernier lecteur
+FROZEN_S = 30                   # serveur intégré : sans réponse, ou son tube plein, pendant ce temps : figé, relancé
 WARMUP_S = 10                   # dérive : mesure de référence après 10 s de flux
 DEADBAND_S = 0.0005             # écart toléré avant correction (0,5 ms)
 JUMP_S = 0.005                  # écart soudain de plus de 5 ms (débordement du moteur…) : accepté tel quel
@@ -514,6 +515,8 @@ class Gateway:
         self.server_web = None                  # dossier de Snapweb servi par snapserver
         self.rt = None                          # snapserver en temps réel (vérifié au premier lancement)
         self.server_error = ""
+        self.answer_t = 0.0                     # dernière réponse de snapserver, ou son lancement (monotonic)
+        self.full_t = 0.0                       # sortie pleine sans interruption depuis cette heure, 0 = elle se vide
         self.next_start = 0.0
         self.backoff = 2.0
         self.rpc_state = {"ok": False, "error": "", "version": None, "clients": [], "stream": None,
@@ -529,6 +532,7 @@ class Gateway:
         self.hold = None
         self.hold_n = max(1, round((PREFILL_LOCAL_S if self.local else PREFILL_REMOTE_S) / BLOCK_S))
         self.sent_gen = 0                       # sortie (re)ouverte depuis le dernier bloc : nouvelle réserve
+        self.dry_t = 0.0                        # heure à laquelle snapserver aura lu tout ce qui a été envoyé
         self.lock = threading.Lock()
         self.wake = threading.Event()           # lecture demandée
 
@@ -585,6 +589,7 @@ class Gateway:
         with self.lock:
             self.session = {"fmt": fmt, "since": time.time(), "clock": clock}
             self.hold = []                      # blocs gardés jusqu'à la réserve de départ
+            self.full_t = 0.0
             self.stats["sessions"] += 1
             sess = self.session
         log.info("Flux commun lu : %d Hz, %d bits, %d canal(aux)", *fmt)
@@ -622,15 +627,20 @@ class Gateway:
             self.stats["inserted_frames"] += 1
         if self.sink.gen != self.sent_gen:
             self.sent_gen, self.hold = self.sink.gen, []
+        elif self.hold is None and now > self.dry_t:
+            self.hold = []                      # trou dans le son : réserve épuisée, refaite
         if self.hold is not None:               # début du flux : réserve, puis tout part d'un coup
             self.hold.append(out)
             if len(self.hold) < self.hold_n:
                 return
             out, self.hold = b"".join(self.hold), None
         lost = self.sink.write(out, int(rate * fs * PENDING_MAX_S) + len(out))
+        self.dry_t = max(self.dry_t, now) + len(out) / (rate * fs)      # refusé : sortie pleine, réserve intacte
         if lost > 0:
             self.stats["overflows"] += 1
+            self.full_t = self.full_t or now
         elif lost == 0:
+            self.full_t = 0.0
             self.stats["bytes"] += len(out)
             self.stats["blocks"] += 1
         else:
@@ -702,6 +712,7 @@ class Gateway:
             self.backoff = min(30.0, self.backoff * 2)
             return
         self.server_fmt, self.server_since, self.server_error = fmt, time.time(), ""
+        self.answer_t, self.full_t = time.monotonic(), 0.0
         log.info("Serveur Snapcast intégré : flux « %s » %s, codec %s, retard %d ms, contrôle %s%s",
                  self.cfg["name"], sampleformat(fmt), self.cfg["codec"], self.cfg["buffer"],
                  "ouvert au réseau" if self.cfg["control"] else "réservé au Pi",
@@ -745,6 +756,16 @@ class Gateway:
             self.backoff = 2.0                   # serveur stable : délai de relance remis à zéro
         if now - self.rpc_state["t"] >= 1.0:
             self.poll_rpc("127.0.0.1", self.cfg["rpc_port"] or 1705)
+        full = self.full_t if self.session else 0.0
+        if now - self.answer_t > FROZEN_S or full and now - full > FROZEN_S:
+            # programme figé mais vivant : poll() ne le voit pas, et sans réponse aucun lecteur n'est plus compté
+            self.stop_server()
+            self.server_restarts += 1
+            self.server_error = "snapserver ne répond plus : relancé"
+            log.warning("%s dans %.0f s", self.server_error, self.backoff)
+            self.next_start = now + self.backoff
+            self.backoff = min(30.0, self.backoff * 2)
+            return
         listening = any(c["connected"] for c in self.rpc_state["clients"])
         if listening:
             self.linger_until = now + LINGER_S
@@ -797,6 +818,7 @@ class Gateway:
                       version=((srv.get("server") or {}).get("snapserver") or {}).get("version"),
                       stream=stream.get("status") if stream else None, found=stream is not None,
                       expected=q.get("sampleformat") if stream else None)
+            self.answer_t = st["t"]
             if self.rpc_logged:
                 log.info("API de contrôle Snapcast de nouveau joignable (%s:%d)", host, port)
                 self.rpc_logged = False
