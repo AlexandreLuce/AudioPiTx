@@ -164,7 +164,12 @@ Alles steht im **[Wiki](https://github.com/AlexandreLuce/AudioPiTx/wiki/DE-Start
 ## Mitmachen
 
 Tests auf Ihrer Hardware, Fehlermeldungen, Ideen und Plugins sind willkommen, auf Deutsch, Englisch oder Französisch: siehe
-[Mitmachen](https://github.com/AlexandreLuce/AudioPiTx/wiki/DE-Mitmachen). Eine Sicherheitslücke melden Sie bitte vertraulich: siehe [SECURITY.md](SECURITY.md).
+[Mitmachen](https://github.com/AlexandreLuce/AudioPiTx/wiki/DE-Mitmachen).
+
+Die mitgelieferten Plugins und ihr SDK werden in [AP-Plugins](https://github.com/AlexandreLuce/AP-Plugins) entwickelt, gemeinsam mit dem Empfänger [AudioPiRx](https://github.com/AlexandreLuce/AudioPiRx);
+die Kopien in `plugins/` werden erzeugt.
+
+Eine Sicherheitslücke melden Sie bitte vertraulich: siehe [SECURITY.md](SECURITY.md).
 
 ## Lizenz
 

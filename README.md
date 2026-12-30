@@ -177,7 +177,12 @@ and [in German](https://github.com/AlexandreLuce/AudioPiTx/wiki/DE-Startseite):
 ## Contributing
 
 Tests on your hardware, bug reports, ideas and plugins are all welcome, in English, French or German: see
-[CONTRIBUTING.md](CONTRIBUTING.md). Found a security flaw? Please report it privately: see [SECURITY.md](SECURITY.md).
+[CONTRIBUTING.md](CONTRIBUTING.md).
+
+The bundled plugins and their SDK are developed in [AP-Plugins](https://github.com/AlexandreLuce/AP-Plugins), shared with the
+receiver [AudioPiRx](https://github.com/AlexandreLuce/AudioPiRx); the copies in `plugins/` are generated.
+
+Found a security flaw? Please report it privately: see [SECURITY.md](SECURITY.md).
 
 If AudioPiTx is useful to you, a ⭐ helps others find it.
 

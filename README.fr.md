@@ -166,6 +166,9 @@ Essais sur votre matériel, problèmes, idées, plugins, en français, en anglai
 [Participer](https://github.com/AlexandreLuce/AudioPiTx/wiki/Participer). La suite du projet est dans la
 [feuille de route](TODO.md).
 
+Les plugins fournis et leur SDK se développent dans [AP-Plugins](https://github.com/AlexandreLuce/AP-Plugins), commun avec le récepteur [AudioPiRx](https://github.com/AlexandreLuce/AudioPiRx) ; les copies de
+`plugins/` sont générées.
+
 Une faille de sécurité ? Signalez-la en privé, pas dans une issue : voir [SECURITY.md](SECURITY.md).
 
 ## Licence
