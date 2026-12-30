@@ -10,6 +10,10 @@ essayé par d'autres sur diverses configurations. D'ici là, les versions sont n
 reprise à 0.9.0 et les versions précédentes ont été supprimées. Les numéros 0.9.2 à 0.9.8 cités plus bas pour des travaux d'avant le
 26 décembre sont ceux de ces anciennes versions ; tout leur contenu est dans la 0.9.0.
 
+**Ce dépôt est dédié au cœur d'AudioPiTx** (décidé le 2026-12-31) : moteur audio, flux, page web, installation, mises à jour. Les plugins
+et leur SDK se développent dans [AP-Plugins](https://github.com/AlexandreLuce/AP-Plugins), commun avec AudioPiRx ; `plugins/` en est une
+copie générée, à ne pas modifier ici. Les chantiers de plugins cités plus bas restent comme historique.
+
 Les chantiers 17 à 22 rassemblent ce qu'il manque pour passer en production ; ils ne demandent pas de nouvelle
 fonction.
 
