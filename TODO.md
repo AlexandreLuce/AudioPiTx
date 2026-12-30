@@ -62,7 +62,7 @@ Hors chantiers :
 - [ ] **Publier Mixage, les pastilles des flux et les sons 8 bits** (noté le 2026-12-29). `main` et le wiki sont sur GitHub depuis le
   2026-12-29, contrôles réussis. Reste, dans l'ordre :
   1. écouter Mixage et les sons 8 bits, mesurer leur charge sur le Pi 2 ;
-  2. publier la version suivante, signée. Le Pi 3 a déjà le moteur 2.15.0 et la page 2.51.3 : ne pas baisser ces numéros.
+  2. publier la version suivante, signée. Le Pi 3 a déjà le moteur 2.15.1 et la page 2.52.0 : ne pas baisser ces numéros.
      L'appli Companion sort avec elle (sons 8 bits et mixage) : versionCode 25 déjà installé sur le téléphone et la tablette.
 - [x] **Supprimer le plugin Platine vinyle (correction RIAA)** (demandé et fait le 2026-12-29 : pas pertinent, pas assez performant ;
   annule le chantier 35 ; moteur 2.14.0, page 2.48.0, Égaliseur automatique 1.0.2, installé sur le Pi 3, pas encore publié) : plugin,
@@ -76,7 +76,7 @@ Hors chantiers :
   `POST /api/siren {"chip": n, "mode": "latch" | "toggle" | "stop"}` (prêt pour les pads MIDI et l'appli). Vérifié sur le Pi 3 : son continu, arrêt à la demande,
   2,2 % d'un cœur en plus. Reste : le jugement à l'oreille.
 - [x] **Autres défauts trouvés à la relecture du code** (2026-12-30 ; page 2.52.0, moteur 2.15.1, VBAN 1.1.2, AirPlay 1.0.4,
-  Snapcast 1.2.1, Sendspin 1.2.4 ; chaque correction a son essai, qui échoue sur l'ancien code) :
+  Snapcast 1.2.1, Sendspin 1.2.4 ; installé sur le Pi 3 avec les plugins à jour le 2026-12-30, pas encore publié ; chaque correction a son essai, qui échoue sur l'ancien code) :
   - page : nom en « .box » seul refusé ; entrée ALSA « null » refusée ; une adresse ne prend plus toutes les connexions ; un
     seul envoi de plugin en mémoire ; clé du réseau Wi-Fi en cours mal tapée : ancienne clé remise ; arrêt du Pi, mise à jour
     et installation de plugin s'excluent (verrou commun), apt dans son unité ;
@@ -126,7 +126,7 @@ Hors chantiers :
   échoue une fois sur deux, avant comme après ces corrections.
 - [ ] **Rafraîchir l'interface** (noté le 2026-12-29, demande de l'utilisateur) : dessin plus professionnel, plus intuitif et plus
   épuré, sans texte inutile. Commencer par la carte Sirène dub et ses sons 8 bits, puis le reste de la page. Carte Sirène dub
-  faite le 2026-12-29 d'après une maquette validée (page 2.51.0, puis 2.51.1 ; le Pi 3 est en 2.51.3, pas encore publiée) : courbe à glisser (hauteur, vitesse),
+  faite le 2026-12-29 d'après une maquette validée (page 2.51.0, puis 2.51.1 ; le Pi 3 est en 2.52.0, pas encore publiée) : courbe à glisser (hauteur, vitesse),
   réglages de la sirène et du son 8 bits repliés derrière une icône (choix retenu), boutons plats avec la valeur au centre, forme de
   chaque son sur sa touche, « Enregistrer le son » au lieu de Rec puis un numéro. Même carte dans l'appli Companion (build 26, 2026-12-29). Page 2.51.1 : police, titres,
   couleur des valeurs et boutons 1 2 3 Rec remis comme sur les autres cartes (sa demande) ; garder ces styles communs pour la suite. Reste : son avis en service, puis les autres cartes
