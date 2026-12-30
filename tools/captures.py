@@ -9,6 +9,7 @@ du README (ordinateur et téléphone) et image de partage du dépôt (à envoyer
 
 Usage : python3 tools/captures.py --url ADRESSE --etats DOSSIER --sortie DOSSIER [--langue fr|en|de]
   (page lancée sur la fausse arborescence de tools/test_api.py, états écrits dans DOSSIER : voir tools/test_page.py)"""
+import importlib.util
 import base64, json, math, os, random, shutil, struct, subprocess, sys, tempfile, threading, time, zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -364,10 +365,9 @@ def main():
         shot(dt, os.path.join(out, "interface-systeme.png"), 1156)
         plugin_page(dt, "midi", os.path.join(out, "plugin-midi.png"), lang, ".card:has(#surface)")
         plugin_page(dt, "ir", os.path.join(out, "plugin-ir.png"), lang, ".card:has(#hist)")
-        try:
-            import numpy  # noqa: F401
+        if importlib.util.find_spec("numpy"):
             plugin_page(dt, "analyzer", os.path.join(out, "plugin-analyse.png"), lang, ".card:has(#cSpec)")
-        except ImportError:
+        else:
             print("Analyse audio : sautée (module numpy absent)")
         montage(dt, out, lang, phone)
     finally:
