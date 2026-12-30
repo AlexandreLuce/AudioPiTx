@@ -69,7 +69,7 @@ Hors chantiers :
   `CONTRIBUTING.md`, `SECURITY.md` et formulaires de tickets en anglais d'abord, accueil du wiki en anglais (`Home` ; le français est `Accueil`),
   description et sujets du dépôt en anglais. Images refaites en trois langues (`docs/img`, `docs/img/en`, `docs/img/de`), dont la page pendant
   l'écoute et les vumètres animés, par `tools/captures.py --langue fr|en|de`. Un changement du README se fait dans les trois langues.
-  Au passage, textes corrigés en anglais et en allemand : Télécommande infrarouge 1.1.3 et MIDI 1.8.2, pas encore installés sur le Pi 3.
+  Au passage, textes corrigés en anglais et en allemand : Télécommande infrarouge 1.1.3 et MIDI 1.8.2, installés sur le Pi 3 le 2026-12-30 (envoi en ZIP).
   Reste à la main : l'image de partage (`docs/img/social-preview.png`), à envoyer dans les réglages du dépôt.
 - [x] **Supprimer le plugin Platine vinyle (correction RIAA)** (demandé et fait le 2026-12-29 : pas pertinent, pas assez performant ;
   annule le chantier 35 ; moteur 2.14.0, page 2.48.0, Égaliseur automatique 1.0.2, installé sur le Pi 3, pas encore publié) : plugin,
