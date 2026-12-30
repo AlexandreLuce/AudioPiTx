@@ -92,6 +92,7 @@ Hors chantiers :
   - place de recherche gardée jusqu'à la fin (demande des formats comprise) et rendue si le fil ne démarre pas ;
   - description d'un lecteur ignorée si son identifiant n'est pas celui annoncé : la limite de 64 lecteurs ne se contourne plus ;
   - WAV de taille « huge » : relance à la fin des 4 Go de l'en-tête.
+  Page 2.51.2 : les trois nouveaux messages du flux, en anglais et en allemand.
   Aussi : préférences des lecteurs enregistrées une à la fois (deux enregistrements simultanés partageaient le fichier temporaire).
   Limites connues : un lecteur éteint puis rallumé dans l'heure est relancé (on ne le distingue pas d'un redémarrage) ; un arrêt
   fait sur le lecteur après 4 Go de WAV est suivi d'une relance, comme déjà avec les tailles « none » et « chunked » ; un lecteur

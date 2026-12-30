@@ -646,7 +646,7 @@ class _SameHost(urllib.request.HTTPRedirectHandler):
         if not same_host(newurl, urllib.parse.urlsplit(req.full_url).hostname):
             raise urllib.error.URLError("redirection vers une autre machine refusée")
         new = super().redirect_request(req, fp, code, msg, headers, newurl)
-        if new is not None:
+        if new is not None and fp is not None:
             fp.close()                           # urllib lirait sinon tout le corps de la redirection, sans limite
             new.limit = getattr(req, "limit", None)   # même délai global pour toute la chaîne de redirections
         return new
@@ -1070,8 +1070,8 @@ class Manager:
                         r.desired, r.token, r.error = False, None, str(e)
                         r.lost_t, r.retry_t, r.retry_n, r.back_t = 0.0, 0.0, 0, 0.0
             if retry:
-                (log.warning if first else log.debug)("Relance sur %s impossible : %s ; nouveaux essais pendant une heure",
-                                                      name, e)
+                if first:                        # une ligne par panne dans le journal, pas une par essai
+                    log.warning("Relance sur %s impossible : %s ; nouveaux essais pendant une heure", name, e)
                 return f"{name} : {e}"
             self.save()
             log.warning("Lecture sur %s impossible : %s", name, e)
