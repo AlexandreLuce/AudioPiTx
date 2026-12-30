@@ -6,7 +6,7 @@ chantier est publié dans une version.
 Objectif : la **version 1.0**, prête pour la production, quand cette liste sera terminée et que le projet aura été
 essayé par d'autres sur diverses configurations. D'ici là, les versions sont numérotées 0.9.x.
 
-**Version publiée : 0.9.3** (2026-12-28 ; appli Companion : 0.9.0). La numérotation a été
+**Version publiée : 0.9.5** (2026-12-29 ; appli Companion : 0.9.4). La numérotation a été
 reprise à 0.9.0 et les versions précédentes ont été supprimées. Les numéros 0.9.2 à 0.9.8 cités plus bas pour des travaux d'avant le
 26 décembre sont ceux de ces anciennes versions ; tout leur contenu est dans la 0.9.0.
 
@@ -63,7 +63,8 @@ Hors chantiers :
   2026-12-29, contrôles réussis. Reste, dans l'ordre :
   1. écouter Mixage et les sons 8 bits, mesurer leur charge sur le Pi 2 ;
   2. publier la version suivante, signée. Le Pi 3 a déjà le moteur 2.15.1 et la page 2.52.0 : ne pas baisser ces numéros.
-     L'appli Companion sort avec elle (sons 8 bits et mixage) : versionCode 25 déjà installé sur le téléphone et la tablette.
+     L'appli Companion sort avec elle (sons 8 bits et mixage) : versionCode 26 (carte Sirène dub redessinée) déjà installé sur le téléphone et la tablette.
+     Wiki corrigé le 2026-12-30 en trois langues (Enregistreur 1.5.2, Wi-Fi rallumé en secours, reprise DLNA), image de la console refaite (page 2.52.0).
 - [x] **Supprimer le plugin Platine vinyle (correction RIAA)** (demandé et fait le 2026-12-29 : pas pertinent, pas assez performant ;
   annule le chantier 35 ; moteur 2.14.0, page 2.48.0, Égaliseur automatique 1.0.2, installé sur le Pi 3, pas encore publié) : plugin,
   correction du moteur, carte, réglages, textes, essais, images, README et wiki en trois langues. `install.sh` ne touche pas aux
@@ -130,7 +131,7 @@ Hors chantiers :
   réglages de la sirène et du son 8 bits repliés derrière une icône (choix retenu), boutons plats avec la valeur au centre, forme de
   chaque son sur sa touche, « Enregistrer le son » au lieu de Rec puis un numéro. Même carte dans l'appli Companion (build 26, 2026-12-29). Page 2.51.1 : police, titres,
   couleur des valeurs et boutons 1 2 3 Rec remis comme sur les autres cartes (sa demande) ; garder ces styles communs pour la suite. Reste : son avis en service, puis les autres cartes
-  (`Slide`, `.sbtn`, `.wsel`, `.sirset` sont réutilisables) et les images du README.
+  (`Slide`, `.sbtn`, `.wsel`, `.sirset` sont réutilisables). Images à jour : carte Sirène dub (wiki, page 2.51.1) et console (README et wiki, page 2.52.0).
 - [x] **Sons 8 bits et Mixage depuis la surface MIDI et l'appli Companion** (faits le 2026-12-29 ; MIDI 1.8.0, page 2.50.0, appli non
   numérotée ; installés sur le Pi 3, le téléphone et la tablette, pas encore publiés) :
   - MIDI : huit pads de sons, Maintenir, niveau, hauteur et vitesse ; faders, départs, retours, coupures, bypass et préréglages du
