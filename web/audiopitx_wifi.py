@@ -8,6 +8,10 @@ qu'aucun appareil n'y est connecté, il retente toutes les 5 minutes les réseau
 point d'accès dès que l'un d'eux répond. La page web lui transmet ses demandes (ouvrir, fermer, retenter) par
 le fichier CMD : un seul programme pilote le point d'accès.
 
+Wi-Fi réglé sur Arrêt : il reste coupé tant que l'Ethernet est là. Sans Ethernet pendant RESCUE_S secondes, le
+service le rallume en secours (le réglage ne change pas) : réseaux connus d'abord, point d'accès ensuite ; au
+retour de l'Ethernet, il le recoupe.
+
 Bibliothèque standard uniquement ; tourne en root (nmcli, iw, raspi-config).
 """
 import json, os, re, secrets, shutil, subprocess, sys, threading, time
@@ -23,6 +27,8 @@ AP_ADDR = "10.42.0.1"
 RETRY_S = 300                                    # point d'accès sans appareil : réseaux connus retentés
 JOIN_WAIT_S = 30                                 # attente d'une connexion à un réseau connu
 DELAYS = (60, 120, 300, 600)
+RESCUE_S = 180                                   # Wi-Fi réglé sur Arrêt et plus d'Ethernet : rallumé en secours
+RESCUE_JOIN_S = 45                               # … puis point d'accès si aucun réseau connu n'a répondu
 COUNTRIES = {
     "FR": "France", "BE": "Belgique", "CH": "Suisse", "LU": "Luxembourg", "MC": "Monaco", "CA": "Canada",
     "DE": "Allemagne", "ES": "Espagne", "IT": "Italie", "PT": "Portugal", "NL": "Pays-Bas", "AT": "Autriche",
@@ -280,7 +286,7 @@ def set_radio(on, minutes=0):
         except OSError:
             pass
     else:
-        eth = any(t == "ethernet" and st.startswith("connected") for t, st, con in device_states().values())
+        eth = ethernet()
         if minutes:
             if not 1 <= int(minutes) <= 60:
                 raise ValueError("durée : 1 à 60 minutes")
@@ -291,6 +297,11 @@ def set_radio(on, minutes=0):
         else:
             _save_enabled("0")
     request("radio")
+
+
+def ethernet(states=None):
+    """L'Ethernet donne-t-il un réseau au Pi (câble branché et adresse obtenue, même réglé hors de NetworkManager) ?"""
+    return any(t == "ethernet" and st.startswith("connected") for t, st, con in (states or device_states()).values())
 
 
 def online(states=None):
@@ -418,7 +429,8 @@ def net_status():
     c = read_conf()
     until = off_until()
     info["radio"] = {"on": radio_on(), "wanted": radio_wanted(c), "saved": c["WIFI_ENABLED"] == "1",
-                     "off_left_s": round(until - time.monotonic()) if until else 0}
+                     "off_left_s": round(until - time.monotonic()) if until else 0,
+                     "rescue": bool((read_state() or {}).get("rescue")), "rescue_s": RESCUE_S}
     if st.startswith("connected") and con != AP_CON:
         rc, out, _ = nmcli("-t", "-f", "IN-USE,SSID,SIGNAL,CHAN,FREQ", "device", "wifi", "list", "ifname", dev,
                            "--rescan", "no", timeout=10)
@@ -429,7 +441,7 @@ def net_status():
                 break
     rc, out, _ = nmcli("-t", "-g", "IP4.ADDRESS", "device", "show", dev, timeout=8)
     info["ip"] = out.strip().split("\n")[0].split("/")[0] if out.strip() else ""
-    info["ethernet"] = any(t == "ethernet" and s.startswith("connected") for t, s, c in states.values())
+    info["ethernet"] = ethernet(states)
     info["online"] = online(states)
     info["known"] = known_networks()
     info["country"] = country()
@@ -655,10 +667,14 @@ class Watchdog:
         self.last_retry = 0.0
         self.hold = 0.0                                      # surveillance suspendue jusqu'à (CLOCK_MONOTONIC, s)
         self.msg = ""
+        self.no_eth_since = None                             # Ethernet absent depuis (CLOCK_MONOTONIC, s)
+        self.rescue = False                                  # Wi-Fi réglé sur Arrêt, rallumé faute d'Ethernet
+        self.rescue_fast = False                             # … point d'accès après RESCUE_JOIN_S, pas WIFI_AP_DELAY
+        self.first = True
 
     def publish(self, dev, states, clients):
         st = {"t": time.time(), "device": dev, "mode": "ap" if self.ap_since else ("client" if online(states) else "offline"),
-              "ap_reason": self.ap_reason, "ap_clients": clients, "msg": self.msg,
+              "ap_reason": self.ap_reason, "ap_clients": clients, "msg": self.msg, "rescue": self.rescue,
               "ap_since": round(time.monotonic() - self.ap_since) if self.ap_since else None,
               "offline_s": round(time.monotonic() - self.offline_since) if self.offline_since else None,
               "next_retry_s": max(0, round(RETRY_S - (time.monotonic() - self.last_retry))) if self.ap_since else None}
@@ -733,7 +749,7 @@ class Watchdog:
             self.ap_since, self.ap_reason, self.last_retry = time.monotonic(), "manuel", time.monotonic()
         if cmd == "ap_up" and not self.ap_since:
             self.ap_up(dev, "manuel")
-        elif cmd == "release_ap" and not self.ap_since:    # connexion ratée : point d'accès rouvert sans attendre
+        elif cmd == "release_ap" and not self.ap_since and radio_on():   # connexion ratée : point d'accès rouvert sans attendre
             self.ap_up(dev, "manuel" if online(states) else "secours")
         elif cmd == "ap_down" and self.ap_since:
             self.ap_down("demandé depuis la page")
@@ -750,12 +766,38 @@ class Watchdog:
             except RuntimeError as e:
                 self.msg = str(e)
 
+    def rescue_step(self, conf, want):
+        """Wi-Fi réglé sur Arrêt (réglage enregistré) : doit-il être allumé quand même ? Oui sans Ethernet depuis
+        RESCUE_S, sinon le Pi serait injoignable jusqu'à ce qu'on y rebranche un câble ; non dès que l'Ethernet
+        revient. Une coupure pour un temps n'est pas concernée : elle finit seule."""
+        states = device_states()
+        if not states:                                       # nmcli muet : rien ne change sur une panne passagère
+            return want or self.rescue
+        now, eth, first = time.monotonic(), ethernet(states), self.first
+        self.first = False
+        if eth:
+            self.no_eth_since = None
+        elif self.no_eth_since is None:
+            self.no_eth_since = now
+        saved_off = conf["WIFI_ENABLED"] != "1"
+        if self.rescue and (eth or not saved_off):
+            self.rescue = self.rescue_fast = False
+            if saved_off:
+                log("Ethernet revenu : Wi-Fi recoupé (réglé sur Arrêt)")
+        elif saved_off and not eth and not self.rescue:
+            if first and radio_on():                         # service relancé pendant un secours : il continue
+                self.rescue = True
+            elif now - self.no_eth_since >= RESCUE_S:
+                self.rescue = self.rescue_fast = True
+                log(f"Wi-Fi réglé sur Arrêt, mais plus d'Ethernet depuis {RESCUE_S // 60} min : rallumé en secours")
+        return want or self.rescue
+
     def step(self, dev):
         for cmd in take_requests() or [""]:
             self.handle(cmd, dev)
         conf = read_conf()
-        want = radio_wanted(conf)
-        if want != radio_on():                             # Wi-Fi coupé ou rallumé depuis la page
+        want = self.rescue_step(conf, radio_wanted(conf))
+        if want != radio_on():                             # Wi-Fi coupé ou rallumé depuis la page, ou en secours
             if not want and self.ap_since:
                 self.ap_down("Wi-Fi coupé")
             nmcli("radio", "wifi", "on" if want else "off", timeout=15)
@@ -763,7 +805,7 @@ class Watchdog:
             self.offline_since = None if online() else time.monotonic()
         states = device_states()
         clients = ap_clients(dev) if self.ap_since else 0
-        if time.monotonic() < self.hold or not want:                          # coupé exprès : pas de point d'accès de secours
+        if time.monotonic() < self.hold or not want:           # coupé (Ethernet présent, ou pour un temps) : pas de point d'accès
             pass
         elif self.ap_since:
             if online(states) and self.ap_reason == "secours":
@@ -776,8 +818,11 @@ class Watchdog:
             if self.offline_since is None:
                 self.offline_since = time.monotonic()
                 log("Plus de réseau")
-            if conf["WIFI_AP_ENABLED"] == "1" and time.monotonic() - self.offline_since >= int(conf["WIFI_AP_DELAY"]):
+            delay = RESCUE_JOIN_S if self.rescue_fast else int(conf["WIFI_AP_DELAY"])
+            if conf["WIFI_AP_ENABLED"] == "1" and time.monotonic() - self.offline_since >= delay:
                 self.ap_up(dev, "secours")
+        if self.ap_since or online(states):
+            self.rescue_fast = False                         # la suite suit le délai réglé
         self.publish(dev, device_states(), clients)
 
 

@@ -182,6 +182,103 @@ d.hold = w.time.monotonic() - 1                              # « release » jam
 d.step("wlan0")
 check("surveillance suspendue pendant une connexion, reprise seule ensuite", held and ups == ["secours"], (held, ups))
 
+# Wi-Fi réglé sur Arrêt et plus d'Ethernet : rallumé en secours au bout de 3 min, point d'accès si aucun réseau connu
+# ne répond, recoupé au retour de l'Ethernet (défaut vu par l'utilisateur : le Pi restait injoignable)
+real_conf, real_radio_on, real_nm = w.read_conf, w.radio_on, w.nmcli
+CONF_R = {"WIFI_AP_SSID": "AudioPiTx-TEST", "WIFI_AP_ENABLED": "1", "WIFI_AP_DELAY": "120", "WIFI_ENABLED": "0"}
+RADIO, ETH, WL, NM = [False], ["unavailable"], [("wifi", "unavailable", "")], []
+w.read_conf = lambda: dict(CONF_R)
+w.radio_on = lambda: RADIO[0]
+w.device_states = lambda: {"eth0": ("ethernet", ETH[0], ""), "wlan0": WL[0]}
+def nm_radio(*a, **k):
+    NM.append(a)
+    if a[:2] == ("radio", "wifi") and len(a) > 2:
+        RADIO[0] = a[2] == "on"
+        WL[0] = ("wifi", "disconnected" if RADIO[0] else "unavailable", "")
+    return 0, "", ""
+w.nmcli = nm_radio
+d, ups, downs = w.Watchdog(), [], []
+def up_r(dev, r):
+    ups.append(r)
+    d.ap_since, d.ap_reason, d.last_retry = w.time.monotonic(), r, w.time.monotonic()
+def down_r(why):
+    downs.append(why)
+    d.ap_since = d.ap_reason = None
+d.ap_up, d.ap_down = up_r, down_r
+w.ap_active = lambda *a, **k: bool(d.ap_since)
+d.step("wlan0")
+d.no_eth_since -= w.RESCUE_S - 20
+d.step("wlan0")
+check("Wi-Fi sur Arrêt, sans Ethernet depuis moins de 3 min : toujours coupé", not RADIO[0] and not d.rescue and not ups, (RADIO, ups))
+d.no_eth_since -= 30
+d.step("wlan0")
+check("Wi-Fi sur Arrêt, sans Ethernet depuis 3 min : rallumé en secours, réglage inchangé",
+      RADIO[0] and d.rescue and CONF_R["WIFI_ENABLED"] == "0" and not ups, (RADIO, d.rescue, ups))
+d.step("wlan0")
+check("… point d'accès pas encore ouvert : les réseaux connus d'abord", not ups, ups)
+d.offline_since -= w.RESCUE_JOIN_S + 1
+d.step("wlan0")
+check("… aucun réseau connu n'a répondu : point d'accès de secours ouvert", ups == ["secours"] and RADIO[0], ups)
+ETH[0] = "connecting (getting IP configuration)"             # câble rebranché, pas encore d'adresse
+d.step("wlan0")
+check("… câble Ethernet sans adresse : le secours reste", RADIO[0] and d.rescue and not downs, (RADIO, downs))
+ETH[0] = "connected (externally)"                            # Ethernet réglé hors de NetworkManager : c'est un réseau
+d.step("wlan0")
+check("… Ethernet revenu : point d'accès fermé et Wi-Fi recoupé seul", not RADIO[0] and not d.rescue and len(downs) == 1, (RADIO, downs))
+ups.clear()
+d.offline_since = None
+for _ in range(3):
+    d.step("wlan0")
+check("… Ethernet présent : le Wi-Fi reste coupé, pas de point d'accès", not RADIO[0] and not ups, (RADIO, ups))
+ETH[0] = "unavailable"                                       # réseau connu trouvé pendant le secours
+d.step("wlan0")
+d.no_eth_since -= w.RESCUE_S + 1
+d.step("wlan0")
+WL[0] = ("wifi", "connected", "audiopitx-wifi-maison")
+d.offline_since = w.time.monotonic() - 1000
+d.step("wlan0")
+check("secours : réseau connu rejoint, pas de point d'accès", RADIO[0] and d.rescue and not ups, (RADIO, ups))
+real_states = w.device_states
+w.device_states = lambda: {}                                 # nmcli muet au premier relevé : rien n'est décidé
+d3 = w.Watchdog()
+check("nmcli muet : pas de secours décidé sans connaître l'Ethernet", d3.rescue_step(dict(CONF_R), False) is False and d3.first, d3.rescue)
+w.device_states = real_states
+CONF_R["WIFI_AP_ENABLED"] = "0"                              # secours désactivé : Wi-Fi rallumé quand même, sans point d'accès
+ETH[0], WL[0], RADIO[0] = "unavailable", ("wifi", "unavailable", ""), False
+d4, ups4 = w.Watchdog(), []
+d4.ap_up = lambda dev, r: ups4.append(r)
+d4.first = False
+d4.step("wlan0")
+d4.no_eth_since -= w.RESCUE_S + 1
+d4.step("wlan0")
+d4.offline_since -= 1000
+d4.step("wlan0")
+check("secours du point d'accès désactivé : Wi-Fi rallumé pour les réseaux connus, sans point d'accès", RADIO[0] and not ups4, (RADIO, ups4))
+CONF_R["WIFI_AP_ENABLED"] = "1"
+WL[0] = ("wifi", "connected", "audiopitx-wifi-maison")
+d2 = w.Watchdog()                                            # service relancé pendant un secours
+d2.ap_up, d2.ap_down = up_r, down_r
+d2.step("wlan0")
+check("service relancé pendant un secours : le Wi-Fi n'est pas recoupé", RADIO[0] and d2.rescue, (RADIO, d2.rescue))
+CONF_R["WIFI_ENABLED"] = "1"                                 # rallumé depuis la page pendant le secours
+d.step("wlan0")
+ETH[0] = "connected"
+d.step("wlan0")
+check("secours puis Wi-Fi remis sur Marche : il reste allumé au retour de l'Ethernet", RADIO[0] and not d.rescue, (RADIO, d.rescue))
+ETH[0], WL[0], RADIO[0] = "unavailable", ("wifi", "disconnected", ""), True   # Wi-Fi sur Marche : délai réglé, comme avant
+d, ups = w.Watchdog(), []
+d.ap_up = lambda dev, r: ups.append(r)
+d.step("wlan0")
+d.offline_since = w.time.monotonic() - w.RESCUE_JOIN_S - 5
+d.step("wlan0")
+early = list(ups)
+d.offline_since = w.time.monotonic() - 121
+d.step("wlan0")
+check("Wi-Fi sur Marche : point d'accès au délai réglé, pas avant", not early and ups == ["secours"], (early, ups))
+w.read_conf, w.radio_on, w.nmcli = real_conf, real_radio_on, real_nm
+w.ap_active = lambda *a, **k: False
+w.device_states = lambda: {"wlan0": ("wifi", "disconnected", "")}
+
 # plusieurs demandes avant que le service ne les lise : toutes traitées, dans l'ordre
 d, done = w.Watchdog(), []
 d.handle = lambda cmd, dev: done.append(cmd)

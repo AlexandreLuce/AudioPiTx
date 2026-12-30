@@ -10,7 +10,7 @@ function wfRender(w) {
   const wd = w.watchdog || {}, ap = w.ap || {}, rd = w.radio || {on: true, wanted: true};
   const b = $("#zWfB");
   if (!wfBusy) { $("#wfEn").setAttribute("aria-checked", !!rd.wanted); $("#wfEn span").textContent = rd.wanted ? "Marche" : "Arrêt"; }
-  if (!rd.wanted) { b.className = "b bwarn"; b.textContent = rd.off_left_s ? `Coupé, revient dans ${dur(rd.off_left_s)}` : "Coupé"; }
+  if (!rd.wanted && !rd.rescue) { b.className = "b bwarn"; b.textContent = rd.off_left_s ? `Coupé, revient dans ${dur(rd.off_left_s)}` : "Coupé"; }
   else if (w.ap_active) { b.className = "b bwarn"; b.textContent = "Point d'accès ouvert"; }
   else if (w.ssid) { b.className = "b bok"; b.textContent = w.ssid; }
   else if (w.ethernet) { b.className = "b bmut"; b.textContent = "Ethernet seul"; }
@@ -49,8 +49,10 @@ function wfRender(w) {
     box.innerHTML = !ap.enabled ? "Secours désactivé : sans réseau, le Pi reste injoignable jusqu'au retour d'un réseau connu."
       : w.online ? `Réseau présent : le point d'accès <b translate="no">${esc(ap.ssid)}</b> s'ouvrira après ${dur(ap.delay)} sans réseau.`
       : `Aucun réseau depuis ${dur(wd.offline_s)} : ouverture du point d'accès après ${dur(ap.delay)}.`;
+    if (rd.rescue) box.innerHTML = "Wi-Fi réglé sur Arrêt, rallumé en secours faute d'Ethernet : il se recoupera au retour de l'Ethernet." + (ap.enabled ? " " + "Sans réseau connu, le point d'accès s'ouvre." : "");
     if (wd.msg) box.innerHTML += `<br><span style="color:#fca5a5">${esc(wd.msg)}</span>`;
   }
+  if (rd.rescue && w.ap_active) box.innerHTML += "<br>" + "Wi-Fi réglé sur Arrêt, rallumé en secours faute d'Ethernet : il se recoupera au retour de l'Ethernet.";
   $("#apUp").hidden = w.ap_active;
   $("#apDown").hidden = $("#apRetry").hidden = !w.ap_active;
   const sel = $("#wfCountry");
@@ -70,7 +72,7 @@ $("#wfEn").onclick = async e => {
     const n = Math.round(+m);
     if (!(n >= 1 && n <= 60)) { toast("Wi-Fi", "Durée : 1 à 60 minutes", "err"); return; }
     body.minutes = n;
-  } else if (!on && !confirm("Couper le Wi-Fi ? Le Pi reste joignable par l'Ethernet ; le point d'accès de secours ne s'ouvrira pas.")) return;
+  } else if (!on && !confirm("Couper le Wi-Fi ? Le Pi reste joignable par l'Ethernet. Sans Ethernet pendant 3 min, le Wi-Fi se rallume seul en secours, puis se recoupe au retour de l'Ethernet.")) return;
   wfBusy = true; btn.disabled = true;
   btn.setAttribute("aria-checked", on); $("#wfEn span").textContent = on ? "Marche" : "Arrêt";
   try {
