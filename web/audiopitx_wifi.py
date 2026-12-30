@@ -523,14 +523,14 @@ def _job(**kw):
         JOB.update(kw, t=time.time())
 
 
-def _start(ssid, uuid, dev):
+def _start(ssid, uuid, dev, old=None):
     """Lance une connexion en arrière-plan ; une seule à la fois."""
     with _LOCK:
         if JOB.get("state") == "running" and time.time() - JOB["t"] < HOLD_MAX_S:
             raise RuntimeError(f"connexion à « {JOB['ssid']} » déjà en cours, attendre qu'elle finisse")
         JOB.clear()
         JOB.update(state="running", ssid=ssid, msg=f"Connexion à « {ssid} »…", t=time.time())
-    threading.Thread(target=_connect, args=(uuid, ssid, dev), daemon=True).start()
+    threading.Thread(target=_connect, args=(uuid, ssid, dev, old), daemon=True).start()
 
 
 def _find(ssid):
@@ -551,7 +551,10 @@ def save_network(ssid, psk="", hidden=False, connect=False):
     dev = wifi_device()
     if not dev:
         raise ValueError("pas d'interface Wi-Fi")
-    cur = _find(ssid)
+    cur, old, key = _find(ssid), None, "802-11-wireless-security.psk"
+    if cur and psk and connect:                               # clé d'un réseau connu changée : l'ancienne est gardée
+        old = _profiles([cur["uuid"]], key, secret=True).get(cur["uuid"], {}).get(key) or None
+        old = None if old == psk else old
     sec = ["wifi-sec.key-mgmt", "wpa-psk", "wifi-sec.psk", psk] if psk else []
     common = ["connection.autoconnect", "yes", "802-11-wireless.powersave", "2",
               "802-11-wireless.hidden", "yes" if hidden else "no"]
@@ -570,12 +573,14 @@ def save_network(ssid, psk="", hidden=False, connect=False):
         if not cur:                                           # par l'UUID : deux noms proches donnent le même nom de profil
             new = _find(ssid)
             name = new["uuid"] if new else name
-        _start(ssid, name, dev)
+        _start(ssid, name, dev, old)
     return {"ok": True}
 
 
-def _connect(name, ssid, dev):
-    """Connexion demandée depuis la page ; en cas d'échec, retour au réseau précédent ou au point d'accès."""
+def _connect(name, ssid, dev, old=None):
+    """Connexion demandée depuis la page ; en cas d'échec, retour au réseau précédent ou au point d'accès.
+    old : clé qu'avait ce réseau avant d'être changée, remise en cas d'échec (une faute de frappe dans la clé du
+    réseau en cours effaçait la bonne, et le retour au réseau précédent retentait la mauvaise)."""
     was_ap = ap_active()
     prev = [n["uuid"] for n in known_networks() if n["active"]]
     request("hold")                                            # le service ne touche à rien pendant ce temps
@@ -587,6 +592,9 @@ def _connect(name, ssid, dev):
         msg = ("mot de passe refusé" if "secrets" in low or "802-1x" in low
                else "réseau introuvable (éteint, hors de portée ou masqué)" if "could not be found" in low
                else err.split("\n")[0].removeprefix("Error: ") or "échec")
+        if old:
+            nmcli("connection", "modify", name, "wifi-sec.psk", old)
+            msg = "échec avec la nouvelle clé, ancienne clé remise"
         for u in prev:
             if nmcli("--wait", str(JOIN_WAIT_S), "connection", "up", u, timeout=JOIN_WAIT_S + 15)[0] == 0:
                 break

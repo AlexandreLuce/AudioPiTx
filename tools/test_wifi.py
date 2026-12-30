@@ -89,6 +89,37 @@ w.nmcli = lambda *a, **k: (0, "", "")
 w._connect("x", "Maison", "wlan0")
 check("connexion réussie : point d'accès non rouvert", sent == ["hold", "release"], sent)
 
+# faute de frappe dans la clé du réseau en cours : l'ancienne clé est remise avant le retour à ce réseau
+mods = []
+def nm_key(*a, **k):
+    if a[:2] == ("connection", "modify"):
+        mods.append(a[2:])
+        return 0, "", ""
+    if "show" in a:
+        return 0, "connection.uuid:u-maison\n802-11-wireless-security.psk:bonneclef\n", ""
+    if "up" in a:
+        return (4, "", "Secrets were required, but not provided") if not any("bonneclef" in m for m in mods[1:]) else (0, "", "")
+    return 0, "", ""
+w.nmcli, w.known_networks = nm_key, lambda: [{"ssid": "Maison", "uuid": "u-maison", "active": True, "autoconnect": True, "hidden": False}]
+real_wd, w.wifi_device = w.wifi_device, lambda: "wlan0"
+real_th = w.threading.Thread
+class Sync:
+    def __init__(self, target, args, daemon):
+        self.run = lambda: target(*args)
+    def start(self):
+        self.run()
+w.threading.Thread = Sync
+w.JOB.clear()
+w.save_network("Maison", "fauteclef", connect=True)
+check("clé du réseau en cours mal tapée : ancienne clé remise, réseau retrouvé",
+      mods and mods[-1] == ("u-maison", "wifi-sec.psk", "bonneclef") and "ancienne clé remise" in w.JOB["msg"], (mods, dict(w.JOB)))
+mods.clear()
+w.JOB.clear()
+w.save_network("Maison", "bonneclef", connect=True)
+check("clé inchangée : rien à remettre", len(mods) == 1, mods)
+w.threading.Thread, w.wifi_device, w.known_networks = real_th, real_wd, lambda: []
+sent.clear()
+
 w.nmcli = lambda *a, **k: (10, "", "Error: Connection activation failed: The Wi-Fi network could not be found\nHint: x")
 w._connect("x", "Maison", "wlan0")
 check("réseau absent : message clair", "introuvable" in w.JOB["msg"] and "Hint" not in w.JOB["msg"], w.JOB)

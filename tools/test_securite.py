@@ -380,9 +380,10 @@ airplay.time = real_time
 # Réglage lu dans le code : le programme de la page ne se charge que sous Linux
 with open(os.path.join(ROOT, "web", "audiopitx_web.py"), encoding="utf-8") as f:
     rx = re.search(r'^    "VBAN_DEVICE": +r"(.+)",$', f.read(), re.M).group(1)
-for name in ("file:x,raw", "tee:hw,x,raw", "plug:file:x", "plug:SLAVE=file:x", "rate:hw,tee:x", "file", "hw:0,0;x", "hw:0/x"):
+for name in ("file:x,raw", "tee:hw,x,raw", "plug:file:x", "plug:SLAVE=file:x", "rate:hw,tee:x", "file", "hw:0,0;x", "hw:0/x",
+             "null", "plug:null", "plug:SLAVE=null"):
     check(f"entrée ALSA refusée : {name}", not re.match(rx, name))
-for name in ("hw:CARD=I2SADC,DEV=0", "plughw:1,0", "default", "hw:CARD=profile,DEV=0", "dsnoop:CARD=tee2", "mon_file"):
+for name in ("hw:CARD=I2SADC,DEV=0", "plughw:1,0", "default", "hw:CARD=profile,DEV=0", "dsnoop:CARD=tee2", "mon_file", "hw:CARD=nullaudio"):
     check(f"entrée ALSA admise : {name}", re.match(rx, name))
 
 # ---------------------------------------------------------------- en root : pip pour de bon, sous nobody

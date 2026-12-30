@@ -1028,6 +1028,38 @@ with socket.create_connection(("127.0.0.1", srv.server_address[1]), timeout=5) a
     except OSError:
         pass
 check("page web : corps par morceaux refusé, jamais pris pour une autre requête", raw.count(b"HTTP/1.1 ") == 1 and b" 411 " in raw, raw[:300])
+
+# un seul appareil ne prend pas toutes les connexions de la page (défaut vu à la relecture : 200 connexions lentes d'un
+# client la bloquaient pour tous) ; ses places lui reviennent quand il ferme
+def alive(c):
+    try:
+        c.sendall(b"GET /api/inconnue HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
+        c.settimeout(5)
+        return c.recv(64).startswith(b"HTTP/1.1")
+    except OSError:
+        return False
+
+srv.UNCOUNTED, srv.MAX_PER_ADDR = set(), 6
+slow = [socket.create_connection(("127.0.0.1", srv.server_address[1]), timeout=5) for _ in range(6)]
+time.sleep(0.3)
+with socket.create_connection(("127.0.0.1", srv.server_address[1]), timeout=5) as c:
+    over = alive(c)
+check("page web : au-delà de sa part, une adresse est refusée", not over and srv.per_addr.get("127.0.0.1") == 6, (over, srv.per_addr))
+srv.UNCOUNTED = {"127.0.0.1"}
+with socket.create_connection(("127.0.0.1", srv.server_address[1]), timeout=5) as c:
+    check("page web : … les autres adresses sont toujours servies", alive(c))
+srv.UNCOUNTED = set()
+for c in slow:
+    c.close()
+for _ in range(50):
+    if not srv.per_addr:
+        break
+    time.sleep(0.1)
+with socket.create_connection(("127.0.0.1", srv.server_address[1]), timeout=5) as c:
+    check("page web : places rendues à la fermeture", alive(c) and not srv.per_addr.get("127.0.0.1", 0) > 1, srv.per_addr)
+check("page web : nom en « .box » seul refusé (domaine public), « .fritz.box » admis",
+      not web.host_allowed(os.uname().nodename + ".box") and web.host_allowed(os.uname().nodename + ".fritz.box")
+      and web.host_allowed(os.uname().nodename + ".local"))
 srv.shutdown()
 
 # ---------------------------------------------------------------- chien de garde de systemd

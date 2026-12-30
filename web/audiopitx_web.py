@@ -24,7 +24,7 @@ import audiopitx_watchdog as watchdog
 import audiopitx_wifi as wifi
 
 RELEASE = "0.9.5"   # version du projet (tags GitHub) ; VERSION est celle de la page web
-VERSION = "2.51.3"
+VERSION = "2.52.0"
 CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 # Fichiers de commande lus par des services root (émetteur, Wi-Fi) : dans un dossier où seul root écrit. Dans
 # /dev/shm, partagé avec les services sans droits (plugins, DLNA, Sendspin), ils pourraient être créés par eux.
@@ -99,7 +99,9 @@ PASSWORD = os.environ.get("AUDIOPITX_WEB_PASSWORD", "")
 # Noms sous lesquels la page est jointe, en plus de son adresse IP, de « nom-du-pi », « nom-du-pi.local »… :
 # séparés par des virgules (nom donné par la box, alias DNS). Tout autre nom est refusé (DNS rebinding).
 EXTRA_HOSTS = {h.strip().lower().rstrip(".") for h in os.environ.get("AUDIOPITX_WEB_HOSTS", "").split(",") if h.strip()}
-HOST_SUFFIXES = ("", ".local", ".lan", ".home", ".home.arpa", ".internal", ".localdomain", ".box", ".fritz.box")
+# « .box » seul n'y est plus : c'est aussi un domaine public, qu'un site pourrait faire pointer vers le Pi (un nom donné
+# par une box en « .box » se déclare dans AUDIOPITX_WEB_HOSTS)
+HOST_SUFFIXES = ("", ".local", ".lan", ".home", ".home.arpa", ".internal", ".localdomain", ".fritz.box")
 IP_HOST_RX = re.compile(r"^(\d{1,3}(\.\d{1,3}){3}|\[[0-9a-f:.]+(%[\w.-]+)?\])$")
 # Le navigateur ne charge rien d'ailleurs que du Pi et n'envoie rien ailleurs : un texte piégé (nom d'un lecteur, d'un
 # réseau Wi-Fi…) qui passerait à travers l'échappement ne pourrait ni prendre un script, ni transmettre des réglages
@@ -115,8 +117,9 @@ FIELDS = {
     "VBAN_IP":       r"^[A-Za-z0-9.\-]{1,253}$",
     "VBAN_PORT":     r"^[0-9]{1,5}$",
     "VBAN_STREAM":   r"^[A-Za-z0-9_\-]{1,16}$",
-    # ni « file: » ni « tee: », même au milieu du nom : ces entrées d'ALSA écrivent un fichier, et le moteur est root
-    "VBAN_DEVICE":   r"^(?!(?:.*[:=,])?(?:file|tee)(?:[:,]|$))[A-Za-z0-9:=,_.\-]{1,100}$",
+    # ni « file: » ni « tee: », même au milieu du nom : ces entrées d'ALSA écrivent un fichier, et le moteur est root ;
+    # ni « null » : lue sans jamais attendre, elle ferait tourner le moteur en boucle à priorité temps réel
+    "VBAN_DEVICE":   r"^(?!(?:.*[:=,])?(?:file|tee|null)(?:[:,]|$))[A-Za-z0-9:=,_.\-]{1,100}$",
     "VBAN_RATE":     r"^(44100|48000|88200|96000)$",
     "VBAN_CHANNELS": r"^(1|2)$",
     "VBAN_FORMAT":   r"^(16I|24I)$",
@@ -1405,27 +1408,60 @@ def power_later(action):
 
 # ---------------------------------------------------------------- HTTP
 
+UPLOAD = threading.BoundedSemaphore(1)       # envoi d'une archive de plugin : un seul à la fois
+
+
 class Server(ThreadingHTTPServer):
     """Au plus MAX_CONN connexions servies en même temps : au-delà, la nouvelle est fermée aussitôt (la page et le
     son ne souffrent pas d'une avalanche de connexions ; chacune est de toute façon fermée après H.timeout muette)."""
     daemon_threads = True
     MAX_CONN = 200
+    # Une seule adresse ne prend pas toutes les places : 200 connexions lentes d'un appareil bloquaient la page pour
+    # tous (une page ouverte en tient une dizaine). Le Pi lui-même n'est pas compté : pages des plugins, contrôle de
+    # santé d'une mise à jour.
+    MAX_PER_ADDR = 48
+    UNCOUNTED = {"127.0.0.1", "::1", "::ffff:127.0.0.1"}
 
     def __init__(self, *a, **k):
         self.slots = threading.BoundedSemaphore(self.MAX_CONN)
+        self.per_addr, self.addr_lock = {}, threading.Lock()
         super().__init__(*a, **k)
+
+    def addr_take(self, addr):
+        if addr in self.UNCOUNTED:
+            return True
+        with self.addr_lock:
+            if self.per_addr.get(addr, 0) >= self.MAX_PER_ADDR:
+                return False
+            self.per_addr[addr] = self.per_addr.get(addr, 0) + 1
+            return True
+
+    def addr_free(self, addr):
+        if addr in self.UNCOUNTED:
+            return
+        with self.addr_lock:
+            n = self.per_addr.get(addr, 0) - 1
+            if n > 0:
+                self.per_addr[addr] = n
+            else:
+                self.per_addr.pop(addr, None)
 
     def service_actions(self):              # appelé par la boucle d'accueil, au plus tard toutes les 0,5 s
         watchdog.ping()
 
     def process_request(self, request, client_address):
+        if not self.addr_take(client_address[0]):
+            self.shutdown_request(request)
+            return
         if not self.slots.acquire(blocking=False):
+            self.addr_free(client_address[0])
             self.shutdown_request(request)
             return
         try:
             super().process_request(request, client_address)
         except RuntimeError:                # plus de fil possible : connexion refusée, la page continue
             self.slots.release()
+            self.addr_free(client_address[0])
             self.shutdown_request(request)
 
     def process_request_thread(self, request, client_address):
@@ -1433,6 +1469,7 @@ class Server(ThreadingHTTPServer):
             super().process_request_thread(request, client_address)
         finally:
             self.slots.release()
+            self.addr_free(client_address[0])
 
 
 class H(BaseHTTPRequestHandler):
@@ -2099,21 +2136,28 @@ class H(BaseHTTPRequestHandler):
         if not 0 < length <= plugins.MAX_ZIP:
             self.close_connection = True
             return self.send(413, {"error": f"archive vide ou trop grande ({plugins.MAX_ZIP >> 20} Mo max)"})
-        data, left = [], length
-        while left > 0:
-            buf = self.rfile.read(min(left, 1 << 16))
-            if not buf:
-                break
-            data.append(buf)
-            left -= len(buf)
-        if left:
+        # une archive en mémoire à la fois : vingt envois de 20 Mo ensemble prenaient 400 Mo avant tout contrôle
+        if not UPLOAD.acquire(blocking=False):
             self.close_connection = True
-            return self.send(400, {"error": "envoi interrompu"})
+            return self.send(409, {"error": "un autre envoi de plugin est en cours"})
         try:
-            plugins.start_install("zip", b"".join(data))
-        except (ValueError, RuntimeError) as e:
-            return self.send(409 if isinstance(e, RuntimeError) else 400, {"error": str(e)})
-        self.send(202, {"ok": True})
+            data, left = [], length
+            while left > 0:
+                buf = self.rfile.read(min(left, 1 << 16))
+                if not buf:
+                    break
+                data.append(buf)
+                left -= len(buf)
+            if left:
+                self.close_connection = True
+                return self.send(400, {"error": "envoi interrompu"})
+            try:
+                plugins.start_install("zip", b"".join(data))
+            except (ValueError, RuntimeError) as e:
+                return self.send(409 if isinstance(e, RuntimeError) else 400, {"error": str(e)})
+            self.send(202, {"ok": True})
+        finally:
+            UPLOAD.release()
 
     def wifi_cmd(self, body):
         """Wi-Fi : réseaux connus, connexion, pays, point d'accès de secours."""

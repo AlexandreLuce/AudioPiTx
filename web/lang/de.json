@@ -1381,6 +1381,8 @@
 "enregistrement refusé par NetworkManager": "von NetworkManager abgelehnt",
 "Connecté à « {0} »": "Verbunden mit „{0}“",
 "mot de passe refusé": "Passwort abgelehnt",
+"échec avec la nouvelle clé, ancienne clé remise": "mit dem neuen Schlüssel fehlgeschlagen, alter Schlüssel wiederhergestellt",
+"un autre envoi de plugin est en cours": "ein anderer Plugin-Upload läuft gerade",
 "réseau introuvable (éteint, hors de portée ou masqué)": "Netzwerk nicht gefunden (aus, außer Reichweite oder versteckt)",
 "Connexion à « {0} » impossible : {1}": "Verbindung mit „{0}“ nicht möglich: {1}",
 "suppression refusée": "Entfernen abgelehnt",

@@ -1381,6 +1381,8 @@
 "enregistrement refusé par NetworkManager": "refused by NetworkManager",
 "Connecté à « {0} »": "Connected to “{0}”",
 "mot de passe refusé": "password refused",
+"échec avec la nouvelle clé, ancienne clé remise": "failed with the new key, previous key restored",
+"un autre envoi de plugin est en cours": "another plugin upload is in progress",
 "réseau introuvable (éteint, hors de portée ou masqué)": "network not found (off, out of range or hidden)",
 "Connexion à « {0} » impossible : {1}": "Connection to “{0}” impossible: {1}",
 "suppression refusée": "removal refused",
