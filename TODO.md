@@ -931,6 +931,14 @@ n'ouvre pas le point d'accès quand le Wi-Fi est coupé exprès. Essais sur le P
 192.168.1.32) : coupure d'une minute, retour et reconnexion à 70 s ; coupure pour de bon puis rallumage : réseau en
 5 s. Refus « Wi-Fi seule connexion » vérifié par un test unitaire (pas de Pi sans Ethernet sous la main).
 
+Défaut vu par l'utilisateur (2026-12-30) : Wi-Fi réglé sur Arrêt puis plus d'Ethernet, le Pi restait injoignable, sans
+point d'accès. Corrigé (page 2.51.3) : sans Ethernet depuis 3 min, le service rallume le Wi-Fi en secours sans toucher
+au réglage ; réseaux connus d'abord, point d'accès de secours 45 s après si aucun ne répond ; au retour de l'Ethernet
+(adresse obtenue), point d'accès fermé et Wi-Fi recoupé. La coupure pour un temps n'est pas concernée (elle finit
+seule). La page dit que le Wi-Fi est rallumé en secours. Essai sur le Pi 3 : Wi-Fi sur Arrêt, `nmcli device disconnect
+eth0` à 05:07:14, Wi-Fi rallumé à 05:10:32 et réseau connu rejoint, Ethernet rendu, Wi-Fi recoupé à 05:11:15.
+Pas essayé sur le Pi : l'ouverture du point d'accès dans ce cas (un réseau connu était à portée) ; tests unitaires seuls.
+
 ## 27. Plugin sirène dub
 
 Demandé par l'utilisateur (2026-12-24) : une sirène dub complète et ergonomique, jouable en direct.
