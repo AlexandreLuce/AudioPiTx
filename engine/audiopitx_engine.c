@@ -86,7 +86,7 @@
 #include <arm_neon.h>                                /* indicateurs de bandes : 4 filtres par instruction */
 #endif
 
-#define VERSION "2.15.0"
+#define VERSION "2.15.1"
 
 static volatile sig_atomic_t running = 1;
 static void on_signal(int s) { (void)s; running = 0; }
@@ -3610,6 +3610,11 @@ int main(int argc, char **argv)
         }
         if (stall_logged)
             logmsg("Échantillons reçus : flux audio en cours");
+        if (stats.stall) {                           /* horloge revenue sans réouverture de la capture (carte déjà
+                                                      * connue, -k 0, -k 1) : alignement à revoir, trou dans le temps */
+            lr_reset(&lrz);
+            bus_discontinuity(&bus);
+        }
         stall_logged = 0;
         stats.stall = 0;
         stats.mclk = mclk_running;

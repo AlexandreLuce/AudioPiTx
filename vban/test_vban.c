@@ -3,6 +3,8 @@
  * Pi du moment : l'adresse changée, elle ne marche plus jamais. Sans droits, sans carte son, rien n'est envoyé :
  *   gcc -O2 -Wall -o test_vban vban/test_vban.c -lm -pthread && ./test_vban */
 #define _GNU_SOURCE
+#include <netdb.h>
+#include <netinet/in.h>
 #include <pthread.h>
 #include <stdatomic.h>
 #include <sys/socket.h>
@@ -11,10 +13,16 @@
 
 static int fake_connect(int fd, const struct sockaddr *a, socklen_t n);
 static ssize_t fake_send(int fd, const void *p, size_t n, int flags);
+static int fake_getaddrinfo(const char *node, const char *service, const struct addrinfo *hints, struct addrinfo **res);
+static void fake_freeaddrinfo(struct addrinfo *ai);
+#define getaddrinfo fake_getaddrinfo
+#define freeaddrinfo fake_freeaddrinfo
 #define connect fake_connect
 #define send    fake_send
 #define main    vban_main
 #include "audiopitx_vban.c"
+#undef getaddrinfo
+#undef freeaddrinfo
 #undef connect
 #undef send
 #undef main
@@ -26,14 +34,37 @@ static atomic_int up = 1, addr = 1;          /* réseau présent ; adresse actue
 static atomic_int refuse;                    /* récepteur arrêté : ECONNREFUSED */
 static atomic_int sock_addr, opened;         /* adresse liée à la prise ouverte ; nombre d'ouvertures */
 static atomic_ulong sent, failed;
+static atomic_int dns = 1, dst;              /* adresse que rend le nom du récepteur ; adresse visée par la prise */
+
+/* Le nom du récepteur rend 192.0.2.<dns> : une box qui lui donne une autre adresse */
+static struct addrinfo fake_ai;
+static struct sockaddr_in fake_sa;
+static int fake_getaddrinfo(const char *node, const char *service, const struct addrinfo *hints, struct addrinfo **res)
+{
+    (void)node; (void)service; (void)hints;
+    memset(&fake_sa, 0, sizeof fake_sa);
+    fake_sa.sin_family = AF_INET;
+    fake_sa.sin_port = htons(6980);
+    fake_sa.sin_addr.s_addr = htonl(0xC0000200u + (unsigned)dns);
+    memset(&fake_ai, 0, sizeof fake_ai);
+    fake_ai.ai_family = AF_INET;
+    fake_ai.ai_socktype = SOCK_DGRAM;
+    fake_ai.ai_addr = (struct sockaddr *)&fake_sa;
+    fake_ai.ai_addrlen = sizeof fake_sa;
+    *res = &fake_ai;
+    return 0;
+}
+
+static void fake_freeaddrinfo(struct addrinfo *ai) { (void)ai; }
 
 static int fake_connect(int fd, const struct sockaddr *a, socklen_t n)
 {
-    (void)fd; (void)a; (void)n;
+    (void)fd; (void)n;
     if (!up) {
         errno = ENETUNREACH;
         return -1;
     }
+    dst = (int)(ntohl(((const struct sockaddr_in *)a)->sin_addr.s_addr) & 0xFF);
     sock_addr = addr;
     opened++;
     return 0;
@@ -92,6 +123,11 @@ static void *scenario(void *arg)
     refuse = 0;
     check("récepteur revenu : le flux repart aussitôt", during(300) > 60);
     check("récepteur arrêté : la prise est gardée", opened == o);
+    sleep_ms(900);                           /* plusieurs recherches du nom : même adresse, rien ne bouge */
+    check("nom du récepteur cherché de nouveau, même adresse : la prise est gardée", opened == o && dst == 1);
+    dns = 2;                                 /* le récepteur a changé d'adresse */
+    sleep_ms(1200);
+    check("récepteur à une nouvelle adresse : l'envoi y est redirigé seul", dst == 2 && during(300) > 60);
     running = 0;
     return NULL;
 }
@@ -114,7 +150,7 @@ static void writer(void)                     /* faux moteur : 96 kHz, périodes 
 
 int main(void)
 {
-    char *args[] = { "audiopitx-vban", "-i", "127.0.0.1", "-s", "essai", "-f", "24I", "-B", BUS, "-S", STATUS, NULL };
+    char *args[] = { "audiopitx-vban", "-i", "recepteur.test", "-s", "essai", "-f", "24I", "-B", BUS, "-S", STATUS, NULL };
     pthread_t t;
     pid_t pid;
     int c;
@@ -123,6 +159,7 @@ int main(void)
     if ((pid = fork()) == 0)
         writer();
     sleep_ms(100);
+    dns_every_ns = 300000000LL;               /* nom cherché de nouveau toutes les 0,3 s, pour l'essai */
     pthread_create(&t, NULL, scenario, NULL);
     c = vban_main(11, args);
     pthread_join(t, NULL);

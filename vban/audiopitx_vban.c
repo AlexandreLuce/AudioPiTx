@@ -16,9 +16,12 @@
  * Compilation : gcc -O2 -Wall -o audiopitx-vban vban/audiopitx_vban.c -lm   (audiobus.h : dossier engine/)
  */
 #define _GNU_SOURCE
+#include <arpa/inet.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <getopt.h>
 #include <netdb.h>
+#include <netinet/in.h>
 #include <signal.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -32,7 +35,7 @@
 #include "../engine/audiobus.h"
 #include "../engine/watchdog.h"
 
-#define VERSION          "1.1.1"
+#define VERSION          "1.1.2"
 #define VBAN_HEADER      28
 #define VBAN_MAX_PACKET  1464
 #define VBAN_MAX_DATA    (VBAN_MAX_PACKET - VBAN_HEADER)
@@ -81,7 +84,7 @@ static int write_atomic(const char *path, const char *txt, size_t len)
 
 /* Destination : nom ou adresse IPv4, cherchée de nouveau toutes les 5 s tant qu'elle est introuvable (réseau pas
  * encore prêt au démarrage, nom inconnu…) ; le flux commun continue d'être lu pendant ce temps. */
-static int dest_open(const char *ip, const char *port, int *logged)
+static int dest_open(const char *ip, const char *port, int *logged, struct sockaddr_in *cur)
 {
     struct addrinfo hints, *ai;
     int c, sock;
@@ -106,9 +109,44 @@ static int dest_open(const char *ip, const char *port, int *logged)
         if (*logged)
             logmsg("Destination %s:%s trouvée : envoi en cours", ip, port);
         *logged = 0;
+        if (ai->ai_addrlen == sizeof *cur)
+            memcpy(cur, ai->ai_addr, sizeof *cur);
     }
     freeaddrinfo(ai);
     return sock;
+}
+
+/* Destination donnée par un nom : le nom est cherché de nouveau toutes les DNS_EVERY_NS, car le récepteur peut changer
+ * d'adresse (bail DHCP) ; les paquets partaient sinon sans fin vers l'ancienne, l'état restant « running ». La
+ * recherche peut durer des secondes (mDNS) : elle est faite par un processus à part, qui rend l'adresse par un
+ * tube ; l'envoi du son ne l'attend jamais. Renvoie le côté lecture du tube, ou -1. */
+static int64_t dns_every_ns = 30000000000LL;
+
+static int resolve_start(const char *ip, const char *port)
+{
+    int p[2];
+    pid_t pid;
+    if (pipe2(p, O_CLOEXEC | O_NONBLOCK) < 0)
+        return -1;
+    if ((pid = fork()) < 0) {
+        close(p[0]);
+        close(p[1]);
+        return -1;
+    }
+    if (pid == 0) {
+        struct addrinfo hints, *ai;
+        signal(SIGALRM, SIG_DFL);
+        alarm(20);                                   /* recherche sans fin : le processus s'arrête seul */
+        memset(&hints, 0, sizeof hints);
+        hints.ai_family = AF_INET;
+        hints.ai_socktype = SOCK_DGRAM;
+        if (getaddrinfo(ip, port, &hints, &ai) == 0 && ai->ai_addrlen == sizeof(struct sockaddr_in))
+            if (write(p[1], ai->ai_addr, sizeof(struct sockaddr_in)) < 0)
+                _exit(1);
+        _exit(0);
+    }
+    close(p[1]);
+    return p[0];
 }
 
 /* Erreurs d'envoi après lesquelles la prise réseau ne remarchera plus : connect() la lie à l'adresse du Pi du
@@ -161,7 +199,10 @@ int main(int argc, char **argv)
     int out_ch = 2, bits = 16, c, sock = -1, dest_logged = 0, have_fmt = 0, frame_bytes;
     uint8_t pkt[VBAN_MAX_PACKET];
     uint32_t nu = 0, pos = 0;
-    int64_t next_dns = 0, next_status = 0, next_check = 0;
+    int64_t next_dns = 0, next_status = 0, next_check = 0, next_name = 0, name_t = 0;
+    struct sockaddr_in cur, found;                   /* adresse de la destination : en cours, retrouvée */
+    struct in_addr numeric;
+    int named, name_fd = -1;
     bus_dither_t dither = { 0 };                     /* sortie en 16 bits : voir bus_to_pcm */
     ino_t bad_ino = 0;                               /* flux commun déjà signalé intransmissible */
     vstats_t st;
@@ -190,7 +231,10 @@ int main(int argc, char **argv)
     sigaction(SIGTERM, &sa, NULL);
     sigaction(SIGINT, &sa, NULL);
     signal(SIGPIPE, SIG_IGN);
+    signal(SIGCHLD, SIG_IGN);                        /* recherches du nom : processus finis sans suite */
     wd_init();
+    memset(&cur, 0, sizeof cur);
+    named = inet_pton(AF_INET, ip, &numeric) != 1;
 
     memset(&st, 0, sizeof st);
     memset(&r, 0, sizeof r);
@@ -216,9 +260,34 @@ int main(int argc, char **argv)
         uint32_t avail;
 
         if (sock < 0 && now >= next_dns) {
-            sock = dest_open(ip, port, &dest_logged);
+            sock = dest_open(ip, port, &dest_logged, &cur);
             st.sock_ok = sock >= 0;
             next_dns = now + 5000000000LL;
+            next_name = now + dns_every_ns;
+        }
+        if (named && sock >= 0 && name_fd < 0 && now >= next_name) {
+            name_fd = resolve_start(ip, port);
+            name_t = now;
+            next_name = now + dns_every_ns;
+        }
+        if (name_fd >= 0) {
+            ssize_t n = read(name_fd, &found, sizeof found);
+            if (n == (ssize_t)sizeof found) {
+                if (sock >= 0 && (found.sin_addr.s_addr != cur.sin_addr.s_addr || found.sin_port != cur.sin_port)) {
+                    char txt[INET_ADDRSTRLEN] = "?";
+                    inet_ntop(AF_INET, &found.sin_addr, txt, sizeof txt);
+                    logmsg("Destination %s : nouvelle adresse %s, envoi redirigé", ip, txt);
+                    close(sock);                     /* rouverte aussitôt, à la nouvelle adresse */
+                    sock = -1;
+                    st.sock_ok = 0;
+                    next_dns = now;
+                }
+                close(name_fd);
+                name_fd = -1;
+            } else if (n == 0 || (n < 0 && errno != EAGAIN && errno != EINTR) || now - name_t > 25000000000LL) {
+                close(name_fd);                      /* nom introuvable pour l'instant : adresse en cours gardée */
+                name_fd = -1;
+            }
         }
         if (now >= next_status) {
             write_status(status, &st, ip, port, stream);
