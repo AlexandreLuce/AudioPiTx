@@ -196,7 +196,7 @@ function toast(msg, err) {
   setTimeout(() => t.remove(), err ? 5000 : 2200);
 }
 async function api(path, body) {
-  const r = await fetch(path, body === undefined ? {signal: AbortSignal.timeout(8000)} : {method: "POST", headers: {"Content-Type": "application/json", "X-IR": "1"}, body: JSON.stringify(body)});
+  const r = await fetch(path, body === undefined ? {signal: AbortSignal.timeout?.(8000)} : {method: "POST", headers: {"Content-Type": "application/json", "X-IR": "1"}, body: JSON.stringify(body)});
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || "HTTP " + r.status);
   return j;

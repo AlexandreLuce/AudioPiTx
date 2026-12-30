@@ -28,16 +28,31 @@ function markClean(form) {
 for (const f of $$("#cfgSrc, #cfgVban, #ssForm, #dlForm, #scForm, #airForm"))
   f.addEventListener("input", () => { f.classList.add("dirty"); $("button[type=submit]", f).disabled = false; });
 
-let pollT = 0;
+let pollT = 0, pageVer = null;
+$("#offline").onclick = e => { if (e.target.closest("button")) location.reload(); };   // le navigateur demande le mot de passe
+// Rechargement possible sans rien faire perdre : aucune saisie, fenêtre, écoute ni installation suivie en cours
+const pageIdle = () => !LS && !dragging && !bkData && upWas !== "running" && !$("form.dirty") && !$("dialog[open]")
+  && !document.activeElement?.matches("input:not([type=range]), select, textarea");
 async function poll() {
   clearTimeout(pollT);
+  const asked = noAuth;
   try {
     // journal du moteur : demandé seulement pour l'onglet Système (le relire coûte au Pi à chaque relevé)
     const t0 = performance.now(), st = await api("/api/status" + ($("#t-system").classList.contains("on") ? "" : "?log=0"));
     RTT = [...RTT.slice(-4), performance.now() - t0];                      // 5 dernières réponses
+    noAuth = false;
+    if (asked) connectLevel();
     render(st); $("#offline").hidden = true;
+    // page mise à jour depuis un autre appareil : ce programme est l'ancien
+    if (!pageVer) pageVer = st.version;
+    else if (st.version !== pageVer && pageIdle()) location.reload();
   }
-  catch (e) { $("#offline").hidden = false; pill("#pVb", "bad", "Hors ligne"); }
+  catch (e) {
+    const auth = e.message === AUTH_TXT;
+    put($("#offline"), auth ? 'Cette page demande maintenant un mot de passe. <button class="btn sm" type="button">Saisir le mot de passe</button>'
+      : "Page web injoignable : nouvelle tentative…");
+    $("#offline").hidden = false; pill("#pVb", "bad", auth ? "Mot de passe demandé" : "Hors ligne");
+  }
   clearTimeout(pollT);                                                  // un seul relevé programmé, même après deux appels croisés
   pollT = setTimeout(poll, document.hidden ? 6000 : 2000);
 }
@@ -80,13 +95,14 @@ $$("[data-svc]").forEach(b => b.onclick = async () => {
 $("#sHost").addEventListener("click", async e => {
   const b = e.target.closest("[data-usb]");
   if (!b) return;
-  const eject = b.dataset.usb === "eject";
+  const eject = b.dataset.usb === "eject", cell = b.closest("td");
   b.disabled = true;
   b.textContent = eject ? "Éjection…" : "Montage…";
   try {
     const u = await api("/api/storage", {action: b.dataset.usb});
     toast(eject ? "Clé USB éjectée" : "Clé USB montée", eject ? "Vous pouvez la retirer." : `« ${u.label || u.model || "sans nom"} »`, "ok");
   } catch (err) { toast(eject ? "Éjection impossible" : "Montage impossible", err.message, "err"); }
+  cell.put = null;                                       // état peut-être inchangé (refus) : bouton remis au relevé suivant
   poll();
 });
 
@@ -121,7 +137,7 @@ async function power(action) {
   const t0 = Date.now();
   const check = async () => {
     let up = false;
-    try { up = (await fetch("/api/eq", {cache: "no-store", signal: AbortSignal.timeout(2500)})).ok; } catch (_) {}
+    try { up = (await fetch("/api/eq", {cache: "no-store", signal: within(2500), window: null})).ok; } catch (_) {}
     if (!up && !down) {
       down = true;
       if (!reboot) {

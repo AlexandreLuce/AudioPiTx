@@ -48,6 +48,7 @@ async function upLoad() {
     upWas = UPD.job?.state || null;
     upRender();
     if (run) upT = setTimeout(upLoad, 2000);
+    return true;
   } catch (e) {
     if (upWas === "running") { $("#upJob").innerHTML = "Installation : redémarrage de la page…"; upT = setTimeout(upLoad, 3000); }
   }

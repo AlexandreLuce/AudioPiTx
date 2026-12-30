@@ -102,10 +102,12 @@ async function sendEq() {
 function syncEq(e) {
   if (!e || dragging || sending || sendT || performance.now() - eqTouched < 2500) return;
   const tol = k => isFlag(k) ? 0 : k.endsWith("freq") ? 0.6 : 0.011;
+  // fréquence comparée une fois arrondie comme ici : hors grille (bouton MIDI), elle différerait à chaque message
+  const val = k => k.endsWith("freq") ? snapHz(e[k]) : e[k];
   let diff = false;
-  for (const k in EQDEF) if (k in e && Math.abs(e[k] - EQ[k]) > tol(k)) diff = true;
+  for (const k in EQDEF) if (k in e && Math.abs(val(k) - EQ[k]) > tol(k)) diff = true;
   if (diff) {
-    for (const k in EQDEF) if (k in e) EQ[k] = k.endsWith("freq") ? snapHz(e[k]) : e[k];
+    for (const k in EQDEF) if (k in e) EQ[k] = val(k);
     renderEq();
   }
 }

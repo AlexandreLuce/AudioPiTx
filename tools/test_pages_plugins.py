@@ -227,6 +227,15 @@ def run_plugin(dt, pid, shots):
                         return
             for code, screen in RUNS:
                 run_scene(dt, pid, n, url, code, screen, shots)
+        if pid == "midi":                                   # page en allemand (dernière affichée) : plugin arrêté, puis revenu
+            text = "document.getElementById('banners').innerText"
+            dt.js("window.net = window.fetch; window.fetch = async () => { throw new TypeError('réseau'); }; 0")
+            dt.pump(2)
+            check("midi : plugin injoignable signalé", "Plugin nicht erreichbar" in dt.js(text), dt.js(text))
+            dt.js("window.fetch = window.net; 0")
+            dt.pump(1)
+            check("midi : plugin revenu : message retiré", "Plugin nicht erreichbar" not in dt.js(text), dt.js(text))
+        tp.check_blocked(dt, url, pid)
     finally:
         p.kill()
         p.wait()

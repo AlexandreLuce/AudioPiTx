@@ -9,6 +9,8 @@ carte, puis le test vérifie :
 - chaque onglet affiché et rempli, sans « undefined », « NaN » ni « [object Object] » dans le texte ;
 - dans la console, chaque carte de traitement affichée, repliable et dépliable ;
 - dans l'onglet Plugins, une carte par plugin installé, et le catalogue des plugins fournis, rangés par catégorie ;
+- les pannes et les changements faits depuis un autre appareil (connexion muette, mot de passe posé, page mise à jour,
+  stockage du navigateur bloqué…) : la page se remet seule ou dit quoi faire ;
 - la même chose sur un écran de téléphone (390 × 844) ;
 - la page en anglais (ordinateur) puis en allemand (téléphone) : plus aucun texte français à l'écran, rien qui déborde.
 Le navigateur est piloté par le protocole DevTools (WebSocket, sans module à installer).
@@ -617,6 +619,128 @@ def check_chip(dt, label):
     check(f"{label} : console : sons 8 bits : maintenir, changer de son, arrêter", got == "", got)
 
 
+# Pannes et appareils multiples, une par une : demandes de la page remplacées, puis remises. Renvoie ce qui ne va pas.
+FAULTS = {
+    "Snapcast : Couper garde le volume réel, pas la position du curseur": """
+      const el = document.querySelector("#scList .rnd"), k = scFind(el), v = el.querySelector(".rvol"), was = {...k}, sent = [];
+      window.api = async (u, b) => { if (!b) return real(u); sent.push(b); return {}; };
+      delete scVol[k.id]; k.volume = 30; v.value = 80;
+      el.querySelector(".rmute").click();
+      want("volume changé ailleurs : " + JSON.stringify(sent), sent[0]?.volume === 30 && sent[0].muted === !was.muted);
+      v.value = 55; v.dispatchEvent(new Event("change", {bubbles: true}));
+      el.querySelector(".rmute").click();
+      want("volume réglé ici à l'instant : " + JSON.stringify(sent), sent[2]?.volume === 55);
+      Object.assign(k, was); delete scVol[k.id]; delete scTouch[k.id];""",
+    "fréquence hors grille (bouton MIDI) : courbes redessinées une seule fois": """
+      const draw = window.renderEq, was = {...EQ}; let n = 0;
+      window.renderEq = () => { n++; };
+      try {
+        eqTouched = -1e9; clearTimeout(sendT); sendT = 0;
+        for (let i = 0; i < 5; i++) syncEq({...was, flt_freq: 1234, b2_freq: 1111});
+        want(`${n} fois, ${EQ.flt_freq} Hz`, n === 1 && EQ.flt_freq === 1250);
+      } finally { window.renderEq = draw; Object.assign(EQ, was); renderEq(); }""",
+    "relevé : boutons gardés, valeurs à jour": """
+      const st = await real("/api/status?log=0"), s = structuredClone(st), usb = () => document.querySelector("#sHost [data-usb]");
+      s.host.usb = {state: "mounted", label: "CLE", fs_name: "FAT32", free: 1e9, total: 2e9}; s.host.mem_avail_mb = 111;
+      render(s); const b = usb(); s.host.mem_avail_mb = 222; render(s);
+      want("clé USB", !!b && usb() === b && document.getElementById("sHost").innerText.includes("222 /"));
+      const w = {available: true, countries: {FR: "France"}, state: "connected", device: "wlan0",
+                 known: [{uuid: "u1", ssid: "Un", active: false}, {uuid: "u2", ssid: "Deux", active: true}]}, was = WF;
+      const go = () => document.querySelector("#wfKnown [data-wfgo]");
+      wfRender(w); const g = go(); wfRender({...w, signal: 50});
+      want("réseau Wi-Fi", !!g && go() === g);
+      wfRender({...w, known: w.known.slice(1)}); want("réseau oublié", !go());
+      wfRender(was || {available: false}); render(st);""",
+    "vumètres : flux muet rouvert": """
+      const ES = window.EventSource; let n = 0;
+      window.EventSource = class { constructor() { n++; this.readyState = 1; } close() {} };
+      try {
+        es?.close(); es = null; connectLevel(); LV = {}; esT = performance.now() - 9000; await wait(2300);
+        want(`${n} ouverture(s)`, n === 2 && LV === null && document.getElementById("vuErr").textContent !== "");
+      } finally { window.EventSource = ES; es = null; connectLevel(); }""",
+    "écoute : reprise seule après une coupure, puis après un silence": """
+      let n = 0, end = null;
+      window.fetch = async (u, o) => { if (u !== "/api/listen") return net(u, o); n++;
+        return new Response(new ReadableStream({start(c) { c.enqueue(new Uint8Array(28)); end = () => c.close();
+          o.signal.addEventListener("abort", () => c.error(o.signal.reason)); }})); };
+      try {
+        lsStart(); await wait(300); end(); await wait(2500);
+        want(`flux terminé : ${n} ouverture(s)`, n === 2 && !!LS);
+        LS.seen -= 9000; await wait(3000);
+        want(`silence : ${n} ouverture(s)`, n === 3 && !!LS);
+        lsStop(); await wait(2500);
+        want(`arrêt demandé : ${n} ouverture(s)`, n === 3 && !LS);
+      } finally { lsStop(); }""",
+    "mot de passe posé ailleurs : demandé, puis page reprise": """
+      const o = document.getElementById("offline"); let n = 0;
+      window.fetch = async () => { n++; return new Response("", {status: 401}); };
+      await poll(); const all = n;
+      want("bandeau : " + o.textContent, !o.hidden && /mot de passe/.test(o.textContent) && !!o.querySelector("button"));
+      await api("/api/wifi").catch(() => {}); connectLevel();
+      want("rien d'autre demandé", n === all && !es);
+      window.fetch = net; await poll();
+      want("page reprise", o.hidden && !noAuth && !!es);
+      window.fetch = async () => { throw new TypeError("réseau"); }; await poll();
+      want("Pi injoignable : " + o.textContent, !o.hidden && /injoignable/.test(o.textContent) && !o.querySelector("button"));
+      window.fetch = net; await poll();""",
+    "demande ratée : refaite (mise à jour, restauration)": """
+      const hint = upHint; let up = 0, bk = 0;
+      window.api = async u => { if (u === "/api/update" && !up++ || u === "/api/backup" && !bk++) throw new Error("raté"); return real(u); };
+      await upFromStatus({essai: 1}); await upFromStatus({essai: 1}); await upFromStatus({essai: 1});
+      want(`mise à jour : ${up}`, up === 2);
+      await bkWatch(); await wait(3300);
+      want(`restauration : ${bk}`, bk === 2);
+      upHint = hint;""",
+    "commandes et navigateur ancien : toujours un délai": """
+      const T = AbortSignal.timeout, sig = [];
+      window.fetch = async (u, o) => { sig.push(o.signal); return new Response("{}"); };
+      try {
+        await api("/api/config", {}); AbortSignal.timeout = undefined; await api("/api/config"); await api("/api/config", {});
+        const s = within(20); await wait(80);
+        want("délai", sig.length === 3 && sig.every(x => x instanceof AbortSignal) && s.aborted);
+      } finally { AbortSignal.timeout = T; }""",
+}
+
+
+def check_faults(dt, label):
+    for name, js in FAULTS.items():
+        got = dt.js("""(async () => {
+          const bad = [], real = window.api, net = window.fetch, wait = ms => new Promise(r => setTimeout(r, ms)), want = (what, ok) => ok || bad.push(what);
+          try { %s } catch (e) { bad.push(String(e)); } finally { window.api = real; window.fetch = net; }
+          return bad.join(" | "); })()""" % js)
+        check(f"{label} : {name}", got == "", got)
+    err = [e for e in dt.errors() if e.startswith("exception")]
+    check(f"{label} : pannes : aucune exception", not err, "; ".join(err)[:600])
+
+
+def check_reload(dt, label):
+    """Page mise à jour depuis un autre appareil : rechargée, mais pas pendant une saisie."""
+    dt.js("""(() => { window.ESSAI = 1; document.activeElement?.blur(); document.getElementById("ssForm").classList.add("dirty");
+      const real = window.api; window.api = async (u, b) => { const r = await real(u, b); if (u.startsWith("/api/status")) r.version = "0.0.0"; return r; };
+      poll(); })()""")
+    dt.pump(1.5)
+    check(f"{label} : page mise à jour ailleurs : pas rechargée pendant une saisie", dt.js("window.ESSAI") == 1)
+    dt.js("document.getElementById('ssForm').classList.remove('dirty'); poll(); 0")
+    dt.pump(3)
+    check(f"{label} : page mise à jour ailleurs : rechargée", dt.js("window.ESSAI === undefined && typeof poll === 'function'"))
+
+
+# Stockage du navigateur bloqué (cookies refusés) : le lire lève une erreur
+BLOCKED_JS = """for (const k of ["localStorage", "sessionStorage"])
+  Object.defineProperty(window, k, {get() { throw new DOMException("bloqué", "SecurityError"); }});"""
+
+
+def check_blocked(dt, url, label):
+    sid = dt.call("Page.addScriptToEvaluateOnNewDocument", source=BLOCKED_JS)["identifier"]
+    dt.errors()
+    dt.call("Page.navigate", url="about:blank")
+    dt.call("Page.navigate", url=url)
+    dt.pump(3)
+    err = dt.errors()
+    check(f"{label} : stockage du navigateur bloqué : aucune erreur JavaScript", not err, "; ".join(err)[:600])
+    dt.call("Page.removeScriptToEvaluateOnNewDocument", identifier=sid)
+
+
 def run_screen(dt, url, label, w, h, mobile, installed, shots):
     dt.call("Emulation.setDeviceMetricsOverride", width=w, height=h, deviceScaleFactor=1, mobile=mobile)
     dt.call("Emulation.setTouchEmulationEnabled", enabled=mobile)
@@ -723,6 +847,13 @@ def run_screen(dt, url, label, w, h, mobile, installed, shots):
             with open(os.path.join(shots, f"{label}-{t}.png"), "wb") as f:
                 f.write(base64.b64decode(png))
             dt.call("Emulation.setDeviceMetricsOverride", width=w, height=h, deviceScaleFactor=1, mobile=mobile)
+    if not mobile:
+        check_faults(dt, label)
+        check_reload(dt, label)
+        check_blocked(dt, url, label)
+        check(f"{label} : stockage bloqué : page en marche, fenêtre du mot de passe refermable", dt.js("""(() => {
+          const d = document.getElementById("pwDlg"), open = d.open; document.getElementById("pwLater").click();
+          return open && !d.open && pageVer !== null && document.getElementById("offline").hidden; })()"""))
 
 
 def run_browser(url, installed):

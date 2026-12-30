@@ -1,5 +1,6 @@
 /* ---------- Mot de passe de la page : proposé au premier affichage, changé ou retiré dans l'onglet Système ---------- */
 let AUTH = null, pwAsked = false;
+const pwWait = v => { try { if (v) sessionStorage.setItem("pwLater", v); return sessionStorage.getItem("pwLater"); } catch (_) { return null; } };
 const pwDlg = $("#pwDlg");
 function pwRender(a) {
   if (!a) return;
@@ -13,7 +14,7 @@ function pwRender(a) {
     + (a.legacy ? " <b>L'ancienne variable <code>AUDIOPITX_WEB_PASSWORD</code> est encore réglée dans le service : elle est lisible par tous sur le Pi. Retirez-la (<code>sudo systemctl edit audiopitx-web</code>) ; une mise à jour le fait aussi.</b>" : "");
   $("#pwChange").textContent = on ? "Changer le mot de passe" : "Choisir un mot de passe";
   $("#pwRemove").hidden = !on;
-  if (a.mode === "unset" && !pwAsked && !sessionStorage.getItem("pwLater") && !pwDlg.open && !$("#dlg").open) { pwAsked = true; pwAsk(true); }
+  if (a.mode === "unset" && !pwAsked && !pwWait() && !pwDlg.open && !$("#dlg").open) { pwAsked = true; pwAsk(true); }
 }
 function pwAsk(first) {
   const on = AUTH?.mode === "password";
@@ -26,7 +27,7 @@ function pwAsk(first) {
   pwDlg.showModal();
   $("#pwNew1").focus();
 }
-function pwLater() { if (AUTH?.mode === "unset") sessionStorage.setItem("pwLater", "1"); }   // reproposé au prochain onglet ouvert
+function pwLater() { if (AUTH?.mode === "unset") pwWait("1"); }   // reproposé au prochain onglet ouvert
 pwDlg.addEventListener("cancel", pwLater);
 $("#pwChange").onclick = () => pwAsk(false);
 $("#pwLater").onclick = () => { pwLater(); pwDlg.close(); };

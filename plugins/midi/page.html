@@ -305,14 +305,19 @@ function draw() {
     : '<p class="hint">Rien reçu pour l\'instant : tourner un bouton ou toucher un pad.</p>';
 }
 
-let pt = null;
+let pt = null, lost = 0;
 async function poll(now) {
   clearTimeout(pt);
   try {
-    const r = await fetch("api/state", {cache: "no-store", signal: AbortSignal.timeout(8000)});       // Pi injoignable : nouvel essai
+    const r = await fetch("api/state", {cache: "no-store", signal: AbortSignal.timeout?.(8000)});       // Pi injoignable : nouvel essai
+    if (!r.ok) throw new Error("HTTP " + r.status);
     ST = await r.json();
+    if (lost >= 3) { $("#banners").innerHTML = ""; $("#banners").dataset.h = ""; }
+    lost = 0;
     if (!picker) draw(); else { drawRows(); drawProgs(); }
-  } catch (_) {}
+  } catch (_) {
+    if (++lost === 3) $("#banners").innerHTML = '<div class="banner err">Plugin injoignable : nouvelle tentative…</div>';
+  }
   clearTimeout(pt);                                                     // appels croisés : un seul relevé programmé
   pt = setTimeout(poll, document.hidden ? 3000 : 400);
 }

@@ -51,7 +51,7 @@ async function bkWatch() {                         // plugins restaurés en arri
     if (j.state === "ok" && j.log && j.log.length) {
       $("#bkRep").insertAdjacentHTML("beforeend", j.log.map(m => `<li class="info">${esc(m)}</li>`).join(""));
     }
-  } catch (_) {}
+  } catch (_) { bkT = setTimeout(bkWatch, 3000); }   // page qui redémarre après la restauration : redemandé
 }
 window.sysTabHook(location.hash.slice(1) === "system");
 

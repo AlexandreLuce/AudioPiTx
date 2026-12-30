@@ -77,20 +77,21 @@ function bpRender() {
 }
 // bands=1 : le moteur calcule les indicateurs des bandes. Demandé seulement si un égaliseur est déplié dans la console
 // affichée (avant le premier relevé : on le suppose présent) ; sinon le flux est rouvert sans.
-let es = null, esBands = null, eqKnown = false;
+let es = null, esBands = null, eqKnown = false, esT = 0;
 function bandsWanted() {
   return CON.classList.contains("on") && [["eqCard", "eq_on"], ["geqCard", "geq_on"]]
     .some(([id, k]) => (!eqKnown || EQ[k]) && !$("#" + id).classList.contains("folded"));
 }
 // Page cachée (autre onglet du navigateur, téléphone en veille) : flux fermé, 20 relevés par seconde pour rien sur le Pi.
 function connectLevel() {
-  if (document.hidden) { if (es) es.close(); es = null; return; }
+  if (document.hidden || noAuth) { if (es) es.close(); es = null; return; }
   const b = bandsWanted();
   if (es && b === esBands) return;
   if (es) es.close();
   esBands = b;
   es = new EventSource(b ? "/api/level?bands=1" : "/api/level");
-  es.onmessage = e => { try { onLevel(JSON.parse(e.data)); } catch (_) {} };
+  esT = performance.now();
+  es.onmessage = e => { esT = performance.now(); try { onLevel(JSON.parse(e.data)); } catch (_) {} };
   const src = es;
   es.onerror = () => {
     onLevel({error: "Connexion au vumètre perdue, nouvelle tentative…"});
@@ -98,6 +99,13 @@ function connectLevel() {
     if (src.readyState === EventSource.CLOSED) setTimeout(() => { if (es === src) { es = null; connectLevel(); } }, 3000);
   };
 }
+// Le Pi envoie un message toutes les 5 s au moins : silence plus long, connexion morte sans prévenir (courant coupé, Wi-Fi perdu)
+setInterval(() => {
+  if (!es || performance.now() - esT < 8000) return;
+  onLevel({error: "Connexion au vumètre perdue, nouvelle tentative…"});
+  es.close(); es = null;
+  connectLevel();
+}, 2000);
 window.lvTabHook = connectLevel;
 document.addEventListener("visibilitychange", connectLevel);
 function drawMeters(t) {

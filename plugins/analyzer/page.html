@@ -508,9 +508,10 @@ function drawXt() {
 }
 
 /* ---------- sonie ---------- */
-let LTGT = +(localStorage.getItem("anTarget") || -23);
+let LTGT = -23;
+try { LTGT = +(localStorage.getItem("anTarget") || -23); } catch (_) {}      // stockage bloqué : cible non retenue
 const LU = v => v === null || v === undefined ? "—" : NF(v);
-function setTgt(v) { LTGT = v; localStorage.setItem("anTarget", v); $$("#ldTgt button").forEach(b => b.classList.toggle("on", +b.dataset.v === v)); }
+function setTgt(v) { LTGT = v; try { localStorage.setItem("anTarget", v); } catch (_) {} $$("#ldTgt button").forEach(b => b.classList.toggle("on", +b.dataset.v === v)); }
 $$("#ldTgt button").forEach(b => b.onclick = () => { setTgt(+b.dataset.v); D && render(); });
 setTgt(LTGT);
 function lcell(id, val, unit, st, em) {
@@ -649,7 +650,7 @@ function render() {
 }
 async function poll() {
   try {
-    const r = await fetch("api/data", {cache: "no-store", signal: AbortSignal.timeout(3000)});
+    const r = await fetch("api/data", {cache: "no-store", signal: AbortSignal.timeout?.(3000)});
     const d = await r.json();
     if (d.settings) { D = d; failures = 0; render(); }
   } catch (_) {

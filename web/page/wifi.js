@@ -27,12 +27,12 @@ function wfRender(w) {
   jb.hidden = !job || Date.now() / 1000 - job.t > 120;
   if (job) { jb.className = "wbox " + (job.state === "error" ? "err" : job.state === "ok" ? "ok" : ""); jb.textContent = job.msg; }
   $("#wfCount").textContent = w.known.length > 1 ? `(${w.known.length})` : "";
-  $("#wfKnown").innerHTML = w.known.length ? w.known.map(n => `<div class="wnet${n.active ? " on" : ""}">
+  put($("#wfKnown"), w.known.length ? w.known.map(n => `<div class="wnet${n.active ? " on" : ""}">
       <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 12.6a10 10 0 0 1 14 0"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><circle cx="12" cy="20" r=".9" fill="currentColor"/></svg></span>
       <div class="rinfo"><b translate="no">${esc(n.ssid)}</b><small>${n.active ? "connecté" : n.autoconnect ? "connexion automatique" : "manuel"}${n.hidden ? " · masqué" : ""}</small></div>
       <div class="acts">${n.active ? '<span class="b bok">Connecté</span>' : `<button class="btn sm" type="button" data-wfgo="${esc(n.uuid)}">Se connecter</button>`}
       <button class="btn sm danger" type="button" data-wfdel="${esc(n.uuid)}" data-ssid="${esc(n.ssid)}">Oublier</button></div></div>`).join("")
-    : '<p class="hint" style="margin-top:8px">Aucun réseau Wi-Fi enregistré.</p>';
+    : '<p class="hint" style="margin-top:8px">Aucun réseau Wi-Fi enregistré.</p>');
   // point d'accès
   const f = $("#wfAp");
   if (!f.classList.contains("dirty")) {

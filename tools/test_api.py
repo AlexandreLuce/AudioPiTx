@@ -224,9 +224,10 @@ def test_get(p):
     _, _, js, _ = p.req("GET", "/api/eq")
     check("GET /api/eq : réglage complet", isinstance(js, dict) and "in_gain" in js and "b1_freq" in js)
     _, _, js, _ = p.req("GET", "/api/plugins")
-    ids = {x.get("id") for x in (js or {}).get("catalog", js.get("plugins", []) if isinstance(js, dict) else [])} \
-        if isinstance(js, dict) else set()
-    check("GET /api/plugins : catalogue des plugins fournis", bool(ids) or bool(js), json.dumps(js)[:200])
+    ids = sorted(x.get("id") for x in js.get("catalog", [])) if isinstance(js, dict) else []
+    d = os.path.join(ROOT, "plugins")
+    want = sorted(n for n in os.listdir(d) if os.path.isfile(os.path.join(d, n, "plugin.json")))
+    check("GET /api/plugins : catalogue des plugins fournis", ids == want, f"{ids} au lieu de {want}")
     cats = [c[0] for c in js.get("categories", [])] if isinstance(js, dict) else []
     check("GET /api/plugins : chaque plugin du catalogue dans une catégorie de la liste",
           cats and all(x.get("category") in cats for x in js["catalog"]), str(cats))
@@ -237,9 +238,10 @@ def test_get(p):
     st, h, _, body = p.req("GET", "/api/backup/export")
     check("GET /api/backup/export : fichier joint", st == 200 and "attachment" in h.get("content-disposition", "")
           and isinstance(json.loads(body), dict))
-    for path in ("/api/wifi", "/api/wifi/scan"):
+    # leurre de nmcli : aucune interface Wi-Fi
+    for path, want in (("/api/wifi", (200, {"available": False})), ("/api/wifi/scan", (409, {"error": "pas d'interface Wi-Fi"}))):
         st, _, js, _ = p.req("GET", path)
-        check(f"GET {path} : réponse JSON sans plantage", js is not None and st in (200, 409, 500), f"{st}")
+        check(f"GET {path} sans Wi-Fi : {want[0]} et réponse claire", (st, js) == want, f"{st} {js}")
     st, _, _, _ = p.req("GET", "/api/plugins/log?id=inexistant")
     check("GET /api/plugins/log d'un plugin inconnu : 404", st == 404, str(st))
     pl = p.req("GET", "/api/plugins")[2]["catalog"]

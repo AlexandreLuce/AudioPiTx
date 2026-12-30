@@ -12,8 +12,8 @@ const LS_LAT = 0.08, LS_LAT_MAX = 0.6;
 let LS = null;
 
 function lsVol() { const v = +$("#lsVol").value; return v * v; }
-$("#lsVol").value = localStorage.getItem("audiopitxVol") ?? 0.8;
-$("#lsVol").oninput = () => { localStorage.setItem("audiopitxVol", $("#lsVol").value); if (LS) LS.gain.gain.setTargetAtTime(lsVol(), LS.ctx.currentTime, 0.03); };
+$("#lsVol").value = stored("audiopitxVol") ?? 0.8;
+$("#lsVol").oninput = () => { store("audiopitxVol", $("#lsVol").value); if (LS) LS.gain.gain.setTargetAtTime(lsVol(), LS.ctx.currentTime, 0.03); };
 $("#lsBtn").onclick = () => LS ? lsStop() : lsStart();
 
 function lsUi() {
@@ -25,6 +25,8 @@ function lsUi() {
 }
 function lsInfo() {
   if (!LS) return;
+  // le Pi envoie au moins un paquet par seconde : plus rien, connexion morte (courant coupé, Wi-Fi perdu)
+  if (performance.now() - LS.seen > 8000) LS.ab.abort(new Error("le Raspberry Pi ne répond pas"));
   const ago = performance.now() - LS.lastAudio;
   $("#lsInfo").textContent = !LS.rate || ago > 1500 ? "Écoute : en attente du flux (moteur audio arrêté ou sans signal I2S ?)"
     : `Écoute : ${(LS.rate / 1000).toLocaleString(LOC)} kHz · ${LS.bits} bits · ${LS.ch === 1 ? "mono" : "stéréo"} · retard ≈ ${nf(Math.max(0, LS.next - LS.ctx.currentTime) + (LS.ctx.baseLatency || 0) + (LS.ctx.outputLatency || 0), 2)} s`
@@ -34,25 +36,35 @@ function lsInfo() {
 async function lsStart() {
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) { toast("Écoute impossible", "Ce navigateur ne gère pas Web Audio.", "err"); return; }
-  const ab = new AbortController();
-  const me = LS = {ctx: null, gain: null, ab, next: 0, slip: 0, rate: 0, ch: 0, bits: 0, L: null, R: null, n: 0, under: 0, drop: 0, lastAudio: 0, lat: LS_LAT,
+  const me = LS = {ctx: null, gain: null, ab: new AbortController(), seen: performance.now(), next: 0, slip: 0, rate: 0, ch: 0, bits: 0, L: null, R: null, n: 0, under: 0, drop: 0, lastAudio: 0, lat: LS_LAT,
                    timer: setInterval(lsInfo, 500)};
   lsCtx(me, FS);
   lsUi(); lsInfo();
-  try {
-    const r = await fetch("/api/listen", {signal: ab.signal, cache: "no-store"});
-    if (!r.ok || !r.body) throw new Error("HTTP " + r.status);
-    const rd = r.body.getReader();
-    let acc = new Uint8Array(0);
-    for (;;) {
-      const {value, done} = await rd.read();
-      if (done) throw new Error("flux terminé par le Pi");
-      const t = new Uint8Array(acc.length + value.length);
-      t.set(acc); t.set(value, acc.length);
-      acc = t.subarray(lsParse(me, t));
+  // coupée en cours de route (Wi-Fi, page ou Pi redémarrés) : reprise toute seule, jusqu'à l'arrêt demandé
+  let heard = false, told = false;
+  while (LS === me) {
+    try {
+      const r = await fetch("/api/listen", {signal: me.ab.signal, cache: "no-store", window: null});
+      if (r.status === 401) { heard = false; throw new Error(AUTH_TXT); }
+      if (!r.ok || !r.body) throw new Error("HTTP " + r.status);
+      const rd = r.body.getReader();
+      let acc = new Uint8Array(0);
+      for (;;) {
+        const {value, done} = await rd.read();
+        if (done) throw new Error("flux terminé par le Pi");
+        heard = true; told = false; me.seen = performance.now();
+        const t = new Uint8Array(acc.length + value.length);
+        t.set(acc); t.set(value, acc.length);
+        acc = t.subarray(lsParse(me, t));
+      }
+    } catch (e) {
+      if (LS !== me) return;                               // arrêtée par l'utilisateur
+      if (!heard) { toast("Écoute interrompue", e.message, "err"); break; }
+      if (!told) toast("Écoute interrompue", "Elle reprend seule dès que le Pi répond.", "err");
+      told = true;
     }
-  } catch (e) {
-    if (LS === me && e.name !== "AbortError") toast("Écoute interrompue", e.message, "err");
+    await new Promise(r => setTimeout(r, 2000));
+    Object.assign(me, {ab: new AbortController(), seen: performance.now(), n: 0, next: 0, slip: 0});
   }
   if (LS === me) lsStop();
 }

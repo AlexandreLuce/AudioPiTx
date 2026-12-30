@@ -8,6 +8,7 @@ const SCC_HTML = `<div class="rhead"><span class="zi">${$("#zSc .zi").innerHTML}
   <label class="rlat" title="Retard propre de ce lecteur : compense son ampli, son DAC ou ses enceintes sans fil">Retard propre
   <input type="number" class="rlatv" min="0" max="1000" step="5" aria-label="Retard propre du lecteur (ms)"> ms</label></div>`;
 let SC = null, SCEM = null, scBusy = false;
+const scVol = {};                                       // volume réglé ici : [instant, valeur], le relevé suivant peut être en retard
 const scTouch = {}, scTouched = id => Date.now() - (scTouch[id] || 0) < 4000;
 const scFmt = f => f ? `${(f[0] / 1000).toLocaleString(LOC)} kHz · ${f[1]} bits · ${f[2] === 1 ? "mono" : "stéréo"}` : "—";
 
@@ -160,7 +161,10 @@ $("#scList").addEventListener("change", e => {
   const el = e.target.closest(".rnd"), k = el && scFind(el);
   if (!k) return;
   scTouch[k.id] = Date.now();
-  if (e.target.matches(".rvol")) scClient({id: k.id, volume: +e.target.value, muted: k.muted});
+  if (e.target.matches(".rvol")) {
+    scVol[k.id] = [Date.now(), +e.target.value];
+    scClient({id: k.id, volume: +e.target.value, muted: k.muted});
+  }
   else if (e.target.matches(".rlatv")) {
     const v = Math.round(+e.target.value);
     if (!(v >= 0 && v <= 1000)) return toast("Retard propre : 0 à 1000 ms", "", "err");
@@ -173,7 +177,9 @@ $("#scList").addEventListener("click", e => {
   scTouch[k.id] = Date.now();
   k.muted = !k.muted;                                  // affiché tout de suite, confirmé au relevé suivant
   b.textContent = k.muted ? "Rétablir" : "Couper";
-  scClient({id: k.id, volume: +$(".rvol", el).value, muted: k.muted});
+  // volume du lecteur, pas la position du curseur : un autre appareil a pu le changer
+  const [t, v] = scVol[k.id] || [0];
+  scClient({id: k.id, volume: Date.now() - t < 4000 ? v : k.volume ?? 100, muted: k.muted});
 });
 $("#scCopy").onclick = async () => {
   const i = $("#scSrcLine");

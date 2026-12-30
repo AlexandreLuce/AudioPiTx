@@ -42,9 +42,12 @@ async function upStart(action, msg) {
 }
 $("#upInstall").onclick = () => upStart("install", `Installer ${UPD?.latest?.name || "la nouvelle version"} ? Les flux sont coupés une à deux minutes pendant l'installation ; les réglages sont gardés.`);
 $("#upBack").onclick = () => upStart("rollback", `Réinstaller la version précédente (${upComp(UPD?.previous)}) ? Les flux sont coupés une à deux minutes ; les réglages sont gardés.`);
-let upHint = null;
-function upFromStatus(h) {                                 // indice du relevé de statut : rafraîchit la zone s'il change
+let upHint = null, upAsk = false;
+async function upFromStatus(h) {                           // indice du relevé de statut : rafraîchit la zone s'il change
   const k = JSON.stringify(h || null);
-  if (k !== upHint) { upHint = k; upLoad(); }
+  if (k === upHint || upAsk) return;
+  upAsk = true;
+  if (await upLoad()) upHint = k;                          // demande ratée : refaite au relevé suivant
+  upAsk = false;
 }
 

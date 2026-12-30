@@ -20,6 +20,7 @@
  "Lire les 4 programmes": "Read the 4 programs",
  "<b>Préréglage AudioPiTx</b> : pads sur le canal 10 (notes 36 à 51, sans maintien), boutons rotatifs en CC 70 à 77 ; le clavier garde son canal et son octave. Ainsi les pads ne jouent pas de notes du clavier, et le joystick (modulation, CC 1) ne tourne pas de bouton. L'original de chaque programme est sauvegardé avant la première écriture (« Remettre l'original »). Écrire ou remettre un programme le rend actif sur le MPK mini. Pour en changer : maintenir <b>PROG SELECT</b> et toucher le pad du même numéro (le bouton PROG CHANGE, lui, fait envoyer des changements de programme par les pads).": "<b>AudioPiTx preset</b>: pads on channel 10 (notes 36 to 51, momentary), knobs on CC 70 to 77; the keyboard keeps its channel and octave. This way the pads do not play keyboard notes, and the joystick (modulation, CC 1) does not turn a knob. The original of each program is saved before the first write (“Restore the original”). Writing or restoring a program makes it active on the MPK mini. To change program: hold <b>PROG SELECT</b> and touch the pad with the same number (the PROG CHANGE button makes the pads send program changes instead).",
  "Plugin injoignable": "Plugin unreachable",
+ "Plugin injoignable : nouvelle tentative…": "Plugin unreachable: trying again…",
  "Erreur": "Error",
  "· disposition :": "· layout:",
  "Reconnu seul{0}": "Recognized automatically{0}",

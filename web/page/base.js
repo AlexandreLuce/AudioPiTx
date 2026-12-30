@@ -8,18 +8,35 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
 const nf = (v, d = 1) => typeof v === "number" ? v.toLocaleString(LOC, {minimumFractionDigits: d, maximumFractionDigits: d}) : "—";
 
+// Réglage retenu dans ce navigateur ; stockage bloqué (cookies refusés) : la page marche sans lui
+const stored = k => { try { return localStorage.getItem(k); } catch (_) { return null; } };
+const store = (k, v) => { try { localStorage.setItem(k, v); } catch (_) {} };
+// Contenu remplacé seulement s'il change : un bouton recréé entre l'appui et le relâchement perd le clic
+function put(el, html) { if (el.put !== html) { el.put = html; el.innerHTML = html; } }
+// Abandon d'une demande après ms (navigateur ancien : sans AbortSignal.timeout)
+function within(ms) {
+  if (AbortSignal.timeout) return AbortSignal.timeout(ms);
+  const c = new AbortController();
+  setTimeout(() => c.abort(), ms);
+  return c.signal;
+}
+
+// Mot de passe posé ou changé depuis un autre appareil : seul le statut est encore demandé, son bandeau propose de se connecter
+let noAuth = false;
+const AUTH_TXT = "mot de passe demandé : rechargez la page";
 async function api(path, body) {
+  if (noAuth && !path.startsWith("/api/status")) throw new Error(AUTH_TXT);
   // Pi injoignable (Wi-Fi perdu) : abandon et nouvel essai, au lieu d'un relevé qui attend sans fin
   const wait = path === "/api/wifi/scan" ? 60000 : path.startsWith("/api/status") ? 8000 : 20000;
   // commandes : seules celles des réglages en direct sont abandonnées (les suivantes attendent leur tour derrière elles) ;
-  // les autres peuvent être longues (installation, services)
-  const live = {"/api/eq": 10000, "/api/siren": 5000}[path];
-  const opt = body === undefined ? {cache: "no-store", signal: AbortSignal.timeout?.(wait)}
-    : {method: "POST", headers: {"Content-Type": "application/json", "X-AudioPiTx": "1"}, body: JSON.stringify(body),
-       signal: live && AbortSignal.timeout?.(live)};
+  // les autres peuvent être longues (services, clé USB à réparer) : abandonnées seulement si le Pi a disparu
+  const live = {"/api/eq": 10000, "/api/siren": 5000, "/api/storage": 660000}[path] || 180000;
+  const opt = body === undefined ? {cache: "no-store", signal: within(wait)}
+    : {method: "POST", headers: {"Content-Type": "application/json", "X-AudioPiTx": "1"}, body: JSON.stringify(body), signal: within(live)};
   let r;
-  try { r = await fetch(path, opt); }
-  catch (e) { throw e.name === "TimeoutError" ? new Error("le Raspberry Pi ne répond pas") : e; }
+  try { r = await fetch(path, {...opt, window: null}); }        // window: null : pas de fenêtre de mot de passe à chaque relevé
+  catch (e) { throw ["TimeoutError", "AbortError"].includes(e.name) ? new Error("le Raspberry Pi ne répond pas") : e; }
+  if (r.status === 401) { noAuth = true; throw new Error(AUTH_TXT); }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || "HTTP " + r.status);
   return j;

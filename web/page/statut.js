@@ -34,6 +34,11 @@ function renderHealth(s) {
 }
 function pill(id, cls, txt) { const p = $(id); $(".dot", p).className = "dot " + cls; $("span", p).textContent = txt; }
 function setBar(id, frac, color) { const b = $(id); b.style.width = clamp(frac * 100, 0, 100) + "%"; b.style.background = color; }
+// Même tableau, ligne par ligne : seules les valeurs qui changent sont récrites (boutons gardés)
+function kvPut(el, rows) {
+  put(el, rows.map(([k]) => `<tr><td>${esc(k)}</td><td></td></tr>`).join(""));
+  rows.forEach(([, v], i) => put(el.rows[i].cells[1], String(v)));
+}
 function kv(rows) { return rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v}</td></tr>`).join(""); }
 
 function render(s) {
@@ -134,7 +139,7 @@ function render(s) {
   const th = h.throttled;
   const thTxt = th == null ? "—" : (th & 1) ? '<span class="b bbad">Sous-tension en cours</span>'
     : (th & 0x50000) ? '<span class="b bwarn">Sous-tension constatée depuis le démarrage</span>' : '<span class="b bok">Correcte</span>';
-  $("#sHost").innerHTML = kv([
+  kvPut($("#sHost"), [
     ["Modèle", esc(h.model)], ["Système", esc(h.os)], ["Noyau", esc(h.kernel)],
     ["Nom · adresse", `<span translate="no">${esc(h.hostname)}</span> · ${esc(h.ip)}`],
     ["Allumé depuis", dur(h.uptime_s)],
