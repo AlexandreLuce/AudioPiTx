@@ -10,6 +10,8 @@ not need to speak it to take part.
   [Troubleshooting](https://github.com/AlexandreLuce/AudioPiTx/wiki/EN-Troubleshooting). For a security flaw, use the private form
   described in [SECURITY.md](SECURITY.md).
 - **Write a plugin**: see [Writing a plugin](https://github.com/AlexandreLuce/AudioPiTx/wiki/EN-Writing-a-plugin).
+- **Change a bundled plugin or the plugin SDK**: they are shared with AudioPiRx and maintained in
+  [AP-Plugins](https://github.com/AlexandreLuce/AP-Plugins). The copies in `plugins/` are generated: do not edit them here.
 - **Change the code**: open an issue first for anything large. The automated tests are run by `sh tools/verifier.sh` (on Linux or a
   Pi) and on every pull request.
 

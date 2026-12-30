@@ -26,7 +26,8 @@
 #           AUDIOPITX_WIKI=dossier du wiki, sinon AudioPiTx.wiki à côté du dépôt).
 # contrat : chaque champ lu par l'appli Companion existe dans les réponses de la page (tools/test_contrat.py ;
 #           AUDIOPITX_APPLI=dépôt de l'appli, sinon AudioPiTx-AndroidCompanion à côté). Sauté sans l'appli.
-# plugins : chaque plugin.json lu par le contrôle de la page, id identique au nom du dossier, catégorie connue.
+# plugins : plugins identiques à ceux déposés par AP-Plugins (tools/test_ap_plugins.py), puis
+#           chaque plugin.json lu par le contrôle de la page, id identique au nom du dossier, catégorie connue.
 # shell   : fichiers copiés par install.sh et services systemd (tools/test_install.py), shellcheck sur les scripts.
 # release : release.json identique au manifeste régénéré (avant une release ; RELEASE_TAG=v… : tag = version).
 set -eu
@@ -194,6 +195,8 @@ sys.exit(bad)' || bad "fichier Python invalide"
     python3 tools/test_contrat.py || bad "contrat de l'API avec l'appli"
     ;;
   plugins)
+    step "Plugins : identiques à AP-Plugins"
+    python3 tools/test_ap_plugins.py || bad "plugins modifiés ici"
     step "Plugins : plugin.json"
     python3 - <<'EOF' || bad "plugin.json"
 import os, sys
