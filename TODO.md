@@ -75,7 +75,7 @@ Hors chantiers :
   prend sa place, le même l'arrête ; les réglages sont suivis pendant qu'il sonne. Aussi dans la carte du plugin, et par
   `POST /api/siren {"chip": n, "mode": "latch" | "toggle" | "stop"}` (prêt pour les pads MIDI et l'appli). Vérifié sur le Pi 3 : son continu, arrêt à la demande,
   2,2 % d'un cœur en plus. Reste : le jugement à l'oreille.
-- [x] **Flux DLNA : défauts trouvés à la relecture du code** (2026-12-30 ; flux DLNA 1.3.8, pas encore installé sur un Pi ni publié ;
+- [x] **Flux DLNA : défauts trouvés à la relecture du code** (2026-12-30 ; flux DLNA 1.3.8, installé sur le Pi 3 le 2026-12-30, pas encore publié ;
   essais dans `tools/test_robustesse.py`, relevés faits par `_poll` comme en service) :
   - lecture abandonnée pour de bon dès qu'un lecteur restait injoignable 12 s (redémarrage, Wi-Fi coupé) ou qu'une seule relance
     échouait (toutes les 2 h 04 en 96 kHz / 24 bits avec la taille « u32 ») : la lecture reste demandée et reprend au retour du
@@ -97,7 +97,10 @@ Hors chantiers :
   fait sur le lecteur après 4 Go de WAV est suivi d'une relance, comme déjà avec les tailles « none » et « chunked » ; un lecteur
   resté joignable qui annonce toujours notre adresse sans la lire n'est pas relancé (ce peut être une entrée changée sur
   l'appareil), comme avant. Contre-vérifié trois fois par une relecture indépendante, avec de faux lecteurs.
-  Reste : l'essayer sur le Pi 3 avec un vrai lecteur (le débrancher en lecture, puis le rebrancher). Non traités : pas de reprise
+  Sur le Pi 3 (Python 3.13) : `tools/test_robustesse.py` (100 essais) et `tools/test_services.py` (22 programmes) bons, service
+  relancé sans erreur, premier événement UPnP reçu après un abonnement. Le noyau du Pi n'a pas le contrôleur mémoire
+  (`cgroup.controllers` : cpuset cpu io pids) : `MemoryMax` y est sans effet, `TasksMax` s'applique.
+  Reste : l'essayer avec un vrai lecteur (le débrancher en lecture, puis le rebrancher) ; aucun n'était visible ce jour-là. Non traités : pas de reprise
   après une coupure de courant de plus de 15 min, interface réseau recréée avec la même adresse (à essayer sur un Pi).
   Vu au passage : sur un PC chargé (Python 3.15), l'essai « arrêt demandé 1500 fois » met 33 à 40 s pour une limite de 40 s et
   échoue une fois sur deux, avant comme après ces corrections.
