@@ -1,36 +1,36 @@
-name: Problème
-description: Quelque chose ne marche pas comme prévu
+name: Problem
+description: Something does not work as expected (English, français or Deutsch)
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Avant d'ouvrir un ticket, consultez la page [Dépannage](https://github.com/AlexandreLuce/AudioPiTx/wiki/Dépannage).
-        **Faille de sécurité** : ne donnez pas de détail exploitable ici ; demandez un contact privé.
+        Before opening an issue, please look at [Troubleshooting](https://github.com/AlexandreLuce/AudioPiTx/wiki/EN-Troubleshooting) ([Dépannage](https://github.com/AlexandreLuce/AudioPiTx/wiki/Dépannage), [Fehlerbehebung](https://github.com/AlexandreLuce/AudioPiTx/wiki/DE-Fehlerbehebung)).
+        **Security flaw**: do not describe it here; use the [private form](https://github.com/AlexandreLuce/AudioPiTx/security/advisories/new).
   - type: input
     id: version
     attributes:
-      label: Version d'AudioPiTx
-      description: Pied de page de la page web, par exemple « AudioPiTx 0.9.5 · page 2.45.1 »
+      label: AudioPiTx version
+      description: Footer of the web page, for example "AudioPiTx 0.9.5 · page 2.45.1"
     validations:
       required: true
   - type: input
     id: materiel
     attributes:
-      label: Raspberry Pi, système et carte ADC
-      placeholder: "Raspberry Pi 3 B, 64 bits, WM8782 avec quartz"
+      label: Raspberry Pi, system and ADC board
+      placeholder: "Raspberry Pi 3 B, 64-bit, WM8782 with crystal"
     validations:
       required: true
   - type: textarea
     id: probleme
     attributes:
-      label: Ce qui se passe
-      description: Ce que vous avez fait, ce que vous attendiez, ce qui s'est passé
+      label: What happens
+      description: What you did, what you expected, what happened
     validations:
       required: true
   - type: textarea
     id: journal
     attributes:
-      label: Journal
-      description: Onglet Système (journal de l'émetteur), onglet Plugins (journal du plugin), ou `journalctl -u <service> -n 50`
+      label: Log
+      description: System tab (transmitter log), Plugins tab (plugin log), or `journalctl -u <service> -n 50`
       render: text

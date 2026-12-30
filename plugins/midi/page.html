@@ -235,8 +235,9 @@ function drawRows() {
   for (const r of ST.rows) {
     if (r.group !== grp) {
       grp = r.group;
-      const extra = grp === "Bande choisie" ? ` · bande ${ST.sel} (${ST.bands[ST.sel - 1]})` : grp === "Enregistreur" && !ST.rec.installed ? " · plugin non installé" : "";
-      h += `<tr class="grp"><td colspan="5">${esc(grp + extra)}</td></tr>`;
+      const head = grp === "Bande choisie" ? `Bande choisie · bande ${ST.sel} (${ST.bands[ST.sel - 1]})` : grp;
+      const extra = grp === "Enregistreur" && !ST.rec.installed ? " · plugin non installé" : "";
+      h += `<tr class="grp"><td colspan="5">${esc(head + extra)}</td></tr>`;
     }
     const learning = ST.learn === r.id;
     h += `<tr class="${learning ? "learning" : ""}"><td>${esc(r.label)}</td><td class="ctl${r.ctl ? "" : " none"}">${esc(r.ctl || "—")}</td><td>${modeCell(r)}</td><td class="v">${esc(r.value)}</td>
