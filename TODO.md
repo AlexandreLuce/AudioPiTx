@@ -75,6 +75,32 @@ Hors chantiers :
   prend sa place, le même l'arrête ; les réglages sont suivis pendant qu'il sonne. Aussi dans la carte du plugin, et par
   `POST /api/siren {"chip": n, "mode": "latch" | "toggle" | "stop"}` (prêt pour les pads MIDI et l'appli). Vérifié sur le Pi 3 : son continu, arrêt à la demande,
   2,2 % d'un cœur en plus. Reste : le jugement à l'oreille.
+- [x] **Flux DLNA : défauts trouvés à la relecture du code** (2026-12-30 ; flux DLNA 1.3.8, pas encore installé sur un Pi ni publié ;
+  essais dans `tools/test_robustesse.py`, relevés faits par `_poll` comme en service) :
+  - lecture abandonnée pour de bon dès qu'un lecteur restait injoignable 12 s (redémarrage, Wi-Fi coupé) ou qu'une seule relance
+    échouait (toutes les 2 h 04 en 96 kHz / 24 bits avec la taille « u32 ») : la lecture reste demandée et reprend au retour du
+    lecteur, essais espacés de 15 s à 2 min pendant une heure, comme AirPlay. La reprise au démarrage du service réessaie de même.
+    Un lecteur est dit perdu après 12 s sans aucune réponse, pas pour un relevé manqué. À son retour : à l'arrêt, il est relancé ;
+    encore sur notre adresse, il l'est après 20 s ; sur une autre source, elle est laissée en place et la lecture est abandonnée
+    (jamais de relance avant un relevé complet qui dit ce qu'il joue). Un arrêt ou une autre source choisis sur un lecteur resté
+    joignable arrêtent toujours la lecture, et une demande de l'utilisateur refusée rend toujours son erreur ;
+  - réponse à un événement UPnP lue sans limite : un appareil du réseau pouvait remplir la mémoire du Pi. Elle n'est plus lue,
+    huit envois au plus à la fois ; même défaut pour le corps d'une redirection, que urllib lisait en entier. Le service a
+    maintenant `MemoryMax=300M` et `TasksMax=384` ;
+  - délai global (trois fois le délai par lecture) pour chaque échange avec un lecteur, redirections comprises : une réponse au
+    compte-gouttes ne garde plus une place pendant des jours ;
+  - place de recherche gardée jusqu'à la fin (demande des formats comprise) et rendue si le fil ne démarre pas ;
+  - description d'un lecteur ignorée si son identifiant n'est pas celui annoncé : la limite de 64 lecteurs ne se contourne plus ;
+  - WAV de taille « huge » : relance à la fin des 4 Go de l'en-tête.
+  Aussi : préférences des lecteurs enregistrées une à la fois (deux enregistrements simultanés partageaient le fichier temporaire).
+  Limites connues : un lecteur éteint puis rallumé dans l'heure est relancé (on ne le distingue pas d'un redémarrage) ; un arrêt
+  fait sur le lecteur après 4 Go de WAV est suivi d'une relance, comme déjà avec les tailles « none » et « chunked » ; un lecteur
+  resté joignable qui annonce toujours notre adresse sans la lire n'est pas relancé (ce peut être une entrée changée sur
+  l'appareil), comme avant. Contre-vérifié trois fois par une relecture indépendante, avec de faux lecteurs.
+  Reste : l'essayer sur le Pi 3 avec un vrai lecteur (le débrancher en lecture, puis le rebrancher). Non traités : pas de reprise
+  après une coupure de courant de plus de 15 min, interface réseau recréée avec la même adresse (à essayer sur un Pi).
+  Vu au passage : sur un PC chargé (Python 3.15), l'essai « arrêt demandé 1500 fois » met 33 à 40 s pour une limite de 40 s et
+  échoue une fois sur deux, avant comme après ces corrections.
 - [ ] **Rafraîchir l'interface** (noté le 2026-12-29, demande de l'utilisateur) : dessin plus professionnel, plus intuitif et plus
   épuré, sans texte inutile. Commencer par la carte Sirène dub et ses sons 8 bits, puis le reste de la page. Carte Sirène dub
   faite le 2026-12-29 d'après une maquette validée (page 2.51.0, installée sur le Pi 3, pas encore publiée) : courbe à glisser (hauteur, vitesse),

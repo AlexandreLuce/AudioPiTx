@@ -30,6 +30,10 @@ RestartSec=5
 # Service figé (verrou jamais rendu, boucle bloquée) : sans signe de vie pendant ce délai,
 # systemd le relance (engine/audiopitx_watchdog.py, engine/watchdog.h)
 WatchdogSec=60
+# Serveur ouvert au réseau local : un appareil ne peut lui faire prendre ni toute la mémoire ni tous les fils du Pi.
+# MemoryMax est sans effet si le noyau n'a pas le contrôleur mémoire.
+MemoryMax=300M
+TasksMax=384
 Nice=-5
 
 [Install]

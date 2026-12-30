@@ -48,7 +48,7 @@ from xml.sax.saxutils import escape as _xesc
 import audiopitx_bus as apbus
 import audiopitx_watchdog as watchdog
 
-VERSION = "1.3.7"
+VERSION = "1.3.8"
 CONF = os.environ.get("AUDIOPITX_DLNA_CONF", "/etc/default/audiopitx-dlna")
 EMITTER_CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 STATE_DIR = os.environ.get("STATE_DIRECTORY", "/var/lib/audiopitx-dlna").split(":")[0]
@@ -76,6 +76,9 @@ MAX_AGE = 1800                  # durée de validité des annonces SSDP, s
 # Bornes : le réseau (annonces, recherches, lectures) ne peut pas épuiser le Pi
 FETCH_MAX, RENDERERS_MAX, ANSWERS_MAX = 8, 64, 16
 STREAMS_MAX, FFMPEG_MAX = 16, 6
+EVENTS_MAX = 8                  # premiers événements UPnP envoyés à la fois (un par abonnement)
+TOTAL_X = 3                     # un échange HTTP avec un lecteur dure au plus trois fois son délai par lecture
+RETRY_S = 3600                  # lecteur injoignable ou relance refusée : essais pendant une heure, puis abandon
 RESUME_S = 900                  # au redémarrage du service, reprise des lecteurs actifs il y a moins de 15 min
 BLOCK_S = 0.02                  # flux commun lu par blocs de 20 ms : peu de travail pour Python
 QUEUE_BLOCKS = 185              # retard maximal toléré par lecteur (≈ 3,7 s) avant de perdre des blocs
@@ -506,9 +509,10 @@ class Stream:
         return b"".join(chunks)
 
     def declared(self):
-        if self.total is not None:
-            return self.total
-        return self.wav_data + 44 if self.t["cont"] == "wav" else None
+        wav = self.wav_data + 44 if self.t["cont"] == "wav" else None
+        if self.total is not None:               # WAV : son en-tête n'annonce jamais plus de 4 Go, le lecteur s'y arrête
+            return min(self.total, wav) if wav else self.total
+        return wav
 
     def run(self):
         self.sub = BUS.subscribe()
@@ -641,10 +645,58 @@ class _SameHost(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         if not same_host(newurl, urllib.parse.urlsplit(req.full_url).hostname):
             raise urllib.error.URLError("redirection vers une autre machine refusée")
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
+        new = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if new is not None:
+            fp.close()                           # urllib lirait sinon tout le corps de la redirection, sans limite
+            new.limit = getattr(req, "limit", None)   # même délai global pour toute la chaîne de redirections
+        return new
 
 
-OPENER = urllib.request.build_opener(_SameHost)
+class _DeadlineSocket(socket.socket):
+    """Prise dont toutes les lectures d'un échange tiennent dans un délai global. Le délai habituel vaut pour chaque
+    lecture : un appareil qui répond un octet toutes les quelques secondes garderait sa place pendant des jours."""
+    per = limit = 0.0
+
+    def _left(self):
+        left = self.limit - time.monotonic()
+        if left <= 0:
+            raise TimeoutError("délai global de l'échange dépassé")
+        self.settimeout(min(self.per, left))
+
+    def recv_into(self, *a, **k):
+        self._left()
+        return super().recv_into(*a, **k)
+
+    def recv(self, *a, **k):
+        self._left()
+        return super().recv(*a, **k)
+
+
+class _DeadlineConnection(http.client.HTTPConnection):
+    """Connexion vers un lecteur : délai « timeout » par lecture, TOTAL_X fois ce délai pour tout l'échange
+    (limit : heure limite déjà fixée, pour une redirection)."""
+    def __init__(self, *a, limit=None, **k):
+        super().__init__(*a, **k)
+        self.per = self.timeout if isinstance(self.timeout, (int, float)) and self.timeout > 0 else 5
+        self.limit = limit or time.monotonic() + TOTAL_X * self.per
+
+    def connect(self):
+        super().connect()
+        s = _DeadlineSocket(fileno=self.sock.detach())
+        s.per, s.limit = self.per, self.limit
+        s.settimeout(self.per)                   # envoi de la requête compris
+        self.sock = s
+
+
+class _Deadline(urllib.request.HTTPHandler):
+    def http_open(self, req):
+        if not getattr(req, "limit", None):
+            per = req.timeout if isinstance(req.timeout, (int, float)) and req.timeout > 0 else 5
+            req.limit = time.monotonic() + TOTAL_X * per
+        return self.do_open(_DeadlineConnection, req, limit=req.limit)
+
+
+OPENER = urllib.request.build_opener(_SameHost, _Deadline)
 
 
 def soap(svc, action, args, timeout=5):
@@ -806,6 +858,12 @@ class Renderer:
         self.cmd_t = self.end_t = 0.0
         self.relaunches = 0
         self.relaunch_pending = False
+        self.lost_t = 0.0                       # lecteur perdu ou relance refusée depuis cette heure, 0 = tout va bien
+        self.retry_t = 0.0                      # pas de nouvel essai avant cette heure
+        self.retry_n = 0
+        self.back_t = 0.0                       # première réponse du lecteur après sa perte
+        self.ok_t = 0.0                         # dernière réponse du lecteur (GetTransportInfo)
+        self.uri_t = 0.0                        # adresse jouée connue depuis cette heure, 0 = pas depuis sa dernière absence
         self.polling = False
         self.lat = collections.deque(maxlen=60)  # retards mesurés (heure, s) : position de lecture / capture
         self.lat_stream = None
@@ -840,15 +898,17 @@ class Manager:
         self.last_search = 0.0
 
     def save(self):
+        # écrit sous le verrou : deux enregistrements à la fois partageaient le fichier temporaire, et le plus ancien
+        # des deux états pouvait être écrit en dernier (un arrêt enregistré comme une lecture en cours)
         with self.lock:
             for r in self.r.values():
                 self.saved[r.udn] = {"name": r.name, "pref": r.pref, "length": r.length, "desired": r.desired, "t": time.time()}
             keep = sorted(self.saved.items(), key=lambda kv: -kv[1].get("t", 0))[:50]
             data = json.dumps(dict(keep), ensure_ascii=False)
-        try:
-            write_atomic(self.state_file, data)
-        except OSError as e:
-            log.warning("Préférences des lecteurs non enregistrées : %s", e)
+            try:
+                write_atomic(self.state_file, data)
+            except OSError as e:
+                log.warning("Préférences des lecteurs non enregistrées : %s", e)
 
     # -------------------------------------------------------- découverte
 
@@ -864,7 +924,11 @@ class Manager:
             if location in self.fetching or len(self.fetching) >= FETCH_MAX or (not r and len(self.r) >= RENDERERS_MAX):
                 return                          # avalanche d'annonces : le reste attendra la prochaine recherche
             self.fetching.add(location)
-        threading.Thread(target=self._fetch, args=(location, max_age), daemon=True).start()
+        try:
+            threading.Thread(target=self._fetch, args=(location, max_age, udn), daemon=True).start()
+        except RuntimeError:                    # plus de fil possible : place rendue, le lecteur s'annoncera de nouveau
+            with self.lock:
+                self.fetching.discard(location)
 
     def gone(self, usn):
         udn = usn.split("::", 1)[0].strip()
@@ -874,7 +938,16 @@ class Manager:
                 del self.r[udn]
                 log.info("Lecteur DLNA parti : %s", r.name)
 
-    def _fetch(self, location, max_age):
+    def _fetch(self, location, max_age, udn):
+        """Description du lecteur annoncé sous l'identifiant udn. Sa place de recherche est gardée jusqu'au bout,
+        demande des formats comprise."""
+        try:
+            self._describe(location, max_age, udn)
+        finally:
+            with self.lock:
+                self.fetching.discard(location)
+
+    def _describe(self, location, max_age, udn):
         info = None
         try:
             req = urllib.request.Request(location, headers={"User-Agent": SERVER})
@@ -882,11 +955,13 @@ class Manager:
                 info = parse_description(f.read(1 << 18), location)
         except (OSError, ET.ParseError, ValueError, http.client.HTTPException) as e:
             log.debug("Description %s illisible : %s", location, e)
-        finally:
-            with self.lock:
-                self.fetching.discard(location)
         if not info:
             return
+        if info["udn"].lower() != udn.lower():
+            # sinon un appareil créerait des lecteurs sans limite, ou prendrait la place d'un lecteur connu
+            log.debug("Description %s : identifiant %s, annoncé %s : ignorée", location, info["udn"][:80], udn[:80])
+            return
+        info["udn"] = udn
         sink = set()
         if info.get("cm"):
             try:
@@ -895,6 +970,8 @@ class Manager:
                 log.debug("%s : formats inconnus (%s)", info["name"], e)
         with self.lock:
             new = info["udn"] not in self.r
+            if new and len(self.r) >= RENDERERS_MAX:
+                return
             r = self.r.get(info["udn"]) or Renderer(info["udn"])
             for k in ("location", "name", "manufacturer", "model", "ip"):
                 setattr(r, k, info[k])
@@ -907,12 +984,18 @@ class Manager:
                 r.pref = s.get("pref") if s.get("pref") in PROFILES + ("auto",) else "auto"
                 r.length = s.get("length") if s.get("length") in LENGTHS else None
                 resume = bool(s.get("desired")) and time.time() - s.get("t", 0) < RESUME_S
+                if resume:                       # demandée dès maintenant : un arrêt de l'utilisateur l'annule, et le
+                    r.desired = r.relaunch_pending = True   # suivi attend la fin de l'échange avant de juger
             self.r[r.udn] = r
         if new:
             log.info("Lecteur DLNA trouvé : %s (%s %s, %s)", r.name, r.manufacturer, r.model, r.ip)
         if resume:
             log.info("Reprise de la lecture sur %s", r.name)
-            threading.Thread(target=self._relaunch, args=(r.udn,), daemon=True).start()
+            try:
+                threading.Thread(target=self._relaunch, args=(r.udn,), daemon=True).start()
+            except RuntimeError:                 # plus de fil possible : le suivi (_check) s'en chargera
+                with self.lock:
+                    r.relaunch_pending, r.lost_t = False, time.monotonic()
 
     def search(self):
         self.last_search = time.time()
@@ -920,8 +1003,10 @@ class Manager:
 
     # -------------------------------------------------------- commandes
 
-    def play(self, udn, pref=None, length=None, after=None):
-        """Lecture du flux ; after : relance, sans effet si l'envoi portant ce jeton a été arrêté ou remplacé."""
+    def play(self, udn, pref=None, length=None, after=None, auto=False):
+        """Lecture du flux ; after : relance, sans effet si l'envoi portant ce jeton a été arrêté ou remplacé.
+        auto : relance ou reprise faite par le service. Si elle échoue, la lecture reste demandée et le suivi (_check)
+        réessaie pendant RETRY_S ; une demande de l'utilisateur refusée rend son erreur, sans autre essai."""
         with self.lock:
             r = self.r.get(udn)
             if not r:
@@ -936,18 +1021,25 @@ class Manager:
             avt, ip, name, sink = r.avt, r.ip, r.name, set(r.sink)
         t = target(key, native)
         if not t:
+            if auto:                             # moteur en cours de redémarrage, par exemple : nouvel essai ensuite
+                with self.lock:
+                    if r.desired:
+                        r.lost_t = r.lost_t or time.monotonic()
             return f"format {key} indisponible (ffmpeg absent ou format de la source inconnu)"
         mi = mime_index(t, sink)
         token = secrets.token_hex(4)
         url = stream_url(local_ip_for(ip), t, ln, mi, token)
         meta = didl([didl_item("1", "0", "Entrée ligne", [(t, url, mi)])])
         with self.lock:
-            if after is not None and (not r.desired or r.token != after):
-                return ""
-            old, r.relaunch_pending = r.token, False
+            if (auto and not r.desired) or (after is not None and r.token != after):
+                return ""                        # arrêté ou relancé par l'utilisateur entre-temps
+            old = r.token
             r.token, r.desired, r.key, r.length_used = token, True, key, ln
             r.cmd_t = time.monotonic()
             r.error = r.note = ""
+            if not auto:                         # demande de l'utilisateur : les essais repartent de zéro
+                r.relaunch_pending = False       # (relance du service : levé par _relaunch, une fois l'échange fini)
+                r.lost_t, r.retry_t, r.retry_n, r.back_t = 0.0, 0.0, 0, 0.0
         if old:
             stop_streams(old, "stopped")
         try:
@@ -965,9 +1057,22 @@ class Manager:
                 return ""
             soap(avt, "Play", [("InstanceID", 0), ("Speed", "1")])
         except SoapError as e:
+            retry = False
             with self.lock:
                 if r.token == token:
-                    r.desired, r.token, r.error = False, None, str(e)
+                    now = time.monotonic()
+                    # relance ratée (lecteur occupé, redémarré, Wi-Fi coupé) : la lecture reste demandée
+                    retry = auto and now - (r.lost_t or now) < RETRY_S
+                    if retry:
+                        first, r.lost_t = not r.lost_t, r.lost_t or now
+                        r.error, r.note = str(e), "nouvel essai"
+                    else:
+                        r.desired, r.token, r.error = False, None, str(e)
+                        r.lost_t, r.retry_t, r.retry_n, r.back_t = 0.0, 0.0, 0, 0.0
+            if retry:
+                (log.warning if first else log.debug)("Relance sur %s impossible : %s ; nouveaux essais pendant une heure",
+                                                      name, e)
+                return f"{name} : {e}"
             self.save()
             log.warning("Lecture sur %s impossible : %s", name, e)
             return f"{name} : {e}"
@@ -982,6 +1087,7 @@ class Manager:
                 return "lecteur inconnu"
             token, r.desired, r.token, r.note, r.error = r.token, False, None, "", ""
             r.relaunch_pending = False
+            r.lost_t, r.retry_t, r.retry_n, r.back_t = 0.0, 0.0, 0, 0.0
             avt = r.avt
         if token:
             stop_streams(token)
@@ -1019,7 +1125,7 @@ class Manager:
             if not r:
                 return "lecteur inconnu"
             r.pref, r.length = pref, length or None
-            playing = r.desired
+            playing = r.desired and not r.lost_t  # lecteur perdu : le format servira à la prochaine relance
         self.save()
         return self.play(udn) if playing else ""
 
@@ -1032,11 +1138,16 @@ class Manager:
                 return
             if token is not None:
                 r.relaunches += 1
-        err = self.play(udn, after=token)
-        with self.lock:
-            r.relaunch_pending = False
-            if err:
-                r.error = err
+        err = ""
+        try:
+            err = self.play(udn, after=token, auto=True)
+        finally:
+            with self.lock:
+                r.relaunch_pending = False
+                if r.desired:
+                    r.cmd_t = time.monotonic()   # échange parfois long : le lecteur garde 12 s pour venir chercher le flux
+                if err:
+                    r.error = err
 
     def stream_ended(self, token, reason, sent, declared):
         with self.lock:
@@ -1049,7 +1160,10 @@ class Manager:
                 log.info("Relance de %s (%s)", r.name, "format modifié" if reason == "format" else "fin de la taille annoncée")
                 tm = threading.Timer(1.0, self._relaunch, args=(r.udn, token))
                 tm.daemon = True
-                tm.start()
+                try:
+                    tm.start()
+                except RuntimeError:             # plus de fil possible : le suivi (_check) réessaiera
+                    r.relaunch_pending, r.lost_t = False, r.lost_t or time.monotonic()
 
     # -------------------------------------------------------- suivi
 
@@ -1102,10 +1216,14 @@ class Manager:
     def _poll(self, r, full=True):
         try:
             state, uri, vol = None, "" if full else r.uri, r.volume   # relevé rapide : adresse inchangée
+            fresh = False                        # adresse jouée obtenue par ce relevé
             try:
-                state = soap(r.avt, "GetTransportInfo", [("InstanceID", 0)], timeout=3).get("CurrentTransportState")
+                state = soap(r.avt, "GetTransportInfo", [("InstanceID", 0)], timeout=3).get("CurrentTransportState") or None
+                if state:                        # une réponse sans état ne dit rien du lecteur
+                    r.ok_t = time.monotonic()
                 if full and (r.desired or state in ("PLAYING", "TRANSITIONING", "PAUSED_PLAYBACK")):
                     uri = soap(r.avt, "GetMediaInfo", [("InstanceID", 0)], timeout=3).get("CurrentURI", "")
+                    fresh = True
                 if full and r.rc and (r.desired or f":{CFG['port']}/s/" in uri):
                     vol = int(soap(r.rc, "GetVolume", [("InstanceID", 0), ("Channel", "Master")], timeout=3)
                               .get("CurrentVolume") or 0)
@@ -1122,32 +1240,79 @@ class Manager:
             except (SoapError, ValueError):
                 pass                             # state reste None si GetTransportInfo est sans réponse
             with self.lock:
+                if state is None:                # sans réponse : l'adresse jouée n'est plus connue
+                    uri, fresh = "", False
+                if full or state is None:        # relevé complet sans l'adresse (GetMediaInfo en échec) : inconnue aussi
+                    r.uri_t = time.monotonic() if fresh else 0.0
                 r.state, r.uri = state, uri or ""
                 if vol is not None:
                     r.volume = vol
                 if not r.desired:
                     r.latency, r.lat_stream = None, None
-                changed = self._check(r)
+                changed = self._check(r, fresh)
             if changed:
                 self.save()
         finally:
             r.polling = False
 
-    def _check(self, r):
-        """Le lecteur joue-t-il toujours notre flux ? Sinon, il a été arrêté ou réglé sur autre chose."""
+    def _check(self, r, fresh=False):
+        """Le lecteur joue-t-il toujours notre flux ? Sinon : arrêté ou réglé sur autre chose par l'utilisateur (lecture
+        abandonnée), ou perdu (redémarrage, Wi-Fi coupé, relance refusée : lecture reprise à son retour, essais
+        pendant RETRY_S). Appelé après chaque relevé, verrou pris ; fresh : ce relevé a obtenu l'adresse jouée."""
         if not r.desired or r.relaunch_pending:
             return False
+        now = time.monotonic()
+        if r.state is None and not r.lost_t and now - max(r.ok_t, r.cmd_t) >= 12:
+            # sans réponse depuis 12 s (un relevé manqué n'est pas une panne) : redémarrage, Wi-Fi coupé, câble du Pi
+            # débranché ; pas un geste de l'utilisateur. Noté même si l'envoi n'est pas encore fini : après une coupure
+            # de courant du lecteur, il dure jusqu'au délai d'écriture, souvent plus longtemps que le redémarrage.
+            r.lost_t = now
+            log.info("%s : lecteur injoignable, lecture reprise à son retour (essais pendant une heure)", r.name)
         with STREAMS_LOCK:
-            if any(s.token == r.token for s in STREAMS.values()):
+            stream = any(s.token == r.token for s in STREAMS.values())
+        if stream:
+            if r.state in ("PLAYING", "TRANSITIONING"):   # il répond et lit notre envoi : tout va bien
                 r.note = ""
-                return False
-        if time.monotonic() - max(r.cmd_t, r.end_t) < 12:
+                r.lost_t, r.retry_t, r.retry_n, r.back_t = 0.0, 0.0, 0, 0.0
             return False
-        if r.state in ("PLAYING", "TRANSITIONING") and r.token and r.token in r.uri:
-            return False                         # le lecteur se reconnecte peut-être
+        since = max(r.cmd_t, r.end_t)
+        if now - since < 12:
+            return False
+        ours = f":{CFG['port']}/s/" in r.uri    # notre flux, jeton en cours ou jeton d'avant une relance refusée
+        active = r.state in ("PLAYING", "TRANSITIONING", "PAUSED_PLAYBACK")
+        if not r.lost_t:
+            if r.state is None:
+                return False                     # pas encore 12 s de silence
+            if r.state in ("PLAYING", "TRANSITIONING") and r.token and r.token in r.uri:
+                # il annonce notre adresse et se reconnecte peut-être. Resté joignable, il n'est pas relancé : ce peut
+                # être une entrée changée sur l'appareil (HDMI, Bluetooth), qu'une relance reprendrait à l'utilisateur
+                return False
+            if active and not r.uri_t and now - since < 60:
+                return False                     # ce qu'il joue n'est pas encore connu : relevé complet à venir
+        if r.lost_t and now - r.lost_t < RETRY_S:
+            if r.state is None:
+                r.back_t, r.note = 0.0, "lecteur injoignable : lecture reprise à son retour"
+                return False
+            r.back_t = r.back_t or now
+            r.note = "nouvel essai"
+            if active and not fresh:
+                return False                     # ce qu'il joue n'est connu que par un relevé complet : rien sans lui
+            if active and ours and now - r.back_t < 20:
+                return False                     # il joue encore notre adresse : il se reconnecte peut-être seul
+            if not (active and not ours):        # une autre source choisie entre-temps est laissée en place
+                if now >= r.retry_t:
+                    r.retry_n += 1               # essais de plus en plus espacés : 15 s, 30 s, 1 min, puis 2 min
+                    r.retry_t = now + min(15 * 2 ** (r.retry_n - 1), 120)
+                    r.relaunch_pending = True
+                    try:
+                        threading.Thread(target=self._relaunch, args=(r.udn, r.token), daemon=True).start()
+                    except RuntimeError:
+                        r.relaunch_pending = False
+                return False
         r.desired = False
+        r.lost_t, r.retry_t, r.retry_n, r.back_t = 0.0, 0.0, 0, 0.0
         r.note = ("lecteur injoignable" if r.state is None
-                  else "autre source choisie sur le lecteur" if r.uri and r.token not in r.uri
+                  else "autre source choisie sur le lecteur" if (r.uri or active) and not ours
                   else "arrêté depuis le lecteur")
         log.info("%s : %s", r.name, r.note)
         r.token = None
@@ -1480,16 +1645,28 @@ def send_event(url, sid, props):
     time.sleep(0.3)
     body = ('<?xml version="1.0" encoding="utf-8"?>\n<e:propertyset xmlns:e="urn:schemas-upnp-org:event-1-0">'
             + "".join(f"<e:property><{k}>{xesc(v)}</{k}></e:property>" for k, v in props) + "</e:propertyset>")
-    u = urllib.parse.urlsplit(url)
     try:
-        c = http.client.HTTPConnection(u.hostname, u.port or 80, timeout=5)
-        c.request("NOTIFY", u.path or "/", body.encode(), {"Content-Type": 'text/xml; charset="utf-8"',
-                                                          "NT": "upnp:event", "NTS": "upnp:propchange",
-                                                          "SID": sid, "SEQ": "0"})
-        c.getresponse().read()
-        c.close()
-    except (OSError, http.client.HTTPException) as e:
+        u = urllib.parse.urlsplit(url)
+        c = _DeadlineConnection(u.hostname, u.port or 80, timeout=5)
+        try:
+            c.request("NOTIFY", u.path or "/", body.encode(), {"Content-Type": 'text/xml; charset="utf-8"',
+                                                              "NT": "upnp:event", "NTS": "upnp:propchange",
+                                                              "SID": sid, "SEQ": "0"})
+            c.getresponse()                      # corps jamais lu : un appareil pourrait en envoyer un sans fin
+        finally:
+            c.close()
+    except (OSError, ValueError, http.client.HTTPException) as e:
         log.debug("Événement UPnP vers %s : %s", url, e)
+
+
+EVENTS = threading.BoundedSemaphore(EVENTS_MAX)
+
+
+def _event(*a):
+    try:
+        send_event(*a)
+    finally:
+        EVENTS.release()
 
 
 STREAM_RX = re.compile(r"^/s/([a-z0-9]+)/([a-z0-9]+)/(\d)/([A-Za-z0-9]{1,16})/[^/]*$")
@@ -1679,7 +1856,11 @@ class Handler(BaseHTTPRequestHandler):
             sid = f"uuid:{uuid.uuid4()}"
             props = ([("SystemUpdateID", UPDATE["id"])] if path == "/evt/cd" else
                      [("SourceProtocolInfo", source_protocols()), ("SinkProtocolInfo", ""), ("CurrentConnectionIDs", "0")])
-            threading.Thread(target=send_event, args=(urls[0], sid, props), daemon=True).start()
+            if EVENTS.acquire(blocking=False):   # rafale d'abonnements : au-delà, pas de premier événement
+                try:
+                    threading.Thread(target=_event, args=(urls[0], sid, props), daemon=True).start()
+                except RuntimeError:
+                    EVENTS.release()
         self.reply(200, "", "text/plain", extra=(("SID", sid), ("TIMEOUT", "Second-1800")))
 
     def do_UNSUBSCRIBE(self):

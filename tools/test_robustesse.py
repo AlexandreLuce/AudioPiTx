@@ -496,7 +496,7 @@ NT = "NT: urn:schemas-upnp-org:device:MediaRenderer:1\r\nNTS: ssdp:alive\r\n"
 gate, fetched, handle, handled = threading.Event(), [], dl.Ssdp.handle, []
 
 
-def slow_fetch(location, max_age):                   # lecteur lent à répondre
+def slow_fetch(location, max_age, udn):              # lecteur lent à répondre
     fetched.append((location, max_age))
     gate.wait(20)
 
@@ -513,7 +513,7 @@ r = attempt(ssdp._listen, FakeSock(x.encode() for x in nasty + flood + search), 
 check("DLNA : paquets SSDP malformés, l'écoute continue", r is None and len(handled) == len(nasty + flood + search), f"{r} {len(handled)}")
 check("DLNA : avalanche d'annonces et de recherches bornée", threading.active_count() - before <= dl.FETCH_MAX + dl.ANSWERS_MAX,
       threading.active_count() - before)
-check("DLNA : durée d'annonce bornée", all(60 <= a <= 86400 for _, a in fetched), fetched[:3])
+check("DLNA : durée d'annonce bornée", bool(fetched) and all(60 <= a <= 86400 for _, a in fetched), fetched[:3])
 gate.set()
 dl.STOP.clear()
 bad = [d for d in (b'<?xml version="1.0" encoding="zzz"?><a/>', b'<?xml version="1.0" encoding="shift_jis"?><a/>', b"", b"<a>")
@@ -574,6 +574,348 @@ man.stream_ended(rd.token, "format", 1000, 0)
 SOAP.clear()
 time.sleep(1.5)
 check("DLNA : relance normale", SOAP == ["SetAVTransportURI", "Play"] and rd.desired and rd.relaunches == 1, (SOAP, rd.relaunches))
+
+# ---- DLNA : lecteur perdu (redémarrage, Wi-Fi coupé) ou relance ratée : la lecture reprend à son retour, sans jamais
+# repartir après un arrêt voulu ni par-dessus une autre source. Les relevés passent par _poll, comme en service.
+soap_ok = dl.soap
+dl.stream_url = lambda ip, t, ln, mi, token: f"http://127.0.0.1:8930/s/{token}"
+ST, URI, REFUSE, PENDING = [None], [""], [False], []
+
+
+def fake_soap(svc, action, args, **k):
+    if action == "GetTransportInfo":
+        if ST[0] is None:
+            raise dl.SoapError("lecteur injoignable (essai)")
+        return {"CurrentTransportState": ST[0]}
+    if action == "GetMediaInfo":
+        if URI[0] is None:
+            raise dl.SoapError("GetMediaInfo refusé (essai)")
+        return {"CurrentURI": URI[0]}
+    if action == "SetAVTransportURI":
+        PENDING.append(rd.relaunch_pending)
+        if REFUSE[0]:
+            raise dl.SoapError("SetAVTransportURI refusé : erreur 705 (essai)")
+    SOAP.append(action)
+    return {}
+
+
+def poll(state, uri="", full=True, wait=0.4):
+    ST[0], URI[0] = state, uri
+    man._poll(rd, full)
+    time.sleep(wait)                                 # relance éventuelle, dans son fil
+
+
+def fresh(ok_ago=60, end_ago=60):
+    """Lecture en cours dont l'envoi est fini depuis end_ago secondes ; dernière réponse du lecteur il y a ok_ago secondes."""
+    REFUSE[0] = False
+    man.stop("u")
+    man.play("u")
+    rd.cmd_t = rd.end_t = time.monotonic() - end_ago
+    rd.ok_t = time.monotonic() - ok_ago
+    SOAP.clear()
+    PENDING.clear()
+    return f"http://127.0.0.1:8930/s/{rd.token}"
+
+
+def aged():                                          # le temps passe : attentes et délais entre essais écoulés
+    rd.cmd_t = rd.end_t = time.monotonic() - 60
+    rd.retry_t = 0.0
+    if rd.back_t:
+        rd.back_t -= 60
+
+
+dl.soap = fake_soap
+fresh()
+poll(None)
+kept = rd.desired and bool(rd.lost_t) and not SOAP
+poll("STOPPED", full=False)
+check("DLNA : lecteur injoignable puis revenu à l'arrêt : lecture gardée, puis relancée", kept and rd.desired
+      and SOAP == ["SetAVTransportURI", "Play"] and PENDING == [True], (kept, rd.desired, SOAP, PENDING, rd.note))
+mine = fresh()
+poll(None)
+poll("PLAYING", mine)                                # il n'a pas vu la coupure et annonce toujours notre adresse
+waited = rd.desired and not SOAP
+aged()
+poll("PLAYING", mine)
+check("DLNA : lecteur revenu, toujours sur notre adresse sans la lire : relancé après une attente", waited and rd.desired
+      and SOAP == ["SetAVTransportURI", "Play"], (waited, rd.desired, SOAP))
+fresh()
+poll(None)
+poll("PLAYING", full=False)                          # relevé rapide : ce qu'il joue n'est pas encore connu
+unknown = rd.desired and not SOAP
+poll("PLAYING", "http://192.0.2.9/autre.mp3")
+check("DLNA : lecteur revenu sur une autre source : laissée en place, lecture abandonnée", unknown and not rd.desired and not SOAP
+      and rd.note == "autre source choisie sur le lecteur", (unknown, rd.desired, SOAP, rd.note))
+mine = fresh(ok_ago=2)
+poll(None)                                           # un seul relevé manqué, lecteur vu il y a 2 s
+missed = rd.desired and not rd.lost_t
+poll("STOPPED", mine)
+check("DLNA : arrêt depuis le lecteur, un relevé manqué : pas de relance", missed and not rd.desired and not SOAP
+      and rd.note == "arrêté depuis le lecteur", (missed, rd.desired, SOAP, rd.note))
+mine = fresh()
+REFUSE[0] = True
+man._relaunch("u", rd.token)                         # relance refusée : le lecteur garde notre ancienne adresse
+refused = rd.desired and bool(rd.lost_t) and not rd.relaunch_pending
+REFUSE[0] = False
+aged()
+SOAP.clear()
+poll("PLAYING", mine)
+aged()
+poll("PLAYING", mine)
+check("DLNA : relance refusée, lecteur encore sur notre ancienne adresse : nouvel essai, pas un abandon", refused and rd.desired
+      and SOAP == ["SetAVTransportURI", "Play"], (refused, rd.desired, SOAP, rd.note))
+fresh()
+poll(None)
+rd.lost_t = time.monotonic() - dl.RETRY_S - 5
+poll(None)
+check("DLNA : lecteur injoignable depuis plus d'une heure : abandon", not rd.desired and rd.note == "lecteur injoignable",
+      (rd.desired, rd.note))
+man.stop("u")
+rd.desired, rd.relaunch_pending, rd.token = True, True, None   # comme à la découverte d'un lecteur à reprendre
+REFUSE[0] = True
+man._relaunch("u")                                   # reprise au démarrage du service, refusée une fois
+resumed = rd.desired and bool(rd.lost_t)
+REFUSE[0] = False
+aged()
+SOAP.clear()
+poll("STOPPED")
+check("DLNA : reprise au démarrage refusée une fois : nouvel essai ensuite", resumed and rd.desired
+      and SOAP == ["SetAVTransportURI", "Play"], (resumed, rd.desired, SOAP))
+fresh()
+poll(None)
+err = man.set_pref("u", "wav", None)
+check("DLNA : format changé pendant l'absence du lecteur : les essais continuent", err == "" and rd.desired and bool(rd.lost_t),
+      (err, rd.desired, rd.lost_t))
+fresh()
+REFUSE[0] = True
+gave_up = man.play("u")
+check("DLNA : lecture demandée par l'utilisateur et refusée : erreur rendue, pas d'essais sans fin", bool(gave_up) and not rd.desired
+      and not rd.lost_t, (gave_up, rd.desired))
+REFUSE[0] = False
+fresh()
+dl.STREAMS["essai"] = type("S", (), {"token": rd.token, "t0": 0.0, "sub": None})()   # envoi pas encore fini :
+poll(None)                                           # coupure de courant du lecteur, la connexion ne se ferme pas
+lost = bool(rd.lost_t) and rd.desired
+del dl.STREAMS["essai"]
+aged()
+poll("STOPPED")                                      # redémarré en moins d'une minute, l'envoi finit seulement alors
+check("DLNA : lecteur redémarré avant la fin de l'envoi : perte notée, lecture relancée", lost and rd.desired
+      and SOAP == ["SetAVTransportURI", "Play"], (lost, rd.desired, SOAP, rd.note))
+mine = fresh(ok_ago=2, end_ago=30)
+poll("PLAYING", mine)
+poll(None)                                           # un relevé manqué : l'adresse jouée n'est plus connue
+poll("PLAYING", full=False)
+check("DLNA : lecteur sur notre adresse, un relevé manqué puis un relevé rapide : lecture gardée", rd.desired and not SOAP,
+      (rd.desired, SOAP, rd.note))
+mine = fresh(ok_ago=2, end_ago=30)
+poll("PLAYING", mine)
+poll("PLAYING", None)                                # relevé complet dont GetMediaInfo échoue une fois
+poll("PLAYING", full=False)
+check("DLNA : lecteur sur notre adresse, GetMediaInfo en échec une fois : lecture gardée", rd.desired and not SOAP,
+      (rd.desired, SOAP, rd.note))
+fresh()
+poll(None)
+poll("PLAYING", "http://192.0.2.9/autre.mp3")
+man.save = real_save = dl.Manager.save.__get__(man)  # enregistrements simultanés : jamais d'erreur de fichier temporaire
+errs, real_warn = [], dl.log.warning
+dl.log.warning = lambda *a, **k: errs.append(a)
+ths = [threading.Thread(target=real_save) for _ in range(20)]
+[t.start() for t in ths]
+[t.join() for t in ths]
+dl.log.warning, man.save = real_warn, lambda: None
+check("DLNA : vingt enregistrements des préférences à la fois : aucun ne se perd", not errs, errs[:2])
+fresh()
+ST[0] = ""                                           # réponse sans état : ni perdu ni revenu, à ne pas attendre sans fin
+man._poll(rd, True)
+check("DLNA : réponses sans état de transport : lecteur compté comme perdu", rd.desired and bool(rd.lost_t), (rd.desired, rd.lost_t))
+fresh()
+rd.desired, rd.relaunch_pending = False, False       # arrêt de l'utilisateur juste avant une relance du service
+man.play("u", auto=True)
+check("DLNA : relance du service après un arrêt de l'utilisateur : sans effet", not rd.desired and not SOAP, (rd.desired, SOAP))
+man3 = dl.Manager()
+man3.save = lambda: None
+man3.saved = {"uuid:known": {"desired": True, "t": time.time(), "pref": "wav"}}
+SEEN, real_opener0, real_thread0 = [], dl.OPENER, threading.Thread
+
+
+class Later:                                         # fil de reprise : état du lecteur au moment où il est lancé
+    def __init__(self, target=None, args=(), **k):
+        pass
+
+    def start(self):
+        SEEN.extend((x.desired, x.relaunch_pending) for x in man3.r.values())
+
+
+dl.OPENER = type("O", (), {"open": lambda self, req, timeout=None: self, "__enter__": lambda self: self,
+                           "__exit__": lambda self, *a: False, "read": lambda self, n: (
+    '<root><device><deviceType>urn:schemas-upnp-org:device:MediaRenderer:1</deviceType><UDN>uuid:known</UDN>'
+    '<serviceList><service><serviceType>urn:schemas-upnp-org:service:AVTransport:1</serviceType>'
+    '<controlURL>/avt</controlURL></service></serviceList></device></root>').encode()})()
+threading.Thread = Later
+try:
+    man3._fetch("http://192.0.2.7/d", 1800, "uuid:known")
+finally:
+    threading.Thread, dl.OPENER = real_thread0, real_opener0
+check("DLNA : reprise au démarrage : demandée et en cours dès la découverte du lecteur", SEEN == [(True, True)], SEEN)
+dl.soap = soap_ok
+
+# ---- DLNA : réponses sans fin ou au compte-gouttes d'un appareil du réseau
+SENT_B = [0]
+
+
+def endless(conn, cap=64 << 20):                     # corps sans Content-Length, qui ne finit pas
+    conn.recv(65536)
+    conn.sendall(b"HTTP/1.1 200 OK\r\n\r\n")
+    try:
+        while SENT_B[0] < cap:
+            conn.sendall(b"x" * 65536)
+            SENT_B[0] += 65536
+    except OSError:
+        pass
+    conn.close()
+
+
+def drip(conn, cap_s=15):                            # un octet toutes les 0,5 s : chaque lecture tient dans son délai
+    conn.recv(65536)
+    try:
+        conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 100000\r\n\r\n")
+        t0 = time.monotonic()
+        while time.monotonic() - t0 < cap_s:
+            conn.sendall(b"x")
+            time.sleep(0.5)
+    except OSError:
+        pass
+    conn.close()
+
+
+def one_shot(fn):
+    s = socket.create_server(("127.0.0.1", 0))
+
+    def run():
+        c, _ = s.accept()
+        s.close()
+        fn(c)
+    threading.Thread(target=run, daemon=True).start()
+    return f"http://127.0.0.1:{s.getsockname()[1]}/"
+
+
+th = threading.Thread(target=dl.send_event, args=(one_shot(endless), "uuid:x", [("a", 1)]), daemon=True)
+t0 = time.monotonic()
+th.start()
+th.join(20)
+check("DLNA : réponse sans fin à un événement UPnP : non lue", not th.is_alive() and SENT_B[0] < (16 << 20),
+      (th.is_alive(), SENT_B[0], round(time.monotonic() - t0, 1)))
+t0 = time.monotonic()
+r = attempt(lambda: dl.OPENER.open(dl.urllib.request.Request(one_shot(drip)), timeout=1).read(1 << 18))
+check("DLNA : réponse au compte-gouttes : délai global, pas seulement par lecture", time.monotonic() - t0 < 8 and isinstance(r, str),
+      (round(time.monotonic() - t0, 1), str(r)[:60]))
+
+
+def small(conn):
+    conn.recv(65536)
+    conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok")
+    conn.close()
+
+
+def redirect(to, body):
+    def fn(conn):
+        conn.recv(65536)
+        try:
+            for c in b"HTTP/1.1 302 Found\r\nLocation: " + to.encode() + b"\r\n\r\n" if body == "slow" else [None]:
+                if c is None:
+                    conn.sendall(b"HTTP/1.1 302 Found\r\nLocation: " + to.encode() + b"\r\n\r\n")
+                else:
+                    conn.sendall(bytes([c]))
+                    time.sleep(0.03)                 # en-tête en 2 s environ, chaque lecture dans son délai
+            while body == "endless" and SENT_B[0] < (64 << 20):
+                conn.sendall(b"x" * 65536)
+                SENT_B[0] += 65536
+        except OSError:
+            pass
+        conn.close()
+    return fn
+
+
+SENT_B[0] = 0
+r = attempt(lambda: dl.OPENER.open(dl.urllib.request.Request(one_shot(redirect(one_shot(small), "endless"))), timeout=5).read(100))
+check("DLNA : redirection au corps sans fin : corps non lu, redirection suivie", r == b"ok" and SENT_B[0] < (16 << 20), (r, SENT_B[0]))
+t0 = time.monotonic()
+r = attempt(lambda: dl.OPENER.open(dl.urllib.request.Request(one_shot(redirect(one_shot(drip), "slow"))), timeout=1).read(1 << 18))
+check("DLNA : redirection lente puis réponse au compte-gouttes : un seul délai global pour la chaîne",
+      time.monotonic() - t0 < 4.3 and isinstance(r, str), (round(time.monotonic() - t0, 1), str(r)[:60]))
+
+# ---- DLNA : place de recherche rendue quoi qu'il arrive, identifiant annoncé et identifiant décrit comparés
+DESC = ('<root><device><deviceType>urn:schemas-upnp-org:device:MediaRenderer:1</deviceType><UDN>%s</UDN>'
+        '<friendlyName>Essai</friendlyName><serviceList>'
+        '<service><serviceType>urn:schemas-upnp-org:service:AVTransport:1</serviceType><controlURL>/avt</controlURL></service>'
+        '<service><serviceType>urn:schemas-upnp-org:service:ConnectionManager:1</serviceType><controlURL>/cm</controlURL></service>'
+        '</serviceList></device></root>')
+
+
+class FakeOpener:
+    def __init__(self, udn):
+        self.data = (DESC % udn).encode()
+
+    def open(self, req, timeout=None):
+        return self
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def read(self, n):
+        return self.data
+
+
+man2, real_opener, real_thread = dl.Manager(), dl.OPENER, threading.Thread
+man2.save = lambda: None
+HELD = []
+dl.soap = lambda svc, action, args, **k: (HELD.append("http://192.0.2.7/d" in man2.fetching), {})[1]
+
+
+class NoThread:
+    def __init__(self, *a, **k):
+        pass
+
+    def start(self):
+        raise RuntimeError("can't start new thread")
+
+
+threading.Thread = NoThread
+try:
+    r = attempt(man2.seen, "http://192.0.2.7/d", "uuid:known::x", 1800, "192.0.2.7")
+finally:
+    threading.Thread = real_thread
+check("DLNA : plus de fil possible : place de recherche rendue", r is None and not man2.fetching, (r, man2.fetching))
+
+
+class Inline:                                        # recherche faite sur place, pour voir l'état pendant l'appel
+    def __init__(self, target=None, args=(), **k):
+        self.run = lambda: target(*args)
+
+    def start(self):
+        self.run()
+
+
+threading.Thread = Inline
+try:
+    dl.OPENER = FakeOpener("uuid:other")
+    man2.seen("http://192.0.2.7/d", "uuid:known::x", 1800, "192.0.2.7")
+    refused = not man2.r
+    dl.OPENER = FakeOpener("uuid:known")
+    man2.seen("http://192.0.2.7/d", "uuid:known::x", 1800, "192.0.2.7")
+finally:
+    threading.Thread, dl.OPENER = real_thread, real_opener
+check("DLNA : description d'un autre identifiant que celui annoncé : ignorée", refused and list(man2.r) == ["uuid:known"],
+      (refused, list(man2.r)))
+check("DLNA : place de recherche gardée pendant la demande des formats, rendue ensuite", HELD == [True] and not man2.fetching,
+      (HELD, man2.fetching))
+dl.soap = soap_ok
+st = dl.Stream.__new__(dl.Stream)
+st.total, st.wav_data, st.t = 10 ** 12, 0xFFFFFFFF, {"cont": "wav"}
+check("DLNA : WAV de taille « huge » : relance à la fin de la taille de l'en-tête (4 Go)", st.declared() == 0xFFFFFFFF + 44, st.declared())
 
 
 class NoNet:
