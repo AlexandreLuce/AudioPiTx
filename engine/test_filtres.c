@@ -1,5 +1,5 @@
 /* Validation mathématique des filtres de audiopitx-engine, indépendante du moteur (sans carte son) :
- *   gcc -O2 -o test_filtres engine/test_filtres.c -lasound -lm && ./test_filtres       (FIN=1 : grilles plus serrées ;
+ *   gcc -O2 -o test_filtres engine/test_filtres.c -pthread -lasound -lm && ./test_filtres       (FIN=1 : grilles plus serrées ;
  *   ONLY=146 : parties 1, 4 et 6 seulement)
  *
  * Rien ici ne reprend ses formules. La réponse attendue est celle du filtre analogique, écrite avec ses pôles et ses zéros en

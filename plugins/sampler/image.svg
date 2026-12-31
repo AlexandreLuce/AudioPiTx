@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" width="320" height="200" role="img">
+<title>Sampler : seize pads et une forme d'onde</title>
+<defs>
+<linearGradient id="bg" x2="0" y2="1"><stop stop-color="#1a2540"/><stop offset="1" stop-color="#0b1120"/></linearGradient>
+<linearGradient id="face" x2="0" y2="1"><stop stop-color="#dfe2e6"/><stop offset="1" stop-color="#b4b9c1"/></linearGradient>
+</defs>
+<rect x="1.5" y="1.5" width="317" height="197" rx="22" fill="url(#bg)" stroke="#7fc1f5" stroke-opacity=".45" stroke-width="3"/>
+<rect x="28" y="30" width="264" height="142" rx="9" fill="url(#face)" stroke="#5e646d" stroke-width="2"/>
+<text x="42" y="52" font-family="system-ui,sans-serif" font-size="17" font-weight="800" fill="#23272e">Sampler</text>
+<rect x="42" y="62" width="26" height="21" rx="4" fill="#444a53"/><rect x="73" y="62" width="26" height="21" rx="4" fill="#444a53"/><rect x="104" y="62" width="26" height="21" rx="4" fill="#ff6a5c"/><rect x="135" y="62" width="26" height="21" rx="4" fill="#444a53"/><rect x="42" y="88" width="26" height="21" rx="4" fill="#444a53"/><rect x="73" y="88" width="26" height="21" rx="4" fill="#444a53"/><rect x="104" y="88" width="26" height="21" rx="4" fill="#444a53"/><rect x="135" y="88" width="26" height="21" rx="4" fill="#444a53"/><rect x="42" y="114" width="26" height="21" rx="4" fill="#444a53"/><rect x="73" y="114" width="26" height="21" rx="4" fill="#ff6a5c"/><rect x="104" y="114" width="26" height="21" rx="4" fill="#444a53"/><rect x="135" y="114" width="26" height="21" rx="4" fill="#444a53"/><rect x="42" y="140" width="26" height="21" rx="4" fill="#444a53"/><rect x="73" y="140" width="26" height="21" rx="4" fill="#444a53"/><rect x="104" y="140" width="26" height="21" rx="4" fill="#444a53"/><rect x="135" y="140" width="26" height="21" rx="4" fill="#444a53"/>
+<rect x="174" y="58" width="104" height="56" rx="4" fill="#0f3155" stroke="#3a3f47" stroke-width="3"/>
+<path d="M182 84v4M186 72v28M190 68v36M194 73v26M198 70v32M202 77v18M206 75v22M210 80v12M214 78v16M218 82v8M222 74v24M226 71v30M230 77v18M234 79v14M238 81v10M242 82v8M246 83v6M250 84v4M254 83v6M258 85v2M262 84v4M266 85v2" stroke="#bfe3ff" stroke-width="2.6" stroke-linecap="round"/>
+<circle cx="190" cy="140" r="11" fill="#3b4048"/><path d="M190 140V131" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>
+<circle cx="222" cy="140" r="11" fill="#3b4048"/><path d="M222 140L228 133" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>
+<rect x="244" y="130" width="34" height="20" rx="4" fill="#b3261e"/><circle cx="261" cy="140" r="4" fill="#fff"/>
+</svg>

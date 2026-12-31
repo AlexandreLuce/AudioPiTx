@@ -42,6 +42,8 @@
  * - Synthé (plugin « Synthé », plugins/synth/synth.h) : note et réglages lus à chaque période dans le dossier du plugin, son
  *   ajouté à la voie de la sirène. Basse acid et boîte à rythmes 808 (plugins/tb303/tb303.h, plugins/tr808/tr808.h) : de
  *   même, avec leur séquenceur, compté en trames ; les instruments sont additionnés (ins_sum).
+ *   Sampler (plugins/sampler/sampler.h) : de même ; ses sons et ses séquences, trop longs à lire dans la boucle audio, sont lus et
+ *   vérifiés par un second fil, sans priorité temps réel, créé avant elle et qui dort le reste du temps.
  *   Relevé des niveaux, « proto » : version du bloc
  *   attendue de chacun (MAGIC de son .h) ; un plugin d'une autre version le dit, au lieu de rester muet sans raison.
  * - Mixage, en service tant que le plugin « Mixage » est activé (MIX_ON, écrit par la page web), avec son bypass : l'entrée
@@ -62,7 +64,7 @@
  * - Publie 20 fois par seconde les niveaux d'entrée et de sortie et ses compteurs dans un
  *   petit fichier JSON (tmpfs) lu par la page web : plus besoin d'un second lecteur audio.
  *
- * Compilation : gcc -O2 -Wall -o audiopitx-engine audiopitx_engine.c -lasound -lm
+ * Compilation : gcc -O2 -Wall -pthread -o audiopitx-engine audiopitx_engine.c -lasound -lm
  *   (Raspberry Pi OS 32 bits sur Pi 2 ou 3 : ajouter -march=armv7-a -mfpu=neon-vfpv4 pour NEON, comme install.sh)
  */
 #define _GNU_SOURCE
@@ -86,6 +88,7 @@
 #include <unistd.h>
 
 #include "audiobus.h"
+#include "sampler_reader.h"
 #include "watchdog.h"
 #include "../plugins/synth/synth.h"
 #include "../plugins/tb303/tb303.h"
@@ -1214,9 +1217,9 @@ static int sir_osc(sir_t *s, const eq_t *t, double fs, double (*y)[BLOCK], int n
     return 1;
 }
 
-/* Instruments des plugins (synthé, basse acid, boîte à rythmes) : chacun calcule sa période dans son tampon b[k], on[k] : il l'a remplie.
+/* Instruments des plugins (synthé, basse acid, boîte à rythmes, sampler) : chacun calcule sa période dans son tampon b[k], on[k] : il l'a remplie.
  * Renvoie leur somme, dans le premier qui sonne ; un seul sonne : son tampon tel quel ; aucun : NULL. */
-enum { INS_SYNTH, INS_TB303, INS_TR808, INS_N };
+enum { INS_SYNTH, INS_TB303, INS_TR808, INS_SAMPLER, INS_N };
 static double *ins_sum(double *const *b, const int *on, int n)
 {
     double *sum = NULL;
@@ -3268,6 +3271,7 @@ typedef struct {
     int synth;                                       /* synthé : il sonne */
     const tb3_t *tb3;                                /* basse acid : elle sonne, pas en cours */
     const tr8_t *tr8;                                /* boîte à rythmes : de même */
+    const smp_t *smp;                                /* sampler : voix, pas en cours, banque */
 } stats_t;
 
 static void write_levels(const char *path, meters_t *m, const dsp_t *d, const stats_t *s, unsigned rate,
@@ -3384,11 +3388,11 @@ static void write_levels(const char *path, meters_t *m, const dsp_t *d, const st
         "{\"t\":%.3f,\"pid\":%d,\"version\":\"" VERSION "\",\"engine\":1,\"rate\":%u,\"bits\":%d,\"ch\":2,"
         "\"bus\":\"%s\",\"frames\":%lu,"
         "\"period\":%lu,\"buffer\":%lu,\"fmt\":\"%s\",\"xrun\":%lu,\"blown\":%lu,\"stall\":%d,\"mix\":%.3f,"
-        "\"mclk\":%d,\"adc\":%d,\"lr_fix\":%d,\"lr_switches\":%lu,\"eq_src\":\"%s\",\"eq\":%s,\"gmix\":%.3f,\"fmix\":%.3f,\"fmix2\":%.3f,\"sir\":%d,\"synth\":%d,\"tb303\":" TB3_JSON ",\"tr808\":" TR8_JSON ",\"proto\":{\"synth\":%u,\"tb303\":%u,\"tr808\":%u},\"fx\":[%d,%d],\"dly\":%d,\"lim\":%.1f,\"mixer\":%s,\"bitperfect\":%d,\"bands\":%s,\"pbands\":%s,"
+        "\"mclk\":%d,\"adc\":%d,\"lr_fix\":%d,\"lr_switches\":%lu,\"eq_src\":\"%s\",\"eq\":%s,\"gmix\":%.3f,\"fmix\":%.3f,\"fmix2\":%.3f,\"sir\":%d,\"synth\":%d,\"tb303\":" TB3_JSON ",\"tr808\":" TR8_JSON ",\"sampler\":" SMP_JSON ",\"proto\":{\"synth\":%u,\"tb303\":%u,\"tr808\":%u,\"sampler\":%u},\"fx\":[%d,%d],\"dly\":%d,\"lim\":%.1f,\"mixer\":%s,\"bitperfect\":%d,\"bands\":%s,\"pbands\":%s,"
         "\"in\":[[%.1f,%.1f,%d],[%.1f,%.1f,%d]],\"out\":[[%.1f,%.1f,%d],[%.1f,%.1f,%d]]}\n",
         ts.tv_sec + ts.tv_nsec / 1e9, (int)getpid(), rate, BUS_VALID_BITS, s->bus, (unsigned long)s->frames,
         (unsigned long)period, (unsigned long)buffer, snd_pcm_format_name(fmt),
-        s->xruns, s->blown, s->stall, d->mix, s->mclk, s->adc, s->lr_fix, s->lr_switches, s->eq_src, eqs, d->gmix, d->fu[0].mix, d->fu[1].mix, d->sir.act, s->synth, TB3_JSON_ARGS(s->tb3), TR8_JSON_ARGS(s->tr8), SYN_MAGIC, TB3_MAGIC, TR8_MAGIC, d->fx.eact, d->fx.ract, d->dly.act, -20.0 * log10(fmax(1.0 - m->lim, 1e-6)), mix, !s->stall && m->frames && !m->processed, bands, pbands,
+        s->xruns, s->blown, s->stall, d->mix, s->mclk, s->adc, s->lr_fix, s->lr_switches, s->eq_src, eqs, d->gmix, d->fu[0].mix, d->fu[1].mix, d->sir.act, s->synth, TB3_JSON_ARGS(s->tb3), TR8_JSON_ARGS(s->tr8), SMP_JSON_ARGS(s->smp), SYN_MAGIC, TB3_MAGIC, TR8_MAGIC, SMP_MAGIC, d->fx.eact, d->fx.ract, d->dly.act, -20.0 * log10(fmax(1.0 - m->lim, 1e-6)), mix, !s->stall && m->frames && !m->processed, bands, pbands,
         v[0][0][0], v[0][0][1], m->in[0].clip, v[0][1][0], v[0][1][1], m->in[1].clip,
         v[1][0][0], v[1][0][1], m->out[0].clip, v[1][1][0], v[1][1][1], m->out[1].clip);
     if (n > 0 && n < (int)sizeof buf)
@@ -3731,6 +3735,8 @@ int main(int argc, char **argv)
     syn_t syn;
     tb3_t tb3;
     tr8_t tr8;
+    static smp_t smp;                                /* 30 Ko : hors de la pile */
+    static smp_reader_t smr;                         /* sampler : son fil de lecture, seul à ouvrir ses fichiers de sons */
     double *ins[INS_N];                              /* instruments : leur période */
     int ins_on[INS_N];
     unsigned rate = 48000, bufsize = 1024, persize = 0;
@@ -3743,7 +3749,7 @@ int main(int argc, char **argv)
     int32_t *cap;
     dsp_t dsp;
     meters_t meters;
-    stats_t stats = { 0, 0, "default", 0, 0, 0, 0, BUS_PATH, 0, 0, 0, NULL, NULL };
+    stats_t stats = { 0, 0, "default", 0, 0, 0, 0, BUS_PATH, 0, 0, 0, NULL, NULL, NULL };
     lrfix_t lrz;
     eqwatch_t watch;
     bus_t bus;
@@ -3869,12 +3875,16 @@ int main(int argc, char **argv)
     stats.tb3 = &tb3;
     tr8_init(&tr8, rate);
     stats.tr8 = &tr8;
+    smp_init(&smp, rate);
+    stats.smp = &smp;
     if (!raw || !cap || !ins[0]) {
         snd_pcm_close(pcm);
         mclk_off();
         bus_close(&bus);
         return 1;
     }
+    if ((c = smp_start(&smr, &smp, SMP_DIR)) != 0)   /* sans priorité temps réel ; en échec : sampler muet, le moteur continue */
+        logmsg("Sampler indisponible : son fil de lecture n'a pas pu être créé (%s)", strerror(c));
 
     logmsg("audiopitx-engine " VERSION " : %s %s %u Hz -> flux commun %s (stéréo, %d bits), période %lu, tampon %lu, "
            "égaliseur %s (%s)", dev, snd_pcm_format_name(fmt), rate, bus_path, BUS_VALID_BITS,
@@ -3971,9 +3981,11 @@ int main(int argc, char **argv)
         syn_poll(&syn, SYN_FILE, t_cap);
         tb3_poll(&tb3, TB3_FILE, t_cap);
         tr8_poll(&tr8, TR8_FILE, t_cap);
+        smp_follow(&smr, t_cap);
         stats.synth = ins_on[INS_SYNTH] = syn_render(&syn, ins[INS_SYNTH], (int)got);
         ins_on[INS_TB303] = tb3_render(&tb3, ins[INS_TB303], (int)got);
         ins_on[INS_TR808] = tr8_render(&tr8, ins[INS_TR808], (int)got);
+        ins_on[INS_SAMPLER] = smp_render(&smp, ins[INS_SAMPLER], (int)got);
         dsp.sir.ext = ins_sum(ins, ins_on, (int)got);
 
         /* traitement écrit directement dans l'anneau (en deux fois s'il en atteint la fin), puis publié */
@@ -4038,6 +4050,7 @@ int main(int argc, char **argv)
     logmsg("Arrêt du moteur audio (%lu trames dans le flux commun)", (unsigned long)bus.h->wpos);
     if (pcm)
         snd_pcm_close(pcm);
+    smp_end(&smr);
     mclk_off();                                      /* GPIO4 libéré */
     bus_close(&bus);
     unlink(lvl);

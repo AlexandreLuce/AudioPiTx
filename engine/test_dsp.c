@@ -1,7 +1,7 @@
 /* Tests du traitement de audiopitx-engine (gain d'entrée, égaliseur 4 bandes, kill, bypass par bande, gain, bypass,
  * égaliseur graphique 10 bandes, son bypass et son plugin, filtre résonant, écho et réverbération, niveaux par bande des deux égaliseurs, trame I2S
  * décalée, sortie 24 bits du flux commun et conversion des protocoles, délai analogique), sans carte son :
- *   gcc -O2 -o test_dsp engine/test_dsp.c -lasound -lm && ./test_dsp      (FX_ONLY=1 : écho et réverbération seulement ;
+ *   gcc -O2 -o test_dsp engine/test_dsp.c -pthread -lasound -lm && ./test_dsp      (FX_ONLY=1 : écho et réverbération seulement ;
  *   DLY_ONLY=1 : délai analogique seulement ; FLT2_ONLY=1 : filtre double, kill et sirène dub seulement ; CHP_ONLY=1 : sons 8 bits seulement ;
  *   EQ_ONLY=1 : courbe des égaliseurs et tramage des sorties en 16 bits seulement ; LIM_ONLY=1 : limiteur seulement ;
  *   MIX_ONLY=1 : mixage, départs et retours d'effets, seulement ; SYN_ONLY=1 : synthé seulement) */
@@ -1139,7 +1139,7 @@ static void chp_tests(void)
         TRUE("son joué une fois : le son maintenu ne reprend pas", !s.chp.loop);
     }
     {   /* relevé : toutes les valeurs les plus longues tiennent dans le fichier */
-        static char buf[8192]; dsp_t d; meters_t m; stats_t st = { 0 }; static tb3_t t3; static tr8_t t8; FILE *f; size_t len = 0;
+        static char buf[8192]; dsp_t d; meters_t m; stats_t st = { 0 }; static tb3_t t3; static tr8_t t8; static smp_t sm; static smp_bankf_t sb; FILE *f; size_t len = 0;
         e = EQ_DEFAULT; e.gain = e.in_gain = -24; e.eq_on = e.geq_on = e.flt_on = e.fx_on = e.dly_on = e.sir_on = 1;
         for (i = 0; i < NB; i++) { e.b[i].gain = -12; e.b[i].freq = 20000; }
         for (i = 0; i < NG; i++) e.geq[i] = -12;
@@ -1151,6 +1151,7 @@ static void chp_tests(void)
         st.eq_src = "default"; st.bus = BUS_PATH; st.xruns = st.lr_switches = st.blown = 0xFFFFFFFFul; st.frames = 0xFFFFFFFFu;
         t3.act = 1; t3.at_pos = 1e10; t3.pat = 0xFFFFFFFFu; t3.at = t3.first = INT64_MIN; st.tb3 = &t3;
         t8.act = 1; t8.pos = 1e10; t8.pat = t8.pat0 = 0xFFFFFFFFu; t8.now = INT64_MIN; st.tr8 = &t8;
+        sm.act = SMP_VOICES; sm.pos = 1e10; sm.pat = sm.pat0 = sb.id = 0xFFFFFFFFu; sm.now = INT64_MIN; sm.bank[0].f = &sb; st.smp = &sm;
         write_levels("/tmp/test_dsp_level", &m, &d, &st, 192000, 1024, 4096, SND_PCM_FORMAT_S32_LE);
         if ((f = fopen("/tmp/test_dsp_level", "r"))) { len = fread(buf, 1, sizeof buf - 1, f); fclose(f); }
         remove("/tmp/test_dsp_level");
@@ -1835,9 +1836,10 @@ static void mix_tests(void)
         const char *path = "/tmp/test_dsp_lvl.json";
         static char buf[8192]; stats_t s; FILE *f; size_t got = 0; double *p;
         memset(&s, 0, sizeof s); s.eq_src = "enregistré"; s.bus = "/run/audiopitx/audio";
-        static tb3_t t3; static tr8_t t8;
+        static tb3_t t3; static tr8_t t8; static smp_t sm; static smp_bankf_t sb;
         t3.act = 1; t3.at_pos = 1e10; t3.pat = 0xFFFFFFFFu; t3.at = t3.first = INT64_MIN; s.tb3 = &t3;
         t8.act = 1; t8.pos = 1e10; t8.pat = t8.pat0 = 0xFFFFFFFFu; t8.now = INT64_MIN; s.tr8 = &t8;
+        sm.act = SMP_VOICES; sm.pos = 1e10; sm.pat = sm.pat0 = sb.id = 0xFFFFFFFFu; sm.now = INT64_MIN; sm.bank[0].f = &sb; s.smp = &sm;
         e = EQ_DEFAULT; e.mix_on = 1; e.mix_bypass = 0;
         for (p = &e.mix_level[0]; p < &e.mix_level[MX_CH]; p++) *p = MIX_OFF + 0.25;
         for (k = 0; k < 8; k++) e.mix_send[k / 4][k % 4] = 99.99;
@@ -1870,8 +1872,8 @@ static void synth_tests(void)
     int i, k, n;
     printf("\n--- instruments des plugins ---\n");
     {   /* somme des instruments : au bit près, un seul inchangé, aucun : rien */
-        static double a[64], b2[64], b3[64];
-        double *b[INS_N] = { a, b2, b3 };
+        static double a[64], b2[64], b3[64], b4[64];
+        double *b[INS_N] = { a, b2, b3, b4 };
         int on[INS_N] = { 0 }, ok = 1;
         for (i = 0; i < 64; i++) { a[i] = i / 128.0; b2[i] = -i / 512.0; }
         TRUE("instruments muets : rien à ajouter", ins_sum(b, on, 64) == NULL);
@@ -1886,6 +1888,11 @@ static void synth_tests(void)
         ok = ins_sum(b, on, 64) == a;
         for (i = 0; i < 64; i++) ok &= a[i] == i / 128.0 - i / 512.0 + i / 1024.0;
         TRUE("trois instruments : additionnés", ok);
+        for (i = 0; i < 64; i++) { a[i] = i / 128.0; b4[i] = -i / 2048.0; }
+        on[INS_SAMPLER] = 1;
+        ok = ins_sum(b, on, 64) == a;
+        for (i = 0; i < 64; i++) ok &= a[i] == i / 128.0 - i / 512.0 + i / 1024.0 - i / 2048.0;
+        TRUE("quatre instruments : additionnés", ok);
     }
     {   /* basse acid : relevé, silence sans plugin */
         static tb3_t t;
@@ -1906,6 +1913,16 @@ static void synth_tests(void)
         TRUE("boîte à rythmes sans plugin : muette, tampon intact", !tr8_render(&t, o, 256) && o[0] == 7 && o[255] == 7);
         snprintf(js, sizeof js, TR8_JSON, TR8_JSON_ARGS(&t));
         TRUE("boîte à rythmes : relevé au repos", !strcmp(js, "[0,-1.000,0,0,0]"));
+    }
+    {   /* sampler : relevé, silence sans plugin */
+        static smp_t t;
+        static double o[256];
+        char js[96];
+        smp_init(&t, 48000);
+        for (i = 0; i < 256; i++) o[i] = 7;
+        TRUE("sampler sans plugin : muet, tampon intact", !smp_render(&t, o, 256) && o[0] == 7 && o[255] == 7);
+        snprintf(js, sizeof js, SMP_JSON, SMP_JSON_ARGS(&t));
+        TRUE("sampler : relevé au repos", !strcmp(js, "[0,-1.000,0,0,0,0]"));
     }
     for (i = 0; i < L; i++)
         y[i] = 0.25 * sin(2 * M_PI * 440 * i / fs);

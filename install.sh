@@ -73,7 +73,7 @@ if [ "$(uname -m)" = armv7l ] && grep -qw neon /proc/cpuinfo && grep -qw vfpv4 /
 fi
 BUILD=$(mktemp -d)                                      # dossier à nous seuls (pas de chemin fixe dans /tmp)
 trap 'rm -rf "$BUILD"' EXIT                             # effacé aussi si la compilation échoue
-gcc -O2 -Wall $CPU_FLAGS -o "$BUILD/audiopitx-engine" engine/audiopitx_engine.c -lasound -lm
+gcc -O2 -Wall $CPU_FLAGS -o "$BUILD/audiopitx-engine" engine/audiopitx_engine.c -pthread -lasound -lm
 gcc -O2 -Wall $CPU_FLAGS -o "$BUILD/audiopitx-vban" vban/audiopitx_vban.c -lm
 install -m 755 "$BUILD/audiopitx-engine" /usr/local/bin/audiopitx-engine
 install -m 755 "$BUILD/audiopitx-vban" /usr/local/bin/audiopitx-vban

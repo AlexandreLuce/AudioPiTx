@@ -65,17 +65,19 @@ for s in $STEPS; do
     fi
     step "Moteur audio et flux VBAN ($CC $CPU_FLAGS)"
     # shellcheck disable=SC2086  # CPU_FLAGS : plusieurs options
-    $CC -O2 -Wall -Werror $CPU_FLAGS -o "$OUT/audiopitx-engine" engine/audiopitx_engine.c -lasound -lm || bad "moteur audio"
+    $CC -O2 -Wall -Werror $CPU_FLAGS -o "$OUT/audiopitx-engine" engine/audiopitx_engine.c -pthread -lasound -lm || bad "moteur audio"
     # shellcheck disable=SC2086
     $CC -O2 -Wall -Werror $CPU_FLAGS -o "$OUT/audiopitx-vban" vban/audiopitx_vban.c -lm || bad "flux VBAN"
     # shellcheck disable=SC2086
-    $CC -O2 -Wall -Werror $CPU_FLAGS -o "$OUT/test_dsp" engine/test_dsp.c -lasound -lm || bad "test_dsp (compilation)"
+    $CC -O2 -Wall -Werror $CPU_FLAGS -o "$OUT/test_dsp" engine/test_dsp.c -pthread -lasound -lm || bad "test_dsp (compilation)"
     # shellcheck disable=SC2086
-    $CC -O2 -Wall -Werror $CPU_FLAGS -o "$OUT/test_filtres" engine/test_filtres.c -lasound -lm || bad "test_filtres (compilation)"
+    $CC -O2 -Wall -Werror $CPU_FLAGS -o "$OUT/test_filtres" engine/test_filtres.c -pthread -lasound -lm || bad "test_filtres (compilation)"
     # shellcheck disable=SC2086
     $CC -O2 -Wall -Werror $CPU_FLAGS -o "$OUT/test_bus" engine/test_bus.c || bad "test_bus (compilation)"
     # shellcheck disable=SC2086
     $CC -O2 -Wall -Werror $CPU_FLAGS -o "$OUT/test_vban" vban/test_vban.c -lm -pthread || bad "test_vban (compilation)"
+    # shellcheck disable=SC2086
+    $CC -O2 -Wall -Werror $CPU_FLAGS -o "$OUT/test_sampler_reader" engine/test_sampler_reader.c -lm -pthread || bad "test_sampler_reader (compilation)"
     if command -v dtc >/dev/null; then              # overlay de la carte ADC, comme install.sh
       dtc -q -@ -I dts -O dtb -o "$OUT/i2s-adc-slave.dtbo" i2s-adc-slave.dts && echo "overlay i2s-adc-slave : OK" \
         || bad "overlay i2s-adc-slave"
@@ -116,11 +118,18 @@ for s in $STEPS; do
       grep 'ÉCHEC' "$OUT/test_vban.log" || true
       tail -n 1 "$OUT/test_vban.log"
     fi
+    step "test_sampler_reader"
+    if [ -x "$OUT/test_sampler_reader" ]; then
+      # shellcheck disable=SC2086
+      $RUN "$OUT/test_sampler_reader" > "$OUT/test_sampler_reader.log" 2>&1 || bad "test_sampler_reader"
+      grep 'ÉCHEC' "$OUT/test_sampler_reader.log" || true
+      tail -n 1 "$OUT/test_sampler_reader.log"
+    fi
     ;;
   strict)
-    step "Comportements indéfinis (test_dsp, test_filtres, test_bus, test_vban)"
+    step "Comportements indéfinis (test_dsp, test_filtres, test_bus, test_vban, test_sampler_reader)"
     # Compilateur de la machine, sans CPU_FLAGS : le code C ordinaire est vérifié (celui de NEON l'est par l'étape c)
-    for t in test_dsp test_filtres test_bus test_vban; do
+    for t in test_dsp test_filtres test_bus test_vban test_sampler_reader; do
       case $t in test_vban) src=vban ;; *) src=engine ;; esac
       if gcc -O1 -g -Wall -fsanitize=undefined -fno-sanitize-recover=all -o "$OUT/$t-strict" "$src/$t.c" -lasound -lm -pthread \
          && (cd "$OUT" && "./$t-strict") > "$OUT/$t-strict.log" 2>&1; then
