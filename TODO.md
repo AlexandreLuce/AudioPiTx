@@ -66,7 +66,8 @@ Après ces chantiers :
     un autre instrument joue : ne le dire que si aucun n'est activé (sirène, synthé, TB-303, TR-808), comme la page web
 - [ ] **41. Sons 8 bits dans le plugin Sirène dub** (2026-12-29 ; fait, essayé sur le Pi 3, publié en 0.9.6, à juger à l'oreille)
 - [x] **42. Synthé analogique et programmes du MPK mini** (2026-12-31 ; plugins Synthé analogique 1.0.0 et Surface MIDI 2.7.0, moteur 2.16.0, page 2.53.0 ; installé et écouté sur le Pi 3, publié en 0.9.6)
-- [ ] **43. Plan d'amélioration DSP : validation mathématique, limiteur, phase** (ajouté le 2026-12-31 ; calcul fait sur la branche `limiteur`, restent les Pi)
+- [ ] **43. Plan d'amélioration DSP : validation mathématique, limiteur, phase** (ajouté le 2026-12-31 ; les trois parties faites, dans `main` (4554cff) et sur le
+  Pi 3 le même jour : moteur 2.18.0, page 2.56.0 ; pas encore publié). Reste : l'écoute, la charge sur un Pi 2, le wiki, une version
 
 Hors chantiers :
 - [ ] **Travaux communs avec AudioPiRx** (règle de l'utilisateur, 2026-12-31 : les deux cœurs se transmettent ce qui peut servir à l'autre ; chacun ne
@@ -76,11 +77,12 @@ Hors chantiers :
     à la fois peuvent se gêner. Nom propre à chaque demande, et `fsync` du dossier après le remplacement. Vu à la lecture, pas reproduit ;
   - [ ] à étudier : plus aucun calcul du limiteur en silence (`lim_quiet` chez eux) ;
   - [ ] à décider par l'utilisateur : plafond de sûreté à −0,1 dBFS, limiteur éteint, quand un traitement modifie le son (1,3 ms de retard en plus) ;
-  - [x] transmis : limiteur True Peak, `test_filtres.c`, claquement des égaliseurs (même défaut chez eux, corrigé sur leur branche `claquement`) ;
+  - [x] transmis : limiteur True Peak, `test_filtres.c`, claquement des égaliseurs (même défaut chez eux, corrigé dans leur `main`),
+    mesures sur le Pi 3 et fusion dans `main` (4554cff), que leur version 0.4.3 attendait ;
   - [ ] à étudier, d'après leurs mesures : réglages de l'égaliseur suivis par pas plus fins qu'un bloc de 256 trames (chez eux 32 : −66 dBFS au lieu de
     −44 quand les 10 bandes bougent ensemble), selon la charge ;
-  - [ ] à transmettre : les mesures sur le Pi 3 et la fusion dans `main`. Leur contrainte : jusqu'à
-    4 limiteurs sur un Pi 3, et des périodes de 128 trames chargées à 77 % : mesurer la pointe d'une période, pas seulement la moyenne.
+  - [ ] à recevoir : leur mesure du nouveau limiteur contre l'ancien, avec quatre zones sur un Pi 3. Leur contrainte : 98 % d'un cœur à 96 kHz quand tout
+    est en service.
 - [ ] **Publier Mixage, les pastilles des flux et les sons 8 bits** (noté le 2026-12-29 ; publiés en 0.9.6 le 2026-12-31, restent le Pi 2 et l'appli). `main` et le wiki sont sur GitHub depuis le
   2026-12-29, contrôles réussis. Reste, dans l'ordre :
   1. écouter Mixage et les sons 8 bits, mesurer leur charge sur le Pi 2 ;
@@ -1327,7 +1329,8 @@ aucune coupure.
 
 ## 43. Plan d'amélioration DSP
 
-**Ajouté le 2026-12-31 ; calcul fait, restent les essais sur les Pi.** Concerne le moteur (`engine/audiopitx_engine.c`), donc ce dépôt.
+**Ajouté le 2026-12-31. Fait et fusionné dans `main` le même jour** (4554cff, contrôles GitHub réussis), installé sur le Pi 3 (192.168.1.45 ; version
+d'avant dans `~/avant-limiteur`) ; pas encore publié en version. Concerne le moteur (`engine/audiopitx_engine.c`), donc ce dépôt.
 
 **Validation mathématique indépendante** (par un calcul qui ne reprend pas le code du moteur) :
 - [x] balayage fréquentiel très fin des biquads ;
@@ -1335,7 +1338,7 @@ aucune coupure.
 - [x] vérification de la stabilité des cascades ;
 - [x] tests de valeurs extrêmes et de changements rapides.
 
-Faite le 2026-12-31 sur la branche `limiteur` : `engine/test_filtres.c`, lancé par `verifier.sh c` (armhf, arm64) et `strict` à chaque envoi sur
+Faite le 2026-12-31 : `engine/test_filtres.c`, lancé par `verifier.sh c` (armhf, arm64) et `strict` à chaque envoi sur
 GitHub ; `FIN=1` : grilles plus serrées. Les filtres du moteur y sont vus comme des boîtes noires et comparés aux filtres analogiques, écrits par leurs pôles :
 - **égaliseurs** : 0,03 dB d'écart au plus dès 88,2 kHz, mais 0,58 dB en 44,1 kHz (plateau aigu, Q 2, vers 11 kHz) et non 0,5 comme annoncé ;
   pôles et zéros toujours dans le cercle, inverses exacts ; **filtre résonant** : exact, module et phase ;
@@ -1346,7 +1349,7 @@ GitHub ; `FIN=1` : grilles plus serrées. Les filtres du moteur y sont vus comme
   −12 à +12 dB, −7,7 → −44 dBFS ; une bande, −60 → −94. Préréglage « loudness » : plus grand saut 16 fois plus haut que la normale → 1,7 ;
 - `design_eq` peut retomber sur le filtre d'origine (kill de l'aigu vers 13 kHz, Q 2, 96 kHz) : stable et sans conséquence.
 
-**Amélioration du limiteur** (chantier 38 ; faite le 2026-12-31 sur la branche `limiteur`, moteur 2.18.0, page 2.56.0 ; mesurée sur le Pi 3 le même jour) :
+**Amélioration du limiteur** (chantier 38 ; faite le 2026-12-31, moteur 2.18.0, page 2.56.0 ; mesurée sur le Pi 3 le même jour) :
 - [x] détection True Peak : 8x en 44,1 et 48 kHz, 4x en 88,2 et 96, 2x en 176,4 et 192 (toujours vers 384 kHz) ;
 - [x] mesure du facteur de crête : carte Niveaux, entrée et sortie, sur 3 secondes (« crête/RMS ») ;
 - [x] tests de signaux complexes : `LIM_ONLY=1 test_dsp`, crête vraie mesurée à part du moteur (16x) ;
@@ -1365,8 +1368,12 @@ accords et multitons au niveau de l'ancien limiteur (−34 à −45 dB à plus d
   +0,22 pour l'ancien limiteur. THD des sons purs inchangée. THD+N à +12 dB, prise / ancien / nouveau : 8 kHz, −71 / −40 / −66 dB ; 16 kHz,
   −70 / −28 / −53. Multiton de 31 raies : −20 dB comme l'ancien (−26 écrêté) : le gain y bouge sans cesse, à revoir avec le relâchement.
 
-**Reste à faire** : écoute sur le Pi 3 ; charge sur un Pi 2. Wiki à corriger : la précision des égaliseurs (0,6 dB en 44,1 kHz), et à y ajouter,
-`test_filtres` (pages Participer et Fonctionnement interne).
+**Reste à faire** :
+- [ ] écouter le limiteur sur le Pi 3 (il est éteint : carte Niveaux) ;
+- [ ] mesurer sa charge sur un Pi 2 ;
+- [ ] à étudier : relâchement plus lent (300 ms au lieu de 150), pour les accords et le multiton ; à juger à l'oreille. Prévenir AudioPiRx s'il change ;
+- [ ] wiki, trois langues : précision des égaliseurs en 44,1 kHz (0,6 dB, pas 0,5) ; ajouter `test_filtres` aux pages Participer et Fonctionnement interne ;
+- [ ] publier une version avec le limiteur, la TB-303, la TR-808 et la voie « Instruments » du Mixage.
 
 **Validation de la phase** :
 - [x] réponse de phase de chaque filtre ;
@@ -1374,7 +1381,7 @@ accords et multitons au niveau de l'ancien limiteur (−34 à −45 dB à plus d
 - [x] comportement des filtres en cascade ;
 - [x] vérification des transitions.
 
-Faite le 2026-12-31 par calcul, sur la branche `limiteur` : parties 8 et 9 de `engine/test_filtres.c`, contre les filtres analogiques.
+Faite le 2026-12-31 par calcul : parties 8 et 9 de `engine/test_filtres.c`, contre les filtres analogiques.
 - **Égaliseurs** : la phase s'écarte de l'analogique en montant vers l'aigu. Sous 5 kHz, 13 degrés au pire en 44,1 kHz, 3 en 88,2 et 96, 1,4 en 192 ;
   à 20 kHz, 80 degrés en 44,1 kHz (plateau aigu, Q 2), 14 en 88,2, 6 en 192. C'est le prix de courbes de niveau justes ; la transformation bilinéaire
   courante fait 88 degrés en 44,1 kHz, mais moins que nous dès 88,2 kHz pour les cloches (6 contre 14). Retard de groupe à 30 µs près
