@@ -43,7 +43,7 @@ h2 small{margin-left:8px;text-transform:none;letter-spacing:0;font:500 12px var(
 .kn i::after{content:"";position:absolute;left:50%;top:5px;width:3px;height:13px;margin-left:-1.5px;border-radius:2px;background:var(--knob);box-shadow:0 0 6px var(--knob)}
 .kn.hot i{box-shadow:0 0 0 3px #0b111d,0 0 0 5px var(--knob),0 0 22px var(--knob)}
 .sections{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:22px 28px;align-items:start}
-.sections .zone.wide{grid-column:1/-1}
+.sections .wide{grid-column:1/-1}summary{cursor:pointer;color:var(--muted);font-size:13px;margin:12px 0}
 .grid{display:grid;gap:10px 8px}
 .kn.enc i{background:radial-gradient(circle at 50% 30%,#3c475b,#141b28 70%);outline:2px dashed rgba(167,139,250,.35);outline-offset:3px}
 .fd{position:relative;display:flex;flex-direction:column;align-items:center;gap:5px;min-width:0;cursor:pointer;border-radius:12px;padding:6px 4px;transition:background .2s}
@@ -65,9 +65,54 @@ label.chk{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:va
 .fn.none{color:var(--faint)}
 .val{font:600 11.5px var(--mono);color:var(--acc);min-height:1.2em;white-space:nowrap}
 .pd .val{color:var(--pad)}
-.picker{position:absolute;z-index:5;top:100%;left:50%;transform:translateX(-50%);width:270px;background:#111827;border:1px solid var(--line);border-radius:12px;padding:8px;box-shadow:0 16px 40px rgba(0,0,0,.6)}
+.picker{position:absolute;z-index:5;width:270px;background:#111827;border:1px solid var(--line);border-radius:12px;padding:8px;box-shadow:0 16px 40px rgba(0,0,0,.6)}
 .picker select{width:100%;font:inherit;font-size:13px;padding:6px;background:#0b111d;color:var(--text);border:1px solid var(--line);border-radius:8px}
 .picker div{display:flex;gap:6px;justify-content:flex-end;margin-top:8px}
+/* reproduction du MPK mini : tout est en proportion de sa largeur (cqw) */
+.seg{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 14px;font-size:13px;color:var(--muted)}
+.bwrap{overflow-x:auto;margin:0 -6px;padding:0 6px 6px}
+.board{container-type:inline-size;min-width:660px;max-width:1040px;margin:0 auto;user-select:none}
+.mpk{position:relative;padding:1.8cqw 2cqw 1.6cqw;border-radius:2cqw;background:linear-gradient(170deg,#23272f,#101319 60%);box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 18px 40px rgba(0,0,0,.5)}
+.mtop{display:grid;grid-template-columns:15cqw 38cqw minmax(0,1fr);gap:1.6cqw}
+.mlab{font:600 max(9px,.95cqw) var(--mono);color:var(--faint);letter-spacing:.06em}
+.joy{position:relative;width:11cqw;height:11cqw;margin:0 auto;border-radius:50%;background:#0a0c11;box-shadow:inset 0 0 1.4cqw #000,0 0 0 .2cqw rgba(255,255,255,.08)}
+.joy i{position:absolute;left:50%;top:50%;width:5cqw;height:5cqw;margin:-2.5cqw;border-radius:50%;background:radial-gradient(circle at 40% 30%,#555f70,#1a1f29 70%);transform:translate(calc(var(--x,0)*2.4cqw),calc(var(--y,0)*-2.4cqw));transition:transform .06s}
+.jbt{display:grid;gap:.5cqw;margin-top:.8cqw}
+.jbt button,.mbt span,.mbt button{font:600 max(9px,.95cqw)/1.2 system-ui;color:var(--muted);background:#1a1f29;border:1px solid var(--line);border-radius:.6cqw;padding:.45cqw .5cqw;text-align:center;min-width:0;overflow-wrap:anywhere}
+.jbt button,.mbt button{cursor:pointer}.jbt button b{color:var(--text);font-weight:600}.jbt button.hot{border-color:var(--knob);color:var(--knob)}
+.mbt{display:flex;gap:.5cqw;margin-bottom:.9cqw;align-items:center;flex-wrap:wrap}.mbt span{opacity:.45}.mpk [data-t]::before{content:attr(data-t)}.mbt button.on{color:#fff;border-color:#ef4444;background:rgba(239,68,68,.22)}
+.mpads{display:grid;grid-template-columns:repeat(4,1fr);gap:.8cqw}
+.mpad{position:relative;height:9.6cqw;border-radius:.8cqw;padding:.5cqw;cursor:pointer;display:flex;flex-direction:column;justify-content:space-between;text-align:center;background:linear-gradient(160deg,#3a3f4a,#22262f);box-shadow:inset 0 1px 0 rgba(255,255,255,.1),0 .3cqw .8cqw rgba(0,0,0,.5);transition:background .15s,box-shadow .15s;overflow:hidden}
+.mpad:hover,.mkn:hover{outline:1px solid var(--acc)}
+.mpad.hot{background:linear-gradient(160deg,#ff6b6b,#b91c1c);box-shadow:0 0 2cqw rgba(239,68,68,.75)}
+.mfn{font:500 max(9.5px,1.12cqw)/1.15 system-ui;color:var(--text);overflow-wrap:anywhere}.mfn.none{color:var(--faint)}
+.mval{font:600 max(9.5px,1.1cqw)/1.2 var(--mono);color:var(--acc);white-space:nowrap;min-height:1.2em;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.mkns{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.6cqw}
+.mkn{display:flex;flex-direction:column;align-items:center;gap:.3cqw;text-align:center;cursor:pointer;border-radius:.8cqw;padding:.4cqw .2cqw;min-width:0;min-height:11.4cqw}
+.mkn i{position:relative;flex:none;width:4.8cqw;height:4.8cqw;border-radius:50%;background:radial-gradient(circle at 50% 25%,#4d5667,#12161e 72%);box-shadow:0 0 0 .25cqw #0b0e14,0 .4cqw .9cqw rgba(0,0,0,.6);transform:rotate(var(--a,-135deg));transition:box-shadow .15s}
+.mkn i::after{content:"";position:absolute;left:50%;top:.35cqw;width:.4cqw;height:1.4cqw;margin-left:-.2cqw;border-radius:.2cqw;background:#fff}
+.mkn.hot i{box-shadow:0 0 0 .25cqw #0b0e14,0 0 0 .5cqw var(--knob),0 0 1.8cqw var(--knob)}
+.fixed .mfn{color:#d8ccff}
+.mkeys{position:relative;height:17cqw;margin-top:1.6cqw;border-radius:0 0 .8cqw .8cqw;overflow:hidden;background:#000}
+.mk{position:absolute;top:0;border-radius:0 0 .5cqw .5cqw}
+.mk.w{height:100%;background:linear-gradient(#d9dde4,#fff 30%);border:1px solid #333}
+.mk.b{height:60%;background:linear-gradient(#333,#000);z-index:1;border:1px solid #000}
+.mk.on{background:linear-gradient(var(--acc2),var(--acc))}
+.mk span{position:absolute;left:0;right:0;bottom:.5cqw;text-align:center;font:600 max(8px,.9cqw) var(--mono);color:#777}
+.plays::before{content:"♪ "}.mfoot{display:flex;justify-content:space-between;gap:1cqw;margin-top:1cqw}
+/* le premier MPK mini (2010) : sans manette, boutons à gauche, touches légendées */
+.mk1{background:linear-gradient(170deg,#1c1d20,#08090b 60%);border-radius:1.2cqw}.mk1 .mtop{grid-template-columns:16cqw 39cqw minmax(0,1fr)}
+.mleft{display:grid;grid-template-columns:1fr 1fr;gap:.6cqw;align-content:space-between}
+.mleft h6{grid-column:1/-1;margin:0;text-align:center;font:600 max(8px,.85cqw) var(--mono);color:#c9ced8;border-bottom:1px solid #555b66;padding-bottom:.2cqw}
+.mleft button,.mleft span{display:grid;align-content:center;min-height:3cqw;font:600 max(8px,.85cqw)/1.15 system-ui;color:#c9ced8;background:#0c0d10;border:1px solid #6d7480;border-radius:.4cqw;padding:.3cqw;text-align:center;min-width:0;overflow-wrap:anywhere}
+.mleft span{opacity:.6}.mleft .lit{opacity:1;color:#fff;border-color:#ef4444;background:rgba(239,68,68,.28)}.mwarn{margin:.8cqw 0 0;font-size:13px;color:#fbbf24}.mk1 .mkn{gap:.75cqw}.mleft .r{color:#ff5a5a}.mleft button{cursor:pointer}.mleft button br{display:none}.mleft i{font-style:normal}.mleft button b{color:var(--text);font-weight:600}
+.mleft button.on{color:#fff;border-color:#ef4444;background:rgba(239,68,68,.28)}.mleft button.hot{border-color:var(--knob);color:var(--knob)}
+.mk1 .mpad{height:max(11cqw,88px);border-radius:.5cqw;background:#101114;box-shadow:inset 0 0 0 .22cqw #7d8490}.mk1 .mpad.hot{background:linear-gradient(160deg,#ff6b6b,#b91c1c)}
+.malt{display:flex;gap:.4cqw;align-items:center;justify-content:center;font:500 max(8px,.88cqw)/1.1 system-ui;color:#9aa3b2;overflow-wrap:anywhere}.malt i{font-style:normal;flex:none;border:1px solid #555b66;border-radius:.3cqw;padding:0 .35cqw}
+.mname{text-align:right;font:800 2cqw/1 system-ui;color:#ff4d4d;letter-spacing:-.02em;margin:0 .6cqw .6cqw}
+.mtags{position:relative;height:max(20px,2.4cqw);margin-top:1.2cqw}.mk1 .mkeys{margin-top:0}
+.mtags span{position:absolute;bottom:.3cqw;transform:translateX(-50%);white-space:pre-line;text-align:center;font:600 max(7.5px,.85cqw)/1.05 system-ui;color:#ff5a5a}
+.mtags .p{color:#e6e9ef}.mtags .cur{color:#fff;background:#dc2626;border-radius:.3cqw;padding:0 .4cqw}
 /* tableau des correspondances */
 table{width:100%;border-collapse:collapse;font-size:13.5px}
 th{text-align:left;color:var(--faint);font:600 11px system-ui;letter-spacing:.08em;text-transform:uppercase;padding:6px 8px;border-bottom:1px solid var(--line)}
@@ -121,8 +166,22 @@ footer{max-width:1180px;margin:0 auto;padding:0 16px 30px;color:var(--faint);fon
         <button class="btn sm" type="button" id="forgetBtn" hidden title="Retirer du dessin les commandes reçues sans fonction">Oublier les commandes reçues</button>
         <button class="btn sm" type="button" id="defBtn">Correspondances par défaut</button></div></div>
     <p class="pnote" id="pnote"></p>
+    <div class="seg" id="layers" role="group" aria-label="Jouer avec"></div>
+    <div class="bwrap" id="bwrap" hidden><div class="board" id="board"></div></div>
     <div class="sections" id="surface"></div>
     <p class="hint">Cliquer sur une commande du dessin pour choisir sa fonction. Elle s'allume quand le contrôleur l'envoie : si elle ne s'allume pas, le contrôleur n'est pas dans la configuration attendue ; utiliser alors « Apprendre » ci-dessous, ou le profil générique. Chaque profil garde ses propres associations.</p>
+  </section>
+
+  <section class="card" id="far">
+    <div class="chead"><h2>Contrôleur branché sur cet appareil</h2><span class="pill"><i class="dot" id="farDot"></i><span id="farTxt">—</span></span></div>
+    <div id="farOff" hidden><p class="hint">Un contrôleur branché sur ce PC, cette tablette ou ce téléphone Android peut jouer et régler comme s'il était branché sur le Pi. Pour cela, activer « Contrôleur branché sur un autre appareil » dans les réglages du plugin, sur la page d'AudioPiTx.</p></div>
+    <div id="farHttp" hidden><p class="hint">Un navigateur ne donne accès au MIDI qu'à une page sécurisée. À la première ouverture, il avertit que le certificat n'est pas reconnu, car le Pi l'a fabriqué lui-même : choisir « Avancé » (ou « Paramètres avancés »), puis « Continuer ».</p>
+      <p><a class="btn on" id="farLink">Ouvrir la page sécurisée</a></p></div>
+    <div id="farHttps" hidden>
+      <div class="seg"><button class="btn on" type="button" id="farGo">Connecter</button><select class="ctl" id="farSel" aria-label="Contrôleur" hidden></select></div>
+      <p class="hint" id="farHint">Brancher le contrôleur en USB sur cet appareil, puis « Connecter » et accepter la demande du navigateur. Garder cette page ouverte pendant qu'on joue.</p></div>
+    <div id="farNo" hidden><p class="hint">Ce navigateur ne donne pas accès au MIDI. Sur un PC, un Mac ou un appareil Android, utiliser Chrome ou Edge. Sur iPhone et iPad, Safari ne le permet pas : brancher le contrôleur sur le Pi ou sur un autre appareil.</p></div>
+    <p class="hint" id="farErr" hidden style="color:#fca5a5"></p>
   </section>
 
   <div class="cols">
@@ -139,7 +198,7 @@ footer{max-width:1180px;margin:0 auto;padding:0 16px 30px;color:var(--faint);fon
   </div>
 
   <section class="card" id="mpk" hidden>
-    <div class="chead"><h2>Akai MPK mini mk2 <small>programmes mémorisés dans le contrôleur</small></h2>
+    <div class="chead"><h2>Akai MPK mini <small>programmes mémorisés dans le contrôleur</small></h2>
       <button class="btn sm" type="button" id="readAll">Lire les 4 programmes</button></div>
     <div class="calls" role="group" aria-label="Appeler un programme sur le MPK mini"><span>Appeler :</span>
       <button class="btn sm" type="button" data-call="main">Principal</button>
@@ -147,9 +206,16 @@ footer{max-width:1180px;margin:0 auto;padding:0 16px 30px;color:var(--faint);fon
       <button class="btn sm" type="button" data-call="siren">Sirène</button>
       <button class="btn sm" type="button" data-call="acid">TB-303 + TR-808</button></div>
     <div class="progs" id="progs"></div>
+    <details class="hint"><summary>Aide-mémoire du MPK mini, d'après la notice d'Akai</summary><ul>
+      <li>« PROGRAM » + PROG 1 à 4 : choisir un programme.</li>
+      <li>« ON/OFF » : arpégiateur ; maintenu avec une touche légendée en rouge : vitesse, sens ou nombre d'octaves. « TAP TEMPO » : son tempo.</li>
+      <li>« SUSTAIN » : prolonge les notes tenues ; arpégiateur en marche : le fait continuer sans les touches.</li>
+      <li>« OCTAVE ▼ ▲ » : quatre octaves de chaque côté ; les deux ensemble : retour au centre.</li>
+      <li>« PAD BANK 1 / 2 » : les pads envoient des notes ; le bouton lui-même n'envoie rien, le dessin change donc au premier pad frappé (l'autre banque y est écrite en petit) ; « CC » et « PROG CHANGE » : ils envoient autre chose et ne jouent plus la boîte à rythmes.</li>
+    </ul></details>
     <p class="hint"><b>Programme Synthé</b> : le clavier joue le synthé ; boutons : coupure, résonance, enveloppe, déclin, attaque, relâchement, glissé, niveau ; pads A : préréglages 1 à 8. <b>Programme Sirène</b> : le clavier joue la sirène, à la hauteur de la touche ; boutons : hauteur, vitesse, profondeur, glissé, relâchement, tonalité, départ vers l'écho, niveau ; pads A : sons 8 bits 1 à 8. <b>Programme TB-303 + TR-808</b> : le clavier joue ou transpose la basse acid ; boutons : coupure, résonance, enveloppe, déclin, accent, saturation, tempo, volume ; les seize pads jouent la boîte à rythmes 808, selon la force de la frappe. Le dessin ci-dessus montre le programme choisi, pads B compris. Ces trois programmes ont leurs propres canaux : ils ne changent rien aux correspondances des autres. Ils s'appellent ici, depuis leurs cartes dans la console, ou d'un pad associé à leur fonction (B7 et B8 sur les programmes Synthé et Sirène).</p>
     <p class="hint"><b>Changements de programme reçus</b> (Program Change, sans fonction associée) : sur le canal 10, celui des pads, 1 à 16 : programmes de la boîte à rythmes 808 ; sur les autres, ou sans elle, 1 à 16 : motifs de la basse acid, 17 à 24 : ses sons. Sur le MPK mini, le bouton PROG CHANGE les fait envoyer par les pads.</p>
-    <p class="hint"><b>Préréglage AudioPiTx</b> : pads sur le canal 10 (notes 36 à 51, sans maintien), boutons rotatifs en CC 70 à 77 ; le clavier garde son canal et son octave. Ainsi les pads ne jouent pas de notes du clavier, et le joystick (modulation, CC 1) ne tourne pas de bouton. L'original de chaque programme est sauvegardé avant la première écriture (« Remettre l'original »). Écrire ou remettre un programme le rend actif sur le MPK mini. Pour en changer : maintenir <b>PROG SELECT</b> et toucher le pad du même numéro (le bouton PROG CHANGE, lui, fait envoyer des changements de programme par les pads).</p>
+    <p class="hint"><b>Préréglage AudioPiTx</b> : pads sur le canal 10 (notes 36 à 51, sans maintien), boutons rotatifs en CC 70 à 77 ; le clavier garde son canal et son octave. Ainsi les pads ne jouent pas de notes du clavier. L'original de chaque programme est sauvegardé avant la première écriture (« Remettre l'original »). Écrire ou remettre un programme le rend actif sur le MPK mini. Pour en changer : maintenir « PROGRAM » et appuyer sur une des quatre dernières touches, PROG 1 à PROG 4 (le bouton PROG CHANGE, lui, fait envoyer des changements de programme par les pads).</p>
   </section>
 </main>
 <footer id="foot">Surface de contrôle MIDI · AudioPiTx</footer>
@@ -159,7 +225,7 @@ const TR = window.APX_LANG?.T || (s => s);
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 let ST = null, picker = null;
-$("#home").href = `${location.protocol}//${location.hostname}/`;
+$("#home").href = `http://${location.hostname}/`;                    // la page HTTPS est celle du plugin seul
 
 async function post(body) {
   let r;
@@ -191,20 +257,121 @@ function drawSurface() {
   if (ps.dataset.h !== opts) { ps.innerHTML = opts; ps.dataset.h = opts; }
   if (document.activeElement !== ps) ps.value = ST.profile;
   $("#fbBox").hidden = !ST.fbable; $("#fbChk").checked = ST.feedback;
-  $("#pnote").innerHTML = esc(ST.pnote) + (ST.checked ? "" : " <b>Disposition d'après la documentation du fabricant, pas encore essayée avec ce contrôleur</b> : un écart se corrige avec « Apprendre », et un retour d'essai aide à fixer le profil.");
-  const secs = ST.surface;
+  $("#pnote").innerHTML = esc(ST.pnote) + (ST.checked || ST.guess ? "" : " <b>Disposition d'après la documentation du fabricant, pas encore essayée avec ce contrôleur</b> : un écart se corrige avec « Apprendre », et un retour d'essai aide à fixer le profil.");
+  const B = ST.board, own = B ? new Set([...B.knobs, ...B.pads, B.bend, B.mod, B.sustain].filter(Boolean).map(i => i.key)) : new Set();
+  const secs = ST.surface.map(s => ({...s, items: s.items.filter(i => !own.has(i.key) && (i.fn || !B || !i.key.startsWith(`note:${B.ch}:`)))})).filter(s => s.items.length);      // déjà sur le dessin
   $("#forgetBtn").hidden = !secs.some(s => /Commandes reçues|Autres commandes/.test(s.title) && s.items.some(i => !i.fn));
-  const h = secs.length ? secs.map(s => {
+  const cards = secs.map(s => {
     const cols = Math.max(1, Math.min(s.cols, 9, s.items.length)), wide = cols > 4;
     return `<div class="zone${wide ? " wide" : ""}"><h3>${esc(s.title)}</h3><div class="grid${cols >= 8 ? " dense" : ""}" style="grid-template-columns:repeat(${cols},minmax(0,1fr))">${s.items.map(cell).join("")}</div></div>`;
-  }).join("") : '<p class="hint">Toucher les boutons, curseurs et pads du contrôleur : chacun apparaît ici, prêt à recevoir une fonction.</p>';
+  }).join("");
+  const h = B ? (cards ? `<details class="wide"${$("#surface details")?.open ? " open" : ""}><summary>Autres commandes : associées dans un autre programme du contrôleur, ou reçues</summary><div class="sections">${cards}</div></details>` : "")
+    : cards || '<p class="hint">Toucher les boutons, curseurs et pads du contrôleur : chacun apparaît ici, prêt à recevoir une fonction.</p>';
   if ($("#surface").dataset.h !== h) { $("#surface").innerHTML = h; $("#surface").dataset.h = h; if (picker) openPicker(picker, true); }
+  drawLayers(); drawBoard();
+}
+
+function drawLayers() {
+  const own = ST.board && (ST.programs[ST.prog] || {}).own, cur = ST.layer;
+  const h = `<span>Jouer avec :</span><button class="btn sm${cur ? "" : " on"}" type="button" data-layer="" aria-pressed="${!cur}">Mes associations</button>` +
+    ST.layers.map(([k, n]) => `<button class="btn sm${cur === k ? " on" : ""}" type="button" data-layer="${k}" aria-pressed="${cur === k}">${esc(n)}</button>`).join("") +
+    (own && !cur ? '<span>Le MPK mini est sur un programme dédié : il a déjà ses fonctions.</span>' : cur ? "<span>Rien n'est écrit dans le contrôleur.</span>" : "") +
+    (!own && !cur && ST.active === "mpk2" && ST.board && ST.prog && ST.layout && !ST.board.knobs.every((i, n) => i.key === "cc:" + (ST.layout.knobs[n] || []).join(":"))
+      ? `<span>Les associations suivent un autre programme du MPK mini.</span><button class="btn sm" type="button" data-adapt="${ST.prog}">Utiliser ce programme</button>` : "");
+  if ($("#layers").dataset.h === h) return;
+  $("#layers").innerHTML = h; $("#layers").dataset.h = h;
+  $$("[data-layer]").forEach(b => b.onclick = () => post({action: "layer", kind: b.dataset.layer || null}));
+  $$("[data-adapt]").forEach(b => b.onclick = () => confirm(TR("Remplacer les associations du profil par celles d'origine, sur les boutons et les pads de ce programme ?")) && post({action: "adapt", prog: +b.dataset.adapt}));
+}
+
+// ---------------------------------------------------------------- reproduction du MPK mini
+let bank = 0, shift = 0, padMode = "";                                    // padMode : bouton CC ou PROG CHANGE actif, vu à ce que les pads envoient
+const LV = {}, HOT = {}, DOWN = new Set();                                // dernière valeur, dernier mouvement, touches enfoncées
+const WHITE = [0, 2, 4, 5, 7, 9, 11];
+// MPK mini de 2010 : ce que fait chaque touche avec ARPEGGIATOR ou PROGRAM, imprimé au-dessus du clavier
+const TAGS = ["1/4", "1/4T", "1/8", "1/8T", "1/16", "1/16T", "1/32", "1/32T", "", "UP", "DOWN", "EXCL", "INCL", "ORDER", "RAND", "",
+  ...[0, 1, 2, 3].map(n => "OCT&#10;" + n), "", ...[1, 2, 3, 4].map(n => "PROG&#10;" + n)];
+function drawBoard() {
+  const B = ST.board;
+  $("#bwrap").hidden = !B;
+  if (!B) return;
+  for (const i of [...B.knobs, B.bend, B.mod]) if (i && i.v != null && !(i.key in LV)) LV[i.key] = i.v;
+  const fn = i => `<span class="mfn${i.fn ? "" : " none"}">${i.fn ? esc(i.short) : "libre"}</span>`;
+  const pads = [4, 5, 6, 7, 0, 1, 2, 3].map(n => ({...B.pads[n + 8 * bank], alt: B.pads[n + 8 * (1 - bank)]}));
+  const low = B.low + shift, keys = [], tags = [];
+  for (let n = 0, w = 0; n < 25; n++) {
+    const white = WHITE.includes(n % 12);
+    keys.push(`<div class="mk ${white ? "w" : "b"}" data-note="${low + n}" style="left:${(white ? w : w - .3) / 15 * 100}%;width:${(white ? 1 : .6) / 15 * 100}%">${(low + n) % 12 ? "" : `<span>${TR("Do")} ${Math.floor((low + n) / 12) - 1}</span>`}</div>`);
+    if (TAGS[n]) tags.push(`<span class="${n > 20 ? "p" : ""}${n - 20 === B.prog ? " cur" : ""}" style="left:${(white ? w + .5 : w) / 15 * 100}%" data-t="${TAGS[n]}"></span>`);
+    if (white) w++;
+  }
+  const side = i => `<button type="button" class="${i.fixed ? "fixed" : ""}" data-key="${esc(i.key)}" data-accept="${i.accept}" data-kind="${i.kind}" data-fixed="${i.fixed ? 1 : ""}">${B.model === "mk1" ? '<i data-t="SUSTAIN"></i>' : esc(i.label)}<br><b>${i.fn ? esc(i.short) : "libre"}</b></button>`;
+  const mk1 = B.model === "mk1";
+  const on = n => bank === n ? "on" : "";
+  const h = `<div class="mpk${mk1 ? " mk1" : ""}"><div class="mtop">
+    ${mk1 ? `<div class="mleft"><h6 data-t="PAD CONTROLS"></h6><button type="button" data-bank="0" class="${on(0)}" aria-label="Pads · banque A" data-t="PAD BANK 1"></button><button type="button" data-bank="1" class="${on(1)}" aria-label="Pads · banque B" data-t="PAD BANK 2"></button><span class="${padMode === "cc" ? "lit" : ""}" data-t="CC"></span><span class="${padMode === "pc" ? "lit" : ""}" data-t="PROG CHANGE"></span><h6 data-t="ARPEGGIATOR"></h6><span class="r" data-t="ON/OFF"></span><span class="r" data-t="TAP TEMPO"></span>${side(B.sustain)}<span data-t="PROGRAM"></span><span data-t="OCTAVE ▼"></span><span data-t="OCTAVE ▲"></span></div>`
+      : `<div><div class="joy" id="joy"><i></i></div><div class="jbt">${side(B.bend)}${side(B.mod)}${side(B.sustain)}</div></div>`}
+    <div>${mk1 ? "" : `<div class="mbt"><button type="button" data-bank="0" class="${on(0)}" aria-label="Pads · banque A" data-t="PADS A"></button><button type="button" data-bank="1" class="${on(1)}" aria-label="Pads · banque B" data-t="PADS B"></button><span data-t="CC"></span><span data-t="PROG CHANGE"></span><span data-t="PROG SELECT"></span></div>`}
+      <div class="mpads">${pads.map(i => `<div class="mpad${i.fixed ? " fixed" : ""}" data-key="${esc(i.key)}" data-accept="${i.accept}" data-kind="${i.kind}" data-fixed="${i.fixed ? 1 : ""}" title="${esc(i.label + " · " + i.key)}"><span class="mlab">${esc(i.label)}</span>${fn(i)}<span class="mval">${esc(i.value)}</span>${mk1 && i.alt.fn ? `<span class="malt"><i>${2 - bank}</i><span>${esc(i.alt.short)}</span></span>` : ""}</div>`).join("")}</div></div>
+    <div>${mk1 ? '<div class="mname" data-t="MPK mini"></div>' : ""}<div class="mkns">${B.knobs.map(i => `<div class="mkn${i.fixed ? " fixed" : ""}" data-key="${esc(i.key)}" data-accept="${i.accept}" data-kind="${i.kind}" data-fixed="${i.fixed ? 1 : ""}" title="${esc(i.label + " · " + i.key)}"><span class="mlab">${esc(i.label)}</span><i></i>${fn(i)}<span class="mval">${esc(i.value)}</span></div>`).join("")}</div></div></div>
+    ${mk1 ? `<div class="mtags">${tags.join("")}</div>` : ""}<div class="mkeys">${keys.join("")}</div>
+    ${mk1 && padMode ? `<p class="mwarn">${padMode === "cc" ? "Bouton CC actif sur le MPK mini : ses pads envoient des CC, plus des notes." : "Bouton PROG CHANGE actif sur le MPK mini : ses pads envoient des changements de programme, plus des notes."}</p>` : ""}<div class="mfoot mlab"><span data-t="PROG" style="visibility:${B.prog ? "visible" : "hidden"}"> ${B.prog}</span><span${B.plays ? ' class="plays"' : ""}>${esc(B.plays || TR("clavier : aucun instrument en marche"))}</span></div></div>`;
+  if ($("#board").dataset.h !== h) { $("#board").innerHTML = h; $("#board").dataset.h = h; paint(); if (picker) openPicker(picker, true); }
+}
+function paint() {
+  const B = ST && ST.board, now = performance.now();
+  if (!B) return;
+  $$("#board [data-key]").forEach(el => {
+    const k = el.dataset.key, v = LV[k];
+    if (el.classList.contains("mkn") && v != null) el.style.setProperty("--a", (v / 127 * 270 - 135) + "deg");
+    el.classList.toggle("hot", el.classList.contains("mpad") ? DOWN.has(k) || now - (HOT[k] || -1e9) < 120 : now - (HOT[k] || -1e9) < 350);
+  });
+  const j = B.bend && $("#joy");
+  if (j) { j.style.setProperty("--x", ((LV[B.bend.key] ?? 64) - 64) / 64); j.style.setProperty("--y", (LV[B.mod.key] ?? 0) / 127); }
+  $$("#board [data-note]").forEach(el => el.classList.toggle("on", DOWN.has(`note:${B.ch}:${el.dataset.note}`)));
+}
+let painting = 0;
+function repaint() { if (!painting) painting = requestAnimationFrame(() => { painting = 0; paint(); }); }
+function onMidi(key, v) {                                                 // une commande vient d'arriver : le dessin suit aussitôt
+  const [t, ch, num] = key.split(":"), B = ST && ST.board;
+  if (t === "note") {
+    v ? DOWN.add(key) : DOWN.delete(key);
+    const p = B ? B.pads.findIndex(i => i.key === key) : -1;
+    if (v && p >= 0 && bank !== p >> 3) { bank = p >> 3; drawBoard(); }     // l'autre banque de pads est choisie sur le MPK
+    if (v && B && p < 0 && +ch === B.ch) {                                  // touches d'octave du MPK : le dessin les suit
+      const lo = B.low + shift;
+      if (+num < lo || +num > lo + 24) { shift += 12 * (+num < lo ? Math.floor((num - lo) / 12) : Math.ceil((num - lo - 24) / 12)); drawBoard(); }
+    }
+  } else LV[key] = v;
+  if (B && B.model === "mk1" && v && +ch === B.pad_ch) {                    // trois modes de pads : notes, CC, changements de programme
+    const cc = t === "cc" && B.pad_cc.includes(+num) && !B.knobs.some(i => i.key === key);
+    const m = t === "pc" ? "pc" : cc ? "cc" : t === "note" && B.pads.some(i => i.key === key) ? "" : padMode;
+    if (m !== padMode) { padMode = m; drawBoard(); }
+  }
+  HOT[key] = performance.now();
+  repaint(); setTimeout(repaint, 140); setTimeout(repaint, 370);
+}
+let liveN = 0;
+async function live() {
+  for (;;) {
+    if (document.hidden || FAR.on) { await new Promise(r => setTimeout(r, 500)); continue; }        // joué ici : le dessin suit déjà
+    try {
+      const r = await fetch("api/live?n=" + liveN, {cache: "no-store", signal: AbortSignal.timeout?.(20000)});
+      if (!r.ok) throw 0;
+      const d = await r.json();
+      const first = !liveN;
+      liveN = d.n;
+      d.ev.forEach(([k, v]) => first ? LV[k] = v : onMidi(k, v));
+      if (first) repaint();
+    } catch (_) { await new Promise(r => setTimeout(r, 2000)); }
+  }
 }
 
 function openPicker(key, keep) {
-  const el = document.querySelector(`#surface [data-key="${CSS.escape(key)}"]`);
+  const el = $(`#board [data-key="${CSS.escape(key)}"]`) || $(`#surface [data-key="${CSS.escape(key)}"]`);
   $$(".picker").forEach(x => x.remove());
   if (!el) { picker = null; return; }
+  if (el.dataset.fixed) { picker = null; alert(TR("Commande prise par « Jouer avec » : choisir d'abord « Mes associations ».")); return; }
   picker = key;
   const acc = el.dataset.accept, cur = fnOf(key);
   // un CC peut régler une valeur ou servir de bouton ; une note, un programme : bouton ; un pitch bend : valeur
@@ -225,11 +392,16 @@ function openPicker(key, keep) {
   box.onclick = e => e.stopPropagation();
   $("[data-x]", box).onclick = () => { picker = null; box.remove(); };
   $("[data-ok]", box).onclick = () => { picker = null; box.remove(); post({action: "assign", key, fn: $("select", box).value}); };
-  el.append(box);
+  document.body.append(box);
+  const at = el.getBoundingClientRect(), W = document.documentElement.clientWidth;
+  box.style.left = Math.max(6, Math.min(W - 276, at.left + at.width / 2 - 135)) + "px";
+  box.style.top = at.bottom + scrollY + 4 + "px";
 }
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 document.addEventListener("click", e => {
-  const c = e.target.closest("#surface .kn,#surface .pd,#surface .fd");
+  const b = e.target.closest("[data-bank]");
+  if (b) { bank = +b.dataset.bank; drawBoard(); }
+  const c = e.target.closest("#surface .kn,#surface .pd,#surface .fd,#board [data-key]");
   if (c && !e.target.closest(".picker")) openPicker(c.dataset.key);
   else if (!e.target.closest(".picker") && picker) { picker = null; $$(".picker").forEach(x => x.remove()); }
 });
@@ -272,7 +444,7 @@ function drawCalls() {
 }
 function drawProgs() {
   const box = $("#mpk");
-  box.hidden = !(ST.model || "").startsWith("Akai MPK mini mk2");
+  box.hidden = !(ST.model || "").startsWith("Akai MPK mini");
   const main = ST.active === "mpk2";                                      // autre profil : ses associations ne suivent pas les programmes
   if (box.hidden) return;
   drawCalls();
@@ -283,6 +455,9 @@ function drawProgs() {
     const kv = g ? [`pads : canal ${g.pad_ch + 1}, notes ${Math.min(...g.pads.map(x => x.note))} à ${Math.max(...g.pads.map(x => x.note))}`,
       `clavier : canal ${g.key_ch + 1}, octave ${g.octave > 0 ? "+" : ""}${g.octave}`,
       `boutons : CC ${g.knobs.map(x => x.cc).join(", ")}`,
+      g.transpose ? `transposition : ${g.transpose > 0 ? "+" : ""}${g.transpose}` : "",
+      `arpégiateur : ${g.arp[0]} · ${g.arp[1]} · octaves +${g.arp[2]}`,
+      g.arp_ext === "?" ? "arpégiateur : horloge inconnue" : g.arp_ext ? "arpégiateur : horloge externe" : `arpégiateur : ${g.tempo} BPM`,
       g.own ? `<b style='color:var(--knob)'>programme ${OWN[g.own]}</b>` : g.pad_ch === 9 && g.knobs[0].cc === 70 ? "<b style='color:var(--knob)'>préréglage AudioPiTx</b>" : ""].filter(Boolean).join("<br>") : "non lu";
     const own = g && g.own, on = ST.prog === p;
     h += `<div class="prog${on ? " cur" : ""}"><b>Programme ${p}</b>${on ? ' <span class="act">choisi</span>' : ""}${src.includes("programme " + p + " ") ? ' <span class="act">correspondances</span>' : ""}<div class="kv">${kv}</div><div class="acts">
@@ -308,7 +483,7 @@ function draw() {
   const d = ST;
   $("#sub").textContent = d.device ? `${d.model || d.device}` + (d.setting !== "auto" ? ` · réglage « ${d.setting} »` : "") : "aucun contrôleur branché";
   $("#devDot").className = "dot " + (d.device ? "ok" : "warn");
-  $("#devTxt").textContent = d.device ? d.device : "Aucun contrôleur";
+  $("#devTxt").textContent = d.device ? d.device + (d.far.from ? " · " + d.far.from : "") : "Aucun contrôleur";
   const r = d.rec;
   $("#recDot").className = "dot " + (r.recording ? "rec" : r.active ? "ok" : "");
   $("#recTxt").textContent = !r.installed ? "Enregistreur non installé" : !r.active ? "Enregistreur arrêté"
@@ -318,13 +493,13 @@ function draw() {
   if (d.learn) b += `<div class="banner learn">Apprentissage : <b>${esc(d.funcs[d.learn])}</b> — toucher le bouton ou le pad à associer sur le contrôleur. <button class="btn sm" type="button" id="stopLearn">Annuler</button></div>`;
   if (d.hint) b += `<div class="banner hint">${esc(d.hint)}</div>`;
   if (d.error) b += `<div class="banner err">${esc(d.error)}</div>`;
-  if (!d.device) b += `<div class="banner err">Aucun contrôleur MIDI${d.devices.length ? " retenu (présents : " + esc(d.devices.join(", ")) + ")" : " branché"}. Brancher le contrôleur en USB : il est reconnu en quelques secondes.</div>`;
+  if (!d.device) b += `<div class="banner err">Aucun contrôleur MIDI${d.devices.length ? " retenu (présents : " + esc(d.devices.join(", ")) + ")" : " branché"}. Brancher le contrôleur en USB sur le Pi : il est reconnu en quelques secondes. Ou voir « Contrôleur branché sur cet appareil ».</div>`;
   if (d.last) b += `<div class="banner last">Dernière commande : <b>${esc(d.last[1])}</b> · il y a ${d.last[0]} s</div>`;
   if ($("#banners").dataset.h !== b) {
     $("#banners").innerHTML = b; $("#banners").dataset.h = b;
     if ($("#stopLearn")) $("#stopLearn").onclick = () => post({action: "learn", fn: null});
   }
-  drawSurface(); drawRows(); drawProgs();
+  drawSurface(); drawRows(); drawProgs(); drawFar();
   $("#mon").innerHTML = d.monitor.length ? d.monitor.map(([t, a, f]) => `<div><span>−${t.toLocaleString(LOC)} s</span>${esc(a)}${f ? `<em>${esc(f)}</em>` : ""}</div>`).join("")
     : '<p class="hint">Rien reçu pour l\'instant : tourner un bouton ou toucher un pad.</p>';
 }
@@ -343,8 +518,98 @@ async function poll(now) {
     if (++lost === 3) $("#banners").innerHTML = '<div class="banner err">Plugin injoignable : nouvelle tentative…</div>';
   }
   clearTimeout(pt);                                                     // appels croisés : un seul relevé programmé
-  pt = setTimeout(poll, document.hidden ? 3000 : 400);
+  pt = setTimeout(poll, document.hidden ? 3000 : FAR.on && !ST?.learn ? 1000 : 400);           // on joue d'ici : le Pi garde son temps pour les notes
 }
+
+// ---------------------------------------------------------------- contrôleur branché sur cet appareil (Web MIDI, vers /ws)
+const FAR = {acc: null, port: null, ws: null, on: false, want: false, wait: 1000, err: "", lock: null};
+const HERE = (() => {
+  const u = navigator.userAgent, os = [[/Android/, "Android"], [/Windows/, "Windows"], [/Mac/, "Mac"], [/CrOS/, "ChromeOS"], [/Linux/, "Linux"]].find(x => x[0].test(u));
+  const b = [[/Edg/, "Edge"], [/OPR/, "Opera"], [/Firefox/, "Firefox"], [/Chrome/, "Chrome"]].find(x => x[0].test(u));
+  return [os && os[1], b && b[1]].filter(Boolean).join(", ");
+})();
+function drawFar() {
+  const f = ST.far, safe = location.protocol === "https:", can = !!navigator.requestMIDIAccess;
+  $("#farOff").hidden = safe || f.on;
+  $("#farHttp").hidden = safe || !f.on || !!f.error;
+  $("#farHttps").hidden = !safe || !can;
+  $("#farNo").hidden = !safe || can;
+  $("#farLink").href = `https://${location.hostname}:${f.port}/`;
+  const err = f.error || FAR.err;
+  $("#farErr").hidden = !err; $("#farErr").textContent = err;
+  $("#farDot").className = "dot " + (FAR.on ? "ok" : FAR.want ? "warn" : "");
+  $("#farTxt").textContent = FAR.on ? FAR.port.name : FAR.want ? "Connexion…" : f.on ? "Pas connecté" : "Désactivé";
+  $("#farGo").textContent = FAR.want ? "Déconnecter" : "Connecter";
+}
+function farPorts() {
+  const list = FAR.acc ? [...FAR.acc.inputs.values()].filter(p => p.state === "connected") : [];
+  const s = $("#farSel"), h = list.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("");
+  s.hidden = list.length < 2;
+  if (s.dataset.h !== h) { s.innerHTML = h; s.dataset.h = h; }
+  let last = "";
+  try { last = localStorage.midiFar || ""; } catch (_) {}
+  const p = list.find(p => p.id === FAR.port?.id) || list.find(p => p.name === last) || list.find(p => /mpk|apc|launch|nano|touch|minilab|key/i.test(p.name)) || list[0];
+  if (p) s.value = p.id;
+  return p || null;
+}
+async function farStart() {
+  FAR.err = ""; FAR.want = true;
+  if (ST) drawFar();
+  try {
+    if (!FAR.acc) {
+      try { FAR.acc = await navigator.requestMIDIAccess({sysex: true}); }
+      catch (_) { FAR.acc = await navigator.requestMIDIAccess(); }          // sans SysEx : il joue, mais ses programmes ne sont pas lus
+      FAR.acc.onstatechange = () => { const p = farPorts(); if (FAR.want && p?.id !== FAR.port?.id) farLink(); };
+    }
+  } catch (_) { FAR.want = false; FAR.err = TR("Accès au MIDI refusé par le navigateur : l'autoriser dans les réglages du site, puis recommencer."); if (ST) drawFar(); return; }
+  farLink();
+}
+async function farLink() {
+  const p = farPorts(), old = FAR.ws;
+  FAR.ws = null; FAR.on = false;
+  if (old) old.close();
+  if (FAR.port) FAR.port.onmidimessage = null;
+  FAR.port = p;
+  if (!FAR.want) return;
+  if (!p) { FAR.err = TR("Aucun contrôleur MIDI sur cet appareil : le brancher, il sera pris aussitôt."); if (ST) drawFar(); return; }
+  try { await p.open(); }
+  catch (_) { FAR.err = TR("Contrôleur déjà pris par un autre logiciel de musique : le fermer, puis recommencer."); FAR.want = false; if (ST) drawFar(); return; }
+  if (FAR.port !== p || FAR.ws) return;                                    // changé pendant l'ouverture
+  const out = [...FAR.acc.outputs.values()].find(o => o.name === p.name) || null;
+  const ws = FAR.ws = new WebSocket(`wss://${location.host}/ws?name=${encodeURIComponent(p.name)}&by=${encodeURIComponent(HERE)}`);
+  ws.binaryType = "arraybuffer";
+  ws.onopen = () => { FAR.on = true; FAR.err = ""; FAR.wait = 1000; try { localStorage.midiFar = p.name; } catch (_) {} farAwake(); if (ST) drawFar(); };
+  ws.onmessage = e => {
+    if (typeof e.data === "string") {
+      const d = JSON.parse(e.data);
+      if (d.bye) { FAR.want = false; FAR.err = d.bye; }                       // remplacé par un autre appareil : ne pas le lui reprendre
+    } else if (out) try { out.send(new Uint8Array(e.data)); } catch (_) {}    // SysEx sans l'autorisation
+  };
+  ws.onclose = () => {
+    if (FAR.ws !== ws) return;
+    FAR.ws = null; FAR.on = false; DOWN.clear(); repaint();
+    if (FAR.want) { FAR.err = TR("Liaison perdue : nouvelle tentative…"); setTimeout(() => { if (FAR.want && !FAR.ws) farLink(); }, FAR.wait); FAR.wait = Math.min(8000, FAR.wait * 2); }
+    if (ST) drawFar();
+  };
+  p.onmidimessage = e => {
+    const d = e.data;
+    if (!d.length || d[0] >= 0xF8) return;                                   // horloge : inutile au Pi
+    if (ws.readyState === 1) ws.send(d);
+    const t = d[0] & 0xF0, ch = d[0] & 15;
+    if (t === 0x90 || t === 0x80) onMidi(`note:${ch}:${d[1]}`, t === 0x90 ? d[2] : 0);
+    else if (t === 0xB0) onMidi(`cc:${ch}:${d[1]}`, d[2]);
+    else if (t === 0xE0) onMidi(`pb:${ch}:0`, d[2]);
+    else if (t === 0xC0) onMidi(`pc:${ch}:${d[1]}`, 127);
+  };
+}
+async function farAwake() {                                                // l'écran d'une tablette qui s'éteint couperait la liaison
+  try { if (FAR.on && !document.hidden) FAR.lock = await navigator.wakeLock?.request("screen"); } catch (_) {}
+}
+document.addEventListener("visibilitychange", farAwake);
+$("#farGo").onclick = () => { if (!FAR.want) return farStart(); FAR.want = false; FAR.err = ""; FAR.lock?.release?.(); farLink(); drawFar(); };
+$("#farSel").onchange = e => { FAR.port = [...FAR.acc.inputs.values()].find(p => p.id === e.target.value); farLink(); };
+if (location.protocol === "https:") $("main").insertBefore($("#far"), $("#banners").nextSibling);       // venu ici pour cela
+if (location.protocol === "https:") navigator.permissions?.query({name: "midi", sysex: true}).then(p => { if (p.state === "granted") farStart(); }).catch(() => {});
 $("#defBtn").onclick = () => confirm(`Remettre les correspondances par défaut du profil ${ST.pname} ?`) && post({action: "default"});
 $("#forgetBtn").onclick = () => post({action: "forget"});
 $("#profSel").onchange = e => { e.target.blur(); post({action: "profile", id: e.target.value}); };
@@ -356,7 +621,7 @@ $$("[data-call]").forEach(b => b.onclick = () => {
 });
 $("#readAll").onclick = async () => { for (let p = 1; p <= 4; p++) if (!await post({action: "read", prog: p})) break; };
 document.addEventListener("keydown", e => { if (e.key === "Escape" && ST && ST.learn) post({action: "learn", fn: null}); });
-poll();
+poll(); live();
 </script>
 </body>
 </html>
