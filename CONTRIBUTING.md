@@ -12,6 +12,7 @@ not need to speak it to take part.
 - **Write a plugin**: see [Writing a plugin](https://github.com/AlexandreLuce/AudioPiTx/wiki/EN-Writing-a-plugin).
 - **Change a bundled plugin or the plugin SDK**: they are shared with AudioPiRx and maintained in
   [AP-Plugins](https://github.com/AlexandreLuce/AP-Plugins). The copies in `plugins/` are generated: do not edit them here.
+  Every plugin change is checked and approved there, for both projects, before it enters this one.
 - **Change the code**: open an issue first for anything large. The automated tests are run by `sh tools/verifier.sh` (on Linux or a
   Pi) and on every pull request.
 
