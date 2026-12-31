@@ -4,10 +4,10 @@
 // réglage : [nom, description, minimum, maximum, courbe, pas, unité, valeur par défaut] ; mêmes bornes que main.py (PARAMS)
 const TB_P = {
   wave: ["Onde", "Forme d'onde : dent de scie ou carré", 0, 1, "lin", 1, "", 0],
-  tune: ["Accord", "Accord général, en centièmes de demi-ton", -1200, 1200, "lin", 5, "ct", 0],
-  cut: ["Coupure", "Filtre : fréquence de coupure", 100, 5000, "log", 0, "Hz", 420],
-  res: ["Résonance", "Filtre : résonance", 0, 100, "lin", 1, "%", 70],
-  env: ["Enveloppe", "Filtre : ouverture par l'enveloppe", 0, 100, "lin", 1, "%", 50],
+  tune: ["Accord", "Accord de la basse, en centièmes de demi-ton", -1200, 1200, "lin", 5, "ct", 0],
+  cut: ["Coupure", "Filtre de la basse : fréquence de coupure", 100, 5000, "log", 0, "Hz", 420],
+  res: ["Résonance", "Filtre de la basse : résonance", 0, 100, "lin", 1, "%", 70],
+  env: ["Enveloppe", "Filtre de la basse : ouverture par l'enveloppe", 0, 100, "lin", 1, "%", 50],
   decay: ["Déclin", "Durée de l'enveloppe ; une note accentuée reste brève", 100, 3000, "log", 0, "ms", 400],
   acc: ["Accent", "Force des accents : volume et ouverture du filtre", 0, 100, "lin", 1, "%", 60],
   drive: ["Saturation", "Saturation en sortie", 0, 100, "lin", 1, "%", 10],

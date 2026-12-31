@@ -328,7 +328,7 @@ class Statuses(threading.Thread):
             d = os.path.join(self.env["AUDIOPITX_PLUGIN_RUN"], f"audiopitx-plugin-{pid}")
             os.makedirs(d, exist_ok=True)
             self.put(os.path.join(d, "status.json"), dict(st, t=now))
-        for pid in ("synth", "tr808"):
+        for pid in ("synth", "tb303", "tr808"):
             self.put(os.path.join(self.env["AUDIOPITX_PLUGIN_RUN"], f"audiopitx-plugin-{pid}", "state.json"), dict(self.svc[pid], t=now))
         # « t » en tête, comme le moteur : la page lit alors le relevé sans le décoder
         self.put(self.env["AUDIOPITX_LEVEL"], dict({"t": now}, **{k: v for k, v in self.svc["level"].items() if k != "t"}))

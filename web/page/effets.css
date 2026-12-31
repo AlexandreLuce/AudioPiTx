@@ -111,7 +111,7 @@
   color:var(--muted);font:700 11px system-ui,sans-serif;letter-spacing:.05em;cursor:pointer;transition:.15s;flex:none}
 .mpkb[hidden]{display:none}.mpkb svg{width:16px;height:16px}.mpkb:hover{color:var(--text);background:rgba(255,255,255,.1)}.mpkb:disabled{opacity:.5;cursor:default}
 .mpkb[aria-pressed=true]{color:var(--mc);border-color:var(--mc);box-shadow:0 0 10px -2px var(--mc)}
-#synCard .mpkb{--mc:#f0a43a}#sirCard .mpkb{--mc:#fb7185}#t8Card .mpkb{--mc:#ff6a2b}
+#synCard .mpkb{--mc:#f0a43a}#sirCard .mpkb{--mc:#fb7185}#tbCard .mpkb{--mc:#ff6a5c}#t8Card .mpkb{--mc:#ff6a2b}
 /* écho et réverbération (plugin) : réponse dans le temps, une section de boutons par effet */
 .fx{--c:#a78bfa}
 .fxlive{margin-left:10px;padding:2px 8px;border-radius:999px;font:600 10px/1.6 var(--mono);letter-spacing:.06em;color:#c4b5fd;
@@ -161,7 +161,7 @@
 .hpre .prerec[aria-pressed="true"]{box-shadow:none;background:rgba(239,68,68,.15)}
 .hpre.arm button:not(.prerec){animation:prearm 1.6s ease-in-out infinite}
 @keyframes prearm{50%{border-color:transparent}}
-.flt .hpre{--c:#f472b6}.sir .hpre{--c:#fb7185}.syn .hpre{--c:#ffa24a}.fx [data-pre]{--c:#a78bfa}
+.flt .hpre{--c:#f472b6}.sir .hpre{--c:#fb7185}.syn .hpre{--c:#ffa24a}.acid .hpre{--c:#ff6a5c}.fx [data-pre]{--c:#a78bfa}
 #fxInfo{margin-top:8px;color:var(--muted);font:500 12px/1.4 var(--mono)}
 #fxInfo.warn{color:#fde047}
 @media(max-width:900px){.fxrow{grid-template-columns:1fr}}
