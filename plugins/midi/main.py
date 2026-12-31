@@ -235,10 +235,27 @@ TR_HITS = (("bd", "808 : grosse caisse"), ("sd", "808 : caisse claire"), ("lt", 
            ("mc", "808 : conga médium"), ("hc", "808 : conga aigu"), ("cl", "808 : claves"), ("ma", "808 : maracas"))
 for _k, _b in TR_HITS:
     _f(f"tr_hit_{_k}", TR_G, _b, "button", to=("tr808", {"hit": _k}))
+SMP_G = "Sampler (plugin)"
+_f("smp_pvol", SMP_G, "Sampler : volume du dernier pad frappé", "knob", key="smp_pvol", lo=0.0, hi=100.0, step=1.0, unit="%")
+_f("smp_ptune", SMP_G, "Sampler : hauteur du dernier pad frappé", "knob", key="smp_ptune", lo=-24.0, hi=24.0, step=1.0, unit="dt")
+_f("smp_swing", SMP_G, "Sampler : balancement", "knob", key="smp_swing", lo=50.0, hi=75.0, step=1.0, unit="%")
+_f("smp_tempo", SMP_G, "Sampler : tempo", "knob", key="smp_tempo", lo=30.0, hi=300.0, step=0.5, unit="BPM")
+_f("smp_quant", SMP_G, "Sampler : quantification", "knob", key="smp_quant", lo=0.0, hi=48.0, step=1.0)
+_f("smp_bars", SMP_G, "Sampler : nombre de mesures", "knob", key="smp_bars", lo=1.0, hi=4.0, step=1.0)
+_f("smp_level", SMP_G, "Sampler : volume", "knob", key="smp_level", lo=-60.0, hi=-3.0, step=0.5, unit="dB")
+_f("smp_run", SMP_G, "Sampler : lecture / arrêt", "button", to=("sampler", {"run": -1}))
+_f("smp_rec", SMP_G, "Sampler : enregistrer les frappes (marche / arrêt)", "button", to=("sampler", {"rec": -1}))
+_f("smp_undo", SMP_G, "Sampler : annuler (un second appui rétablit)", "button", to=("sampler", {"undo": 1}))
+_f("smp_tap", SMP_G, "Sampler : tap tempo", "button", to=("sampler", {"tap": 1}))
+_f("smp_prev", SMP_G, "Sampler : programme précédent", "button", to=("sampler", {"step": -1}))
+_f("smp_next", SMP_G, "Sampler : programme suivant", "button", to=("sampler", {"step": 1}))
+for _n in range(1, 17):                                  # pads de sa banque A : frappés et relâchés, avec leur force
+    _f(f"smp_pad{_n}", SMP_G, f"Sampler : pad {_n}", "button", to=("sampler", {}), pad=35 + _n)
 MPK_G = "Programmes du MPK mini"
 _f("mpk_synth", MPK_G, "MPK mini : programme Synthé", "button", mpk="synth")
 _f("mpk_siren", MPK_G, "MPK mini : programme Sirène", "button", mpk="siren")
 _f("mpk_acid", MPK_G, "MPK mini : programme TB-303 + TR-808", "button", mpk="acid")
+_f("mpk_sampler", MPK_G, "MPK mini : programme Sampler", "button", mpk="sampler")
 _f("mpk_main", MPK_G, "MPK mini : programme principal", "button", mpk="main")
 _f("rec_toggle", "Enregistreur", "Enregistrement : démarrer / arrêter", "button", rec=True)
 _f("rec_auto", "Enregistreur", "Démarrage automatique : marche / arrêt", "button", rec=True)
@@ -287,7 +304,12 @@ SHORT.update({f"tr_prog{_n}": f"808 : programme {_n}" for _n in range(1, 17)})
 SHORT.update({f"tr_hit_{_k}": _b for _k, _b in TR_HITS})
 SHORT.update({"tr_run": "808 : lecture", "tr_rec": "808 : enregistrer", "tr_tap": "808 : tap tempo", "tr_prev": "808 : précédent",
               "tr_next": "808 : suivant"})
-SHORT.update({"mpk_synth": "MPK : Synthé", "mpk_siren": "MPK : Sirène", "mpk_acid": "MPK : 303 + 808", "mpk_main": "MPK : principal"})
+SHORT.update({f"smp_pad{_n}": f"Sampler : pad {_n}" for _n in range(1, 17)})
+SHORT.update({"smp_pvol": "Sampler : vol. du pad", "smp_ptune": "Sampler : haut. du pad", "smp_swing": "Sampler : balanc.", "smp_tempo": "Sampler : tempo",
+              "smp_quant": "Sampler : quantif.", "smp_bars": "Sampler : mesures", "smp_level": "Sampler : volume", "smp_run": "Sampler : lecture",
+              "smp_rec": "Sampler : enregistrer", "smp_undo": "Sampler : annuler", "smp_tap": "Sampler : tap tempo", "smp_prev": "Sampler : précédent",
+              "smp_next": "Sampler : suivant"})
+SHORT.update({"mpk_synth": "MPK : Synthé", "mpk_siren": "MPK : Sirène", "mpk_acid": "MPK : 303 + 808", "mpk_sampler": "MPK : Sampler", "mpk_main": "MPK : principal"})
 SHORT.update({f"chip_{_n}": f"Son 8 bits {_n}" for _n in range(1, 9)})
 SHORT.update({"chip_hold": "Son 8 bits maintenu", "chp_level": "Sons 8 bits : niveau", "chp_pitch": "Son 8 bits : hauteur",
               "chp_rate": "Son 8 bits : vitesse", "mix_bypass": "Bypass mixage"})
@@ -315,6 +337,8 @@ ABBR = {"in_gain": "Entree", "gain": "Gain", "sel_gain": "Sel dB", "sel_freq": "
         "sir_depth": "SirPrf", "sir_sweep": "SirGli", "sir_release": "SirRel", "sir_tone": "SirTon", "sir_level": "SirNiv",
         "syn_cut": "SynHz", "syn_res": "SynRes", "syn_env": "SynEnv", "syn_fd": "SynDec", "syn_aa": "SynAtt", "syn_ar": "SynRel",
         "syn_glide": "SynGli", "syn_drive": "SynSat", "syn_lr": "SynVit", "syn_mod": "SynMod", "syn_level": "SynNiv",
+        "smp_pvol": "SmpPad", "smp_ptune": "SmpTun", "smp_swing": "SmpSwg", "smp_tempo": "SmpBPM", "smp_quant": "SmpQtz", "smp_bars": "SmpMes",
+        "smp_level": "SmpNiv",
         "tb_cut": "BasHz", "tb_res": "BasRes", "tb_env": "BasEnv", "tb_decay": "BasDec", "tb_acc": "BasAcc", "tb_drive": "BasSat",
         "tb_slide": "BasGli", "tb_tempo": "BasBPM", "tb_shuf": "BasShu", "tb_trans": "BasTrp", "tb_level": "BasNiv",
         **{f"tr_{_k}": "808" + _s for _k, _, _s in TR_KNOBS}}
@@ -386,7 +410,7 @@ def mpk_preset(base):
 
 # Programmes dédiés du MPK mini. Chacun a son canal (clavier et boutons) et ses notes de pads (canal 10) : ses commandes
 # sont reconnues sans demander au MPK quel programme est choisi, et ne touchent pas aux associations des autres programmes.
-# Clavier : canal 14, la basse ; 15, la sirène joue la note ; 16, le synthé. slot : emplacement proposé pour l'écrire.
+# Clavier : canal 13, les 64 pads du sampler ; 14, la basse ; 15, la sirène joue la note ; 16, le synthé. slot : emplacement proposé pour l'écrire.
 MPK_KINDS = {
     "synth": {"name": "Synthé", "slot": 2, "ch": 15, "pad": 52,
               "knobs": ["syn_cut", "syn_res", "syn_env", "syn_fd", "syn_aa", "syn_ar", "syn_glide", "syn_level"],
@@ -400,11 +424,17 @@ MPK_KINDS = {
     "acid": {"name": "TB-303 + TR-808", "slot": 1, "ch": 13, "pad": 100,
              "knobs": ["tb_cut", "tb_res", "tb_env", "tb_decay", "tb_acc", "tb_drive", "tb_tempo", "tb_level"],
              "pads": [f"tr_hit_{k}" for k, _ in TR_HITS]},
+    # pads A : ses huit premiers sons ; pads B : enregistrer sans toucher à l'écran ; clavier : ses 64 pads, note 36 pour le premier
+    # play : appelé sans être dans le MPK mini, il est joué par « Jouer avec » ; l'écrire se demande sur la page du plugin
+    "sampler": {"name": "Sampler", "slot": 1, "ch": 12, "pad": 84, "play": True,
+                "knobs": ["smp_pvol", "smp_ptune", "smp_swing", "smp_tempo", "smp_quant", "smp_bars", "mix_sir_echo", "smp_level"],
+                "pads": [*(f"smp_pad{n}" for n in range(1, 9)),
+                         "smp_run", "smp_rec", "smp_undo", "smp_tap", "smp_prev", "smp_next", "mpk_acid", "mpk_main"]},
 }
 
 
 def mpk_program(kind, base):
-    """Programme dédié (« synth », « siren » ou « acid ») tiré d'un programme existant (octave et arpégiateur gardés)."""
+    """Programme dédié (clé de MPK_KINDS) tiré d'un programme existant (octave et arpégiateur gardés)."""
     k, d = MPK_KINDS[kind], mpk_preset(base)
     d[2] = k["ch"]
     for i in range(16):
@@ -804,7 +834,8 @@ class Instrument:
 
 INSTR = {x.pid: x for x in (Instrument("synth", "syn_", "Synthé", "synth"),        # dans l'ordre où ils prennent un clavier
                             Instrument("tb303", "tb_", "Basse acid", "acid", progs=True),
-                            Instrument("tr808", "tr_", "Boîte à rythmes", pads=True))}
+                            Instrument("tr808", "tr_", "Boîte à rythmes", pads=True),
+                            Instrument("sampler", "smp_", "Sampler", "sampler", pads=True))}
 
 
 def player(key):
@@ -1644,7 +1675,7 @@ class Midi:
 MIDI = Midi()
 
 
-# ------------------------------------------------------------------ programmes dédiés du MPK mini (Synthé, Sirène, 303 + 808)
+# ------------------------------------------------------------------ programmes dédiés du MPK mini (Synthé, Sirène, 303 + 808, Sampler)
 MPK_GUESS = ("Ce modèle de MPK mini n'a pas été essayé : sa disposition est supposée, celle du préréglage AudioPiTx. Ses programmes "
              "ne sont ni lus ni écrits.")
 
@@ -1734,6 +1765,7 @@ def mpk_call(kind, write=False):
                                  "principal sur le MPK mini (PROGRAM + PROG 1 à 4), ou remettre un original (page du plugin)")
             mpk_write(kind, p)
         MIDI.select(p)
+    set_layer(None)                                          # demandé sur le MPK : il l'emporte, même s'il y était déjà
     S["last"] = (time.time(), f"MPK mini : programme {p} ({MPK_KINDS[kind]['name'] if kind in MPK_KINDS else 'principal'})")
     return p
 
@@ -1742,6 +1774,8 @@ def mpk_press(kind, write=False):
     """Depuis un pad ou la console : le refus est montré, pas levé. Pendant « Jouer avec », un pad en change, sans toucher au MPK."""
     if MAP["layer"] and not write:
         return set_layer(kind if kind in MPK_KINDS else None)
+    if is_mpk() and MPK_KINDS.get(kind, {}).get("play") and not S["slots"].get(kind):
+        return set_layer(None if MAP["layer"] == kind else kind)            # rien n'est écrit ; un second appui l'arrête
     try:
         mpk_call(kind, write)
     except (ValueError, OSError) as e:
@@ -1764,10 +1798,10 @@ def mpk_poll():
 
 def mpk_data():
     """Pour les cartes de la console : programme choisi, principal, et emplacement des dédiés (négatif : pas encore écrit,
-    emplacement où il le serait ; 0 : plus de place)."""
+    emplacement où il le serait ; 0 : plus de place) ; mpk_play : celui que joue « Jouer avec », ou rien."""
     if not is_mpk() or len(S["programs"]) < 4 or not S["prog"]:
         return {}
-    return {"mpk_prog": S["prog"], "mpk_main": mpk_main(), **{f"mpk_{k}": S["slots"].get(k) or -mpk_free(k) for k in MPK_KINDS}}
+    return {"mpk_prog": S["prog"], "mpk_main": mpk_main(), "mpk_play": MAP["layer"] or "", **{f"mpk_{k}": S["slots"].get(k) or -mpk_free(k) for k in MPK_KINDS}}
 
 
 CC_STATE = {}
@@ -1951,6 +1985,11 @@ def handle(ev):
     if key[0] == "note" and "hit" in f.get("to", ("", ""))[1]:       # son de la boîte à rythmes : avec la force de la frappe
         if val:
             INSTR[f["to"][0]].ask({**f["to"][1], "vel": round(ev[3] / 127, 3)})
+        return
+    if "pad" in f:                                       # pad du sampler : relâché aussi (sons tenus)
+        x, k = INSTR["sampler"], ("note", 9, f["pad"])
+        (x.held.add if val else x.held.discard)(k)
+        x.send(b"m" + bytes((0x99 if val else 0x89, f["pad"], ev[3] if val else 0)))
         return
     prev = CC_STATE.get(key, 0)
     CC_STATE[key] = val
@@ -2613,7 +2652,7 @@ def main():
         if act in ("mpk_main", *(f"mpk_{k}" for k in MPK_KINDS)):
             mpk_press(act[4:], write=True)
         elif beat:
-            if S["prog"] == shown:
+            if (S["prog"], MAP["layer"]) == shown:
                 continue
         else:
             mpk_poll()
@@ -2641,7 +2680,7 @@ def main():
             text, ok = f"{S['model'] or S['device']} prêt" + (" : apprentissage en cours" if S["learn"] else ""), True
         else:
             text, ok = "Aucun contrôleur MIDI : brancher un contrôleur USB (MPK mini, APC mini, nanoKONTROL2…)", None
-        shown = S["prog"]
+        shown = S["prog"], MAP["layer"]
         ap.status(text, ok, data={"connected": bool(S["device"]), **dict.fromkeys(INSTR, True), **mpk_data()}, **items)
 
 

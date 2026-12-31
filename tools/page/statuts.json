@@ -203,7 +203,9 @@
    "mpk_main": 4,
    "mpk_synth": 2,
    "mpk_siren": -3,
-   "mpk_acid": -1
+   "mpk_acid": -1,
+   "mpk_sampler": 0,
+   "mpk_play": ""
   }
  },
  "peq": {

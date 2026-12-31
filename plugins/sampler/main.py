@@ -875,6 +875,8 @@ def midi(ev, direct=True):
         hit(a - NOTE, b if typ == 0x90 else 0)
     elif typ == 0xC0 and a < NPROG:                      # Program Change : le programme, à la mesure suivante
         program(a + 1)
+    elif typ == 0xB0 and a in (120, 123):                # tout relâcher : le plugin MIDI a perdu son contrôleur, ou un message
+        let_go()
 
 
 def devices():

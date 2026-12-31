@@ -111,7 +111,7 @@
   color:var(--muted);font:700 11px system-ui,sans-serif;letter-spacing:.05em;cursor:pointer;transition:.15s;flex:none}
 .mpkb[hidden]{display:none}.mpkb svg{width:16px;height:16px}.mpkb:hover{color:var(--text);background:rgba(255,255,255,.1)}.mpkb:disabled{opacity:.5;cursor:default}
 .mpkb[aria-pressed=true]{color:var(--mc);border-color:var(--mc);box-shadow:0 0 10px -2px var(--mc)}
-#synCard .mpkb{--mc:#f0a43a}#sirCard .mpkb{--mc:#fb7185}#tbCard .mpkb{--mc:#ff6a5c}#t8Card .mpkb{--mc:#ff6a2b}
+#synCard .mpkb{--mc:#f0a43a}#sirCard .mpkb{--mc:#fb7185}#tbCard .mpkb{--mc:#ff6a5c}#t8Card .mpkb{--mc:#ff6a2b}#smpCard .mpkb{--mc:#8fc0e6}
 /* écho et réverbération (plugin) : réponse dans le temps, une section de boutons par effet */
 .fx{--c:#a78bfa}
 .fxlive{margin-left:10px;padding:2px 8px;border-radius:999px;font:600 10px/1.6 var(--mono);letter-spacing:.06em;color:#c4b5fd;

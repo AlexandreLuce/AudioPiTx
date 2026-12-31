@@ -675,7 +675,7 @@ check("mixage : encodeur relatif, du bas en haut sans rester bloqué", got.get("
 web_eq = load("web_eq", os.path.join(ROOT, "web", "audiopitx_web.py")).EQ
 check("MIDI : chaque fonction a son étiquette, sa clé et ses bornes existent", all(i in md.SHORT for i in md.FUNCS)
       and all(f["key"] in web_eq and ("lo" not in f or (f["lo"] >= web_eq[f["key"]][1] and f["hi"] <= web_eq[f["key"]][2]))
-              for i, f in md.FUNCS.items() if "key" in f and not i.startswith(("syn_", "tb_", "tr_"))), [i for i in md.FUNCS if i not in md.SHORT])
+              for i, f in md.FUNCS.items() if "key" in f and not i.startswith(("syn_", "tb_", "tr_", "smp_"))), [i for i in md.FUNCS if i not in md.SHORT])
 synth = load("synth_reglages", os.path.join(ROOT, "plugins", "synth", "main.py")).PARAMS      # ceux du synthé : dans son plugin, pas dans la page
 syn = {i[4:]: (f["lo"], f["hi"]) for i, f in md.FUNCS.items() if i.startswith("syn_") and f["kind"] == "knob"}
 check("MIDI : boutons du synthé, mêmes bornes que son plugin", syn and all(synth.get(k, ())[:2] == v for k, v in syn.items()), syn)
@@ -685,6 +685,10 @@ check("MIDI : boutons de la basse acid, mêmes bornes que son plugin", syn and a
 drum = load("tr808_reglages", os.path.join(ROOT, "plugins", "tr808", "main.py")).PARAMS
 syn = {i[3:]: (f["lo"], f["hi"]) for i, f in md.FUNCS.items() if i.startswith("tr_") and f["kind"] == "knob"}
 check("MIDI : boutons de la boîte à rythmes, mêmes bornes que son plugin", syn and all(drum.get(k, ())[:2] == v for k, v in syn.items()), syn)
+smp = load("sampler_reglages", os.path.join(ROOT, "plugins", "sampler", "main.py"))
+smp = {**smp.PARAMS, **smp.CTRL}
+syn = {i[4:]: (f["lo"], f["hi"]) for i, f in md.FUNCS.items() if i.startswith("smp_") and f["kind"] == "knob"}
+check("MIDI : boutons du sampler, mêmes bornes que son plugin", syn and all(tuple(smp.get(k, ())[:2]) == v for k, v in syn.items()), syn)
 check("MIDI : noms de 6 caractères pour l'écran Mackie", all(len(v) <= 6 and v.isascii() for v in md.ABBR.values())
       and all(i in md.ABBR for i, f in md.FUNCS.items() if f["kind"] == "knob" and not i.startswith("sel_")),
       [i for i, f in md.FUNCS.items() if f["kind"] == "knob" and i not in md.ABBR])

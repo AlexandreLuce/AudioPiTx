@@ -1,6 +1,6 @@
 {
  "source": "AP-Plugins",
- "commit": "af1253aac8caaa187055152abdf99616f7574dd2",
+ "commit": "ff6336cdd2f910c4c620a98fe957c96fd22c34a7",
  "fichiers": {
   "analyzer/image.svg": "9814207ed1ae753b83ecaecf93a072b862f04f16af35cf66fdb3bb3be2aaed2f",
   "analyzer/lang/de.json": "503d087826304f2f013511f2570fa2955079d2e425f6d065965264dd435d021f",
@@ -41,11 +41,11 @@
   "ir/plugin.json": "28ccd8ff46194f285faf47c75cd78ef701f0c8a2abcbe49cfaf92118a26e703f",
   "midi/distance.py": "15f2bc6bc5f4f9517b5f8c2bcf937e5076cb05b5c24a44469338b10f75914932",
   "midi/image.svg": "83ac15909ebe41690950f40368a47e7eae6c081f02dc1167179b43c03f98cb8a",
-  "midi/lang/de.json": "e829bba1fab97c7cc5976e5013a73a0c95993a480886bf68bd12efea54c1f1fb",
-  "midi/lang/en.json": "15a945082283744773fd6c65901945832b61b482c4d027a679b0e341aa7eb644",
-  "midi/main.py": "a9529f870a5cdcd9e67a93b7cad36d24f0a03e46714ed3b9c4aa6f3763d4a936",
-  "midi/page.html": "a776dd183f050ccb663e321418572c2c861deb614987d9cc200fe9a396b944e7",
-  "midi/plugin.json": "294c29745f64873e0b6024a89097dfc6c5cf477bb1def95940681ae52724d941",
+  "midi/lang/de.json": "2ab6e6140deeafb97b689afd93bfb885851c13b959c321a9681adac23af7e374",
+  "midi/lang/en.json": "ca084f9941b4dea2da911300ccb52939698aa8e00610e6d8645358a1e9a29a1a",
+  "midi/main.py": "e5b1ef39da874bf2cc98c11f4f601be91aadeb9c6543f8738bb3b10652033438",
+  "midi/page.html": "eaf2192098ba7d4a711abb31f29cf397aa0e312d3b85fb6538df4c36dc372fd8",
+  "midi/plugin.json": "9e1b35c4f107a3cb35ff7154e673975b9cc5880313c6d06baafa13c53937e21e",
   "midi/profiles.py": "ed574071dac67562dde8e26ae7b4029f65d389de9b5a52922eea505414494d8c",
   "mixer/image.svg": "1c028c3c6351517637f52bb5b8361aed22cd9fa8f0e6ae0bef21da8d8a83186a",
   "mixer/main.py": "cff06d87f4b7d2e66b8e5cba38df9aa9364a60320bdee0eafc8c4d3f07c8ca52",
@@ -102,7 +102,7 @@
   "sampler/kit.py": "abaa228bfdb8551812732175eac7fbe68df882830d9c938a64dbb1ea1be0d0e1",
   "sampler/lang/de.json": "6cec8da5b73d9a5d6a001f20fa30715122df17e556f785d8cfcd23165a1a93b3",
   "sampler/lang/en.json": "3222279f7eb5eb12279e009f67eab6a9e3e08fa70155d97c720e14309f10f98d",
-  "sampler/main.py": "335a65b5bf6a83bd9eda633b75b43f226efbdb97a91a0a722f3de484db5d1030",
+  "sampler/main.py": "9a55a140b85cbf372dfb2d57dd8540252f448ed22f955ecedf9e2b8dd7a7247e",
   "sampler/page.html": "76dae771a549c21785af4ae5f374763d3152386117929ecca3e45d86783fe905",
   "sampler/panneau.css": "4a47154aa5445fb29b5eb725a600528c460c5dd662efe6abca7f9d51cbba4390",
   "sampler/panneau.js": "e467fc1c59d2a4712de1326cc05f81b61dd1587881b5fbb9ff29135de35fbc7b",
@@ -110,6 +110,7 @@
   "sampler/sampler.h": "a5ed39176b76e251968c29aee8a4762f369076f3e7b04056a89ddd146cd6ea48"
  },
  "non_approuves": [
+  "midi",
   "sampler"
  ]
 }
