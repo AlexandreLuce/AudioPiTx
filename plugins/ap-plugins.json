@@ -1,6 +1,6 @@
 {
  "source": "AP-Plugins",
- "commit": "02df5802e6b9a52cae9848025ba6f43907c27eb9",
+ "commit": "f8ac96484626b25b6b5e80f5fd74bf68f9cf7716",
  "fichiers": {
   "analyzer/image.svg": "9814207ed1ae753b83ecaecf93a072b862f04f16af35cf66fdb3bb3be2aaed2f",
   "analyzer/lang/de.json": "503d087826304f2f013511f2570fa2955079d2e425f6d065965264dd435d021f",
@@ -40,15 +40,15 @@
   "ir/page.html": "d3e447d4a7ab0b1c0d11a048d6ec96c63a949f42da4deada1c21dfdc373b61b3",
   "ir/plugin.json": "28ccd8ff46194f285faf47c75cd78ef701f0c8a2abcbe49cfaf92118a26e703f",
   "midi/image.svg": "83ac15909ebe41690950f40368a47e7eae6c081f02dc1167179b43c03f98cb8a",
-  "midi/lang/de.json": "9a1a40fad31a9137f24c4b7a9baaa7498fba7b5824363e20a5c6a8171b9be0ed",
-  "midi/lang/en.json": "782caa1fc35b4622c09c5bd57c75057d7fc33e14f74dba922b486541e67e874e",
-  "midi/main.py": "242eaa885e3e4dc23ccf97438f11de4a7e9e81ef9bd7cae62876f54d118fc253",
+  "midi/lang/de.json": "ad9108cbb795f37aeae5935259e44672da4c28563b3f514aac55a0681299ada1",
+  "midi/lang/en.json": "bacc10414d3e8efb9b71bdf3bbf0f0d6088059915637865c922d6492deb89bfd",
+  "midi/main.py": "36ae1b765192b87e143ac61bfbab1859426e9815642ced9f35820c40bcc94415",
   "midi/page.html": "9b76dd131e01f036933dce735ab6e4295b5ce28c33f3c47e0956f9284cf6df11",
-  "midi/plugin.json": "03d3a93d68b43ff750b7230e6b761d25485001f6bf185cf783ddcca8ba40e584",
+  "midi/plugin.json": "3c837abe9b29e29c8795c59bfec4d3ddc42a7d01d2d17f19c47f599b065ef4d6",
   "midi/profiles.py": "8e2f81805334ed8a80722bdcd3c4b3e2305f32384148382f192e52aeffa5c42d",
   "mixer/image.svg": "1c028c3c6351517637f52bb5b8361aed22cd9fa8f0e6ae0bef21da8d8a83186a",
-  "mixer/main.py": "356db7fba3e38c5fe17b2e417d0cc177bb24f29606e8a20772f9e8faba4b02e6",
-  "mixer/plugin.json": "dd2c3a29a6fe7b789dadf9f04e2e8c6e944be1a3c698f91f95aa2a56de42ca66",
+  "mixer/main.py": "cff06d87f4b7d2e66b8e5cba38df9aa9364a60320bdee0eafc8c4d3f07c8ca52",
+  "mixer/plugin.json": "f0e05d8788200a90de19b3bcf56a960871f9b289f705091cc5f65de503f0b880",
   "peq/image.svg": "ed1fcf6cdbe41447c813b5c642531806804b9da8d081dc5c6ee8b55f0c0c7418",
   "peq/main.py": "958ddd9efe00bdf827ae0f796ea587430a71c576909a448b4b4376db916936f2",
   "peq/plugin.json": "5513d60c91a10357efbda88fd8404251cd0e8a4a2fbfa7fd4e44b45f1722bb4a",
@@ -97,5 +97,9 @@
   "zerotier/image.svg": "82f74545d8b95ab7bc661250ba54be219a3d0db80f7b317599e21a54df1130f8",
   "zerotier/main.py": "35828d411a82839e7cc6c53e4e09b4303588bfc95672ce7ce5561b062eef0c53",
   "zerotier/plugin.json": "f1f18e7c2f9d9be92df8d683a352a53f2a0bef14452623073962a1350af7685a"
- }
+ },
+ "non_approuves": [
+  "midi",
+  "mixer"
+ ]
 }
