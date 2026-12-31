@@ -53,7 +53,7 @@ Drähte. Bis zu **96 kHz / 24 Bit**, auf Wunsch bitgenau, sonst mit Equalizern u
   - **Analog-Synth** im Stil des Minimoog, gespielt über eine USB-MIDI-Tastatur wie das Akai MPK mini oder auf seiner Frontplatte in der Konsole;
   - **Acid-Bass** im Stil der TB-303 mit 16-Schritt-Sequenzer: Patterns werden auf seiner Frontplatte in der Konsole geschrieben und per MIDI-Programmwechsel gewählt;
   - **Drumcomputer** im Stil der TR-808 mit 16-Schritt-Sequenzer, gespielt über seine Frontplatte in der Konsole oder die Pads eines MIDI-Controllers;
-  - **Mixer**: Effekt-Sends und -Returns für Audioeingang und Sirene.
+  - **Mixer**: Effekt-Sends und -Returns für Audioeingang und Instrumente.
 
   Alles lässt sich beim Hören knackfrei einstellen und über Presets abrufen: im Browser, auf dem Smartphone oder mit
   einem **MIDI-Controller**.
@@ -105,7 +105,7 @@ Schritt für Schritt, mit Schaltbildern: **[Schnellstart](https://github.com/Ale
 <table>
   <tr valign="top">
     <td width="50%"><img src="docs/img/de/plugin-sirene.png" alt="Karte Dub-Sirene: ziehbare Tonhöhenkurve, Einstellungen für Oszillator, Modulation und Hüllkurve, acht 8-Bit-Klänge"><br><b>Dub-Sirene und 8-Bit-Klänge</b>: live gespielt, von der Seite, dem Smartphone oder MIDI-Pads</td>
-    <td width="50%"><img src="docs/img/de/plugin-mixage.png" alt="Karte Mixer: Kanäle für Audioeingang und Sirene mit Effekt-Sends, Returns von Filter, Delay, Echo und Hall"><br><b>Mixer</b>: Effekt-Sends und -Returns, ein Fader und eine Pegelanzeige pro Kanal</td>
+    <td width="50%"><img src="docs/img/de/plugin-mixage.png" alt="Karte Mixer: Kanäle für Audioeingang und Instrumente mit Effekt-Sends, Returns von Filter, Delay, Echo und Hall"><br><b>Mixer</b>: Effekt-Sends und -Returns, ein Fader und eine Pegelanzeige pro Kanal</td>
   </tr>
   <tr valign="top">
     <td><a href="docs/img/de/interface-flux.png"><img src="docs/img/de/apercu-flux.png" alt="Tab Streams und Einstellungen: Audiokette, Audioquelle, VBAN-, Sendspin- und DLNA-Stream"></a><br><b>Streams</b>: die ganze Audiokette, jeder Stream mit einem Klick ein oder aus</td>

@@ -60,6 +60,10 @@ Après ces chantiers :
 - [ ] **38. Limiteur de sortie** (2026-12-28 ; fait, publié en 0.9.3, mesuré sur le Pi 3 ; dans l'appli Companion 0.9.4 ; écoute à faire)
 - [ ] **39. Égaliseur automatique** (2026-12-28 ; « Régler maintenant » publié en 0.9.3, essayé sur le Pi 3 avec de la musique, à juger à l'oreille)
 - [ ] **40. Mixage : départs et retours d'effets** (2026-12-29 ; fait, essayé sur le Pi 3, publié en 0.9.6, à juger à l'oreille)
+  - [x] Mixage 1.0.1, voie « Sirène » renommée « Instruments » (2026-12-31, page 2.55.0) : images du README et pages du wiki refaites, en trois langues
+  - [ ] **Appli Companion : même voie à renommer** (noté le 2026-12-31, dépôt AudioPiTx-AndroidCompanion, `ui/MixCard.kt`) : l'onglet et le
+    sous-titre de la carte Mixage disent encore « Sirène » ; « Plugin Sirène dub arrêté » s'affiche dès que la sirène est éteinte, même si
+    un autre instrument joue : ne le dire que si aucun n'est activé (sirène, synthé, TB-303, TR-808), comme la page web
 - [ ] **41. Sons 8 bits dans le plugin Sirène dub** (2026-12-29 ; fait, essayé sur le Pi 3, publié en 0.9.6, à juger à l'oreille)
 - [x] **42. Synthé analogique et programmes du MPK mini** (2026-12-31 ; plugins Synthé analogique 1.0.0 et Surface MIDI 2.7.0, moteur 2.16.0, page 2.53.0 ; installé et écouté sur le Pi 3, publié en 0.9.6)
 - [ ] **43. Plan d'amélioration DSP : validation mathématique, limiteur, phase** (ajouté le 2026-12-31 ; calcul fait sur la branche `limiteur`, restent les Pi)
@@ -1342,7 +1346,7 @@ GitHub ; `FIN=1` : grilles plus serrées. Les filtres du moteur y sont vus comme
   −12 à +12 dB, −7,7 → −44 dBFS ; une bande, −60 → −94. Préréglage « loudness » : plus grand saut 16 fois plus haut que la normale → 1,7 ;
 - `design_eq` peut retomber sur le filtre d'origine (kill de l'aigu vers 13 kHz, Q 2, 96 kHz) : stable et sans conséquence.
 
-**Amélioration du limiteur** (chantier 38 ; faite le 2026-12-31 sur la branche `limiteur`, moteur 2.18.0, page 2.55.0 ; pas essayée sur un Pi) :
+**Amélioration du limiteur** (chantier 38 ; faite le 2026-12-31 sur la branche `limiteur`, moteur 2.18.0, page 2.56.0 ; pas essayée sur un Pi) :
 - [x] détection True Peak : 8x en 44,1 et 48 kHz, 4x en 88,2 et 96, 2x en 176,4 et 192 (toujours vers 384 kHz) ;
 - [x] mesure du facteur de crête : carte Niveaux, entrée et sortie, sur 3 secondes (« crête/RMS ») ;
 - [x] tests de signaux complexes : `LIM_ONLY=1 test_dsp`, crête vraie mesurée à part du moteur (16x) ;

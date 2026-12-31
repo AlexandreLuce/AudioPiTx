@@ -53,7 +53,7 @@ AirPlay, navigateur et téléphone. Il suffit d'un Raspberry Pi, d'une carte ADC
   - **synthé analogique** dans l'esprit du Minimoog, joué au clavier d'un contrôleur MIDI USB (Akai MPK mini…) ou sur sa façade dans la console ;
   - **basse acid** dans l'esprit de la TB-303, avec séquenceur de 16 pas : motifs écrits sur sa façade dans la console, choisis par changement de programme MIDI ;
   - **boîte à rythmes** dans l'esprit de la TR-808, avec séquenceur de 16 pas, jouée depuis sa façade dans la console ou aux pads d'un contrôleur MIDI ;
-  - **table de mixage** : départs et retours d'effets pour l'entrée son et la sirène.
+  - **table de mixage** : départs et retours d'effets pour l'entrée son et les instruments.
 
   Tout se règle sans clic pendant l'écoute et se rappelle par préréglages, depuis le navigateur, le téléphone ou un
   **contrôleur MIDI**.
@@ -104,7 +104,7 @@ Le pas à pas complet, avec les schémas : **[Démarrage rapide](https://github.
 <table>
   <tr valign="top">
     <td width="50%"><img src="docs/img/plugin-sirene.png" alt="Carte Sirène dub : courbe de hauteur à glisser, réglages de l'oscillateur, de la modulation et de l'enveloppe, huit sons 8 bits"><br><b>Sirène dub et sons 8 bits</b> : joués en direct, depuis la page, le téléphone ou des pads MIDI</td>
-    <td width="50%"><img src="docs/img/plugin-mixage.png" alt="Carte Mixage : voies de l'entrée son et de la sirène avec départs d'effets, retours du filtre, du délai, de l'écho et de la réverbération"><br><b>Mixage</b> : départs et retours d'effets, un fader et un vumètre par voie</td>
+    <td width="50%"><img src="docs/img/plugin-mixage.png" alt="Carte Mixage : voies de l'entrée son et des instruments avec départs d'effets, retours du filtre, du délai, de l'écho et de la réverbération"><br><b>Mixage</b> : départs et retours d'effets, un fader et un vumètre par voie</td>
   </tr>
   <tr valign="top">
     <td><a href="docs/img/interface-flux.png"><img src="docs/img/apercu-flux.png" alt="Onglet Flux & réglages : chaîne audio, source audio, flux VBAN, Sendspin et DLNA"></a><br><b>Flux & réglages</b> : chaîne audio, chaque flux en marche ou à l'arrêt en un clic</td>

@@ -394,8 +394,8 @@ COMPOSED = [
     "12 (dernière il y a 5 min)", "enregistre · automatique suspendu", "Akai MPK mini mk2 prêt : apprentissage en cours",
     "« Enceinte » introuvable : appareil allumé, en mode appairage, et à portée ?", "3,2 Go libres sur 29,1 Go · retirée sans être éjectée",
     "Adaptateur éteint : radio Bluetooth bloquée (rfkill) : désactiver puis réactiver le plugin", "Délai bande 350 ms",
-    "entrée −3 dB, délai 25 % ; sirène coupée ; retours délai −6,5 dB, écho coupé", "entrée fermée, filtre 40 %, réverb 100 % ; sirène 0 dB",
-    "Départs de la sirène avant son fader · filtre en série sur l'entrée son · retour du délai dans l'écho",
+    "entrée −3 dB, délai 25 % ; instruments coupés ; retours délai −6,5 dB, écho coupé", "entrée fermée, filtre 40 %, réverb 100 % ; instruments 0 dB",
+    "Départs des instruments avant le fader · filtre en série sur l'entrée son · retour du délai dans l'écho",
     "Désinstaller Discord ? Ses réglages et ses données (enregistrements…) seront effacés.",
     "Le Wi-Fi est la seule connexion du Pi : cette page sera injoignable pendant la coupure.\nCouper le Wi-Fi pendant combien de minutes (1 à 60) ? Il revient seul ensuite.",
 ]
@@ -535,6 +535,13 @@ def check_mix(dt, label):
       const e = await eq();
       want("par défaut : départs et coupures", e.mix_sir_dly === 0 && e.mix_sir_echo === 50 && e.mix_rev_mute === 0 && e.mix_in_dly === 0);
       want("par défaut : ni le routage ni le bypass", e.mix_flt_pos === 1 && e.mix_dly_rev === 1 && e.mix_bypass === 0);
+      // voie des instruments : « aucun plugin activé » seulement si aucun d'eux ne l'est, sirène ou autre
+      const all = [[EQ, "sir_on"], [SYN, "on"], [TBC, "on"], [T8, "on"]], was = all.map(([o, k]) => o[k]), ins = at("#mst-sir");
+      for (let i = -1; i < all.length; i++) {
+        all.forEach(([o, k], j) => { o[k] = i === j; }); renderMix();
+        want("voie des instruments, plugin " + i, /^Instrument[se]$/.test(ins.querySelector("h3").textContent) && ins.classList.contains("off") === (i < 0) && ins.querySelector(".mnote").hidden === (i >= 0));
+      }
+      all.forEach(([o, k], j) => { o[k] = was[j]; }); renderMix();
       f.scrollIntoView({block: "center"});
       const b = f.getBoundingClientRect(); return [bad.join(", "), b.x + b.width / 2, b.y + 60]; })()""")
     check(f"{label} : console : mixage : faders, départs, coupures, voyants, réglages par défaut", got[0] == "", got[0])

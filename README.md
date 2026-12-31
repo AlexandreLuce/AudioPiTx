@@ -97,7 +97,7 @@ Step by step, with diagrams: **[Quick start](https://github.com/AlexandreLuce/Au
 <table>
   <tr valign="top">
     <td width="50%"><img src="docs/img/en/plugin-sirene.png" alt="Dub siren card: pitch curve to drag, oscillator, modulation and envelope settings, eight 8-bit sounds"><br><b>Dub siren and 8-bit sounds</b>: played live, from the page, the phone or MIDI pads</td>
-    <td width="50%"><img src="docs/img/en/plugin-mixage.png" alt="Mixer card: audio input and siren channels with effect sends, filter, delay, echo and reverb returns"><br><b>Mixer</b>: effect sends and returns, a fader and a meter per channel</td>
+    <td width="50%"><img src="docs/img/en/plugin-mixage.png" alt="Mixer card: audio input and instruments channels with effect sends, filter, delay, echo and reverb returns"><br><b>Mixer</b>: effect sends and returns, a fader and a meter per channel</td>
   </tr>
   <tr valign="top">
     <td><a href="docs/img/en/interface-flux.png"><img src="docs/img/en/apercu-flux.png" alt="Streams and settings tab: audio chain, audio source, VBAN, Sendspin and DLNA streams"></a><br><b>Streams</b>: the whole audio chain, each stream on or off in one click</td>

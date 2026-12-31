@@ -134,7 +134,7 @@ _f("dly_mode", DLY_G, "Délai : BBD (marche ; arrêt : bande)", "toggle", key="d
 _f("dly_tap", DLY_G, "Délai : tap tempo (taper au rythme, deux fois ou plus)", "button")
 _presets("dly", DLY_G)
 MIX_G = "Mixage (plugin)"
-MIX_CH = (("in", "Entrée"), ("sir", "Sirène"))
+MIX_CH = (("in", "Entrée"), ("sir", "Instruments"))
 MIX_FX = (("flt", "filtre"), ("dly", "délai"), ("echo", "écho"), ("rev", "réverbération"))
 _FAD = dict(lo=-40.0, hi=6.0, step=0.5, unit="dB", pow=1.6, off=True)   # même course que les faders de la console ; tout en bas : fermé
 for _c, _b in MIX_CH:
@@ -313,9 +313,9 @@ ABBR = {"in_gain": "Entree", "gain": "Gain", "sel_gain": "Sel dB", "sel_freq": "
         "tb_cut": "BasHz", "tb_res": "BasRes", "tb_env": "BasEnv", "tb_decay": "BasDec", "tb_acc": "BasAcc", "tb_drive": "BasSat",
         "tb_slide": "BasGli", "tb_tempo": "BasBPM", "tb_shuf": "BasShu", "tb_trans": "BasTrp", "tb_level": "BasNiv",
         **{f"tr_{_k}": "808" + _s for _k, _, _s in TR_KNOBS}}
-ABBR.update({"chp_level": "8bNiv", "chp_pitch": "8bHz", "chp_rate": "8bVit", "mix_in_level": "Entree", "mix_sir_level": "Sirene",
+ABBR.update({"chp_level": "8bNiv", "chp_pitch": "8bHz", "chp_rate": "8bVit", "mix_in_level": "Entree", "mix_sir_level": "Instru",
              "mix_flt_ret": "RetFlt", "mix_dly_ret": "RetDly", "mix_echo_ret": "RetEch", "mix_rev_ret": "RetRev"})
-ABBR.update({f"mix_{_c}_{_e}": f"{_a}>{_b}" for _c, _a in (("in", "En"), ("sir", "Si"))
+ABBR.update({f"mix_{_c}_{_e}": f"{_a}>{_b}" for _c, _a in (("in", "En"), ("sir", "Is"))
              for _e, _b in (("flt", "Flt"), ("dly", "Dly"), ("echo", "Ech"), ("rev", "Rev"))})
 ABBR.update({f"b{_n}_{_k}": f"B{_n} {_u}" for _n in range(1, 5) for _k, _u in (("gain", "dB"), ("freq", "Hz"), ("q", "Q"))})
 ABBR.update({f"geq_{_n}": "G" + _name.replace(" Hz", "").replace(" kHz", "k").replace(",", ".")
