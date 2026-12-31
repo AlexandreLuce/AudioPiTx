@@ -6,7 +6,7 @@ chantier est publié dans une version.
 Objectif : la **version 1.0**, prête pour la production, quand cette liste sera terminée et que le projet aura été
 essayé par d'autres sur diverses configurations. D'ici là, les versions sont numérotées 0.9.x.
 
-**Version publiée : 0.9.5** (2026-12-29 ; appli Companion : 0.9.4). La numérotation a été
+**Version publiée : 0.9.6** (2026-12-31 ; appli Companion : 0.9.4). La numérotation a été
 reprise à 0.9.0 et les versions précédentes ont été supprimées. Les numéros 0.9.2 à 0.9.8 cités plus bas pour des travaux d'avant le
 26 décembre sont ceux de ces anciennes versions ; tout leur contenu est dans la 0.9.0.
 
@@ -59,16 +59,16 @@ Après ces chantiers :
 - [x] **37. Plugins rangés par catégorie** (2026-12-28 ; fait, publié en 0.9.3)
 - [ ] **38. Limiteur de sortie** (2026-12-28 ; fait, publié en 0.9.3, mesuré sur le Pi 3 ; dans l'appli Companion 0.9.4 ; écoute à faire)
 - [ ] **39. Égaliseur automatique** (2026-12-28 ; « Régler maintenant » publié en 0.9.3, essayé sur le Pi 3 avec de la musique, à juger à l'oreille)
-- [ ] **40. Mixage : départs et retours d'effets** (2026-12-29 ; fait, essayé sur le Pi 3, pas publié, à juger à l'oreille)
-- [ ] **41. Sons 8 bits dans le plugin Sirène dub** (2026-12-29 ; fait, essayé sur le Pi 3, pas publié, à juger à l'oreille)
-- [ ] **42. Synthé analogique et programmes du MPK mini** (2026-12-31 ; plugins Synthé analogique 1.0.0 et Surface MIDI 2.7.0, moteur 2.16.0, page 2.53.0 ; installé et écouté sur le Pi 3, pas encore publié dans une version)
+- [ ] **40. Mixage : départs et retours d'effets** (2026-12-29 ; fait, essayé sur le Pi 3, publié en 0.9.6, à juger à l'oreille)
+- [ ] **41. Sons 8 bits dans le plugin Sirène dub** (2026-12-29 ; fait, essayé sur le Pi 3, publié en 0.9.6, à juger à l'oreille)
+- [x] **42. Synthé analogique et programmes du MPK mini** (2026-12-31 ; plugins Synthé analogique 1.0.0 et Surface MIDI 2.7.0, moteur 2.16.0, page 2.53.0 ; installé et écouté sur le Pi 3, publié en 0.9.6)
 
 Hors chantiers :
-- [ ] **Publier Mixage, les pastilles des flux et les sons 8 bits** (noté le 2026-12-29). `main` et le wiki sont sur GitHub depuis le
+- [ ] **Publier Mixage, les pastilles des flux et les sons 8 bits** (noté le 2026-12-29 ; publiés en 0.9.6 le 2026-12-31, restent le Pi 2 et l'appli). `main` et le wiki sont sur GitHub depuis le
   2026-12-29, contrôles réussis. Reste, dans l'ordre :
   1. écouter Mixage et les sons 8 bits, mesurer leur charge sur le Pi 2 ;
-  2. publier la version suivante, signée. `main` a le moteur 2.16.0 et la page 2.53.0 : ne pas baisser ces numéros.
-     L'appli Companion sort avec elle (sons 8 bits et mixage) : versionCode 26 (carte Sirène dub redessinée) déjà installé sur le téléphone et la tablette.
+  2. fait : version 0.9.6, signée (moteur 2.16.0, page 2.53.0 : ne pas baisser ces numéros), avant la mesure sur le Pi 2.
+     Reste à publier l'appli Companion qui va avec (sons 8 bits et mixage) : versionCode 26 (carte Sirène dub redessinée) déjà installé sur le téléphone et la tablette.
      Wiki corrigé le 2026-12-30 en trois langues (Enregistreur 1.5.2, Wi-Fi rallumé en secours, reprise DLNA), image de la console refaite (page 2.52.0).
 - [x] **Dépôt GitHub en anglais par défaut** (demandé et fait le 2026-12-30) : `README.md` en anglais, `README.fr.md` et `README.de.md` complets,
   `CONTRIBUTING.md`, `SECURITY.md` et formulaires de tickets en anglais d'abord, accueil du wiki en anglais (`Home` ; le français est `Accueil`),
