@@ -270,7 +270,8 @@ function drawCalls() {
 }
 function drawProgs() {
   const box = $("#mpk");
-  box.hidden = !(ST.model || "").startsWith("Akai MPK mini mk2") || ST.active !== "mpk2";
+  box.hidden = !(ST.model || "").startsWith("Akai MPK mini mk2");
+  const main = ST.active === "mpk2";                                      // autre profil : ses associations ne suivent pas les programmes
   if (box.hidden) return;
   drawCalls();
   const busy = !!ST.busy, src = (ST.layout || {}).source || "";
@@ -284,8 +285,8 @@ function drawProgs() {
     const own = g && g.own, on = ST.prog === p;
     h += `<div class="prog${on ? " cur" : ""}"><b>Programme ${p}</b>${on ? ' <span class="act">choisi</span>' : ""}${src.includes("programme " + p + " ") ? ' <span class="act">correspondances</span>' : ""}<div class="kv">${kv}</div><div class="acts">
       <button class="btn sm" type="button" data-p="read" data-n="${p}"${busy ? " disabled" : ""}>Lire</button>
-      ${own ? "" : `<button class="btn sm" type="button" data-p="adapt" data-n="${p}"${busy ? " disabled" : ""} title="Les correspondances suivent les boutons et pads de ce programme">Utiliser ce programme</button>`}
-      <button class="btn sm warn" type="button" data-p="write" data-n="${p}"${busy ? " disabled" : ""}>Écrire le préréglage AudioPiTx</button>
+      ${own || !main ? "" : `<button class="btn sm" type="button" data-p="adapt" data-n="${p}"${busy ? " disabled" : ""} title="Les correspondances suivent les boutons et pads de ce programme">Utiliser ce programme</button>`}
+      ${main ? `<button class="btn sm warn" type="button" data-p="write" data-n="${p}"${busy ? " disabled" : ""}>Écrire le préréglage AudioPiTx</button>` : ""}
       ${Object.keys(OWN).map(k => own === k ? "" : `<button class="btn sm warn" type="button" data-p="write" data-k="${k}" data-n="${p}"${busy ? " disabled" : ""}>Écrire le programme ${OWN[k]}</button>`).join("")}
       ${ST.backup.includes(p) ? `<button class="btn sm" type="button" data-p="restore" data-n="${p}"${busy ? " disabled" : ""}>Remettre l'original</button>` : ""}</div></div>`;
   }

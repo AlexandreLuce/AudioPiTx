@@ -418,7 +418,7 @@ def rebuild():
     S["sections"] = sections(S["active"], e)
     ctl = {(c["type"], c["ch"], c["num"]): c for s in S["sections"] for c in s["controls"]}
     ded = {}                                                 # commandes des programmes dédiés présents dans le MPK mini
-    for kind, slot in S["slots"].items() if S["active"] == "mpk2" else ():
+    for kind, slot in S["slots"].items():                    # quel que soit le profil : ils ont leurs propres canaux
         secs = PR.mpk2_program(MPK_KINDS[kind], PRESET_KNOB_CC, PRESET_PAD_CH)
         for c in (c for s in secs for c in s["controls"]):
             k = (c["type"], c["ch"], c["num"])
@@ -1009,7 +1009,7 @@ KEYB = ("clavier", 0, 0)                                 # SIREN["key"] : la sir
 
 def sir_ch(ch):
     """Canal du clavier du programme Sirène, si le MPK mini l'a."""
-    return ch == MPK_KINDS["siren"]["ch"] and S["active"] == "mpk2" and bool(S["slots"].get("siren"))
+    return ch == MPK_KINDS["siren"]["ch"] and bool(S["slots"].get("siren"))
 
 
 def sir_key(key, ev):
@@ -1410,7 +1410,7 @@ MIDI = Midi()
 
 # ------------------------------------------------------------------ programmes dédiés du MPK mini (Synthé, Sirène)
 def is_mk2():
-    return S["model"].startswith("Akai MPK mini mk2") and S["active"] == "mpk2"
+    return S["model"].startswith("Akai MPK mini mk2")
 
 
 def mpk_changed(prog=None):
@@ -1966,7 +1966,7 @@ def state_json():
         mp = {m["fn"]: m for m in entry()["mapping"]}
         rows = []
         for fid, f in FUNCS.items():
-            if "mpk" in f and S["active"] != "mpk2":
+            if "mpk" in f and not is_mk2():
                 continue
             m = mp.get(fid)
             mk = None
@@ -2049,7 +2049,7 @@ def do_action(body):
             raise ValueError("programme 1 à 4")
         if not S["model"].startswith("Akai MPK mini mk2"):
             raise ValueError("fonction réservée à l'Akai MPK mini mk2 (pas reconnu)")
-        if S["active"] != "mpk2":
+        if S["active"] != "mpk2" and (act == "adapt" or act == "write" and body.get("kind") is None):   # suivis par ses associations
             raise ValueError("choisir d'abord le profil Akai MPK mini mk2")
     if act == "profile":
         pid = body.get("id")
