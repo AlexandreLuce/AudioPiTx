@@ -3,9 +3,10 @@
 #   sh tools/verifier.sh [c] [strict] [python] [api] [fuzz] [services] [airplay] [html] [page] [liens] [contrat] [plugins] [shell]
 #                        [release]      (rien : tout)
 # c       : moteur audio et flux VBAN compilés avec les options d'install.sh, avertissements bloquants ; overlays
-#           de la carte ADC (dtc) ; test_dsp, test_bus et test_vban (réseau du Pi qui change). Réglables par l'environnement : CC (compilateur, croisé ou
+#           de la carte ADC (dtc) ; test_dsp, test_filtres (validation mathématique des filtres, indépendante du moteur : courbes,
+#           pôles et zéros, cascades, valeurs extrêmes, changements rapides), test_bus et test_vban (réseau du Pi qui change). Réglables par l'environnement : CC (compilateur, croisé ou
 #           non), CPU_FLAGS (sinon ceux d'install.sh), RUN (lanceur des tests, par exemple « qemu-arm -L / »).
-# strict  : test_dsp, test_bus et test_vban avec le détecteur de comportements indéfinis du compilateur (débordements, décalages,
+# strict  : test_dsp, test_filtres, test_bus et test_vban avec le détecteur de comportements indéfinis du compilateur (débordements, décalages,
 #           accès mal alignés) : arrêt à la première faute.
 # python  : compilation de tous les fichiers Python, noms inconnus et imports inutiles (pyflakes, s'il est là), tests
 #           sans matériel (flux commun, qualité des sorties, rapport anonyme, Bluetooth, infrarouge, attaques, santé des flux,
@@ -70,6 +71,8 @@ for s in $STEPS; do
     # shellcheck disable=SC2086
     $CC -O2 -Wall -Werror $CPU_FLAGS -o "$OUT/test_dsp" engine/test_dsp.c -lasound -lm || bad "test_dsp (compilation)"
     # shellcheck disable=SC2086
+    $CC -O2 -Wall -Werror $CPU_FLAGS -o "$OUT/test_filtres" engine/test_filtres.c -lasound -lm || bad "test_filtres (compilation)"
+    # shellcheck disable=SC2086
     $CC -O2 -Wall -Werror $CPU_FLAGS -o "$OUT/test_bus" engine/test_bus.c || bad "test_bus (compilation)"
     # shellcheck disable=SC2086
     $CC -O2 -Wall -Werror $CPU_FLAGS -o "$OUT/test_vban" vban/test_vban.c -lm -pthread || bad "test_vban (compilation)"
@@ -79,12 +82,25 @@ for s in $STEPS; do
     else
       echo "dtc absent : overlays non compilés (sudo apt install device-tree-compiler)"
     fi
+    # Les deux plus longs à la fois (minutes sous QEMU)
+    PID=''
+    if [ -x "$OUT/test_filtres" ]; then
+      # shellcheck disable=SC2086
+      $RUN "$OUT/test_filtres" > "$OUT/test_filtres.log" 2>&1 &
+      PID=$!
+    fi
     step "test_dsp"
     if [ -x "$OUT/test_dsp" ]; then
       # shellcheck disable=SC2086  # RUN : lanceur et ses options
       $RUN "$OUT/test_dsp" > "$OUT/test_dsp.log" 2>&1 || bad "test_dsp"
       grep 'ÉCHEC' "$OUT/test_dsp.log" || true
       printf '%s essais OK ; %s\n' "$(grep -c ' OK$' "$OUT/test_dsp.log" || true)" "$(tail -n 1 "$OUT/test_dsp.log")"
+    fi
+    step "test_filtres"
+    if [ -n "$PID" ]; then
+      wait "$PID" || bad "test_filtres"
+      grep -B 1 'ÉCHEC' "$OUT/test_filtres.log" || true
+      printf '%s essais OK ; %s\n' "$(grep -c ' OK$' "$OUT/test_filtres.log" || true)" "$(tail -n 1 "$OUT/test_filtres.log")"
     fi
     step "test_bus"
     if [ -x "$OUT/test_bus" ]; then
@@ -102,9 +118,9 @@ for s in $STEPS; do
     fi
     ;;
   strict)
-    step "Comportements indéfinis (test_dsp, test_bus, test_vban)"
+    step "Comportements indéfinis (test_dsp, test_filtres, test_bus, test_vban)"
     # Compilateur de la machine, sans CPU_FLAGS : le code C ordinaire est vérifié (celui de NEON l'est par l'étape c)
-    for t in test_dsp test_bus test_vban; do
+    for t in test_dsp test_filtres test_bus test_vban; do
       case $t in test_vban) src=vban ;; *) src=engine ;; esac
       if gcc -O1 -g -Wall -fsanitize=undefined -fno-sanitize-recover=all -o "$OUT/$t-strict" "$src/$t.c" -lasound -lm -pthread \
          && (cd "$OUT" && "./$t-strict") > "$OUT/$t-strict.log" 2>&1; then

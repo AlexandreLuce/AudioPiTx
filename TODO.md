@@ -1314,13 +1314,21 @@ aucune coupure.
 **Ajouté le 2026-12-31, à faire.** Concerne le moteur (`engine/audiopitx_engine.c`), donc ce dépôt.
 
 **Validation mathématique indépendante** (par un calcul qui ne reprend pas le code du moteur) :
-- [ ] balayage fréquentiel très fin des biquads ;
-- [ ] vérification des pôles et des zéros ;
-- [ ] vérification de la stabilité des cascades ;
-- [ ] tests de valeurs extrêmes et de changements rapides.
+- [x] balayage fréquentiel très fin des biquads ;
+- [x] vérification des pôles et des zéros ;
+- [x] vérification de la stabilité des cascades ;
+- [x] tests de valeurs extrêmes et de changements rapides.
 
-Déjà en place dans `engine/test_dsp.c` : écart de chaque filtre d'égaliseur à sa courbe analogique et stabilité, un filtre à la fois et par
-pas de 17 % en fréquence (`EQ_ONLY=1`) ; réglages tournés au hasard toutes les 10 ms.
+Faite le 2026-12-31 sur la branche `limiteur` : `engine/test_filtres.c`, lancé par `verifier.sh c` (armhf, arm64) et `strict` à chaque envoi sur
+GitHub ; `FIN=1` : grilles plus serrées. Les filtres du moteur y sont vus comme des boîtes noires et comparés aux filtres analogiques, écrits par leurs pôles :
+- **égaliseurs** : 0,03 dB d'écart au plus dès 88,2 kHz, mais 0,58 dB en 44,1 kHz (plateau aigu, Q 2, vers 11 kHz) et non 0,5 comme annoncé ;
+  pôles et zéros toujours dans le cercle, inverses exacts ; **filtre résonant** : exact, module et phase ;
+- **cascade** des 14 bandes et des 2 filtres : égale au produit des filtres à 0,01 dB et 0,1 degré près ; réglages aux bornes : toujours fini,
+  silence numérique retrouvé en moins de 4 s ; arrondis à −217 dBFS ;
+- **défaut trouvé et corrigé** : un égaliseur dont les réglages changeaient d'un coup (préréglage, contrôleur MIDI) claquait : la mémoire des
+  filtres datait des anciens coefficients. Elle est refaite à partir du son. Son de 100 Hz à −20 dBFS, ce qui sort au-dessus de 4 kHz : 10 bandes de
+  −12 à +12 dB, −7,7 → −45,5 dBFS ; une bande, −60 → −94. Préréglage « loudness » : plus grand saut 16 fois plus haut que la normale → 1,7 ;
+- `design_eq` peut retomber sur le filtre d'origine (kill de l'aigu vers 13 kHz, Q 2, 96 kHz) : stable et sans conséquence.
 
 **Amélioration du limiteur** (chantier 38 ; faite le 2026-12-31 sur la branche `limiteur`, moteur 2.18.0, page 2.55.0 ; pas essayée sur un Pi) :
 - [x] détection True Peak : 8x en 44,1 et 48 kHz, 4x en 88,2 et 96, 2x en 176,4 et 192 (toujours vers 384 kHz) ;
@@ -1334,7 +1342,8 @@ accords et multitons au niveau de l'ancien limiteur (−34 à −45 dB à plus d
 300 ms au lieu de 150 y gagnerait 1 à 3 dB, mais laisserait le son plus bas après chaque crête : à juger à l'oreille, pas changé.
 
 **Reste à faire** : contrôles GitHub (armhf, arm64) ; charge sur le Pi 3 avec le synthé, la TB-303 et la TR-808 en marche, puis sur un Pi 2 ;
-distorsion et écoute sur le Pi 3 ; wiki en trois langues (retard, True Peak, facteur de crête).
+distorsion et écoute sur le Pi 3. Wiki en trois langues : fait le 2026-12-31 ; à y corriger, la précision des égaliseurs (0,6 dB en 44,1 kHz),
+et à y ajouter, `test_filtres` (pages Participer et Fonctionnement interne).
 
 **Validation de la phase** :
 - [ ] réponse de phase de chaque filtre ;

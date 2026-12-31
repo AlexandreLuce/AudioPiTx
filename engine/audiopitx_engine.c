@@ -518,7 +518,7 @@ static int eq_load(const char *path, eq_t *e)
 }
 
 typedef struct { double b0, b1, b2, a1, a2; } coef_t;
-typedef struct { double z1, z2; } bq_t;
+typedef struct { double z1, z2, x1, x2, y1, y2; } bq_t;     /* mémoire ; deux dernières trames d'entrée et de sortie (x1, y1 : la dernière) */
 enum { LOWSHELF, PEAK, HIGHSHELF, BANDPASS, LOWPASS, HIGHPASS };
 
 /* Filtres du « Audio EQ Cookbook » (R. Bristow-Johnson) ; plateaux réglés par Q (0,71 = pente S 1). Égaliseurs : design_eq(). */
@@ -579,7 +579,7 @@ static double eq_h2(int type, double A, double q, double x)
  * de design() écrase les aigus contre fs/2 : cloche de 12 dB à 16 kHz, 7 dB de moins que prévu à 20 kHz en 44,1 kHz, et
  * 1,2 dB en 96 kHz. Ici (méthode de M. Vicanek, « Matched Second Order Digital Filters ») : pôles du
  * filtre analogique, exacts, et numérateur ajusté sur |H|² (moindres carrés, exact en continu). Écart, tous réglages
- * permis : 0,03 dB au plus dès 88,2 kHz, 0,5 dB en 44,1 kHz (voir test_dsp). Le filtre calculé est celui des deux
+ * permis : 0,04 dB au plus dès 88,2 kHz, 0,6 dB en 44,1 kHz (voir test_filtres). Le filtre calculé est celui des deux
  * sens (renforcer, atténuer) dont les pôles sont les plus bas ; l'autre est son inverse exact : +6 dB puis -6 dB
  * s'annulent. */
 static coef_t design_eq(int type, double fs, double f, double db, double q)
@@ -616,7 +616,7 @@ static coef_t design_eq(int type, double fs, double f, double db, double q)
     B1 = (t1 * s22 - t2 * s12) / det;
     B2 = (t2 * s11 - t1 * s12) / det;
     w = 0.5 * (sqrt(z) + sqrt(fmax(0.0, B1)));
-    if (!(B1 >= 0.0) || !(w * w + B2 > 0.0))         /* pas de numérateur réel : jamais vu, filtre d'origine */
+    if (!(B1 >= 0.0) || !(w * w + B2 > 0.0))         /* pas de numérateur réel (kill de l'aigu vers 13 kHz, Q 2, en 96 kHz) : filtre d'origine */
         return design(type, fs, f, db, q);
     b0 = 0.5 * (w + sqrt(w * w + B2));
     b1 = 0.5 * (sqrt(z) - sqrt(B1));
@@ -637,6 +637,29 @@ static inline double biquad(const coef_t *c, bq_t *s, double x)
     return y;
 }
 
+/* Deux dernières trames d'un bloc : a la dernière, b la précédente. */
+static inline void bq_seen(double *a, double *b, const double *x, int n)
+{
+    *b = n > 1 ? x[n - 2] : *a;
+    *a = x[n - 1];
+}
+
+/* Coefficients changés en cours de lecture : la mémoire z1, z2 a été calculée avec les anciens et ferait sauter la sortie (un
+ * claquement, d'autant plus fort que plusieurs bandes bougent ensemble : préréglage). Elle est refaite avec les nouveaux à
+ * partir du son lui-même, comme si le filtre était en forme directe I. */
+static void bq_adapt(const coef_t *c, bq_t *s)
+{
+    s->z1 = c->b1 * s->x1 - c->a1 * s->y1 + c->b2 * s->x2 - c->a2 * s->y2;
+    s->z2 = c->b2 * s->x1 - c->a2 * s->y1;
+}
+
+/* Bande à 0 dB, pas calculée : sa sortie est son entrée. Quand elle repart, sa mémoire suit donc le son qui la traverse. */
+static void bq_through(bq_t *s, double x1, double x2)
+{
+    s->x1 = s->y1 = x1;
+    s->x2 = s->y2 = x2;
+}
+
 /* Même filtre sur un bloc des deux voies, en place (mêmes opérations que biquad()).
  * Les deux voies sont indépendantes : calculées ensemble, le processeur (Cortex-A7 du Pi 2, sans
  * exécution dans le désordre) n'attend plus chaque résultat avant le suivant. */
@@ -645,6 +668,8 @@ static void biquad_block2(const coef_t *c, bq_t *sl, bq_t *sr, double *xl, doubl
     const double b0 = c->b0, b1 = c->b1, b2 = c->b2, a1 = c->a1, a2 = c->a2;
     double l1 = sl->z1, l2 = sl->z2, r1 = sr->z1, r2 = sr->z2;
     int i;
+    bq_seen(&sl->x1, &sl->x2, xl, n);
+    bq_seen(&sr->x1, &sr->x2, xr, n);
     for (i = 0; i < n; i++) {
         double u = xl[i], v = xr[i];
         double yl = b0 * u + l1, yr = b0 * v + r1;
@@ -657,6 +682,8 @@ static void biquad_block2(const coef_t *c, bq_t *sl, bq_t *sr, double *xl, doubl
     }
     sl->z1 = l1; sl->z2 = l2;
     sr->z1 = r1; sr->z2 = r2;
+    bq_seen(&sl->y1, &sl->y2, xl, n);
+    bq_seen(&sr->y1, &sr->y2, xr, n);
 }
 
 /* ------------------------------------------------------------------ Filtre résonant
@@ -1861,6 +1888,8 @@ static void dsp_design(dsp_t *d)
     for (i = 0; i < NB; i++) {
         const band_t *b = &d->cur.b[i];
         d->c[i] = design_eq(!b->shelf ? PEAK : i == 0 ? LOWSHELF : HIGHSHELF, d->fs, b->freq, b->gain, b->q);
+        bq_adapt(&d->c[i], &d->st[0][i]);
+        bq_adapt(&d->c[i], &d->st[1][i]);
         /* indicateur de la bande : une octave autour de sa fréquence, ou tout ce que couvre son plateau */
         meter_set(&d->mc[0], i, design(!b->shelf ? BANDPASS : i == 0 ? LOWPASS : HIGHPASS, d->fs,
                                        fmin(b->freq, d->fs * 0.45), 0.0, b->shelf ? M_SQRT1_2 : GEQ_Q));
@@ -1874,6 +1903,8 @@ static double band_target(const band_t *b) { return b->byp ? 0.0 : b->kill ? KIL
 static void geq_design(dsp_t *d, int i)
 {
     d->gc[i] = design_eq(PEAK, d->fs, GEQ_F[i], d->cur.geq[i], GEQ_Q);
+    bq_adapt(&d->gc[i], &d->gst[0][i]);
+    bq_adapt(&d->gc[i], &d->gst[1][i]);
 }
 
 static void dsp_init(dsp_t *d, double fs, const eq_t *e)
@@ -2565,7 +2596,7 @@ static void process_block(dsp_t *d, meters_t *m, const int32_t *in, int n, int32
     const double tau = 0.010 * d->fs;                /* lissage des réglages : ~10 ms */
     const double k = 1.0 - exp(-n / tau);
     const double inv = 1.0 / 2147483648.0;
-    double g0, g1, m0, m1, i0, i1, q0, q1, xb[2][BLOCK], yb[2][BLOCK];
+    double g0, g1, m0, m1, i0, i1, q0, q1, xb[2][BLOCK], yb[2][BLOCK], gin[2][2];
     const double rn = 1.0 / n;                       /* rampes de gain et fondus : (i + 1) / n */
     int i, j, ch, exact, changed = 0, ga[NG], gn = 0, pon, fxa, dla, pwant, fla, sra, lim, mxa;
 
@@ -2592,8 +2623,6 @@ static void process_block(dsp_t *d, meters_t *m, const int32_t *in, int n, int32
             geq_design(d, j);
         if (d->cur.geq[j] != 0.0)                    /* bande à 0 dB : neutre, pas calculée */
             ga[gn++] = j;
-        else                                         /* repartira de zéro, sans état périmé */
-            d->gst[0][j] = d->gst[1][j] = (bq_t){ 0, 0 };
     }
 
     g0 = d->gain_lin;
@@ -2671,6 +2700,10 @@ static void process_block(dsp_t *d, meters_t *m, const int32_t *in, int n, int32
                 yb[ch][i] = x + (yb[ch][i] - x) * mx;
             }
     /* 3. égaliseur graphique (bandes à 0 dB sautées), fondu de même avec son bypass */
+    for (ch = 0; ch < 2; ch++) {
+        gin[ch][0] = d->gst[ch][0].x1;               /* bloc d'une trame : la précédente vient du bloc d'avant */
+        bq_seen(&gin[ch][0], &gin[ch][1], yb[ch], n);
+    }
     if (gn) {
         for (ch = 0; ch < 2; ch++)
             for (i = 0; i < n; i++)
@@ -2685,6 +2718,16 @@ static void process_block(dsp_t *d, meters_t *m, const int32_t *in, int n, int32
                 for (i = 0; i < n; i++)
                     yb[ch][i] += (xb[ch][i] - yb[ch][i]) * (q0 + (q1 - q0) * ((i + 1) * rn));
     }
+    if (q0 != 0.0 || q1 != 0.0)                      /* bandes à 0 dB : le son qui les traverse, pour repartir sans saut */
+        for (ch = 0; ch < 2; ch++) {
+            double x1 = gin[ch][0], x2 = gin[ch][1];
+            for (j = 0; j < NG; j++) {
+                if (d->cur.geq[j] == 0.0)
+                    bq_through(&d->gst[ch][j], x1, x2);
+                x1 = d->gst[ch][j].y1;
+                x2 = d->gst[ch][j].y2;
+            }
+        }
     if (mxa) {
         /* 3 bis. mixage (plugin) : voies, départs et retours */
         if (mix_block(d, m, yb, n, sra))

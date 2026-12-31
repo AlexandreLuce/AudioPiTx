@@ -51,7 +51,7 @@ jobs:
           apt-get install -y -qq --no-install-recommends ca-certificates git gcc-${{ matrix.triplet }} \
             libc6-dev:${{ matrix.arch }} libasound2-dev:${{ matrix.arch }} qemu-user device-tree-compiler
       - uses: actions/checkout@v7
-      - name: Compilation (avertissements bloquants), overlays, test_dsp, test_bus et test_vban
+      - name: Compilation (avertissements bloquants), overlays, test_dsp, test_filtres, test_bus et test_vban
         env:
           CC: ${{ matrix.triplet }}-gcc
           CPU_FLAGS: ${{ matrix.flags }}
