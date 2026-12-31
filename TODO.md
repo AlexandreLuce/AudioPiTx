@@ -67,7 +67,7 @@ Après ces chantiers :
 - [ ] **41. Sons 8 bits dans le plugin Sirène dub** (2026-12-29 ; fait, essayé sur le Pi 3, publié en 0.9.6, à juger à l'oreille)
 - [x] **42. Synthé analogique et programmes du MPK mini** (2026-12-31 ; plugins Synthé analogique 1.0.0 et Surface MIDI 2.7.0, moteur 2.16.0, page 2.53.0 ; installé et écouté sur le Pi 3, publié en 0.9.6)
 - [ ] **43. Plan d'amélioration DSP : validation mathématique, limiteur, phase** (ajouté le 2026-12-31 ; les trois parties faites, dans `main` (4554cff) et sur le
-  Pi 3 le même jour : moteur 2.18.0, page 2.56.0 ; pas encore publié). Reste : l'écoute, la charge sur un Pi 2, une version
+  Pi 3 le même jour : moteur 2.18.0, page 2.56.0 ; pas encore publié). Reste : l'écoute, une version
 
 Hors chantiers :
 - [ ] **Travaux communs avec AudioPiRx** (règle de l'utilisateur, 2026-12-31 : les deux cœurs se transmettent ce qui peut servir à l'autre ; chacun ne
@@ -1370,7 +1370,8 @@ accords et multitons au niveau de l'ancien limiteur (−34 à −45 dB à plus d
 
 **Reste à faire** :
 - [ ] écouter le limiteur sur le Pi 3 (il est éteint : carte Niveaux) ;
-- [ ] mesurer sa charge sur un Pi 2 ;
+- [x] Pi 2 : pas de crête vraie (décision de l'utilisateur, 2026-12-31, pour AudioPiTx et AudioPiRx). Le moteur 2.18.1 reconnaît le modèle au démarrage
+  et ne mesure que les échantillons, comme l'ancien limiteur : plafond de −1 dBFS, la page 2.56.1 le dit. Vérifié par calcul, pas sur un vrai Pi 2 ;
 - [ ] à étudier : relâchement plus lent (300 ms au lieu de 150), pour les accords et le multiton ; à juger à l'oreille. Prévenir AudioPiRx s'il change ;
 - [x] wiki, trois langues : précision des égaliseurs en 44,1 kHz (0,6 dB, pas 0,5) ; `test_filtres` dans les pages Participer et Fonctionnement interne (2026-12-31) ;
 - [ ] publier une version avec le limiteur, la TB-303, la TR-808 et la voie « Instruments » du Mixage.

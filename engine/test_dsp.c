@@ -1433,6 +1433,39 @@ static void lim_true_peak_tests(void)
     }
 }
 
+/* Pi 2 : limiteur sans crête vraie */
+static void lim_simple_tests(void)
+{
+    static const double RATES[] = { 44100, 48000, 96000, 192000 }; static const int DELAY[] = { 62, 62, 126, 254 };
+    static const struct { const char *model; int pi2; } M[] = { { "Raspberry Pi 2 Model B Rev 1.1", 1 }, { "Raspberry Pi 2 Model B Rev 1.2", 1 },
+        { "Raspberry Pi 3 Model B Rev 1.2", 0 }, { "Raspberry Pi Zero 2 W Rev 1.0", 0 }, { "Raspberry Pi 4 Model B Rev 1.5", 0 }, { "", 0 } };
+    const long top = LIM_N - LIM_N % 239; char name[128]; unsigned k; long i; uint32_t s = 1; int ok = 1;
+    for (k = 0; k < sizeof M / sizeof M[0]; k++) {
+        FILE *f = fopen("test_dsp_model.txt", "wb"); fwrite(M[k].model, 1, strlen(M[k].model) + 1, f); fclose(f);
+        ok &= is_pi2("test_dsp_model.txt") == M[k].pi2;
+    }
+    remove("test_dsp_model.txt");
+    TRUE("Pi 2 reconnu, pas les autres modèles", ok && !is_pi2("test_dsp_absent.txt"));
+    lim_simple = 1;
+    for (k = 0; k < 4; k++) {
+        static lim_t l; double red, peak = 0; long bad = 0;
+        lim_init(&l, RATES[k], 1);
+        for (i = 0; i < LIM_N; i++) {                /* bruit fort, puis petit son */
+            s ^= s << 13; s ^= s >> 17; s ^= s << 5;
+            lim_x[0][i] = (i < 30000 ? 1.0 : 0.0) * (s / 4294967296.0 * 2 - 1); lim_x[1][i] = -0.5 * lim_x[0][i];
+        }
+        red = lim_run(RATES[k], 12, 1, NULL, 0);
+        for (i = 0; i < top; i++) peak = fmax(peak, fmax(fabs(lim_y[0][i]), fabs(lim_y[1][i])));
+        for (i = 0; i < LIM_N; i++) lim_x[0][i] = lim_x[1][i] = 0.8 * sin((double)i * i * 1e-6);
+        lim_run(RATES[k], 0, 1, NULL, 0);
+        for (i = DELAY[k]; i < top; i++) bad += lim_y[0][i] != lrint(lim_x[0][i - DELAY[k]] * 8388608) / 8388608.0;
+        printf("%6.0f Hz, Pi 2 : crête %.4f dBFS, réduction %.1f dB, retard %u trames, %ld trames changées sous le plafond\n", RATES[k], 20 * log10(peak), red, l.delay, bad);
+        snprintf(name, sizeof name, "%.0f Hz, Pi 2 : échantillons sous -1 dBFS, son faible intact", RATES[k]);
+        TRUE(name, peak <= LIM_CEIL + 1.3e-7 && peak > 0.99 * LIM_CEIL && red > 12 && red < 13.1 && l.delay == (uint32_t)DELAY[k] && l.np == 0 && bad == 0);
+    }
+    lim_simple = 0;
+}
+
 static void lim_tests(void)
 {
     static const double RATES[] = { 44100, 48000, 96000, 192000 };
@@ -1531,6 +1564,7 @@ static void lim_tests(void)
         TRUE("réglage lu, éteint par défaut", e.lim_on == 1 && EQ_DEFAULT.lim_on == 0);
     }
     lim_true_peak_tests();
+    lim_simple_tests();
 }
 
 /* ------------------------------------------------------------------ Mixage : voies, départs et retours d'effets */

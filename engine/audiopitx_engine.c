@@ -94,7 +94,7 @@
 #include <arm_neon.h>                                /* indicateurs de bandes : 4 filtres par instruction */
 #endif
 
-#define VERSION "2.18.0"
+#define VERSION "2.18.1"
 
 static volatile sig_atomic_t running = 1;
 static void on_signal(int s) { (void)s; running = 0; }
@@ -1598,6 +1598,8 @@ static void meter4(const mcoef4_t *c, mstate4_t *s, const float *x, int n, doubl
  * l'entourent) ; tenu LIM_HOLD, puis relâché (exponentielle LIM_REL) ; enfin deux moyennes glissantes de N trames (rampe en
  * S). Chaque gain moyenné tient compte de la crête à sortir : le plafond des échantillons est garanti, pas approché.
  * Gains en entiers sur 30 bits : les sommes glissantes restent exactes, sans dérive.
+ * Pi 2 : pas de crête vraie (lim_simple), pour ménager son processeur ; seuls les échantillons sont mesurés, le plafond est
+ * alors de -1 dBFS et le retard celui des gains seuls (1,3 à 1,4 ms).
  * Rien à retenir : le son sort retardé, sinon identique. Éteint : ni calcul ni retard ; allumé ou éteint en cours de
  * lecture : fondu de 20 ms. */
 #define LIM_CEIL   0.891250938          /* -1 dBFS : marge pour les codecs avec perte */
@@ -1608,6 +1610,8 @@ static void meter4(const mcoef4_t *c, mstate4_t *s, const float *x, int n, doubl
 #define LIM_RING   512                  /* puissance de 2, > 2 LIM_NMAX + LIM_TAPS / 2 */
 #define LIM_TAPS   32                   /* filtre de mesure, le plus long */
 #define LIM_CHUNK  32                   /* multiple de 4 ; son faible sur tout le morceau : pas de crête à chercher */
+
+static int lim_simple;                  /* Pi 2 : échantillons seuls, sans suréchantillonnage ; fixé au démarrage */
 
 typedef struct {
     int      sh, n;                     /* N = 1 << sh */
@@ -1650,8 +1654,8 @@ static void lim_init(lim_t *l, double fs, int on)
     memset(l, 0, sizeof *l);
     l->sh = fs > 150000 ? 7 : fs > 70000 ? 6 : 5;
     l->n = 1 << l->sh;
-    l->taps = over == 8 ? 32 : 16;
-    l->np = over / 2;
+    l->taps = lim_simple ? 0 : over == 8 ? 32 : 16;
+    l->np = lim_simple ? 0 : over / 2;
     half = l->taps / 2;
     for (p = 1; p <= l->np; p++) {                   /* sinus cardinal fenêtré, au point p / over après l'échantillon */
         double h[LIM_TAPS], sum = 0.0, l1 = 0.0;
@@ -1716,13 +1720,19 @@ static inline void lim_peak4(const lim_t *l, const float *x, float *pk)
 #endif
 }
 
-/* Crête vraie des deux voies après chaque trame, jusqu'à la suivante : pk[i], pour la trame reçue taps / 2 plus tôt. */
+/* Crête vraie des deux voies après chaque trame, jusqu'à la suivante : pk[i], pour la trame reçue taps / 2 plus tôt.
+ * Pi 2 : la crête des deux échantillons de la trame. */
 static void lim_peaks(lim_t *l, double (*y)[BLOCK], int n, float *pk)
 {
     const int keep = l->taps - 1, mid = l->taps / 2 - 1;
     int ch, i, j;
 
     memset(pk, 0, (BLOCK + 4) * sizeof *pk);
+    if (!l->np) {
+        for (i = 0; i < n; i++)
+            pk[i] = (float)fmax(fabs(y[0][i]), fabs(y[1][i]));
+        return;
+    }
     for (ch = 0; ch < 2; ch++) {
         float *x = l->x[ch];
         for (i = 0; i < n; i++)
@@ -3605,6 +3615,13 @@ static void usage(void)
            "comme Sendspin, DLNA, Snapcast, l'écoute et les plugins.\n");
 }
 
+/* « Raspberry Pi 2 Model B Rev 1.1 » ; ni le Pi Zero 2, ni le Pi 3, bien plus rapides */
+static int is_pi2(const char *path)
+{
+    unsigned char m[64] = { 0 };
+    return read_small(path, m, sizeof m - 1) > 0 && !strncmp((const char *)m, "Raspberry Pi 2 ", 15);
+}
+
 int main(int argc, char **argv)
 {
     const char *dev = "hw:CARD=I2SADC,DEV=0", *bus_path = BUS_PATH;
@@ -3663,6 +3680,7 @@ int main(int argc, char **argv)
     if (persize > bufsize / 2) persize = bufsize / 2;   /* <= 8192 : jamais plus que la garde du flux commun */
     stats.bus = bus_path;
 
+    lim_simple = is_pi2("/proc/device-tree/model");
     memset(&sa, 0, sizeof sa);
     sa.sa_handler = on_signal;                       /* sans SA_RESTART : interrompt l'attente ALSA */
     sigaction(SIGTERM, &sa, NULL);

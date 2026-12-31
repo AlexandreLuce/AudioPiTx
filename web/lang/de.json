@@ -342,6 +342,8 @@
 "crête/RMS {0} dB": "Spitze/RMS {0} dB",
 "limiteur en service": "Limiter eingeschaltet",
 "Limiteur −1 dBTP": "Limiter −1 dBTP",
+"Limiteur : retient les crêtes de la sortie à −1 dBFS au lieu de les couper net (saturation) quand un gain ou un égaliseur pousse le son trop fort. Sur un Pi 2, les crêtes qui naissent entre deux échantillons (True Peak) ne sont pas recherchées, pour ménager son processeur. Retard ajouté : moins de 2 ms. Éteint, il ne touche pas au son.": "Limiter: hält die Ausgangsspitzen bei −1 dBFS, statt sie abzuschneiden (Verzerrung), wenn eine Verstärkung oder ein Equalizer den Ton zu laut macht. Auf einem Pi 2 werden Spitzen, die zwischen zwei Samples entstehen (True Peak), nicht gesucht, um den Prozessor zu schonen. Zusätzliche Verzögerung: weniger als 2 ms. Ausgeschaltet verändert er den Ton nicht.",
+"Limiteur −1 dBFS": "Limiter −1 dBFS",
 "(transition en cours)": "(Übergang läuft)",
 ". Pour l'allumer : gain d'entrée à 0 dB, égaliseurs, filtre, effets et mixage en bypass, limiteur éteint.": ". Zum Einschalten: Eingangsverstärkung auf 0 dB, Equalizer, Filter, Effekte und Mixer im Bypass, Limiter aus.",
 "Connexion au vumètre perdue, nouvelle tentative…": "Verbindung zur Pegelanzeige verloren, neuer Versuch…",

@@ -342,6 +342,8 @@
 "crête/RMS {0} dB": "peak/RMS {0} dB",
 "limiteur en service": "limiter on",
 "Limiteur −1 dBTP": "Limiter −1 dBTP",
+"Limiteur : retient les crêtes de la sortie à −1 dBFS au lieu de les couper net (saturation) quand un gain ou un égaliseur pousse le son trop fort. Sur un Pi 2, les crêtes qui naissent entre deux échantillons (True Peak) ne sont pas recherchées, pour ménager son processeur. Retard ajouté : moins de 2 ms. Éteint, il ne touche pas au son.": "Limiter: holds output peaks at −1 dBFS instead of clipping them (distortion) when a gain or an equalizer pushes the sound too loud. On a Pi 2, peaks that arise between two samples (true peak) are not looked for, to spare its processor. Added delay: less than 2 ms. When off, it does not touch the sound.",
+"Limiteur −1 dBFS": "Limiter −1 dBFS",
 "(transition en cours)": "(transition in progress)",
 ". Pour l'allumer : gain d'entrée à 0 dB, égaliseurs, filtre, effets et mixage en bypass, limiteur éteint.": ". To turn it on: input gain at 0 dB, equalizers, filter, effects and mixer bypassed, limiter off.",
 "Connexion au vumètre perdue, nouvelle tentative…": "Connection to the level meter lost, trying again…",

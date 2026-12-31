@@ -59,7 +59,14 @@ function crestRender() {
   }
 }
 // Limiteur de sortie : interrupteur, et réduction en cours (dB), gardée une seconde pour être lisible
-let limGr = 0, limT = 0;
+let limGr = 0, limT = 0, limPi2 = false;
+// Pi 2 : limiteur sans True Peak (moteur 2.18.1), pour ménager son processeur : plafond en dBFS
+function limModel(model) {
+  if (limPi2 || !/^Raspberry Pi 2 /.test(model || "")) return;
+  limPi2 = true;
+  $("#limBtn").title = "Limiteur : retient les crêtes de la sortie à −1 dBFS au lieu de les couper net (saturation) quand un gain ou un égaliseur pousse le son trop fort. Sur un Pi 2, les crêtes qui naissent entre deux échantillons (True Peak) ne sont pas recherchées, pour ménager son processeur. Retard ajouté : moins de 2 ms. Éteint, il ne touche pas au son.";
+  if (EQ.lim_on) renderEq();
+}
 $("#limBtn").onclick = () => eqChange({lim_on: EQ.lim_on ? 0 : 1});
 function limRender() {
   const gr = LV && LV.lim || 0, t = performance.now(), b = $("#limGr");

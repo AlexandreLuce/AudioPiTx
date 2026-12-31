@@ -45,6 +45,7 @@ function render(s) {
   try { pwRender(s.auth); } catch (e) { }                // zone du mot de passe pas encore prête (premier relevé)
   const sv = s.service || {}, em = s.emitter, h = s.host || {}, c = s.conf || {};
   const act = sv.ActiveState === "active", vs = s.vban_service || {};
+  limModel(h.model);
   // flux VBAN : son propre service ; interrupteur = réglage (VBAN_ENABLED), état = service et son relevé
   const vbOn = c.VBAN_ENABLED !== "0";                                 // absent : en marche (comme à l'installation)
   const vbRun = !!(em && em.vban), vbStarting = vs.ActiveState === "activating" || vs.ActiveState === "active";
