@@ -399,9 +399,11 @@ static void changes(void)
             if (t == 8) { a.flt_res = b.flt_res = 0; b.flt_type = FLT_HP; }
             if (t == 9) b.bypass = 1;
             still = fmax(still, fmax(click(&a, &a, fs, 0.1, 100, 1, &top, &bad), click(&b, &b, fs, 0.1, 100, 1, &top, &bad)));
-            v = click(&a, &b, fs, 0.1, 100, 1.5, &top, &bad);
-            if (v > worst) worst = v;
-            w2 = fmax(w2, top);
+            for (c = 0; c < 2; c++) {                                 /* 103,7 Hz : le changement tombe chaque fois à un autre endroit de l'onde */
+                v = click(&a, &b, fs, 0.1, c ? 103.7 : 100, c ? 3 : 1.5, &top, &bad);
+                if (v > worst) worst = v;
+                w2 = fmax(w2, top);
+            }
         }
         printf("%-52s : au-dessus de 4 kHz %.1f dBFS au plus (réglage fixe : %.1f) ; crête %.1f dBFS\n", NAME[t], worst, still, dbl(w2));
         snprintf(name, sizeof name, "%s : pas de claquement", NAME[t]);

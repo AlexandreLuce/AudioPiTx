@@ -72,7 +72,10 @@ Hors chantiers :
     à la fois peuvent se gêner. Nom propre à chaque demande, et `fsync` du dossier après le remplacement. Vu à la lecture, pas reproduit ;
   - [ ] à étudier : plus aucun calcul du limiteur en silence (`lim_quiet` chez eux) ;
   - [ ] à décider par l'utilisateur : plafond de sûreté à −0,1 dBFS, limiteur éteint, quand un traitement modifie le son (1,3 ms de retard en plus) ;
-  - [ ] à transmettre : limiteur True Peak, `test_filtres.c`, claquement des égaliseurs, puis les mesures sur le Pi 3. Leur contrainte : jusqu'à
+  - [x] transmis : limiteur True Peak, `test_filtres.c`, claquement des égaliseurs (même défaut chez eux, corrigé sur leur branche `claquement`) ;
+  - [ ] à étudier, d'après leurs mesures : réglages de l'égaliseur suivis par pas plus fins qu'un bloc de 256 trames (chez eux 32 : −66 dBFS au lieu de
+    −44 quand les 10 bandes bougent ensemble), selon la charge ;
+  - [ ] à transmettre : les mesures sur le Pi 3 et la fusion dans `main`. Leur contrainte : jusqu'à
     4 limiteurs sur un Pi 3, et des périodes de 128 trames chargées à 77 % : mesurer la pointe d'une période, pas seulement la moyenne.
 - [ ] **Publier Mixage, les pastilles des flux et les sons 8 bits** (noté le 2026-12-29 ; publiés en 0.9.6 le 2026-12-31, restent le Pi 2 et l'appli). `main` et le wiki sont sur GitHub depuis le
   2026-12-29, contrôles réussis. Reste, dans l'ordre :
@@ -1336,7 +1339,7 @@ GitHub ; `FIN=1` : grilles plus serrées. Les filtres du moteur y sont vus comme
   silence numérique retrouvé en moins de 4 s ; arrondis à −217 dBFS ;
 - **défaut trouvé et corrigé** : un égaliseur dont les réglages changeaient d'un coup (préréglage, contrôleur MIDI) claquait : la mémoire des
   filtres datait des anciens coefficients. Elle est refaite à partir du son. Son de 100 Hz à −20 dBFS, ce qui sort au-dessus de 4 kHz : 10 bandes de
-  −12 à +12 dB, −7,7 → −45,5 dBFS ; une bande, −60 → −94. Préréglage « loudness » : plus grand saut 16 fois plus haut que la normale → 1,7 ;
+  −12 à +12 dB, −7,7 → −44 dBFS ; une bande, −60 → −94. Préréglage « loudness » : plus grand saut 16 fois plus haut que la normale → 1,7 ;
 - `design_eq` peut retomber sur le filtre d'origine (kill de l'aigu vers 13 kHz, Q 2, 96 kHz) : stable et sans conséquence.
 
 **Amélioration du limiteur** (chantier 38 ; faite le 2026-12-31 sur la branche `limiteur`, moteur 2.18.0, page 2.55.0 ; pas essayée sur un Pi) :
