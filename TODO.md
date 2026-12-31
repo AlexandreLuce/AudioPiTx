@@ -88,6 +88,8 @@ Hors chantiers :
     de la fenêtre, trame par trame, contre le calcul complet. Installé sur le Pi 3 le même jour (d'avant : `~/avant-allege`).
     Part du limiteur seul, 40 s du disque sur le Pi 3 B, en % d'un cœur, avant / après : 96 kHz, 1,9 / 1,1 à 0 dB, 3,1 / 1,8 à +6 dB, 3,5 / 2,9 à +12 dB ;
     48 kHz, 1,8 / 0,7, 3,1 / 1,5 et 3,3 / 2,6.
+  - [x] reçu : limiteurs sans crête vraie quand plusieurs zones traitent du son à 88,2 kHz ou plus (AudioPiRx, 4eb91d5, champ `light`). Sans objet ici : un
+    seul limiteur, sur la sortie. À reprendre si AudioPiTx traite un jour plusieurs flux : on passe d'un mode à l'autre en pleine lecture sans marche.
 - [ ] **Publier Mixage, les pastilles des flux et les sons 8 bits** (noté le 2026-12-29 ; publiés en 0.9.6 le 2026-12-31, restent le Pi 2 et l'appli). `main` et le wiki sont sur GitHub depuis le
   2026-12-29, contrôles réussis. Reste, dans l'ordre :
   1. écouter Mixage et les sons 8 bits, mesurer leur charge sur le Pi 2 ;
