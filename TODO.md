@@ -1322,14 +1322,19 @@ aucune coupure.
 Déjà en place dans `engine/test_dsp.c` : écart de chaque filtre d'égaliseur à sa courbe analogique et stabilité, un filtre à la fois et par
 pas de 17 % en fréquence (`EQ_ONLY=1`) ; réglages tournés au hasard toutes les 10 ms.
 
-**Amélioration du limiteur** (chantier 38) :
-- [ ] détection True Peak, 4x ou 8x ;
-- [ ] mesure du facteur de crête ;
-- [ ] tests de signaux complexes ;
-- [ ] mesure de la distorsion en conditions réelles.
+**Amélioration du limiteur** (chantier 38 ; faite le 2026-12-31 sur la branche `limiteur`, moteur 2.18.0, page 2.55.0 ; pas essayée sur un Pi) :
+- [x] détection True Peak : 8x en 44,1 et 48 kHz, 4x en 88,2 et 96, 2x en 176,4 et 192 (toujours vers 384 kHz) ;
+- [x] mesure du facteur de crête : carte Niveaux, entrée et sortie, sur 3 secondes (« crête/RMS ») ;
+- [x] tests de signaux complexes : `LIM_ONLY=1 test_dsp`, crête vraie mesurée à part du moteur (16x) ;
+- [ ] mesure de la distorsion en conditions réelles : faite par calcul seulement, à refaire sur un Pi avec le disque de test.
 
-Aujourd'hui, le limiteur regarde les échantillons seuls : la marge de 1 dB (−1 dBFS) sert aux crêtes entre deux échantillons, sans les
-mesurer. Une détection suréchantillonnée ajoute du calcul : charge à mesurer sur un Pi 2.
+Mesures (calcul sur PC, son poussé 6 dB trop fort, 44,1 à 192 kHz) : crête vraie au pire à −0,95 dBTP, contre +2,0 dBTP avant (sinus à
+fs/4) et +0,1 (musique écrêtée, 48 kHz). Retard : 1,4 à 1,8 ms au lieu de 1,3 à 1,4. Aucune distorsion ajoutée : intermodulation 60 Hz + 7 kHz sous −150 dB ;
+accords et multitons au niveau de l'ancien limiteur (−34 à −45 dB à plus de 25 Hz des raies, dus aux mouvements du gain). Un relâchement de
+300 ms au lieu de 150 y gagnerait 1 à 3 dB, mais laisserait le son plus bas après chaque crête : à juger à l'oreille, pas changé.
+
+**Reste à faire** : contrôles GitHub (armhf, arm64) ; charge sur le Pi 3 avec le synthé, la TB-303 et la TR-808 en marche, puis sur un Pi 2 ;
+distorsion et écoute sur le Pi 3 ; wiki en trois langues (retard, True Peak, facteur de crête).
 
 **Validation de la phase** :
 - [ ] réponse de phase de chaque filtre ;

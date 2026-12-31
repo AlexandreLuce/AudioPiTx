@@ -1316,26 +1316,119 @@ static void dither_tests(void)
 /* Limiteur : son in[] (deux voies, 1 = pleine échelle) poussé de gain dB, limiteur allumé (on) ou basculé en route. */
 enum { LIM_N = 96000 };
 static double lim_x[2][LIM_N], lim_y[2][LIM_N];
+static int lim_step = 239;                            /* trames par appel, 256 au plus */
 static double lim_run(double fs, double gain, int on, const long *flip, int nflip)
 {
-    static dsp_t d; meters_t m; int32_t in[2 * 239], out[2 * 239]; eq_t e = EQ_DEFAULT; long i; int j, k = 0;
+    static dsp_t d; meters_t m; int32_t in[2 * 256], out[2 * 256]; eq_t e = EQ_DEFAULT; long i; int j, k = 0;
     double red = 0;
     e.bypass = 1; e.gain = gain; e.lim_on = on;
     eq_sanitize(&e, fs); dsp_init(&d, fs, &e); memset(&m, 0, sizeof m);
-    for (i = 0; i + 239 <= LIM_N; i += 239) {
+    for (i = 0; i + lim_step <= LIM_N; i += lim_step) {
         if (k < nflip && i >= flip[k]) { d.tgt.lim_on ^= 1; k++; }
-        for (j = 0; j < 239; j++) {
+        for (j = 0; j < lim_step; j++) {
             in[2 * j] = (int32_t)((uint32_t)(int32_t)lrint(clampd(lim_x[0][i + j], -1, 0.9999999) * 8388608) << 8);
             in[2 * j + 1] = (int32_t)((uint32_t)(int32_t)lrint(clampd(lim_x[1][i + j], -1, 0.9999999) * 8388608) << 8);
         }
-        process(&d, &m, in, 239, out);
-        for (j = 0; j < 239; j++) {
+        process(&d, &m, in, lim_step, out);
+        for (j = 0; j < lim_step; j++) {
             lim_y[0][i + j] = out[2 * j] / 2147483648.0;
             lim_y[1][i + j] = out[2 * j + 1] / 2147483648.0;
         }
     }
     red = -20 * log10(1 - m.lim);
     return red;
+}
+
+/* Crête vraie d'une voie, mesurée à part du moteur : 16 points entre deux échantillons, sinus cardinal de 64 trames sous une
+ * fenêtre de Hann. n trames à partir de x + 32 (32 trames lisibles de chaque côté). */
+static double true_peak(const double *x, long n)
+{
+    static double h[16][64]; double top = 0; long i; int k, p;
+    if (h[0][31] == 0)
+        for (p = 0; p < 16; p++)
+            for (k = 0; k < 64; k++) {
+                const double t = k - 31 - p / 16.0;
+                h[p][k] = (t == 0 ? 1 : sin(M_PI * t) / (M_PI * t)) * (0.5 + 0.5 * cos(M_PI * t / 32.5));
+            }
+    for (i = 32; i < n - 33; i++)
+        for (p = 0; p < 16; p++) {
+            double v = 0;
+            for (k = 0; k < 64; k++) v += h[p][k] * x[i - 31 + k];
+            top = fmax(top, fabs(v));
+        }
+    return top;
+}
+
+static double lim_rms(const double *x, long n)
+{
+    double s = 0; long i;
+    for (i = 0; i < n; i++) s += x[i] * x[i];
+    return sqrt(s / n);
+}
+
+/* Sons où la crête vraie dépasse les échantillons, poussés de 6 dB ; facteur de crête avant et après. */
+static void lim_true_peak_tests(void)
+{
+    static const double RATES[] = { 44100, 48000, 96000, 192000 };
+    static const char *const NAME[] = { "sinus à fs/4, entre les échantillons", "19 et 20 kHz", "carré de 997 Hz sous 20 kHz", "60 sons purs au hasard" };
+    char name[120]; unsigned k; int t, j, f; long i; uint32_t s = 7;
+    for (k = 0; k < sizeof RATES / sizeof RATES[0]; k++)
+        for (t = 0; t < 4; t++) {
+            const double fs = RATES[k]; const long at = 20000, len = 5000;
+            double fr[60], ph[60], am[60], top = 0, in, out, held, cin, cout, sp = 0, before = 0; int n = 0;
+            if (t == 0) { fr[0] = fmin(fs / 4, 20000); ph[0] = M_PI / 4; am[0] = 1; n = 1; }
+            if (t == 1) { fr[0] = 19000; fr[1] = 20000; ph[0] = ph[1] = 0; am[0] = am[1] = 1; n = 2; }
+            if (t == 2) for (j = 1; 997 * j < 20000; j += 2) { fr[n] = 997 * j; ph[n] = 0; am[n++] = 1.0 / j; }
+            if (t == 3) for (; n < 60; n++) {
+                s ^= s << 13; s ^= s >> 17; s ^= s << 5;
+                fr[n] = 40 * pow(500, (s & 0xffff) / 65536.0); ph[n] = (s >> 16) / 65536.0 * 2 * M_PI; am[n] = 1;
+            }
+            memset(lim_x, 0, sizeof lim_x);
+            for (i = 0; i < at + len; i++) {
+                double v = 0;
+                for (f = 0; f < n; f++) v += am[f] * sin(2 * M_PI * fmod(fr[f] * i / fs, 1.0) + ph[f]);
+                lim_x[0][i] = v; top = fmax(top, fabs(v));
+            }
+            for (i = 0; i < at + len; i++) lim_x[1][i] = -0.5 * (lim_x[0][i] *= 0.7 / top);
+            in = true_peak(lim_x[0] + at, len); cin = in / lim_rms(lim_x[0] + at, len);
+            lim_run(fs, 6, 1, NULL, 0);
+            out = true_peak(lim_y[0] + at, len); cout = out / lim_rms(lim_y[0] + at, len);
+            for (i = at; i < at + len; i++) sp = fmax(sp, fabs(lim_y[0][i]));
+            held = 20 * log10(out);
+            before = 20 * log10(out / sp);
+            printf("%6.0f Hz, %s : entrée %+.2f dBTP, sortie %+.2f dBTP (échantillons %.2f dB plus bas), facteur de crête %.1f -> %.1f dB\n",
+                   fs, NAME[t], 20 * log10(in) + 6, held, before, 20 * log10(cin), 20 * log10(cout));
+            snprintf(name, sizeof name, "%.0f Hz, %s : crête vraie à -1 dBTP", fs, NAME[t]);
+            TRUE(name, held < -0.85 && (t == 3 || held > -1.2) && cout < cin * 1.02);   /* au hasard : le gain peut encore remonter */
+        }
+    {   /* même son, quel que soit le découpage en blocs */
+        static double ref[LIM_N]; static const int STEP[] = { 1, 7, 64, 256 }; int ok = 1;
+        for (i = 0; i < LIM_N; i++) {
+            s ^= s << 13; s ^= s >> 17; s ^= s << 5;
+            lim_x[0][i] = i < 12000 && (i / 1500) % 2 == 0 ? s / 4294967296.0 * 2 - 1 : 0; lim_x[1][i] = 0.3 * lim_x[0][i];
+        }
+        lim_run(48000, 6, 1, NULL, 0);
+        memcpy(ref, lim_y[0], sizeof ref);
+        for (k = 0; k < sizeof STEP / sizeof STEP[0]; k++) {
+            lim_step = STEP[k]; lim_run(48000, 6, 1, NULL, 0);
+            for (i = 0; i < 20000; i++) ok &= fabs(ref[i] - lim_y[0][i]) < 3e-7;
+        }
+        lim_step = 239;
+        TRUE("même son par blocs de 1, 7, 64, 239 ou 256 trames", ok);
+    }
+    {   /* intermodulation : 60 Hz et 7 kHz (4:1), 9 dB trop fort */
+        double lv, im = -200, cut = -200; const double IM[] = { 6880, 6940, 7060, 7120 };
+        for (i = 0; i < LIM_N; i++)
+            lim_x[0][i] = lim_x[1][i] = 0.56 * sin(2 * M_PI * fmod(60.0 * i / 96000, 1.0)) + 0.14 * sin(2 * M_PI * fmod(7000.0 * i / 96000, 1.0));
+        lim_run(96000, 12, 1, NULL, 0);
+        lv = tone_db(lim_y[0] + 47000, 48000, 7000, 96000);
+        for (j = 0; j < 4; j++) im = fmax(im, tone_db(lim_y[0] + 47000, 48000, IM[j], 96000) - lv);
+        lim_run(96000, 12, 0, NULL, 0);
+        lv = tone_db(lim_y[0] + 47000, 48000, 7000, 96000);
+        for (j = 0; j < 4; j++) cut = fmax(cut, tone_db(lim_y[0] + 47000, 48000, IM[j], 96000) - lv);
+        printf("60 Hz + 7 kHz : intermodulation %.0f dB (coupé net : %.0f dB)\n", im, cut);
+        TRUE("60 Hz + 7 kHz, 9 dB trop fort : pas d'intermodulation", im < -90 && cut > -30);
+    }
 }
 
 static void lim_tests(void)
@@ -1346,7 +1439,7 @@ static void lim_tests(void)
 
     printf("\n--- limiteur ---\n");
     for (k = 0; k < sizeof RATES / sizeof RATES[0]; k++) {
-        const double fs = RATES[k]; const int D = fs > 150000 ? 254 : fs > 70000 ? 126 : 62;
+        const double fs = RATES[k]; const int D = fs > 150000 ? 262 : fs > 70000 ? 134 : 78;
         double peak = 0, y;
         for (i = 0; i < LIM_N; i++)                  /* son faible, fréquences sans rapport entre les voies */
             for (ch = 0; ch < 2; ch++)
@@ -1369,8 +1462,8 @@ static void lim_tests(void)
             for (ch = 0; ch < 2; ch++)
                 if ((y = fabs(lim_y[ch][i])) > peak) peak = y;
         printf("bruit et impulsions +12 dB : crête %.6f dBFS, réduction %.2f dB\n", 20 * log10(peak), red);
-        snprintf(name, sizeof name, "%.0f Hz, +12 dB : jamais au-dessus de -1 dBFS", fs);
-        TRUE(name, peak <= LIM_CEIL + 1.3e-7 && peak > 0.99 * LIM_CEIL && red > 12 && red < 13.1);
+        snprintf(name, sizeof name, "%.0f Hz, +12 dB : aucun échantillon au-dessus de -1 dBFS", fs);
+        TRUE(name, peak <= LIM_CEIL + 1.3e-7 && peak > 0.99 * LIM_CEIL && red > 12 && red < 20);    /* bruit blanc : crêtes vraies jusqu'à 6 dB au-dessus */
     }
     {   /* sons purs poussés de 9 dB au-dessus : propres, là où l'écrêtage déforme */
         static const double F[] = { 40, 100, 1000, 6000 };
@@ -1394,7 +1487,7 @@ static void lim_tests(void)
             lim_x[0][i] = lim_x[1][i] = (i > 20000 && i < 20200 ? 0.95 : 0.12) * sin(2 * M_PI * fmod(1000.0 * i / 96000, 1.0));
         lim_run(96000, 6, 1, NULL, 0);
         for (i = 19000; i < top; i++) {
-            const double x = lim_x[0][i - 126] * 1.9952623;
+            const double x = lim_x[0][i - 134] * 1.9952623;
             if (fabs(x) > 0.1) {                     /* gain appliqué, vu de l'extérieur */
                 const double g = lim_y[0][i] / x;
                 if (i > 19200) dg = fmax(dg, fabs(g - prev) / (double)(i - at));
@@ -1418,6 +1511,7 @@ static void lim_tests(void)
         eq_load("test_dsp_lim.txt", &e); eq_sanitize(&e, 96000); remove("test_dsp_lim.txt");
         TRUE("réglage lu, éteint par défaut", e.lim_on == 1 && EQ_DEFAULT.lim_on == 0);
     }
+    lim_true_peak_tests();
 }
 
 /* ------------------------------------------------------------------ Mixage : voies, départs et retours d'effets */

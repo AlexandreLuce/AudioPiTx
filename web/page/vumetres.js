@@ -4,8 +4,9 @@ const GLO = -66, GHI = -6;                          // échelle des indicateurs 
 const MTR = {};
 (function buildMeters() {
   const marks = [-60, -48, -36, -24, -18, -12, -6, -3, 0].map(d => `<span${[-48, -18, -3].includes(d) ? ' class="n"' : ""} style="left:${pct(d)}%">${d}</span>`).join("");
+  const cf = `Facteur de crête sur 3 secondes : écart entre la crête la plus haute et le niveau moyen (RMS). Plus il est grand, plus le son est dynamique ; s'il baisse entre l'entrée et la sortie, un traitement écrase les crêtes.`;
   $("#meters").innerHTML = [["in", "Entrée", "ADC"], ["out", "Sortie", "VBAN · Sendspin · DLNA · Snapcast · AirPlay"]].map(([io, name, what]) =>
-    `<div class="mgroup"><h3>${name}<small>${what}</small></h3>` +
+    `<div class="mgroup"><h3>${name}<small>${what}</small><small class="cf" id="cf-${io}" title="${cf}" hidden></small></h3>` +
     [0, 1].map(c => `<div class="meter" id="m-${io}${c}"><b>${"GD"[c]}</b><div class="bar"><i class="rms"></i><i class="mask"></i><i class="hold"></i></div>
       <div class="mv"><span class="v">—</span><small class="r"></small><i class="clip" title="Saturation"></i></div></div>`).join("") +
     `<div class="scale"><i></i><div>${marks}</div><i></i></div></div>`).join("");
@@ -36,6 +37,26 @@ function onLevel(d) {
   }
   bpRender();
   limRender();
+  crestRender();
+}
+// Facteur de crête de l'entrée et de la sortie, sur les 3 dernières secondes de relevés ; caché sans son
+const CREST = {in: [], out: []};
+let crestT = 0;
+function crestRender() {
+  const t = performance.now();
+  for (const io of ["in", "out"]) {
+    const q = CREST[io];
+    if (!LV || LV.stall) q.length = 0;
+    else q.push([t, Math.max(LV[io][0][0], LV[io][1][0]), (10 ** (LV[io][0][1] / 10) + 10 ** (LV[io][1][1] / 10)) / 2]);
+    while (q.length && t - q[0][0] > 3000) q.shift();
+  }
+  if (t - crestT < 500 && LV) return;                      // deux fois par seconde : lisible
+  crestT = t;
+  for (const io of ["in", "out"]) {
+    const q = CREST[io], pk = Math.max(...q.map(x => x[1])), rms = 10 * Math.log10(q.reduce((s, x) => s + x[2], 0) / q.length), el = $("#cf-" + io);
+    el.hidden = !(pk > MIN_DB);
+    if (!el.hidden) el.textContent = `crête/RMS ${nf(pk - rms, 1)} dB`;
+  }
 }
 // Limiteur de sortie : interrupteur, et réduction en cours (dB), gardée une seconde pour être lisible
 let limGr = 0, limT = 0;

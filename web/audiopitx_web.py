@@ -24,7 +24,7 @@ import audiopitx_watchdog as watchdog
 import audiopitx_wifi as wifi
 
 RELEASE = "0.9.6"   # version du projet (tags GitHub) ; VERSION est celle de la page web
-VERSION = "2.53.0"
+VERSION = "2.55.0"
 CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 # Fichiers de commande lus par des services root (émetteur, Wi-Fi) : dans un dossier où seul root écrit. Dans
 # /dev/shm, partagé avec les services sans droits (plugins, DLNA, Sendspin), ils pourraient être créés par eux.
@@ -236,7 +236,7 @@ EQ["chp_hold"] = ("CHP_HOLD", 0, 100, 15.0)
 EQ["chp_level"] = ("CHP_LEVEL", -60, -3, -18.0)
 EQ["chp_sel"] = ("CHP_SEL", 0, 8, 1)
 CHIP_KEYS = ("chp_wave", "chp_pitch", "chp_slide", "chp_seq", "chp_rate", "chp_len", "chp_hold")   # gardés pour chaque son
-# Limiteur de sortie, dernier traitement, après le gain général : les crêtes sont retenues à -1 dBFS au lieu d'être coupées
+# Limiteur de sortie, dernier traitement, après le gain général : les crêtes vraies sont retenues à -1 dBTP au lieu d'être coupées
 EQ["lim_on"] = ("LIM_ON", 0, 1, 0)
 EQ_FLAGS |= {"lim_on"}
 # Mixage (plugin « Mixage »), à la place des effets en série : deux voies (in : l'entrée son, sir : la sirène) avec fader
