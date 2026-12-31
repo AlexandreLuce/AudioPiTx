@@ -675,7 +675,10 @@ check("mixage : encodeur relatif, du bas en haut sans rester bloqué", got.get("
 web_eq = load("web_eq", os.path.join(ROOT, "web", "audiopitx_web.py")).EQ
 check("MIDI : chaque fonction a son étiquette, sa clé et ses bornes existent", all(i in md.SHORT for i in md.FUNCS)
       and all(f["key"] in web_eq and ("lo" not in f or (f["lo"] >= web_eq[f["key"]][1] and f["hi"] <= web_eq[f["key"]][2]))
-              for f in md.FUNCS.values() if "key" in f), [i for i in md.FUNCS if i not in md.SHORT])
+              for i, f in md.FUNCS.items() if "key" in f and not i.startswith("syn_")), [i for i in md.FUNCS if i not in md.SHORT])
+synth = load("synth_reglages", os.path.join(ROOT, "plugins", "synth", "main.py")).PARAMS      # ceux du synthé : dans son plugin, pas dans la page
+syn = {i[4:]: (f["lo"], f["hi"]) for i, f in md.FUNCS.items() if i.startswith("syn_") and f["kind"] == "knob"}
+check("MIDI : boutons du synthé, mêmes bornes que son plugin", syn and all(synth.get(k, ())[:2] == v for k, v in syn.items()), syn)
 check("MIDI : noms de 6 caractères pour l'écran Mackie", all(len(v) <= 6 and v.isascii() for v in md.ABBR.values())
       and all(i in md.ABBR for i, f in md.FUNCS.items() if f["kind"] == "knob" and not i.startswith("sel_")),
       [i for i, f in md.FUNCS.items() if f["kind"] == "knob" and i not in md.ABBR])
