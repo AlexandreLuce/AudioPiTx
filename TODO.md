@@ -61,12 +61,13 @@ Après ces chantiers :
 - [ ] **39. Égaliseur automatique** (2026-12-28 ; « Régler maintenant » publié en 0.9.3, essayé sur le Pi 3 avec de la musique, à juger à l'oreille)
 - [ ] **40. Mixage : départs et retours d'effets** (2026-12-29 ; fait, essayé sur le Pi 3, pas publié, à juger à l'oreille)
 - [ ] **41. Sons 8 bits dans le plugin Sirène dub** (2026-12-29 ; fait, essayé sur le Pi 3, pas publié, à juger à l'oreille)
+- [ ] **42. Synthé analogique et programmes du MPK mini** (2026-12-31 ; plugins Synthé analogique 1.0.0 et Surface MIDI 2.7.0, moteur 2.16.0, page 2.53.0 ; installé et écouté sur le Pi 3, pas encore publié dans une version)
 
 Hors chantiers :
 - [ ] **Publier Mixage, les pastilles des flux et les sons 8 bits** (noté le 2026-12-29). `main` et le wiki sont sur GitHub depuis le
   2026-12-29, contrôles réussis. Reste, dans l'ordre :
   1. écouter Mixage et les sons 8 bits, mesurer leur charge sur le Pi 2 ;
-  2. publier la version suivante, signée. Le Pi 3 a déjà le moteur 2.15.1 et la page 2.52.0 : ne pas baisser ces numéros.
+  2. publier la version suivante, signée. `main` a le moteur 2.16.0 et la page 2.53.0 : ne pas baisser ces numéros.
      L'appli Companion sort avec elle (sons 8 bits et mixage) : versionCode 26 (carte Sirène dub redessinée) déjà installé sur le téléphone et la tablette.
      Wiki corrigé le 2026-12-30 en trois langues (Enregistreur 1.5.2, Wi-Fi rallumé en secours, reprise DLNA), image de la console refaite (page 2.52.0).
 - [x] **Dépôt GitHub en anglais par défaut** (demandé et fait le 2026-12-30) : `README.md` en anglais, `README.fr.md` et `README.de.md` complets,
