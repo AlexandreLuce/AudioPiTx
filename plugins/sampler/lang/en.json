@@ -4,7 +4,7 @@
  "Programmes d'usine": "Factory programs",
  "Boutons du contrôleur": "Controller knobs",
  "Tempo": "Tempo",
- "Tempo, en noires par minute": "Tempo, in quarter notes per minute",
+ "Tempo du sampler, en noires par minute": "Sampler tempo, in quarter notes per minute",
  "Balancement": "Swing",
  "Balancement : retard d'une croche ou d'une double croche sur deux ; 50, régulier ; 66, ternaire": "Swing: delay of every other eighth or sixteenth note; 50, straight; 66, triplet feel",
  "Volume": "Volume",

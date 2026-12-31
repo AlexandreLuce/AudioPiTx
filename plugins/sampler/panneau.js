@@ -3,7 +3,7 @@
  * Mpc(boîte, {send, fail}) : send(commande) rend une promesse de l'état ; .update(état) ; .rev() : ce qu'elle a déjà reçu */
 // réglage : [nom, description, minimum, maximum, pas, valeur de départ, couleur] ; mêmes bornes que main.py (PARAMS, puis PAD)
 const MP_P = {
-  tempo: ["Tempo", "Tempo, en noires par minute", 30, 300, 0.5, 90, "d"],
+  tempo: ["Tempo", "Tempo du sampler, en noires par minute", 30, 300, 0.5, 90, "d"],
   swing: ["Balancement", "Balancement : retard d'une croche ou d'une double croche sur deux ; 50, régulier ; 66, ternaire", 50, 75, 1, 50, "d"],
   level: ["Volume", "Volume du sampler (crête, dBFS)", -60, -3, 0.5, -12, "r"],
   keep: ["Tempo gardé", "Garder le même tempo quand on change de programme", 0, 1, 1, 0],

@@ -422,6 +422,7 @@ ENGINE = Output()
 # ------------------------------------------------------------------ sons
 def prepare():
     """La banque du kit : gardée d'un démarrage à l'autre, refaite si elle manque, si elle est abîmée ou si le kit a changé."""
+    kit.gentle(pause)
     try:
         try:
             with open(KIT_FILE, "rb") as f:
@@ -452,9 +453,14 @@ def prepare():
         ap.log("Kit d'usine :", e)
 
 
-def progress(part):
-    if ap.stopping.is_set():
+def pause(sec):
+    """Entre deux morceaux de calcul : les frappes, la page web et les autres plugins passent."""
+    if ap.stopping.wait(sec):
         raise SystemExit                                 # ce fil seulement
+
+
+def progress(part):
+    pause(0)
     S["kit"] = min(.99, part)
     CHANGED.set()
 

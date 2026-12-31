@@ -5,13 +5,35 @@
 Python seul, sans numpy : le plugin le lance une fois, à son premier démarrage, et garde le résultat. Même résultat à chaque fois
 (tirages au sort à graine fixe). Une voie, 48 kHz, 16 bits ; chaque son est aussi gardé à 24 kHz, pour être joué aigu sans repliement.
 Format de la banque : smp_bankf_t de sampler.h."""
-import array, math, random, struct, sys, zlib
+import array, itertools, math, random, struct, sys, time, zlib
 
 FS = 48000
 VERSION = 1                                              # à changer avec les sons : la banque gardée est alors refaite
 MAGIC, SOUNDS_MAX, BYTES_MAX = 0x31424D53, 128, 8 << 20
 HEAD = struct.Struct("<4I384I")
 TAU = 2 * math.pi
+
+
+# ------------------------------------------------------------------ ne pas gêner : travailler un peu, dormir autant
+WORK = .01                                               # secondes de calcul d'affilée, au plus, à un morceau de boucle près
+rest = {"sleep": None, "since": 0.0}
+
+
+def gentle(sleep):
+    """À appeler avant un long calcul fait pendant que le reste joue : sleep(secondes) est appelé souvent, pour la moitié du temps au moins."""
+    rest.update(sleep=sleep, since=time.perf_counter())
+
+
+def flow(x, n=250):
+    """Les éléments de x, dans l'ordre ; entre deux morceaux de n, une pause si le calcul a assez duré."""
+    def pieces():
+        for i in range(0, len(x), n):
+            d = time.perf_counter() - rest["since"]
+            if rest["sleep"] and d > WORK:
+                rest["sleep"](d)
+                rest["since"] = time.perf_counter()
+            yield x[i:i + n]
+    return itertools.chain.from_iterable(pieces())
 
 
 # ------------------------------------------------------------------ outils : listes de nombres, autour de 1
@@ -21,13 +43,13 @@ def count(sec):
 
 def noise(sec, seed):
     r = random.Random(seed).random
-    return [r() * 2 - 1 for _ in range(count(sec))]
+    return [r() * 2 - 1 for _ in flow(range(count(sec)))]
 
 
 def decay(x, tau, hold=0.0):
     """Déclin exponentiel, après « hold » secondes."""
     e, k, h, out = 1.0, math.exp(-1 / (tau * FS)), count(hold), []
-    for i, v in enumerate(x):
+    for i, v in enumerate(flow(x)):
         out.append(v * e)
         if i >= h:
             e *= k
@@ -38,7 +60,7 @@ def sweep(sec, hi, lo, fall, tau):
     """Sinus dont la hauteur descend de hi à lo (constante de temps fall), et qui s'éteint."""
     p, d, kd, e, ke, out, sin = 0.0, (hi - lo) / FS, math.exp(-1 / (fall * FS)), 1.0, math.exp(-1 / (tau * FS)), [], math.sin
     base = lo / FS
-    for _ in range(count(sec)):
+    for _ in flow(range(count(sec))):
         out.append(sin(TAU * p) * e)
         p += base + d
         d *= kd
@@ -54,7 +76,7 @@ def biquad(x, kind, f, q=0.707):
     b0, b1, b2, a1, a2 = b0 / a0, b1 / a0, (-b0 if kind == "bp" else b0) / a0, -2 * c / a0, (1 - al) / a0
     z1 = z2 = 0.0
     out = []
-    for v in x:
+    for v in flow(x):
         y = b0 * v + z1
         z1 = b1 * v - a1 * y + z2
         z2 = b2 * v - a2 * y
@@ -67,13 +89,13 @@ def mix(*parts):
     out = [0.0] * max(len(x) + count(t) for x, _, t in parts)
     for x, g, t in parts:
         o = count(t)
-        out[o:o + len(x)] = [a + g * b for a, b in zip(out[o:o + len(x)], x)]
+        out[o:o + len(x)] = [a + g * b for a, b in zip(flow(out[o:o + len(x)]), x)]
     return out
 
 
 def drive(x, g):
     tanh = math.tanh
-    return [tanh(v * g) for v in x]
+    return [tanh(v * g) for v in flow(x)]
 
 
 def room(x, sec, g=0.25):
@@ -83,15 +105,15 @@ def room(x, sec, g=0.25):
 
 def done(x, peak=0.9, fade=0.004, keep=False):
     """Crête à peak, fin en fondu (sauf keep : la fin est dans une boucle), en 16 bits."""
-    g = peak * 32767 / max(max(x), -min(x), 1e-9)
+    g = peak * 32767 / max(max(flow(x)), -min(flow(x)), 1e-9)
     n = 0 if keep else min(count(fade), len(x))
     k = len(x) - n
-    return array.array("h", [round(v * g) for v in x[:k]] + [round(v * g * (n - i) / n) for i, v in enumerate(x[k:])])
+    return array.array("h", itertools.chain((round(v * g) for v in flow(x[:k])), (round(v * g * (n - i) / n) for i, v in enumerate(flow(x[k:])))))
 
 
 def table(harmonics):
     """Une période sur 2048 valeurs, d'après le niveau de chaque harmonique."""
-    return [sum(a * math.sin(TAU * h * i / 2048) for h, a in enumerate(harmonics, 1)) for i in range(2048)]
+    return [sum(a * math.sin(TAU * h * i / 2048) for h, a in enumerate(harmonics, 1)) for i in flow(range(2048))]
 
 
 def chord(sec, freqs, tab):
@@ -99,7 +121,7 @@ def chord(sec, freqs, tab):
     out = [0.0] * count(sec)
     for n, f in enumerate(freqs):
         s, o = f * 2048 / FS, n * 397
-        out = [v + tab[int(o + i * s) & 2047] for i, v in enumerate(out)]
+        out = [v + tab[int(o + i * s) & 2047] for i, v in enumerate(flow(out))]
     return out
 
 
@@ -108,7 +130,7 @@ def metal(sec):
     """Six carrés désaccordés : la matière des cymbales."""
     st = [f / FS for f in (263.0, 400.0, 421.0, 474.0, 587.0, 845.0)]
     a, b, c, d, e, f = st
-    return [(i * a % 1 < .5) + (i * b % 1 < .5) + (i * c % 1 < .5) + (i * d % 1 < .5) + (i * e % 1 < .5) + (i * f % 1 < .5) - 3.0 for i in range(count(sec))]
+    return [(i * a % 1 < .5) + (i * b % 1 < .5) + (i * c % 1 < .5) + (i * d % 1 < .5) + (i * e % 1 < .5) + (i * f % 1 < .5) - 3.0 for i in flow(range(count(sec)))]
 
 
 def pluck(sec, f, seed):
@@ -117,7 +139,7 @@ def pluck(sec, f, seed):
     line, out, k = biquad(noise(n / FS + 1e-6, seed), "lp", 5000), [], 0
     line = line[:n]
     last = 0.0
-    for _ in range(count(sec)):
+    for _ in flow(range(count(sec))):
         v = line[k]
         out.append(v)
         line[k] = 0.497 * (v + last)
@@ -128,7 +150,7 @@ def pluck(sec, f, seed):
 
 def fm(sec, f, ratio, index, tau, fall):
     sin, out, e, i, ke, ki, a, b = math.sin, [], 1.0, index, math.exp(-1 / (tau * FS)), math.exp(-1 / (fall * FS)), TAU * f / FS, TAU * f * ratio / FS
-    for n in range(count(sec)):
+    for n in flow(range(count(sec))):
         out.append(sin(a * n + i * sin(b * n)) * e)
         e *= ke
         i *= ki
@@ -141,10 +163,10 @@ BASS = 734                                               # période de la basse 
 def bass():
     """Basse tenue : l'attaque brillante s'assombrit, puis huit périodes identiques, à boucler."""
     def one(top):
-        return [sum(math.sin(TAU * h * i / BASS) / h / (1 + (h / top) ** 4) for h in range(1, 40)) for i in range(BASS)]
+        return [sum(math.sin(TAU * h * i / BASS) / h / (1 + (h / top) ** 4) for h in range(1, 40)) for i in flow(range(BASS), 50)]
     bright, dark = one(16), one(4)
     n, k, e, out = BASS * 40, math.exp(-1 / (.09 * FS)), 1.0, []
-    for i in range(n):
+    for i in flow(range(n)):
         j = i % BASS
         if i >= n - BASS * 9:                            # fin de l'attaque ramenée exactement à zéro avant la boucle
             e *= max(0.0, 1 - (i - n + BASS * 9) / BASS)
@@ -165,10 +187,10 @@ def groove(s):
             if c == "1":
                 o = k * step + (k & 1) * 900             # léger balancement
                 g = gain[name] * (1 if k % 4 == 0 or name in ("kick1", "snare1") else .7) / 32768
-                out[o:o + len(x)] = [a + g * b for a, b in zip(out[o:o + len(x)], x)]
+                out[o:o + len(x)] = [a + g * b for a, b in zip(flow(out[o:o + len(x)]), x)]
     tail = out[256000:]                                  # ce qui dépasse revient au début : la boucle tourne sans trou
     out = out[:256000]
-    out[:len(tail)] = [a + b for a, b in zip(out, tail)]
+    out[:len(tail)] = [a + b for a, b in zip(out, flow(tail))]
     return drive(out, 1.15)
 
 
@@ -200,23 +222,23 @@ def recipes():
         ("tom1", "Tom grave", lambda s: done(mix((sweep(.55, 140, 82, .04, .14), 1, 0), (decay(biquad(noise(.2, 5), "lp", 900), .04), .3, 0)))),
         ("tom2", "Tom médium", lambda s: done(mix((sweep(.48, 200, 120, .035, .12), 1, 0), (decay(biquad(noise(.2, 6), "lp", 1100), .04), .3, 0)))),
         ("tom3", "Tom aigu", lambda s: done(mix((sweep(.4, 280, 172, .03, .1), 1, 0), (decay(biquad(noise(.2, 7), "lp", 1400), .035), .3, 0)))),
-        ("shaker", "Shaker", lambda s: done([v * min(1, i / 1400) for i, v in enumerate(decay(biquad(noise(.13, 8), "bp", 7800, 1.1), .02, .03))], .6)),
+        ("shaker", "Shaker", lambda s: done([v * min(1, i / 1400) for i, v in enumerate(flow(decay(biquad(noise(.13, 8), "bp", 7800, 1.1), .02, .03)))], .6)),
         ("tamb", "Tambourin", lambda s: done(mix((decay(biquad(noise(.28, 9), "hp", 8000), .03), .6, 0), (decay(cym(.28, "bp", 9200, 4), .06), 1.6, 0)), .7)),
-        ("bell", "Cloche à vache", lambda s: done(decay(biquad([(i * 540 / FS % 1 < .5) + (i * 800 / FS % 1 < .5) - 1.0 for i in range(count(.4))], "bp", 1700, .8), .07), .7)),
+        ("bell", "Cloche à vache", lambda s: done(decay(biquad([(i * 540 / FS % 1 < .5) + (i * 800 / FS % 1 < .5) - 1.0 for i in flow(range(count(.4)))], "bp", 1700, .8), .07), .7)),
         ("conga1", "Conga grave", lambda s: done(sweep(.35, 235, 190, .012, .08))),
         ("conga2", "Conga aiguë", lambda s: done(mix((sweep(.28, 400, 330, .01, .06), 1, 0), (decay(biquad(noise(.03, 15), "bp", 2200), .004), .6, 0)))),
         ("claves", "Claves", lambda s: done(sweep(.1, 2550, 2500, .01, .014), .8)),
         ("snap", "Claquement de doigts", lambda s: done(room(decay(biquad(noise(.12, 16), "bp", 2300, 2.2), .014), .18, .3))),
         ("scratch", "Scratch", lambda s: done([v * math.sin(math.pi * i / count(.24)) * (.55 + .45 * math.sin(TAU * (6 + 40 * abs(i / count(.24) - .4)) * i / count(.24)))
-                                               for i, v in enumerate(biquad(noise(.24, 17), "bp", 1500, 1.3))])),
+                                               for i, v in enumerate(flow(biquad(noise(.24, 17), "bp", 1500, 1.3)))])),
         ("sub", "Basse 808 longue", lambda s: done(drive(sweep(1.3, 130, 65.4, .012, .42), 1.25), .9, .05)),
         ("bass", "Basse tenue", lambda s: done(bass(), .8, keep=True)),
         ("piano", "Piano électrique", lambda s: done(mix((fm(1.6, 261.63, 1, 1.1, .5, .35), 1, 0), (fm(1.6, 261.63, 14, .35, .16, .05), .4, 0)), .8, .1)),
-        ("strings", "Cordes tenues", lambda s: done([v * min(1, i / 9600) for i, v in enumerate(chord(1.25, [f + d for f in minor for d in (-1, 0, 1)], table(soft)))], .7, keep=True)),
+        ("strings", "Cordes tenues", lambda s: done([v * min(1, i / 9600) for i, v in enumerate(flow(chord(1.25, [f + d for f in minor for d in (-1, 0, 1)], table(soft))))], .7, keep=True)),
         ("stab", "Accord court", lambda s: done(decay(biquad(chord(.7, [2 * f + d for f in minor for d in (0, 2)], table(saw)), "lp", 3200, 1.2), .14), .8, .03)),
         ("chime", "Carillon", lambda s: done(fm(1.4, 1046.5, 3.51, 2.2, .35, .3), .6, .08)),
         ("pluck", "Corde pincée", lambda s: done(biquad(pluck(1.1, 261.63, 18), "hp", 60), .8, .05)),
-        ("rise", "Souffle montant", lambda s: done([v * (i / FS) ** 2 for i, v in enumerate(biquad(noise(1, 19), "bp", 4200, .8))], .7)),
+        ("rise", "Souffle montant", lambda s: done([v * (i / FS) ** 2 for i, v in enumerate(flow(biquad(noise(1, 19), "bp", 4200, .8)))], .7)),
         ("loop", "Boucle 90", lambda s: done(groove(s), .9, keep=True)),
     ]
 
@@ -227,11 +249,11 @@ def halve(x):
     h = [math.sin(math.pi * k / 2) / (math.pi * k) * (.54 + .46 * math.cos(math.pi * k / 24)) for k in ks]
     g = 1 / (.5 + 2 * sum(h))
     n, z = len(x) // 2, [0] * 24
-    y = z + list(x) + z + [0, 0]
-    out = [.5 * v for v in y[24:24 + 2 * n:2]]
+    y = z + list(flow(x)) + z + [0, 0]
+    out = [.5 * v for v in flow(y[24:24 + 2 * n:2])]
     for k, c in zip(ks, h):
-        out = [o + c * (a + b) for o, a, b in zip(out, y[24 - k:24 - k + 2 * n:2], y[24 + k:24 + k + 2 * n:2])]
-    return array.array("h", [max(-32768, min(32767, round(v * g))) for v in out])
+        out = [o + c * (a + b) for o, a, b in zip(flow(out), y[24 - k:24 - k + 2 * n:2], y[24 + k:24 + k + 2 * n:2])]
+    return array.array("h", (max(-32768, min(32767, round(v * g))) for v in flow(out)))
 
 
 def build(progress=lambda part: None):
@@ -273,7 +295,7 @@ def check(bank):
 def outline(bank, n=160):
     """([longueur de chaque son], [son contour : n crêtes de 0 à 99])."""
     s = sounds(bank)
-    return [len(x) for x in s], [[max(max(y), -min(y)) * 99 >> 15 for y in (x[i * len(x) // n:max(i * len(x) // n + 1, (i + 1) * len(x) // n)] for i in range(n))] for x in s]
+    return [len(x) for x in s], [[max(max(y), -min(y)) * 99 >> 15 for y in (x[i * len(x) // n:max(i * len(x) // n + 1, (i + 1) * len(x) // n)] for i in flow(range(n), 8))] for x in s]
 
 
 def sounds(bank):

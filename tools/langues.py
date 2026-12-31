@@ -340,7 +340,7 @@ def collect():
     for q in sorted(glob.glob(os.path.join(ROOT, "plugins", "*", "plugin.json"))):
         put(json_texts(q), os.path.relpath(q, ROOT).replace(os.sep, "/"))
     for q in sorted(glob.glob(os.path.join(ROOT, "web", "*.py"))) + sorted(glob.glob(os.path.join(ROOT, "plugins", "*", "main.py"))) \
-            + [os.path.join(ROOT, x) for x in ("plugins/sdk/audiopitx_plugin.py", "dlna/audiopitx_dlna.py", "snapcast/audiopitx_snapcast.py", "airplay/audiopitx_airplay.py",
+            + glob.glob(os.path.join(ROOT, "plugins", "*", "kit.py")) + [os.path.join(ROOT, x) for x in ("plugins/sdk/audiopitx_plugin.py", "dlna/audiopitx_dlna.py", "snapcast/audiopitx_snapcast.py", "airplay/audiopitx_airplay.py",
                                                 "sendspin/audiopitx_sendspin.py")]:
         put(py_texts(q), os.path.relpath(q, ROOT).replace(os.sep, "/"))
     return found
@@ -416,7 +416,7 @@ def source():
     """Tout le code d'où viennent les textes, espaces réduits : une traduction dont le texte n'y est plus est périmée."""
     paths = [os.path.join(ROOT, x) for x in ("plugins/sdk/audiopitx_plugin.py", "dlna/audiopitx_dlna.py", "snapcast/audiopitx_snapcast.py", "airplay/audiopitx_airplay.py",
                                                 "sendspin/audiopitx_sendspin.py")]
-    paths += glob.glob(os.path.join(ROOT, "web", "*.py")) + glob.glob(os.path.join(ROOT, "plugins", "*", "main.py")) \
+    paths += glob.glob(os.path.join(ROOT, "web", "*.py")) + glob.glob(os.path.join(ROOT, "plugins", "*", "main.py")) + glob.glob(os.path.join(ROOT, "plugins", "*", "kit.py")) \
         + glob.glob(os.path.join(ROOT, "plugins", "*", "plugin.json"))
     return flat([web_page.build()] + [read(p) for p in paths])
 
