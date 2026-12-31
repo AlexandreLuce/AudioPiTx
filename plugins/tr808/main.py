@@ -139,6 +139,8 @@ def from_pos(k, x):
 
 # ------------------------------------------------------------------ état
 LOCK = threading.RLock()
+SAVING = threading.Lock()                                # un enregistrement à la fois
+UNSAVED = [""]                                           # l'erreur affichée quand il a échoué
 V = dict(DEFAULT)                                        # réglages en cours : ceux du programme choisi, et les communs
 PROGS = []                                               # [{"name", "values", "steps": [A, B], une valeur de 16 bits par voie}]
 CC = dict(CC_DEFAULT)
@@ -181,22 +183,34 @@ def load():
 
 
 def save():
+    with SAVING:                                         # jamais appelé avec LOCK : une frappe n'attend pas la carte SD
+        write_file()
+
+
+def write_file():
     with LOCK:
         S["dirty"] = 0.0
         txt = json.dumps({"v": {k: V[k] for k in (*GLOBAL, "tempo")}, "prog": S["prog"], "progs": PROGS, "cc": CC}, ensure_ascii=False)
     try:
         with open(SAVE_FILE, encoding="utf-8") as f:
             if f.read() == txt:                          # inchangé : carte SD ménagée
-                return
+                return saved()
     except (OSError, ValueError):
         pass
     try:
         with open(SAVE_FILE + ".tmp", "w", encoding="utf-8") as f:
             f.write(txt)
         os.replace(SAVE_FILE + ".tmp", SAVE_FILE)
+        saved()
     except OSError as e:
-        S["error"] = f"réglages non enregistrés : {e.strerror or e}"
+        S["error"] = UNSAVED[0] = f"réglages non enregistrés : {e.strerror or e}"
         ap.log("Réglages non enregistrés :", e)
+
+
+def saved():
+    if UNSAVED[0] and S["error"] == UNSAVED[0]:          # une autre erreur, plus récente, reste affichée
+        S["error"] = ""
+    UNSAVED[0] = ""
 
 
 def touched():
