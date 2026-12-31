@@ -62,6 +62,7 @@ Après ces chantiers :
 - [ ] **40. Mixage : départs et retours d'effets** (2026-12-29 ; fait, essayé sur le Pi 3, publié en 0.9.6, à juger à l'oreille)
 - [ ] **41. Sons 8 bits dans le plugin Sirène dub** (2026-12-29 ; fait, essayé sur le Pi 3, publié en 0.9.6, à juger à l'oreille)
 - [x] **42. Synthé analogique et programmes du MPK mini** (2026-12-31 ; plugins Synthé analogique 1.0.0 et Surface MIDI 2.7.0, moteur 2.16.0, page 2.53.0 ; installé et écouté sur le Pi 3, publié en 0.9.6)
+- [ ] **43. Plan d'amélioration DSP : validation mathématique, limiteur, phase** (ajouté le 2026-12-31 ; à faire)
 
 Hors chantiers :
 - [ ] **Publier Mixage, les pastilles des flux et les sons 8 bits** (noté le 2026-12-29 ; publiés en 0.9.6 le 2026-12-31, restent le Pi 2 et l'appli). `main` et le wiki sont sur GitHub depuis le
@@ -1307,3 +1308,31 @@ aucune coupure.
 **Documentation** : wiki en trois langues (page de la sirène, avec image) et README, écrits le 2026-12-29.
 
 **Reste à faire** : jugement à l'oreille ; charge sur un Pi 2. Pads MIDI et appli : faits (voir « Hors chantiers »).
+
+## 43. Plan d'amélioration DSP
+
+**Ajouté le 2026-12-31, à faire.** Concerne le moteur (`engine/audiopitx_engine.c`), donc ce dépôt.
+
+**Validation mathématique indépendante** (par un calcul qui ne reprend pas le code du moteur) :
+- [ ] balayage fréquentiel très fin des biquads ;
+- [ ] vérification des pôles et des zéros ;
+- [ ] vérification de la stabilité des cascades ;
+- [ ] tests de valeurs extrêmes et de changements rapides.
+
+Déjà en place dans `engine/test_dsp.c` : écart de chaque filtre d'égaliseur à sa courbe analogique et stabilité, un filtre à la fois et par
+pas de 17 % en fréquence (`EQ_ONLY=1`) ; réglages tournés au hasard toutes les 10 ms.
+
+**Amélioration du limiteur** (chantier 38) :
+- [ ] détection True Peak, 4x ou 8x ;
+- [ ] mesure du facteur de crête ;
+- [ ] tests de signaux complexes ;
+- [ ] mesure de la distorsion en conditions réelles.
+
+Aujourd'hui, le limiteur regarde les échantillons seuls : la marge de 1 dB (−1 dBFS) sert aux crêtes entre deux échantillons, sans les
+mesurer. Une détection suréchantillonnée ajoute du calcul : charge à mesurer sur un Pi 2.
+
+**Validation de la phase** :
+- [ ] réponse de phase de chaque filtre ;
+- [ ] retard de groupe ;
+- [ ] comportement des filtres en cascade ;
+- [ ] vérification des transitions.
