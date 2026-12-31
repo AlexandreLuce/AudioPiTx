@@ -34,12 +34,12 @@ const T8_P = {
   var: ["Variation", "Variation jouée", 0, 2, 1, "", 0],
   keep: ["Tempo gardé", "Garder le même tempo quand on change de programme", 0, 1, 1, "", 0],
 };
-// voie : [sigle, nom, boutons, autre son : [réglage, sigle, nom, son]] ; dans l'ordre des motifs, l'accent en dernier
+// voie : [sigle, nom, boutons, autre son : [réglage, sigle, nom, son, les deux noms]] ; dans l'ordre des motifs, l'accent en dernier
 const T8_V = {
   bd: ["BD", "Grosse caisse", ["bdl", "bdt", "bdd"]], sd: ["SD", "Caisse claire", ["sdl", "sdt", "sds"]],
-  lt: ["LT", "Tom grave", ["ltl", "ltt"], ["ltc", "LC", "Conga grave", "lc"]], mt: ["MT", "Tom médium", ["mtl", "mtt"], ["mtc", "MC", "Conga médium", "mc"]],
-  ht: ["HT", "Tom aigu", ["htl", "htt"], ["htc", "HC", "Conga aigu", "hc"]], rs: ["RS", "Rimshot", ["rsl"], ["rsc", "CL", "Claves", "cl"]],
-  cp: ["CP", "Clap", ["cpl"], ["cpc", "MA", "Maracas", "ma"]], cb: ["CB", "Cloche", ["cbl"]], cy: ["CY", "Cymbale", ["cyl", "cyt", "cyd"]],
+  lt: ["LT", "Tom grave", ["ltl", "ltt"], ["ltc", "LC", "Conga grave", "lc", "Tom grave / Conga grave"]], mt: ["MT", "Tom médium", ["mtl", "mtt"], ["mtc", "MC", "Conga médium", "mc", "Tom médium / Conga médium"]],
+  ht: ["HT", "Tom aigu", ["htl", "htt"], ["htc", "HC", "Conga aigu", "hc", "Tom aigu / Conga aigu"]], rs: ["RS", "Rimshot", ["rsl"], ["rsc", "CL", "Claves", "cl", "Rimshot / Claves"]],
+  cp: ["CP", "Clap", ["cpl"], ["cpc", "MA", "Maracas", "ma", "Clap / Maracas"]], cb: ["CB", "Cloche", ["cbl"]], cy: ["CY", "Cymbale", ["cyl", "cyt", "cyd"]],
   oh: ["OH", "Charleston ouvert", ["ohl", "ohd"]], ch: ["CH", "Charleston fermé", ["chl"]], ac: ["AC", "Accent", ["acc"]],
 };
 const T8_ROWS = Object.keys(T8_V), T8_SOUNDS = [...T8_ROWS.slice(0, 11), "lc", "mc", "hc", "cl", "ma"];
@@ -108,7 +108,7 @@ function Tr808(root, opt) {
   const order = ["ac", ...T8_ROWS.slice(0, 11)];
   const column = r => { const [s, n, l, a] = T8_V[r];
     return `<section data-col="${r}"><div class="t8-ks">${l.map(k => knob(k)).join("")}</div>`
-      + (a ? `<button type="button" class="t8-alt" data-alt="${a[0]}" aria-pressed="false" title="${n} / ${a[2]}"><span>${a[1]}</span><i></i><span>${s}</span></button>` : "")
+      + (a ? `<button type="button" class="t8-alt" data-alt="${a[0]}" aria-pressed="false" title="${a[4]}"><span>${a[1]}</span><i></i><span>${s}</span></button>` : "")
       + `<button type="button" class="t8-sel" data-sel="${r}" aria-pressed="false" title="${n}"><i></i><b>${s}</b></button></section>`; };
   const seg = (k, l) => `<div class="t8-sw"><b title="${T8_P[k][1]}">${T8_P[k][0]}</b><div role="group" aria-label="${T8_P[k][1]}">${l.map(([v, t, tip]) => `<button type="button" data-sw="${k}" data-v="${v}" title="${tip}">${t}</button>`).join("")}</div></div>`;
   const act = (id, t, tip) => `<button type="button" class="t8-b" data-act="${id}" title="${tip}">${t}</button>`;

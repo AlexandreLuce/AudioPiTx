@@ -117,7 +117,7 @@ NOTES = {35: "bd", 36: "bd", 37: "rs", 38: "sd", 39: "cp", 40: "sd", 41: "lt", 4
 
 
 def number(v):
-    return not isinstance(v, bool) and isinstance(v, (int, float)) and math.isfinite(v)
+    return not isinstance(v, bool) and isinstance(v, (int, float)) and -1e300 < v < 1e300      # sans calcul : un entier de 400 chiffres aussi est refusé
 
 
 def clean(k, v):
@@ -170,7 +170,7 @@ def load():
         CC.update({k: int(n) for k, n in d["cc"].items() if k in PARAMS and 0 <= int(n) <= 127})
     except FileNotFoundError:
         pass
-    except (OSError, ValueError, TypeError, KeyError, AttributeError) as e:
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError, RecursionError) as e:
         ap.log("Réglages illisibles, repris en partie :", e)
         CC.update({} if CC else CC_DEFAULT)
     tempo = V["tempo"]
@@ -682,11 +682,11 @@ def listener():
     while not ap.stopping.is_set():
         try:
             datagram(s.recv(4096))
-        except (ValueError, TypeError, RecursionError) as e:
-            ap.log("Commande ignorée :", e)
         except OSError as e:
             ap.log("Liaison avec la console :", e)
             ap.stopping.wait(1)
+        except Exception as e:                           # une commande mal faite ne doit pas arrêter la réception
+            ap.log("Commande ignorée :", e)
 
 
 # ------------------------------------------------------------------ état publié
@@ -828,7 +828,7 @@ class Page(BaseHTTPRequestHandler):
                 raise ValueError("commande vide ou trop longue")
             command(json.loads(raw))
             return self.send(200, state())
-        except (TypeError, KeyError, AttributeError, RecursionError):
+        except (TypeError, KeyError, AttributeError, OverflowError, RecursionError):
             return self.send(400, {"error": "requête invalide"})
         except ValueError as e:
             return self.send(400, {"error": str(e)})
