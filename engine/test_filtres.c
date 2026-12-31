@@ -567,7 +567,8 @@ static void phase_chain(void)
             if (n == 0) in[0] = in[1] = s24(0.2);
             process(&dsp, &m, in, 256, out);
             for (j = 0; j < 256; j++) for (i = 0; i < NF; i++) {
-                const double l = out[2 * j] / 2147483648.0; a[0][i] += l * rot[i]; a[1][i] += out[2 * j + 1] / 2147483648.0 * rot[i]; b[i] += (n + j) * l * rot[i]; rot[i] *= st[i];
+                const double complex l = out[2 * j] / 2147483648.0 * rot[i];
+                a[0][i] += l; a[1][i] += out[2 * j + 1] / 2147483648.0 * rot[i]; b[i] += (double)(n + j) * l; rot[i] *= st[i];
             }
         }
         for (i = 0; i < NF; i++) {
