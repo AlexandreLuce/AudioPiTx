@@ -550,7 +550,7 @@ def _groups_present(groups):
     return out
 
 
-INSTRUMENTS = {"synth": "Synthé", "tb303": "Basse acid", "tr808": "Boîte à rythmes 808"}  # joués par le moteur audio, une carte chacun dans la console
+INSTRUMENTS = {"synth": "Synthé", "tb303": "Basse acid", "tr808": "Boîte à rythmes 808", "sampler": "Sampler"}  # joués par le moteur audio, une carte chacun dans la console
 INSTRUMENT_API = {f"/api/{k}": k for k in INSTRUMENTS}
 LIVE = ("midi", *INSTRUMENTS)                            # plugins joués en direct
 

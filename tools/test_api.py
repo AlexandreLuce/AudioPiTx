@@ -316,7 +316,7 @@ def test_post(p, T):
     check("GET /api/eq : relit le réglage reçu", (js or {}).get("in_gain") == 3.5)
     st, _, _, _ = p.req("POST", "/api/siren", {"gate": 1})
     check("POST /api/siren, plugin non activé : 409", st == 409, str(st))
-    for pid in ("synth", "tr808"):
+    for pid in ("synth", "tr808", "sampler"):
         st = [p.req("GET", f"/api/{pid}")[0], p.req("POST", f"/api/{pid}", {"run": 1})[0], p.req("GET", f"/abc/{pid}")[0]]
         check(f"/api/{pid}, plugin non activé : 409", st == [409, 409, 404], str(st))
 

@@ -328,7 +328,7 @@ class Statuses(threading.Thread):
             d = os.path.join(self.env["AUDIOPITX_PLUGIN_RUN"], f"audiopitx-plugin-{pid}")
             os.makedirs(d, exist_ok=True)
             self.put(os.path.join(d, "status.json"), dict(st, t=now))
-        for pid in ("synth", "tb303", "tr808"):
+        for pid in ("synth", "tb303", "tr808", "sampler"):
             self.put(os.path.join(self.env["AUDIOPITX_PLUGIN_RUN"], f"audiopitx-plugin-{pid}", "state.json"), dict(self.svc[pid], t=now))
         # « t » en tête, comme le moteur : la page lit alors le relevé sans le décoder
         self.put(self.env["AUDIOPITX_LEVEL"], dict({"t": now}, **{k: v for k, v in self.svc["level"].items() if k != "t"}))
@@ -599,6 +599,44 @@ def check_siren(dt, label):
     check(f"{label} : console : sirène : réglages repliables, courbe, niveau, enregistrement d'un son", got == "", got)
 
 
+def check_sampler(dt, label):
+    """Carte du sampler : état affiché, commandes envoyées ; repliée ou plugin arrêté, plus aucune requête pour elle."""
+    got = dt.js("""(async () => {
+      const bad = [], $1 = id => document.getElementById(id), want = (what, ok) => ok || bad.push(what), real = window.api, sent = [];
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      let gets = 0, off = false;
+      window.api = async (u, b) => {
+        if (b) { sent.push([u, b]); return {}; }
+        if (u === "/api/sampler") gets++;
+        const r = await real(u);
+        return off && u === "/api/console" ? {...r, sampler: null} : r;
+      };
+      try {
+        await wait(700);
+        want("programme affiché", /Boom bap/.test($1("smpBox").querySelector(".mp-name").textContent) || document.documentElement.lang !== "fr");
+        want("frappes dans la grille", $1("smpBox").querySelectorAll("[data-c].x").length > 5);
+        want("état relu", gets > 0);
+        const p = $1("smpBox").querySelector('[data-pad="4"]'), r = p.getBoundingClientRect();
+        p.setPointerCapture = () => {};
+        for (const t of ["pointerdown", "pointerup"]) p.dispatchEvent(new PointerEvent(t, {bubbles: true, cancelable: true, button: 0, pointerId: 1, clientX: r.left + 4, clientY: r.top + 4}));
+        $1("smpBox").querySelector(".mp-go").click();
+        await wait(300);
+        const h = sent.filter(([u, b]) => u === "/api/sampler" && b.hit && b.hit[0] === 4).map(([, b]) => b.hit[1]);
+        want("frappe puis relâchement envoyés : " + JSON.stringify(sent), h.length === 2 && h[0] >= 40 && h[1] === 0);
+        want("départ envoyé", sent.some(([u, b]) => u === "/api/sampler" && b.run === 1));
+        const fold = () => $1("smpCard").querySelector("h2.ctog .cfold").click();
+        fold(); await wait(400); gets = 0; await wait(1200);
+        want("repliée : état non relu", $1("smpCard").classList.contains("folded") && gets === 0);
+        fold();
+        off = true; smpRender(null); await wait(400); gets = 0; await wait(1200);
+        want("plugin arrêté : carte absente, rien de demandé", $1("smpCard").hidden && gets === 0);
+      } finally { window.api = real; }
+      return bad.join(", "); })()""")
+    dt.pump(4)                                          # la carte revient au relevé suivant de la console
+    back = dt.js("!document.getElementById('smpCard').hidden")
+    check(f"{label} : console : sampler : affichage, commandes, requêtes seulement carte ouverte", got == "" and back, got or "carte non revenue")
+
+
 def check_chip(dt, label):
     """Carte Sirène dub, sons 8 bits : « Maintenir », les pads et l'arrêt envoient la bonne demande, dans l'ordre."""
     got = dt.js("""(async () => {
@@ -798,6 +836,7 @@ def run_screen(dt, url, label, w, h, mobile, installed, shots):
                     c.querySelector("h2.ctog .cfold").click(); return c.classList.contains("folded"); }})()""")
                 check(f"{label} : console : carte {cid} repliable", folded and not back, f"repliée={folded} après={back}")
             check_siren(dt, label)
+            check_sampler(dt, label)
             check_chip(dt, label)
             check_mix(dt, label)
             check_pills(dt, label)

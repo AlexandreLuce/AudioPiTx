@@ -23,12 +23,12 @@
 .mp-pads .none{color:#aab0b9}.mp-pads .hit{animation:mphit .25s}@keyframes mphit{0%{background:#ff7a6c;transform:translateY(2px)}}
 .mp-case.padcopy .mp-pads button,.mp-case.copy .mp-plist button{outline:2px dashed var(--lit);outline-offset:1px}
 .mp-edit{display:flex;flex-direction:column;gap:10px;min-width:0}.mp-line{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.mp-id{font:700 22px/1 var(--mono)}.mp select{height:32px;border:1px solid #7f8690;border-radius:5px;padding:0 8px;background:#eceef1;font:600 13px/1 system-ui,sans-serif;color:var(--ink)}.mp-snd{flex:1;min-width:150px}
+.mp-id{font:700 22px/1 var(--mono)}.mp select{width:auto;height:32px;border:1px solid #7f8690;border-radius:5px;padding:0 8px;background:#eceef1;font:600 13px/1 system-ui,sans-serif;color:var(--ink)}.mp-snd{flex:1;min-width:150px}
 .mp-wave{position:relative;flex:1;min-height:118px;margin:0 9px;border-radius:4px;background:#0f3155;box-shadow:0 0 0 3px #3a3f47,inset 0 2px 8px rgba(0,0,0,.6);touch-action:none}.mp-wave svg{position:absolute;inset:0;width:100%;height:100%}.mp-wave .w{fill:var(--lcd);stroke:var(--lcd);stroke-width:.6}.mp-wave .x{fill:#0a2039;opacity:.78}
 .mp-h{position:absolute;top:0;bottom:0;width:24px;margin-left:-12px;cursor:ew-resize;touch-action:none}.mp-h::before{content:"";position:absolute;left:11px;top:0;bottom:0;width:2px;background:#fff}.mp-h b{position:absolute;left:50%;transform:translateX(-50%);display:grid;place-items:center;width:18px;height:17px;border-radius:3px;font:700 11px/1 system-ui,sans-serif;color:#0f3155;background:#fff}
 .mp-h.end b{bottom:0}.mp-h.loop b{top:calc(50% - 9px);background:#ffd68a}.mp-h.loop::before{background:#ffd68a}
 .mp-times{min-height:16px;font:500 12px/1.3 var(--mono);color:#454c57}
-.mp-set{align-items:flex-start}.mp-col{display:flex;flex-direction:column;gap:9px}.mp-row2{display:flex;gap:10px;align-items:center}.mp-g{display:flex;align-items:center;gap:6px}
+.mp-set{align-items:flex-start}.mp-col{display:flex;flex-direction:column;gap:9px}.mp-row2{display:flex;gap:10px;align-items:center}.mp-g{margin:0;color:inherit;display:flex;align-items:center;gap:6px}
 .mp-cut{padding-top:10px;border-top:1px solid var(--edge)}
 .mp-sw{display:flex;flex-direction:column;gap:5px}.mp-sw>div{align-self:flex-start;display:flex;border-radius:5px;overflow:hidden;box-shadow:0 0 0 1px #6d747e}
 .mp-sw button,.mp-b{border:0;padding:8px 11px;min-height:32px;cursor:pointer;font:600 12.5px/1.2 system-ui,sans-serif!important;background:linear-gradient(180deg,#f3f4f6,#d3d7dc);white-space:nowrap}.mp-sw button+button{border-left:1px solid #8f959e}

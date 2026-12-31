@@ -456,5 +456,23 @@
   "data": {
    "prog": 4
   }
+ },
+ "sampler": {
+  "text": "Prêt",
+  "ok": true,
+  "items": [
+   [
+    "Programme",
+    "1. Boom bap"
+   ],
+   [
+    "Tempo",
+    "90 BPM"
+   ]
+  ],
+  "data": {
+   "preset": 1,
+   "run": 0
+  }
  }
 }
