@@ -2591,7 +2591,7 @@
 "Un sampler à pads dans l'esprit de la MPC1000 : 64 pads en quatre banques, seize voix jouées par le moteur audio, et un séquenceur qui enregistre les frappes avec leur force (quantification, balancement, une à quatre mesures). Par pad : volume, hauteur, début, fin, boucle, groupe ; une boucle se découpe en tranches. Kit d'usine de 31 sons, fabriqué au premier démarrage. Seize programmes appelés au MIDI. Le son part dans le délai, l'écho et le mixage. Demande un moteur audio qui le connaît.": "Ein Pad-Sampler im Geist der MPC1000: 64 Pads in vier Bänken, sechzehn Stimmen, gespielt von der Audio-Engine, und ein Sequenzer, der die Anschläge mit ihrer Stärke aufnimmt (Quantisierung, Swing, ein bis vier Takte). Je Pad: Lautstärke, Tonhöhe, Anfang, Ende, Schleife, Gruppe; eine Schleife lässt sich in Scheiben schneiden. Werks-Kit mit 31 Klängen, beim ersten Start erzeugt. Sechzehn Programme, per MIDI aufrufbar. Der Klang geht in das Delay, das Echo und den Mixer. Braucht eine Audio-Engine, die ihn kennt.",
 "auto : le premier branché ; sinon une partie de son nom, par exemple MPK. Si le plugin Surface de contrôle MIDI tourne, c'est lui qui tient le contrôleur": "auto: der erste angeschlossene; sonst ein Teil seines Namens, zum Beispiel MPK. Läuft das Plugin MIDI-Steuerung, hält dieses den Controller",
 "Port de la page du sampler": "Port der Sampler-Seite",
-"la TR-808": "die TR-808",
+"la TR-808": "der TR-808",
 "valeur invalide": "ungültiger Wert",
 "Boom bap": "Boom Bap",
 "Boucle découpée": "Zerlegter Loop",
