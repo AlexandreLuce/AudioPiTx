@@ -120,7 +120,7 @@ function renderMix() {
   if (!EQ.mix_on) return;
   for (const b of $$("[data-mix]", c)) b.setAttribute("aria-pressed", !!EQ[b.dataset.mix]);
   const note = (el, txt) => { const n = $(".mnote", el); n.hidden = !txt; if (n.textContent !== txt) n.textContent = txt; };
-  const ins = $("#mst-sir"), heard = MIX_INS.some(f => f());
+  const ins = $(`#mst-${MIX_CH[1].id}`), heard = MIX_INS.some(f => f());
   ins.classList.toggle("off", !heard);
   note(ins, heard ? "" : "aucun plugin activé");
   for (const e of MIX_FX) {
