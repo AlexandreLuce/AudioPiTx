@@ -85,7 +85,9 @@ Hors chantiers :
     48 kHz, 2,6 / 12,6 / 4,8 ;
   - [x] repris : leur version allégée du limiteur (moteur 2.18.2, 2026-12-31) : la crête vraie n'est calculée que là où elle peut changer le gain. Le
     disque de test entier (14 min), à +6 et +12 dB et à quatre fréquences, sort identique au bit près au moteur 2.18.1 ; essai repris aussi : plus haute crête
-    de la fenêtre, trame par trame, contre le calcul complet. Charge sur notre Pi 3 à mesurer à la prochaine mise à jour.
+    de la fenêtre, trame par trame, contre le calcul complet. Installé sur le Pi 3 le même jour (d'avant : `~/avant-allege`).
+    Part du limiteur seul, 40 s du disque sur le Pi 3 B, en % d'un cœur, avant / après : 96 kHz, 1,9 / 1,1 à 0 dB, 3,1 / 1,8 à +6 dB, 3,5 / 2,9 à +12 dB ;
+    48 kHz, 1,8 / 0,7, 3,1 / 1,5 et 3,3 / 2,6.
 - [ ] **Publier Mixage, les pastilles des flux et les sons 8 bits** (noté le 2026-12-29 ; publiés en 0.9.6 le 2026-12-31, restent le Pi 2 et l'appli). `main` et le wiki sont sur GitHub depuis le
   2026-12-29, contrôles réussis. Reste, dans l'ordre :
   1. écouter Mixage et les sons 8 bits, mesurer leur charge sur le Pi 2 ;
