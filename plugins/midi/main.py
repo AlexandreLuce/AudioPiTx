@@ -10,8 +10,9 @@ disposition d'usine et ses associations par défaut ; l'apprentissage depuis la 
 tout est gardé dans STATE_DIR, un jeu d'associations par profil. Le retour vers le contrôleur (voyants, anneaux,
 curseurs motorisés, écran Mackie) montre l'état des réglages, même changés ailleurs (page web, appli).
 Les touches du clavier (hors pads et commandes associées), ses molettes et sa pédale partent vers le plugin « Synthé
-analogique » ou « Basse acid » s'il tourne (table INSTR) : un périphérique MIDI n'a qu'un lecteur à la fois. Les
-changements de programme (Program Change) non associés choisissent les motifs et les sons de la basse.
+analogique » ou « Basse acid » s'il tourne, les pads sans fonction (canal 10) vers « Boîte à rythmes 808 » (table INSTR) : un
+périphérique MIDI n'a qu'un lecteur à la fois. Les changements de programme (Program Change) non associés choisissent les
+programmes de la boîte à rythmes (canal 10), ou les motifs et les sons de la basse.
 Pour un Akai MPK mini mk2, la page lit ses 4 programmes et peut écrire un préréglage « AudioPiTx » (SysEx).
 """
 import errno, gc, glob, json, math, os, queue, re, select, socket, struct, threading, time, unicodedata
@@ -198,6 +199,37 @@ for _n in range(1, 9):
     _f(f"tb_preset{_n}", TB_G, f"Basse acid : son {_n}", "button", to=("tb303", {"preset": _n}))
 _f("tb_wave", TB_G, "Basse acid : dent de scie / carré", "button", to=("tb303", {"wave": "toggle"}))
 _f("tb_panic", TB_G, "Basse acid : tout arrêter", "button", to=("tb303", {"panic": 1}))
+TR_G = "Boîte à rythmes 808 (plugin)"
+TR_KNOBS = (("tempo", "808 : tempo", "BPM"), ("swing", "808 : balancement", "Bal"), ("level", "808 : volume", "Niv"),
+            ("acc", "808 : force des accents", "Acc"), ("bdl", "808 : grosse caisse, niveau", "BDn"),
+            ("bdt", "808 : grosse caisse, tonalité", "BDt"), ("bdd", "808 : grosse caisse, déclin", "BDd"),
+            ("sdl", "808 : caisse claire, niveau", "SDn"), ("sdt", "808 : caisse claire, tonalité", "SDt"),
+            ("sds", "808 : caisse claire, timbre", "SDs"), ("ltl", "808 : tom grave, niveau", "LTn"),
+            ("ltt", "808 : tom grave, accord", "LTa"), ("mtl", "808 : tom médium, niveau", "MTn"),
+            ("mtt", "808 : tom médium, accord", "MTa"), ("htl", "808 : tom aigu, niveau", "HTn"),
+            ("htt", "808 : tom aigu, accord", "HTa"), ("rsl", "808 : rimshot, niveau", "RSn"), ("cpl", "808 : clap, niveau", "CPn"),
+            ("cbl", "808 : cloche, niveau", "CBn"), ("cyl", "808 : cymbale, niveau", "CYn"),
+            ("cyt", "808 : cymbale, tonalité", "CYt"), ("cyd", "808 : cymbale, déclin", "CYd"),
+            ("ohl", "808 : charleston ouvert, niveau", "OHn"), ("ohd", "808 : charleston ouvert, déclin", "OHd"),
+            ("chl", "808 : charleston fermé, niveau", "CHn"))
+TR_RANGE = {"tempo": (30.0, 300.0, 0.5, "BPM"), "swing": (50.0, 75.0, 1.0, "%"), "level": (-60.0, -3.0, 0.5, "dB")}
+for _k, _b, _ in TR_KNOBS:
+    _lo, _hi, _st, _u = TR_RANGE.get(_k, (0.0, 100.0, 1.0, ""))
+    _f(f"tr_{_k}", TR_G, _b, "knob", key=f"tr_{_k}", lo=_lo, hi=_hi, step=_st, unit=_u)
+_f("tr_run", TR_G, "808 : lecture / arrêt", "button", to=("tr808", {"run": -1}))
+_f("tr_rec", TR_G, "808 : enregistrer les frappes (marche / arrêt)", "button", to=("tr808", {"rec": -1}))
+_f("tr_tap", TR_G, "808 : tap tempo", "button", to=("tr808", {"tap": 1}))
+_f("tr_prev", TR_G, "808 : programme précédent", "button", to=("tr808", {"step": -1}))
+_f("tr_next", TR_G, "808 : programme suivant", "button", to=("tr808", {"step": 1}))
+for _n in range(1, 17):
+    _f(f"tr_prog{_n}", TR_G, f"808 : programme {_n}", "button", to=("tr808", {"prog": _n}))
+# Sons, dans l'ordre des seize pads du programme commun ; joués avec la force de la frappe
+TR_HITS = (("bd", "808 : grosse caisse"), ("sd", "808 : caisse claire"), ("lt", "808 : tom grave"), ("mt", "808 : tom médium"),
+           ("ht", "808 : tom aigu"), ("rs", "808 : rimshot"), ("cp", "808 : clap"), ("cb", "808 : cloche"), ("cy", "808 : cymbale"),
+           ("oh", "808 : charleston ouvert"), ("ch", "808 : charleston fermé"), ("lc", "808 : conga grave"),
+           ("mc", "808 : conga médium"), ("hc", "808 : conga aigu"), ("cl", "808 : claves"), ("ma", "808 : maracas"))
+for _k, _b in TR_HITS:
+    _f(f"tr_hit_{_k}", TR_G, _b, "button", to=("tr808", {"hit": _k}))
 MPK_G = "Programmes du MPK mini"
 _f("mpk_synth", MPK_G, "MPK mini : programme Synthé", "button", mpk="synth")
 _f("mpk_siren", MPK_G, "MPK mini : programme Sirène", "button", mpk="siren")
@@ -245,6 +277,11 @@ SHORT.update({"tb_cut": "Basse : coupure", "tb_res": "Basse : résonance", "tb_e
               "tb_acc": "Basse : accent", "tb_drive": "Basse : saturation", "tb_slide": "Basse : glissé", "tb_tempo": "Basse : tempo",
               "tb_shuf": "Basse : shuffle", "tb_trans": "Basse : transposer", "tb_level": "Basse : volume", "tb_run": "Basse : marche",
               "tb_prev": "Basse : précédent", "tb_next": "Basse : suivant", "tb_wave": "Basse : onde", "tb_panic": "Basse : arrêter"})
+SHORT.update({f"tr_{_k}": _b for _k, _b, _ in TR_KNOBS})
+SHORT.update({f"tr_prog{_n}": f"808 : programme {_n}" for _n in range(1, 17)})
+SHORT.update({f"tr_hit_{_k}": _b for _k, _b in TR_HITS})
+SHORT.update({"tr_run": "808 : lecture", "tr_rec": "808 : enregistrer", "tr_tap": "808 : tap tempo", "tr_prev": "808 : précédent",
+              "tr_next": "808 : suivant"})
 SHORT.update({"mpk_synth": "MPK : Synthé", "mpk_siren": "MPK : Sirène", "mpk_acid": "MPK : 303 + 808", "mpk_main": "MPK : principal"})
 SHORT.update({f"chip_{_n}": f"Son 8 bits {_n}" for _n in range(1, 9)})
 SHORT.update({"chip_hold": "Son 8 bits maintenu", "chp_level": "Sons 8 bits : niveau", "chp_pitch": "Son 8 bits : hauteur",
@@ -274,7 +311,8 @@ ABBR = {"in_gain": "Entree", "gain": "Gain", "sel_gain": "Sel dB", "sel_freq": "
         "syn_cut": "SynHz", "syn_res": "SynRes", "syn_env": "SynEnv", "syn_fd": "SynDec", "syn_aa": "SynAtt", "syn_ar": "SynRel",
         "syn_glide": "SynGli", "syn_drive": "SynSat", "syn_lr": "SynVit", "syn_mod": "SynMod", "syn_level": "SynNiv",
         "tb_cut": "BasHz", "tb_res": "BasRes", "tb_env": "BasEnv", "tb_decay": "BasDec", "tb_acc": "BasAcc", "tb_drive": "BasSat",
-        "tb_slide": "BasGli", "tb_tempo": "BasBPM", "tb_shuf": "BasShu", "tb_trans": "BasTrp", "tb_level": "BasNiv"}
+        "tb_slide": "BasGli", "tb_tempo": "BasBPM", "tb_shuf": "BasShu", "tb_trans": "BasTrp", "tb_level": "BasNiv",
+        **{f"tr_{_k}": "808" + _s for _k, _, _s in TR_KNOBS}}
 ABBR.update({"chp_level": "8bNiv", "chp_pitch": "8bHz", "chp_rate": "8bVit", "mix_in_level": "Entree", "mix_sir_level": "Sirene",
              "mix_flt_ret": "RetFlt", "mix_dly_ret": "RetDly", "mix_echo_ret": "RetEch", "mix_rev_ret": "RetRev"})
 ABBR.update({f"mix_{_c}_{_e}": f"{_a}>{_b}" for _c, _a in (("in", "En"), ("sir", "Si"))
@@ -347,9 +385,10 @@ MPK_KINDS = {
               "knobs": ["sir_pitch", "sir_rate", "sir_depth", "sir_sweep", "sir_release", "sir_tone", "mix_sir_echo", "sir_level"],
               "pads": [*(f"chip_{n}" for n in range(1, 9)),
                        "sir_play", "sir_latch", "sir_wave", "sir_lfo", "chip_hold", "echo_tap", "mpk_synth", "mpk_main"]},
-    # commun à la basse (clavier et boutons) et à la boîte à rythmes TR-808 (pads, sans fonction tant qu'elle n'existe pas)
+    # commun à la basse (clavier et boutons) et à la boîte à rythmes TR-808 (pads)
     "acid": {"name": "TB-303 + TR-808", "slot": 1, "ch": 13, "pad": 100,
-             "knobs": ["tb_cut", "tb_res", "tb_env", "tb_decay", "tb_acc", "tb_drive", "tb_tempo", "tb_level"], "pads": [None] * 16},
+             "knobs": ["tb_cut", "tb_res", "tb_env", "tb_decay", "tb_acc", "tb_drive", "tb_tempo", "tb_level"],
+             "pads": [f"tr_hit_{k}" for k, _ in TR_HITS]},
 }
 
 
@@ -637,7 +676,7 @@ CAUGHT = {}                               # commande -> bouton « accroché » �
 LASTX = {}
 
 
-# ------------------------------------------------------------------ instruments (autres plugins : synthé, basse acid)
+# ------------------------------------------------------------------ instruments (autres plugins : synthé, basse acid, boîte à rythmes)
 class Instrument:
     """Plugin qui joue des notes : il les reçoit, avec ses réglages, par sa prise locale, et publie son état en mémoire vive.
     pre : début du nom de ses réglages ici ; kind : son programme du MPK mini ; pads : prend les notes du canal 10 et les
@@ -705,12 +744,13 @@ class Instrument:
 
 
 INSTR = {x.pid: x for x in (Instrument("synth", "syn_", "Synthé", "synth"),        # dans l'ordre où ils prennent un clavier
-                            Instrument("tb303", "tb_", "Basse acid", "acid", progs=True))}
+                            Instrument("tb303", "tb_", "Basse acid", "acid", progs=True),
+                            Instrument("tr808", "tr_", "Boîte à rythmes", pads=True))}
 
 
 def player(key):
     """L'instrument à qui revient ce message du clavier, ou None. Le canal d'un programme dédié va au sien, même arrêté ;
-    les autres canaux, au premier qui tourne."""
+    les autres canaux, au premier qui tourne ; la boîte à rythmes ne prend que le canal 10."""
     typ, ch, num = key
     if typ == "pc":
         return next((x for x in INSTR.values() if (x.pads if ch == 9 else x.progs) and x.on()), None) \
@@ -722,7 +762,7 @@ def player(key):
     own = next((x for x in INSTR.values() if x.kind and ch == MPK_KINDS[x.kind]["ch"] and S["slots"].get(x.kind)), None)
     if own:
         return own if own.on() else None
-    return next((x for x in INSTR.values() if x.on()), None)
+    return next((x for x in INSTR.values() if not x.pads and x.on()), None)
 
 
 def ins_key(key, ev):
@@ -1782,6 +1822,10 @@ def handle(ev):
         return
     if key[0] == "pb":
         return
+    if key[0] == "note" and "hit" in f.get("to", ("", ""))[1]:       # son de la boîte à rythmes : avec la force de la frappe
+        if val:
+            INSTR[f["to"][0]].ask({**f["to"][1], "vel": round(ev[3] / 127, 3)})
+        return
     prev = CC_STATE.get(key, 0)
     CC_STATE[key] = val
     if key[0] == "cc":
@@ -1851,7 +1895,8 @@ def fn_state(fn, e):
     if "to" in f:
         st, want = INSTR[f["to"][0]].state, f["to"][1]
         return bool(st.get("run")) if "run" in want else st.get("preset") == want["preset"] if "preset" in want \
-            else st.get("pat") == want["pattern"] if "pattern" in want else None
+            else st.get("pat") == want["pattern"] if "pattern" in want else st.get("prog") == want["prog"] if "prog" in want \
+            else bool(st.get("rec")) if "rec" in want else None
     if "arm" in f:
         return time.monotonic() < ARM.get(f["arm"], 0)
     if "fxp" in f:
@@ -1879,7 +1924,7 @@ def fn_color(fn):
         return APC_COLORS["red"]
     if fn.startswith("chip_"):
         return APC_COLORS["pink"]
-    return APC_COLORS["purple"] if fn.startswith(("flt_", "flt2_", "echo_", "dly_", "sir_", "syn_", "tb_")) else APC_COLORS["green"]
+    return APC_COLORS["purple"] if fn.startswith(("flt_", "flt2_", "echo_", "dly_", "sir_", "syn_", "tb_", "tr_")) else APC_COLORS["green"]
 
 
 def centred(fn):

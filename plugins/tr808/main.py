@@ -696,6 +696,10 @@ def engine(lv):
         return "off", "Moteur audio arrêté"
     if "tr808" not in lv:
         return "old", "Moteur audio trop ancien : il ne connaît pas la boîte à rythmes, le mettre à jour"
+    proto = lv.get("proto")                              # version du bloc attendue ; sans elle : moteur d'avant ce relevé
+    n = proto.get("tr808") if isinstance(proto, dict) else None
+    if isinstance(n, int) and n != VOICE_OUT.MAGIC:      # bloc refusé sans un mot : muet. Le chiffre de version est l'octet de poids fort
+        return ("old", "Moteur audio à mettre à jour : il attend un plugin plus ancien") if n < VOICE_OUT.MAGIC else ("plugin", "Plugin à mettre à jour : le moteur audio en attend un plus récent")
     if lv.get("stall"):
         return "stall", "Moteur sans horloge de la carte son : la boîte à rythmes reste muette"
     zones = lv.get("zones")

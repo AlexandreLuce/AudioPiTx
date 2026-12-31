@@ -54,3 +54,4 @@
 @container (max-width:620px){.t8-case{padding:12px 11px 14px}.t8-top{padding:0 2px 12px}.t8-main{width:100%;justify-content:space-around}.t8-inst{grid-template-columns:repeat(3,minmax(0,1fr))}.t8-inst section:nth-child(3n+1){border-left:0}.t8-ks{gap:1px}.t8-inst .t8-k b{font-size:9px;letter-spacing:-.01em}.t8-inst .t8-d{width:38px;height:38px}
   .t8-seq{flex-direction:column;padding:12px 2px 0}.t8-go{width:100%;height:44px;flex-direction:row}.t8-steps{grid-template-columns:repeat(8,minmax(0,1fr));row-gap:12px}.t8-row{grid-template-columns:26px repeat(16,minmax(0,1fr))}.t8-bar{padding:16px 2px 0}}
 @media (prefers-reduced-motion:reduce){.t8 .hit,.t8-steps .wait>i{animation:none}}
+@container (max-width:400px){.t8-inst{grid-template-columns:repeat(2,minmax(0,1fr))}.t8-inst section:nth-child(3n+1){border-left:1px solid var(--t8l)}.t8-inst section:nth-child(odd){border-left:0}}

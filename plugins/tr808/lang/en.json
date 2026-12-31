@@ -145,5 +145,7 @@
  "commande vide ou trop longue": "empty or too long command",
  "requête invalide": "invalid request",
  "Prêt": "Ready",
- "Joue": "Playing"
+ "Joue": "Playing",
+ "Moteur audio à mettre à jour : il attend un plugin plus ancien": "Audio engine to be updated: it expects an older plugin",
+ "Plugin à mettre à jour : le moteur audio en attend un plus récent": "Plugin to be updated: the audio engine expects a newer one"
 }
