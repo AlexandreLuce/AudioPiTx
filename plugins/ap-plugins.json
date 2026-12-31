@@ -1,6 +1,6 @@
 {
  "source": "AP-Plugins",
- "commit": "485888f845afeac425aefd2fb957a1f9f848598a",
+ "commit": "bc25d9651dbf9e99fccb9c1466322a8cfb80305d",
  "fichiers": {
   "analyzer/image.svg": "9814207ed1ae753b83ecaecf93a072b862f04f16af35cf66fdb3bb3be2aaed2f",
   "analyzer/lang/de.json": "503d087826304f2f013511f2570fa2955079d2e425f6d065965264dd435d021f",
@@ -101,7 +101,7 @@
   "sampler/kit.py": "abaa228bfdb8551812732175eac7fbe68df882830d9c938a64dbb1ea1be0d0e1",
   "sampler/lang/de.json": "6cec8da5b73d9a5d6a001f20fa30715122df17e556f785d8cfcd23165a1a93b3",
   "sampler/lang/en.json": "3222279f7eb5eb12279e009f67eab6a9e3e08fa70155d97c720e14309f10f98d",
-  "sampler/main.py": "06d9dbe422b698a3d2a3d08f10104f8e81c99ee6385780531d0d4619312973ae",
+  "sampler/main.py": "335a65b5bf6a83bd9eda633b75b43f226efbdb97a91a0a722f3de484db5d1030",
   "sampler/page.html": "76dae771a549c21785af4ae5f374763d3152386117929ecca3e45d86783fe905",
   "sampler/panneau.css": "4a47154aa5445fb29b5eb725a600528c460c5dd662efe6abca7f9d51cbba4390",
   "sampler/panneau.js": "e467fc1c59d2a4712de1326cc05f81b61dd1587881b5fbb9ff29135de35fbc7b",

@@ -763,7 +763,10 @@ def command(d):
     if "set" in d:
         if not isinstance(d["set"], dict):
             raise ValueError("réglages invalides")
-        put(d["set"])
+        own = {k: bound(k[1:], v, PAD) for k, v in d["set"].items() if k in ("pvol", "ptune")}      # ceux du pad choisi, pour un bouton du plugin MIDI
+        put({k: v for k, v in d["set"].items() if k not in own})
+        if own:
+            put_pad(S["sel"], {k[1:]: v for k, v in own.items()})
     if "pad" in d:
         x = d["pad"]
         if not isinstance(x, list) or len(x) != 2:
@@ -867,6 +870,8 @@ def midi(ev, direct=True):
     if direct and CHANNEL not in ("0", str(ch + 1)):
         return
     if typ in (0x80, 0x90) and 0 <= a - NOTE < NPAD:
+        if typ == 0x90 and b:
+            S["sel"] = a - NOTE                          # le dernier pad frappé est le pad choisi : volume et hauteur le suivent
         hit(a - NOTE, b if typ == 0x90 else 0)
     elif typ == 0xC0 and a < NPROG:                      # Program Change : le programme, à la mesure suivante
         program(a + 1)
@@ -1030,8 +1035,9 @@ def state(rev=None):
         now = time.monotonic_ns()
         SEQ.follow(now)
         text, on = pads()
-        x, sh, snd = SEQ.tick(now), SEQ.shape, cur()["pads"][S["sel"]][0]
-        d = {"t": time.time(), "rev": S["rev"], "v": dict(V), "prog": S["prog"], "names": [p["name"] for p in PROGS], "sel": S["sel"],
+        x, sh, p = SEQ.tick(now), SEQ.shape, cur()["pads"][S["sel"]]
+        snd = p[0]
+        d = {"t": time.time(), "rev": S["rev"], "v": {**V, "pvol": p[PK["vol"]], "ptune": p[PK["tune"]]}, "prog": S["prog"], "names": [p["name"] for p in PROGS], "sel": S["sel"],
              "run": SEQ.run, "rec": S["rec"], "hit": [OUT["nhit"], *OUT["hit"]], "undo": bool(S["undo"]) and S["undo"][0] == S["prog"],
              "seq": None if x is None or now < SEQ.ref[0] else {"x": round(x, 2), "rate": round(SEQ.ref[2] * 1.6, 3), "len": sh["len"], "prog": sh["prog"]},
              "wave": SOUNDS["peaks"][snd] if 0 <= snd < len(SOUNDS["peaks"]) else [],
