@@ -1703,7 +1703,7 @@ class H(BaseHTTPRequestHandler):
             except Exception as e:
                 self.send(500, {"error": str(e)})
         elif path == "/api/console":              # plugins qui ont une carte dans la console, s'ils sont en marche
-            self.send(200, {k: plugins.running(k) for k in ("recorder", "echo", "peq", "eq10", "filter", "delay", "siren", "synth", "mixer")})
+            self.send(200, {k: plugins.running(k) for k in ("recorder", "echo", "peq", "eq10", "filter", "delay", "siren", "synth", "mixer", "midi")})
         elif path == "/api/storage":              # clé ou disque USB des plugins (Enregistreur)
             self.send(200, storage.info())
         elif path == "/api/plugins/image":

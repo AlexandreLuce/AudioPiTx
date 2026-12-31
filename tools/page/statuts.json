@@ -175,12 +175,12 @@
   "data": {}
  },
  "midi": {
-  "text": "Aucun contrôleur MIDI : brancher un contrôleur USB (MPK mini, APC mini, nanoKONTROL2…)",
-  "ok": null,
+  "text": "Akai MPK mini mk2 prêt",
+  "ok": true,
   "items": [
    [
     "Contrôleur",
-    "aucun"
+    "MPK mini 2"
    ],
    [
     "Profil",
@@ -196,7 +196,12 @@
    ]
   ],
   "data": {
-   "connected": false
+   "connected": true,
+   "synth": true,
+   "mpk_prog": 2,
+   "mpk_main": 4,
+   "mpk_synth": 2,
+   "mpk_siren": -3
   }
  },
  "peq": {

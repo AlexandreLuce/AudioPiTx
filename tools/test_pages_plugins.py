@@ -28,15 +28,23 @@ def scenes_midi(m):
 
     def full():
         m.S.update(device="MPK mini 2", devices=["MPK mini 2"], model="Akai MPK mini mk2", detected="mpk2", active="mpk2", error="",
-                   learn="in_gain", last=(now - 3, "canal 1 · CC 70 = 64"), programs={i: m.mpk_decode([i] + prog[1:]) for i in (1, 2)})
+                   learn="in_gain", last=(now - 3, "canal 1 · CC 70 = 64"), prog=1, slots={"synth": 2, "siren": 3},
+                   programs={1: m.mpk_decode(prog), 2: m.mpk_decode(m.mpk_program("synth", prog)), 3: m.mpk_decode(m.mpk_program("siren", prog))})
         m.S["monitor"].extendleft([(now, "canal 1 · CC 70 = 64", "associé : Gain d'entrée"), (now, "canal 10 · note 36 appuyée (vélocité 90)", ""),
                                    (now, "canal 10 · note 36 relâchée", ""), (now, "canal 2 · changement de programme 3", "ignoré : un pad ou un bouton est attendu"),
                                    (now, "canal 1 · pitch bend = 8192", "Écho : temps : tourner jusqu'à la valeur actuelle")])
         m.REC.update(installed=True, active=True, data={"recording": True, "auto": True})
         m.rebuild()
 
+    def dedicated(p):
+        def go():
+            m.S.update(prog=p, learn=None, last=(now, f"MPK mini : programme {p} ({'Synthé' if p == 2 else 'Sirène'})"))
+            m.S["monitor"].appendleft((now, "canal 15 · note 60 appuyée (vélocité 90)", "joué par la sirène"))
+            m.rebuild()
+        return go
+
     def none():
-        m.S.update(device=None, devices=["Launchkey Mini MK3 MIDI"], model="", detected=None, learn=None, last=None, programs={},
+        m.S.update(device=None, prog=0, slots={}, devices=["Launchkey Mini MK3 MIDI"], model="", detected=None, learn=None, last=None, programs={},
                    error="programme 2 : pas de réponse du MPK mini")
         m.S["monitor"].clear()
         m.REC.update(installed=True, active=False, data={})
@@ -50,7 +58,7 @@ def scenes_midi(m):
             m.REC.update(installed=False)
             m.rebuild()
         return go
-    return [full, none, *(profile(p) for p in m.PR.PROFILES if p != "mpk2")]
+    return [full, dedicated(2), dedicated(3), none, *(profile(p) for p in m.PR.PROFILES if p != "mpk2")]
 
 
 def scenes_ir(m):

@@ -2344,5 +2344,16 @@
 "{0} : utilisé par un autre programme ({1})": "{0}: used by another program ({1})",
 "Aucune zone n'a ses traitements allumés : le synthé ne s'entendra pas": "No zone has its processing on: the synth will not be heard",
 "en-tête X-Synth manquant": "X-Synth header missing",
-"commande vide ou trop longue": "command empty or too long"
+"commande vide ou trop longue": "command empty or too long",
+"MPK": "MPK",
+"Appeler le programme {0} ({1}) sur le MPK mini": "Call the {0} program ({1}) on the MPK mini",
+"Écrire le programme {0} dans le MPK mini, puis l'appeler": "Write the {0} program to the MPK mini, then call it",
+"Écrire le programme {0} dans le programme {1} du MPK mini ? L'original est sauvegardé ; la page du plugin Surface de contrôle MIDI peut le remettre.": "Write the {0} program to program {1} of the MPK mini? The original is backed up; the page of the MIDI control surface plugin can restore it.",
+"MPK mini": "MPK mini",
+"MPK mini : programme Synthé": "MPK mini: Synth program",
+"Appeler le programme Synthé du MPK mini mk2 ? S'il n'y est pas encore, il remplace un programme inutilisé ; l'original est sauvegardé (page du plugin : « Remettre l'original »).": "Call the Synth program of the MPK mini mk2? If it is not there yet, it replaces an unused program; the original is backed up (plugin page: “Restore the original”).",
+"MPK mini : programme Sirène": "MPK mini: Siren program",
+"Appeler le programme Sirène du MPK mini mk2 ? S'il n'y est pas encore, il remplace un programme inutilisé ; l'original est sauvegardé (page du plugin : « Remettre l'original »).": "Call the Siren program of the MPK mini mk2? If it is not there yet, it replaces an unused program; the original is backed up (plugin page: “Restore the original”).",
+"MPK mini : programme principal": "MPK mini: main program",
+"Le MPK mini est sur son programme {0} ({1}) ; appuyer pour revenir au programme principal ({2})": "The MPK mini is on its {0} program ({1}); press to go back to the main program ({2})"
 }

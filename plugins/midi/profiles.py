@@ -48,6 +48,15 @@ def mpk2_sections(layout):
     return [S("Boutons rotatifs", 4, knobs), S("Pads · banque A", 4, bank(0)), S("Pads · banque B (PAD BANK)", 4, bank(8))]
 
 
+def mpk2_program(k, ccs, pad_ch):
+    """Dessin d'un programme dédié (Synthé, Sirène) : k, sa description (MPK_KINDS de main.py)."""
+    knobs = [C(f"K{i + 1}", "cc", k["ch"], cc, "knob", k["knobs"][i]) for i, cc in enumerate(ccs)]
+    bank = lambda o: [C(f"Pad {i + 1}", "note", pad_ch, k["pad"] + o + i, "pad", k["pads"][o + i]) for i in (4, 5, 6, 7, 0, 1, 2, 3)]
+    n = k["name"]
+    return [S(f"Programme {n} · boutons rotatifs", 4, knobs), S(f"Programme {n} · pads, banque A", 4, bank(0)),
+            S(f"Programme {n} · pads, banque B (PAD BANK)", 4, bank(8))]
+
+
 # ------------------------------------------------------------------ Mackie Control (MCU)
 def mcu_sections():
     strips = range(8)

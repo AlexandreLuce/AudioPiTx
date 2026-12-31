@@ -88,6 +88,9 @@ td.b{text-align:right;white-space:nowrap}
 .prog{background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:12px;min-width:0}
 .prog b{font-size:14px}.prog .kv{font:500 12px var(--mono);color:var(--muted);margin:8px 0;line-height:1.6}
 .prog .acts{display:flex;flex-direction:column;gap:6px}
+.calls{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 12px;color:var(--muted);font-size:13px}
+.calls .btn.on{border-color:var(--knob);color:var(--knob);box-shadow:0 0 12px rgba(167,139,250,.25)}
+.act{font:600 10px var(--mono);text-transform:uppercase;letter-spacing:.04em;color:var(--knob);border:1px solid rgba(167,139,250,.4);border-radius:6px;padding:1px 5px}
 .prog.cur{border-color:rgba(167,139,250,.5)}
 footer{max-width:1180px;margin:0 auto;padding:0 16px 30px;color:var(--faint);font-size:12px}
 @media(max-width:900px){.cols{grid-template-columns:minmax(0,1fr)}.progs{grid-template-columns:1fr 1fr}}
@@ -138,7 +141,12 @@ footer{max-width:1180px;margin:0 auto;padding:0 16px 30px;color:var(--faint);fon
   <section class="card" id="mpk" hidden>
     <div class="chead"><h2>Akai MPK mini mk2 <small>programmes mémorisés dans le contrôleur</small></h2>
       <button class="btn sm" type="button" id="readAll">Lire les 4 programmes</button></div>
+    <div class="calls" role="group" aria-label="Appeler un programme sur le MPK mini"><span>Appeler :</span>
+      <button class="btn sm" type="button" data-call="main">Principal</button>
+      <button class="btn sm" type="button" data-call="synth">Synthé</button>
+      <button class="btn sm" type="button" data-call="siren">Sirène</button></div>
     <div class="progs" id="progs"></div>
+    <p class="hint"><b>Programme Synthé</b> : le clavier joue le synthé ; boutons : coupure, résonance, enveloppe, déclin, attaque, relâchement, glissé, niveau ; pads A : préréglages 1 à 8. <b>Programme Sirène</b> : le clavier joue la sirène, à la hauteur de la touche ; boutons : hauteur, vitesse, profondeur, glissé, relâchement, tonalité, départ vers l'écho, niveau ; pads A : sons 8 bits 1 à 8. Le dessin ci-dessus montre le programme choisi, pads B compris. Ces deux programmes ont leurs propres canaux : ils ne changent rien aux correspondances des autres. Ils s'appellent ici, depuis les cartes Synthé et Sirène de la console, ou d'un pad (B7 et B8).</p>
     <p class="hint"><b>Préréglage AudioPiTx</b> : pads sur le canal 10 (notes 36 à 51, sans maintien), boutons rotatifs en CC 70 à 77 ; le clavier garde son canal et son octave. Ainsi les pads ne jouent pas de notes du clavier, et le joystick (modulation, CC 1) ne tourne pas de bouton. L'original de chaque programme est sauvegardé avant la première écriture (« Remettre l'original »). Écrire ou remettre un programme le rend actif sur le MPK mini. Pour en changer : maintenir <b>PROG SELECT</b> et toucher le pad du même numéro (le bouton PROG CHANGE, lui, fait envoyer des changements de programme par les pads).</p>
   </section>
 </main>
@@ -252,10 +260,19 @@ function drawRows() {
   }
 }
 
+const OWN = {synth: "Synthé", siren: "Sirène"};                            // programmes dédiés du MPK mini
+function drawCalls() {
+  const at = Object.fromEntries(Object.entries(ST.programs).filter(([, g]) => g.own).map(([p, g]) => [g.own, +p]));
+  $$("[data-call]").forEach(b => {
+    const k = b.dataset.call, on = !!ST.prog && (k === "main" ? !((ST.programs[ST.prog] || {}).own) : at[k] === ST.prog);
+    b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); b.disabled = !!ST.busy; b.dataset.at = at[k] || "";
+  });
+}
 function drawProgs() {
   const box = $("#mpk");
   box.hidden = !(ST.model || "").startsWith("Akai MPK mini mk2") || ST.active !== "mpk2";
   if (box.hidden) return;
+  drawCalls();
   const busy = !!ST.busy, src = (ST.layout || {}).source || "";
   let h = "";
   for (let p = 1; p <= 4; p++) {
@@ -263,20 +280,23 @@ function drawProgs() {
     const kv = g ? [`pads : canal ${g.pad_ch + 1}, notes ${Math.min(...g.pads.map(x => x.note))} à ${Math.max(...g.pads.map(x => x.note))}`,
       `clavier : canal ${g.key_ch + 1}, octave ${g.octave > 0 ? "+" : ""}${g.octave}`,
       `boutons : CC ${g.knobs.map(x => x.cc).join(", ")}`,
-      g.pad_ch === 9 && g.knobs[0].cc === 70 ? "<b style='color:var(--knob)'>préréglage AudioPiTx</b>" : ""].filter(Boolean).join("<br>") : "non lu";
-    h += `<div class="prog${src.includes("programme " + p + " ") || src.endsWith("programme " + p) || src.includes("programme " + p + ")") ? " cur" : ""}"><b>Programme ${p}</b><div class="kv">${kv}</div><div class="acts">
+      g.own ? `<b style='color:var(--knob)'>programme ${OWN[g.own]}</b>` : g.pad_ch === 9 && g.knobs[0].cc === 70 ? "<b style='color:var(--knob)'>préréglage AudioPiTx</b>" : ""].filter(Boolean).join("<br>") : "non lu";
+    const own = g && g.own, on = ST.prog === p;
+    h += `<div class="prog${on ? " cur" : ""}"><b>Programme ${p}</b>${on ? ' <span class="act">choisi</span>' : ""}${src.includes("programme " + p + " ") ? ' <span class="act">correspondances</span>' : ""}<div class="kv">${kv}</div><div class="acts">
       <button class="btn sm" type="button" data-p="read" data-n="${p}"${busy ? " disabled" : ""}>Lire</button>
-      <button class="btn sm" type="button" data-p="adapt" data-n="${p}"${busy ? " disabled" : ""} title="Les correspondances suivent les boutons et pads de ce programme">Utiliser ce programme</button>
+      ${own ? "" : `<button class="btn sm" type="button" data-p="adapt" data-n="${p}"${busy ? " disabled" : ""} title="Les correspondances suivent les boutons et pads de ce programme">Utiliser ce programme</button>`}
       <button class="btn sm warn" type="button" data-p="write" data-n="${p}"${busy ? " disabled" : ""}>Écrire le préréglage AudioPiTx</button>
+      ${Object.keys(OWN).map(k => own === k ? "" : `<button class="btn sm warn" type="button" data-p="write" data-k="${k}" data-n="${p}"${busy ? " disabled" : ""}>Écrire le programme ${OWN[k]}</button>`).join("")}
       ${ST.backup.includes(p) ? `<button class="btn sm" type="button" data-p="restore" data-n="${p}"${busy ? " disabled" : ""}>Remettre l'original</button>` : ""}</div></div>`;
   }
   if ($("#progs").dataset.h !== h) {
     $("#progs").innerHTML = h; $("#progs").dataset.h = h;
     $$("[data-p]").forEach(b => b.onclick = () => {
-      const p = +b.dataset.n, a = b.dataset.p;
-      if (a === "write" && !confirm(`Écrire le préréglage AudioPiTx dans le programme ${p} du MPK mini ?\n\nSes pads passent sur le canal 10 (notes 36 à 51) et ses boutons en CC 70 à 77. L'original est sauvegardé et pourra être remis.`)) return;
+      const p = +b.dataset.n, a = b.dataset.p, k = b.dataset.k;
+      if (k && !confirm(`Écrire le programme ${OWN[k]} dans le programme ${p} du MPK mini ?\n\nLes correspondances des autres programmes ne changent pas. L'original est sauvegardé et pourra être remis.`)) return;
+      if (a === "write" && !k && !confirm(`Écrire le préréglage AudioPiTx dans le programme ${p} du MPK mini ?\n\nSes pads passent sur le canal 10 (notes 36 à 51) et ses boutons en CC 70 à 77. L'original est sauvegardé et pourra être remis.`)) return;
       if (a === "restore" && !confirm(`Remettre le programme ${p} du MPK mini comme avant la première écriture ?`)) return;
-      post({action: a, prog: p});
+      post(k ? {action: a, prog: p, kind: k} : {action: a, prog: p});
     });
   }
 }
@@ -326,6 +346,11 @@ $("#defBtn").onclick = () => confirm(`Remettre les correspondances par défaut d
 $("#forgetBtn").onclick = () => post({action: "forget"});
 $("#profSel").onchange = e => { e.target.blur(); post({action: "profile", id: e.target.value}); };
 $("#fbChk").onchange = e => post({action: "feedback", on: e.target.checked});
+$$("[data-call]").forEach(b => b.onclick = () => {
+  const k = b.dataset.call;
+  if (OWN[k] && !b.dataset.at && !confirm(`Le programme ${OWN[k]} n'est pas encore dans le MPK mini. L'y écrire, à la place d'un programme inutilisé ?\n\nL'original est sauvegardé et pourra être remis (« Remettre l'original »).`)) return;
+  post({action: "call", kind: k});
+});
 $("#readAll").onclick = async () => { for (let p = 1; p <= 4; p++) if (!await post({action: "read", prog: p})) break; };
 document.addEventListener("keydown", e => { if (e.key === "Escape" && ST && ST.learn) post({action: "learn", fn: null}); });
 poll();

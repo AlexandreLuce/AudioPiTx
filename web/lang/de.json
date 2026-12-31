@@ -2344,5 +2344,16 @@
 "{0} : utilisé par un autre programme ({1})": "{0}: von einem anderen Programm belegt ({1})",
 "Aucune zone n'a ses traitements allumés : le synthé ne s'entendra pas": "In keiner Zone ist die Bearbeitung an: Der Synth ist nicht zu hören",
 "en-tête X-Synth manquant": "Header X-Synth fehlt",
-"commande vide ou trop longue": "Befehl leer oder zu lang"
+"commande vide ou trop longue": "Befehl leer oder zu lang",
+"MPK": "MPK",
+"Appeler le programme {0} ({1}) sur le MPK mini": "Programm {0} ({1}) auf dem MPK mini aufrufen",
+"Écrire le programme {0} dans le MPK mini, puis l'appeler": "Programm {0} ins MPK mini schreiben und dann aufrufen",
+"Écrire le programme {0} dans le programme {1} du MPK mini ? L'original est sauvegardé ; la page du plugin Surface de contrôle MIDI peut le remettre.": "Programm {0} in Programm {1} des MPK mini schreiben? Das Original wird gesichert; die Seite des Plugins MIDI-Steuerfläche kann es wiederherstellen.",
+"MPK mini": "MPK mini",
+"MPK mini : programme Synthé": "MPK mini: Programm Synth",
+"Appeler le programme Synthé du MPK mini mk2 ? S'il n'y est pas encore, il remplace un programme inutilisé ; l'original est sauvegardé (page du plugin : « Remettre l'original »).": "Programm Synth des MPK mini mk2 aufrufen? Ist es noch nicht da, ersetzt es ein unbenutztes Programm; das Original wird gesichert (Plugin-Seite: Original wiederherstellen).",
+"MPK mini : programme Sirène": "MPK mini: Programm Sirene",
+"Appeler le programme Sirène du MPK mini mk2 ? S'il n'y est pas encore, il remplace un programme inutilisé ; l'original est sauvegardé (page du plugin : « Remettre l'original »).": "Programm Sirene des MPK mini mk2 aufrufen? Ist es noch nicht da, ersetzt es ein unbenutztes Programm; das Original wird gesichert (Plugin-Seite: Original wiederherstellen).",
+"MPK mini : programme principal": "MPK mini: Hauptprogramm",
+"Le MPK mini est sur son programme {0} ({1}) ; appuyer pour revenir au programme principal ({2})": "Das MPK mini ist auf seinem Programm {0} ({1}); drücken, um zum Hauptprogramm ({2}) zurückzukehren"
 }

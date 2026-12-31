@@ -27,3 +27,28 @@ function synPoll(ms) {
   b.onclick = () => { if (!t) { b.classList.add("arm"); t = setTimeout(disarm, 3000); return; } disarm(); synMoog.push({reset: 1}); };
   b.addEventListener("blur", disarm);
 })();
+/* ---------- MPK mini mk2 : programme Synthé ou Sirène appelé depuis la carte ----------
+ * Données du plugin Surface de contrôle MIDI (/api/console) : mpk_prog, programme choisi ; mpk_main, le principal ;
+ * mpk_synth et mpk_siren, leur emplacement (négatif : pas encore écrit, il le serait là). Bouton caché sans MPK mini. */
+const MPK = {d: null}, MPK_NAMES = {synth: "Synthé", siren: "Sirène"};
+function mpkRender(p) {
+  const d = p && p.status && p.status.data;
+  MPK.d = d && d.mpk_prog ? d : null;
+  $$("[data-mpk]").forEach(b => {
+    const k = b.dataset.mpk, at = MPK.d ? MPK.d["mpk_" + k] : 0, on = !!at && at === MPK.d.mpk_prog;
+    b.hidden = !at;
+    b.setAttribute("aria-pressed", on);
+    b.title = !at ? "" : on ? `Le MPK mini est sur son programme ${MPK_NAMES[k]} (${at}) ; appuyer pour revenir au programme principal (${MPK.d.mpk_main})`
+      : at > 0 ? `Appeler le programme ${MPK_NAMES[k]} (${at}) sur le MPK mini` : `Écrire le programme ${MPK_NAMES[k]} dans le MPK mini, puis l'appeler`;
+  });
+}
+$$("[data-mpk]").forEach(b => b.onclick = async () => {
+  const k = b.dataset.mpk, at = MPK.d && MPK.d["mpk_" + k];
+  if (!at) return;
+  const on = at === MPK.d.mpk_prog;
+  if (at < 0 && !confirm(`Écrire le programme ${MPK_NAMES[k]} dans le programme ${-at} du MPK mini ? L'original est sauvegardé ; la page du plugin Surface de contrôle MIDI peut le remettre.`)) return;
+  b.disabled = true;
+  try { await api("/api/plugins", {action: "command", id: "midi", command: on ? "mpk_main" : "mpk_" + k}); }
+  catch (e) { toast("MPK mini", e.message, "err"); }
+  setTimeout(() => { b.disabled = false; recPoll(); }, at < 0 ? 2500 : 700);
+});

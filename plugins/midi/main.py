@@ -176,6 +176,10 @@ for _n in range(1, 9):
 _f("syn_prev", SYN_G, "Synthé : préréglage précédent", "button", syn={"step": -1})
 _f("syn_next", SYN_G, "Synthé : préréglage suivant", "button", syn={"step": 1})
 _f("syn_panic", SYN_G, "Synthé : tout relâcher", "button", syn={"panic": 1})
+MPK_G = "Programmes du MPK mini"
+_f("mpk_synth", MPK_G, "MPK mini : programme Synthé", "button", mpk="synth")
+_f("mpk_siren", MPK_G, "MPK mini : programme Sirène", "button", mpk="siren")
+_f("mpk_main", MPK_G, "MPK mini : programme principal", "button", mpk="main")
 _f("rec_toggle", "Enregistreur", "Enregistrement : démarrer / arrêter", "button", rec=True)
 _f("rec_auto", "Enregistreur", "Démarrage automatique : marche / arrêt", "button", rec=True)
 _f("rec_split", "Enregistreur", "Nouveau fichier (coupure sans perte)", "button", rec=True)
@@ -212,6 +216,7 @@ SHORT.update({"syn_cut": "Synthé : coupure", "syn_res": "Synthé : résonance",
               "syn_aa": "Synthé : attaque", "syn_ar": "Synthé : relâche", "syn_glide": "Synthé : glissé", "syn_drive": "Synthé : saturation",
               "syn_lr": "Synthé : vitesse", "syn_mod": "Synthé : modulation", "syn_level": "Synthé : niveau", "syn_prev": "Synthé : précédent",
               "syn_next": "Synthé : suivant", "syn_panic": "Synthé : relâcher"})
+SHORT.update({"mpk_synth": "MPK : Synthé", "mpk_siren": "MPK : Sirène", "mpk_main": "MPK : principal"})
 SHORT.update({f"chip_{_n}": f"Son 8 bits {_n}" for _n in range(1, 9)})
 SHORT.update({"chip_hold": "Son 8 bits maintenu", "chp_level": "Sons 8 bits : niveau", "chp_pitch": "Son 8 bits : hauteur",
               "chp_rate": "Son 8 bits : vitesse", "mix_bypass": "Bypass mixage"})
@@ -299,12 +304,44 @@ def mpk_preset(base):
     return d
 
 
+# Programmes dédiés du MPK mini mk2. Chacun a son canal (clavier et boutons) et ses notes de pads (canal 10) : ses commandes
+# sont reconnues sans demander au MPK quel programme est choisi, et ne touchent pas aux associations des autres programmes.
+# Canal 15 du clavier : la sirène joue la note ; canal 16 : le synthé. slot : emplacement proposé pour l'écrire.
+MPK_KINDS = {
+    "synth": {"name": "Synthé", "slot": 2, "ch": 15, "pad": 52,
+              "knobs": ["syn_cut", "syn_res", "syn_env", "syn_fd", "syn_aa", "syn_ar", "syn_glide", "syn_level"],
+              "pads": [*(f"syn_preset{n}" for n in range(1, 9)),
+                       "syn_prev", "syn_next", "syn_panic", "echo_tap", "dly_bypass", "fx_bypass", "mpk_siren", "mpk_main"]},
+    "siren": {"name": "Sirène", "slot": 3, "ch": 14, "pad": 68,
+              "knobs": ["sir_pitch", "sir_rate", "sir_depth", "sir_sweep", "sir_release", "sir_tone", "mix_sir_echo", "sir_level"],
+              "pads": [*(f"chip_{n}" for n in range(1, 9)),
+                       "sir_play", "sir_latch", "sir_wave", "sir_lfo", "chip_hold", "echo_tap", "mpk_synth", "mpk_main"]},
+}
+
+
+def mpk_program(kind, base):
+    """Programme dédié (« synth » ou « siren ») tiré d'un programme existant (octave et arpégiateur gardés)."""
+    k, d = MPK_KINDS[kind], mpk_preset(base)
+    d[2] = k["ch"]
+    for i in range(16):
+        d[14 + 4 * i] = k["pad"] + i
+    return d
+
+
+def mpk_kind(g):
+    """Programme dédié reconnu à ses canaux, notes et CC (dictionnaire de mpk_decode), ou None."""
+    return next((n for n, k in MPK_KINDS.items() if g["pad_ch"] == PRESET_PAD_CH and g["key_ch"] == k["ch"]
+                 and [x["cc"] for x in g["knobs"]] == PRESET_KNOB_CC
+                 and [x["note"] for x in g["pads"]] == list(range(k["pad"], k["pad"] + 16))), None)
+
+
 # ------------------------------------------------------------------ état partagé
 LOCK = threading.RLock()
 S = {
     "device": None, "devices": [], "error": "", "model": "", "learn": None, "sel": 1,
     "monitor": deque(maxlen=40), "last": None, "flash": {}, "programs": {}, "busy": "",
     "active": "mpk2", "detected": None, "tpl": None, "sections": [],
+    "slots": {}, "prog": 0, "main": 0, "evt": 0.0,       # MPK mini : emplacement des programmes dédiés, programme choisi, le principal
 }
 # Associations, un jeu par profil : {"profile": "auto" ou identifiant, "last": dernier profil actif,
 # "entries": {profil: {"mapping": [...], "feedback": None/bool, "seen": [...], "layout" (mpk2)}}}
@@ -379,10 +416,21 @@ def rebuild():
     global CTL, MIDX
     e = entry()
     S["sections"] = sections(S["active"], e)
-    CTL = {(c["type"], c["ch"], c["num"]): c for s in S["sections"] for c in s["controls"]}
-    MIDX = {mkey(m): m for m in e["mapping"]}
+    ctl = {(c["type"], c["ch"], c["num"]): c for s in S["sections"] for c in s["controls"]}
+    ded = {}                                                 # commandes des programmes dédiés présents dans le MPK mini
+    for kind, slot in S["slots"].items() if S["active"] == "mpk2" else ():
+        secs = PR.mpk2_program(MPK_KINDS[kind], PRESET_KNOB_CC, PRESET_PAD_CH)
+        for c in (c for s in secs for c in s["controls"]):
+            k = (c["type"], c["ch"], c["num"])
+            ctl[k] = c
+            if c.get("fn") in FUNCS:
+                ded[k] = {"fn": c["fn"], "type": k[0], "ch": k[1], "num": k[2]}
+        if slot == S["prog"]:                                # le dessin montre le programme choisi
+            S["sections"] = secs
+    CTL = ctl
+    MIDX = {**ded, **{mkey(m): m for m in e["mapping"]}}     # une association faite à la main passe devant
     FB_SENT.clear()
-    if SIREN["held"] and MIDX.get(SIREN["key"], {}).get("fn") != "sir_play":   # associée ailleurs pendant l'appui :
+    if SIREN["held"] and SIREN["key"] != KEYB and MIDX.get(SIREN["key"], {}).get("fn") != "sir_play":   # associée ailleurs pendant l'appui :
         siren_hold(False)                                    # son relâchement ne serait plus reconnu
 
 
@@ -613,7 +661,7 @@ def syn_key(key, ev):
         if ev[0] == 0x80 or not ev[3]:
             SYN["held"].discard(key)
     elif not (typ == "note" and ch != 9 or typ == "pb" or typ == "cc" and num in (1, 64, 120, 123)) or not syn_on() \
-            or find(key, CTL) or find(key, MIDX):
+            or find(key, CTL) or find(key, MIDX) or sir_ch(ch):
         return False
     elif ev[0] == 0x90 and ev[3]:
         SYN["held"].add(key)
@@ -813,6 +861,9 @@ def synced(key_id):
 
 def press(fn):
     f = FUNCS[fn]
+    if "mpk" in f:                                       # échange avec le MPK : pas dans le fil qui lit ses messages
+        threading.Thread(target=mpk_press, args=(f["mpk"],), daemon=True).start()
+        return
     if "syn" in f:
         SYN["set"] = 0.0
         note(fn, "envoyé" if syn_send(b"j" + json.dumps(f["syn"]).encode()) else "plugin arrêté")
@@ -885,6 +936,8 @@ def button(m, fn, pressed):
     est en marche tant que la commande est enfoncée (ou que l'interrupteur du contrôleur est sur marche)."""
     f = FUNCS[fn]
     if fn == "sir_play":                                 # sirène : sonne tant que le pad est tenu
+        if not pressed and SIREN["keys"]:                # le clavier la tient encore
+            return
         # Changement de programme : aucun message au relâchement ; la sirène sonnerait sans fin, donc un coup bref
         siren_hold(pressed, mkey(m), TAP_S if m["type"] == "pc" else 0)
         return
@@ -909,7 +962,9 @@ def note(fn, text, key=None):
 
 
 # ------------------------------------------------------------------ sirène dub (autre plugin)
-SIREN = {"held": False, "gate": False, "key": None, "end": 0.0, "chip": False}   # key : commande qui la tient ; end : fin d'un coup bref ; chip : son 8 bits maintenu
+SIREN = {"held": False, "gate": False, "key": None, "end": 0.0, "chip": False,
+         "keys": [], "pitch": None}                      # touches tenues du programme Sirène, hauteur à envoyer
+# key : commande qui la tient ; end : fin d'un coup bref ; chip : son 8 bits maintenu
 TAP_S = 0.5                                              # s : coup de sirène d'une commande sans relâchement
 SIREN_Q = queue.SimpleQueue()                            # (instant, demande), envoyées dans l'ordre par siren_keeper
 
@@ -949,6 +1004,54 @@ def siren_hold(on, key=None, tap=0):
     SIREN_Q.put((time.monotonic(), {"gate": 1, "mode": "hold"} if on else {"gate": 0}))
 
 
+KEYB = ("clavier", 0, 0)                                 # SIREN["key"] : la sirène est tenue par le clavier
+
+
+def sir_ch(ch):
+    """Canal du clavier du programme Sirène, si le MPK mini l'a."""
+    return ch == MPK_KINDS["siren"]["ch"] and S["active"] == "mpk2" and bool(S["slots"].get("siren"))
+
+
+def sir_key(key, ev):
+    """Clavier du programme Sirène : la sirène sonne à la hauteur de la touche tant qu'elle est tenue (la dernière touche
+    l'emporte). Renvoie True si le message a été joué."""
+    typ, ch, num = key
+    keys, on = SIREN["keys"], ev[0] == 0x90 and ev[3] > 0
+    if typ != "note" or not on and num not in keys or on and (S["learn"] or not sir_ch(ch) or find(key, MIDX)):
+        return False
+    if not on and not sir_ch(ch):
+        return False
+    last = keys[-1:]
+    if num in keys:
+        keys.remove(num)
+    if on:
+        keys.append(num)
+    if keys and keys[-1:] != last:
+        f = FUNCS["sir_pitch"]
+        SIREN["pitch"] = round(min(f["hi"], max(f["lo"], 440.0 * 2 ** ((keys[-1] - 69) / 12))), 1)
+        SIREN_Q.put((time.monotonic(), {"pitch": 1}))        # avant le déclenchement
+    if keys:
+        siren_hold(True, KEYB)
+    elif SIREN["key"] == KEYB:
+        siren_hold(False)
+    return True
+
+
+def sir_pitch():
+    """Hauteur de la dernière touche, envoyée une fois même si plusieurs demandes attendaient."""
+    v, SIREN["pitch"] = SIREN["pitch"], None
+    if v is None:
+        return
+    try:
+        ap.set_eq(sir_pitch=v)
+        with LOCK:
+            PENDING.pop("sir_pitch", None)
+            EQC["eq"]["sir_pitch"], EQC["t"] = v, time.monotonic()
+        note("sir_pitch", fmt_value("sir_pitch", v))
+    except ap.ApiError as e:
+        S["last"] = (time.time(), f"Sirène refusée : {e} (plugin « Sirène dub » installé et activé ?)")
+
+
 def siren_keeper():
     """Seul fil qui commande la sirène : un relâchement part toujours après l'appui et son dernier renouvellement
     (un fil par demande pouvait les inverser, et la sirène restait en marche)."""
@@ -957,7 +1060,9 @@ def siren_keeper():
         try:
             end = SIREN["end"]
             t, body = SIREN_Q.get(timeout=max(0.0, (min(tick, end) if end else tick) - time.monotonic()))
-            if "gate" in body and not body["gate"] or time.monotonic() - t < 2:   # appui en retard (page web lente) : oublié
+            if "pitch" in body:
+                sir_pitch()
+            elif "gate" in body and not body["gate"] or time.monotonic() - t < 2:   # appui en retard (page web lente) : oublié
                 siren(body)
         except queue.Empty:
             pass
@@ -969,7 +1074,7 @@ def siren_keeper():
         n += 1
         if SIREN["held"]:
             siren({"gate": 1, "mode": "hold"})
-        elif n % 2 == 0 and any(m["fn"] == "sir_latch" or m["fn"].startswith("chip_") for m in entry()["mapping"]):   # voyants du maintien
+        elif n % 2 == 0 and any(m["fn"] == "sir_latch" or m["fn"].startswith("chip_") for m in list(MIDX.values())):   # voyants du maintien
             try:
                 r = ap.api("GET", "/api/siren")
                 SIREN["gate"], SIREN["chip"] = bool(r.get("gate")), bool(r.get("chip"))
@@ -1146,6 +1251,7 @@ class Midi:
     def __init__(self):
         self.fd, self.dev, self.wlock, self.sysq = None, None, threading.Lock(), deque(maxlen=8)
         self.sysev = threading.Event()
+        self.xlock = threading.RLock()        # un échange SysEx à la fois
 
     def send(self, data):
         with self.wlock:
@@ -1162,17 +1268,18 @@ class Midi:
 
     def sysex(self, msg, match, timeout=1.5):
         """Envoie un SysEx et attend la réponse qui commence par `match` (liste d'octets après F0)."""
-        self.sysq.clear()
-        self.sysev.clear()
-        self.send([0xF0, *msg, 0xF7])
-        end = time.monotonic() + timeout
-        while time.monotonic() < end:
-            self.sysev.wait(0.1)
+        with self.xlock:
+            self.sysq.clear()
             self.sysev.clear()
-            for s in list(self.sysq):
-                if s[:len(match)] == match:
-                    return s
-        return None
+            self.send([0xF0, *msg, 0xF7])
+            end = time.monotonic() + timeout
+            while time.monotonic() < end:
+                self.sysev.wait(0.1)
+                self.sysev.clear()
+                for s in list(self.sysq):
+                    if s[:len(match)] == match:
+                        return s
+            return None
 
     def run(self):
         last_scan = 0.0
@@ -1217,7 +1324,8 @@ class Midi:
                     except OSError:
                         pass
                     self.fd = None
-                S["device"], S["model"], S["programs"] = None, "", {}
+                S["device"], S["model"], S["programs"], S["slots"], S["prog"] = None, "", {}, {}, 0
+                SIREN["keys"].clear()
                 siren_hold(False)                         # débranché pendant l'appui : relâchement jamais reçu
                 SYN["held"].clear()
                 syn_send(b"m\xb0\x7b\x00")
@@ -1253,6 +1361,13 @@ class Midi:
                 S["detected"] = "mpk2"
         if self.fd is not None:
             activate(choose_profile(), from_device=True)
+        if S["model"] == "Akai MPK mini mk2":
+            try:                                              # quels programmes contient-il, et lequel est choisi ?
+                for p in range(1, 5):
+                    self.read_prog(p)
+                self.read_active()
+            except OSError as e:
+                ap.log(f"Programmes du MPK mini non lus : {e}")
 
     # -------- programmes du MPK mini mk2
     def read_prog(self, p):
@@ -1261,7 +1376,23 @@ class Midi:
             raise OSError(f"programme {p} : pas de réponse du MPK mini")
         d = r[6:]
         S["programs"][p] = mpk_decode(d)
+        mpk_changed()
         return d
+
+    def read_active(self, timeout=1.5):
+        """Programme choisi sur le MPK mini (1 à 4), 0 s'il ne répond pas."""
+        r = self.sysex([*MPK_HEAD, 0x64, 0x00, 0x00], [*MPK_HEAD, 0x64, 0x00, 0x01], timeout)
+        p = r[6] if r and len(r) == 7 and 1 <= r[6] <= 4 else 0
+        if p:
+            mpk_changed(p)
+        return p
+
+    def select(self, p):
+        """Choisit un programme du MPK mini, comme PROG SELECT et son pad."""
+        with self.xlock:
+            self.send([0xF0, *MPK_HEAD, 0x62, 0x00, 0x01, p, 0xF7])
+            if self.read_active() != p:
+                raise OSError(f"programme {p} : le MPK mini ne l'a pas choisi")
 
     def write_prog(self, p, d):
         d = list(d)
@@ -1275,6 +1406,123 @@ class Midi:
 
 
 MIDI = Midi()
+
+
+# ------------------------------------------------------------------ programmes dédiés du MPK mini (Synthé, Sirène)
+def is_mk2():
+    return S["model"].startswith("Akai MPK mini mk2") and S["active"] == "mpk2"
+
+
+def mpk_changed(prog=None):
+    """Programme lu, écrit ou choisi : emplacements des programmes dédiés, programme principal, index des commandes. Au
+    changement de programme, les touches encore tenues sur l'ancien sont relâchées : le MPK relâche sur le nouveau canal."""
+    with LOCK:
+        kinds = {p: mpk_kind(g) for p, g in S["programs"].items()}
+        now = S["prog"] if prog is None else prog
+        slots = {}
+        for p in sorted(kinds, key=lambda p: (p != now, p)):       # en double : celui qui est choisi, sinon le premier
+            if kinds[p]:
+                slots.setdefault(kinds[p], p)
+        if now and now in kinds and not kinds[now]:
+            S["main"] = now
+        elif kinds.get(S["main"]):
+            S["main"] = 0
+        moved = now != S["prog"]
+        if not moved and slots == S["slots"]:
+            return
+        S["slots"], S["prog"] = slots, now
+        rebuild()
+    if moved:
+        SIREN["keys"].clear()
+        if SIREN["key"] == KEYB:
+            siren_hold(False)
+        for key in list(SYN["held"]):
+            SYN["held"].discard(key)
+            syn_send(b"m" + bytes((0x80 | key[1], key[2], 0)))
+
+
+def mpk_main():
+    """Programme principal : le dernier choisi qui n'est pas dédié ; sinon celui que suivent les associations, ou le premier."""
+    if S["main"]:
+        return S["main"]
+    free = [p for p in range(1, 5) if p not in S["slots"].values()]
+    mt = re.search(r"programme (\d) du MPK", str(entry("mpk2")["layout"].get("source") or ""))
+    return int(mt[1]) if mt and int(mt[1]) in free else free[0]
+
+
+def mpk_free(kind):
+    """Emplacement où écrire un programme dédié : ni le programme choisi, ni le principal, ni l'autre programme dédié."""
+    keep = {S["prog"], mpk_main(), *(p for k, p in S["slots"].items() if k != kind)}
+    return next(p for p in (MPK_KINDS[kind]["slot"], 2, 3, 1, 4) if p not in keep)
+
+
+def mpk_save(p, d):
+    """Garde l'original d'un programme avant la première écriture."""
+    bk = read_backup()
+    if str(p) not in bk:
+        bk[str(p)] = d
+        write_backup(bk)
+
+
+def mpk_write(kind, p):
+    with MIDI.xlock:
+        d = MIDI.read_prog(p)
+        mpk_save(p, d)
+        MIDI.write_prog(p, mpk_program(kind, d))
+    ap.log(f"Programme {MPK_KINDS[kind]['name']} écrit dans le programme {p} (original sauvegardé)")
+
+
+def mpk_call(kind, write=False):
+    """Choisit sur le MPK mini le programme « synth », « siren » ou « main » (principal). write : l'écrit s'il n'y est pas."""
+    if not is_mk2():
+        raise ValueError("fonction réservée à l'Akai MPK mini mk2 (pas reconnu)")
+    with MIDI.xlock:
+        if len(S["programs"]) < 4:
+            for p in range(1, 5):
+                MIDI.read_prog(p)
+        if not S["prog"]:
+            MIDI.read_active()
+        p = mpk_main() if kind == "main" else S["slots"].get(kind, 0)
+        if not p:
+            if not write:
+                raise ValueError(f"programme {MPK_KINDS[kind]['name']} pas encore écrit dans le MPK mini (à faire depuis la console)")
+            p = mpk_free(kind)
+            mpk_write(kind, p)
+        MIDI.select(p)
+    S["last"] = (time.time(), f"MPK mini : programme {p} ({MPK_KINDS[kind]['name'] if kind in MPK_KINDS else 'principal'})")
+    return p
+
+
+def mpk_press(kind, write=False):
+    """Depuis un pad ou la console : le refus est montré, pas levé."""
+    try:
+        mpk_call(kind, write)
+    except (ValueError, OSError) as e:
+        S["last"] = (time.time(), f"MPK mini : {e}")
+        ap.log(f"MPK mini : {e}")
+
+
+def mpk_poll():
+    """Programme changé à la main (PROG SELECT) : relevé de temps en temps, jamais pendant qu'on joue."""
+    if not is_mk2() or S["busy"] or time.monotonic() - S["evt"] < 1 \
+            or not MIDI.xlock.acquire(blocking=False):
+        return
+    try:
+        MIDI.read_active(0.5)
+    except OSError:
+        pass
+    finally:
+        MIDI.xlock.release()
+
+
+def mpk_data():
+    """Pour les cartes de la console : programme choisi, principal, et emplacement des dédiés (négatif : pas encore écrit,
+    emplacement où il le serait)."""
+    if not is_mk2() or len(S["programs"]) < 4 or not S["prog"]:
+        return {}
+    return {"mpk_prog": S["prog"], "mpk_main": mpk_main(), **{f"mpk_{k}": S["slots"].get(k) or -mpk_free(k) for k in MPK_KINDS}}
+
+
 CC_STATE = {}
 CTLST = {}                                # état d'une commande : dernière valeur, répétitions, codage relatif vu
 LEARNW = {}                               # commande apprise -> fin de la fenêtre où ses messages servent à la reconnaître
@@ -1366,7 +1614,11 @@ def handle(ev):
     if pid == "lcxl" and S["tpl"] != ch and key[0] != "pc":        # template en cours = canal de ses messages
         S["tpl"] = ch
         FB_SENT.clear()
+    S["evt"] = time.monotonic()
     release = key[0] == "note" and val == 0
+    if sir_key(key, ev):
+        S["monitor"].appendleft((time.time(), f"canal {ch + 1} · {desc}", "joué par la sirène"))
+        return
     if (not S["learn"] or key in SYN["held"]) and syn_key(key, ev):          # sans passer par seen_add : pas une commande à associer
         S["monitor"].appendleft((time.time(), f"canal {ch + 1} · {desc}", "joué par le synthé"))
         return
@@ -1496,6 +1748,8 @@ def fn_state(fn, e):
         return bool(e.get(f["key"] if "key" in f else f"b{S['sel']}_{f['part']}"))
     if "sel" in f:
         return S["sel"] == f["sel"]
+    if "mpk" in f:
+        return bool(S["prog"]) and S["prog"] == (S["main"] if f["mpk"] == "main" else S["slots"].get(f["mpk"]))
     if fn == "sir_play":
         return SIREN["held"]
     if fn == "sir_latch":
@@ -1712,6 +1966,8 @@ def state_json():
         mp = {m["fn"]: m for m in entry()["mapping"]}
         rows = []
         for fid, f in FUNCS.items():
+            if "mpk" in f and S["active"] != "mpk2":
+                continue
             m = mp.get(fid)
             mk = None
             if m and f["kind"] == "knob" and m["type"] == "cc":
@@ -1748,7 +2004,7 @@ def state_json():
             "feedback": fb_on(), "fbable": fb_able(), "modes": MODES, "btnmodes": BTN_MODES,
             "rows": rows, "layout": entry("mpk2")["layout"] if pid == "mpk2" else None,
             "funcs": {k: v["label"] for k, v in FUNCS.items()},
-            "programs": S["programs"], "busy": S["busy"],
+            "programs": {p: {**g, "own": mpk_kind(g)} for p, g in S["programs"].items()}, "busy": S["busy"], "prog": S["prog"],
             "backup": sorted(int(k) for k in read_backup()),
             "rec": {"installed": REC["installed"], "active": REC["active"], "error": REC["error"],
                     "recording": bool(REC["data"].get("recording")), "auto": bool(REC["data"].get("auto")),
@@ -1766,6 +2022,13 @@ def read_backup():
         return {}
 
 
+def write_backup(bk):
+    tmp = BACKUP_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(bk, f)
+    os.replace(tmp, BACKUP_FILE)
+
+
 def mpk_follow(layout):
     """Disposition du MPK mini mk2 changée : associations par défaut sur cette disposition."""
     e = entry("mpk2")
@@ -1777,6 +2040,10 @@ def mpk_follow(layout):
 def do_action(body):
     act = body.get("action")
     p = body.get("prog")
+    if act == "call":
+        if body.get("kind") not in (*MPK_KINDS, "main"):
+            raise ValueError("programme inconnu")
+        return {"ok": True, "prog": mpk_call(body["kind"], True)}
     if act in ("read", "adapt", "write", "restore"):
         if not isinstance(p, int) or not 1 <= p <= 4:
             raise ValueError("programme 1 à 4")
@@ -1855,19 +2122,23 @@ def do_action(body):
         return {"ok": True, "program": mpk_decode(MIDI.read_prog(p))}
     if act == "adapt":
         d = MIDI.read_prog(p)
+        if mpk_kind(mpk_decode(d)):
+            raise ValueError("programme dédié : ses fonctions sont déjà en place")
         with LOCK:
             mpk_follow(mpk_layout(d))
         S["last"] = (time.time(), f"Correspondances adaptées au programme {p} du MPK mini")
         return {"ok": True}
     if act == "write":
+        kind = body.get("kind")
+        if kind is not None:                                     # programme dédié : les associations ne changent pas
+            if kind not in MPK_KINDS:
+                raise ValueError("programme inconnu")
+            mpk_write(kind, p)
+            MIDI.select(p)
+            S["last"] = (time.time(), f"Programme {MPK_KINDS[kind]['name']} écrit dans le programme {p} du MPK mini")
+            return {"ok": True}
         d = MIDI.read_prog(p)
-        bk = read_backup()
-        if str(p) not in bk:                                     # l'original, une seule fois
-            bk[str(p)] = d
-            tmp = BACKUP_FILE + ".tmp"
-            with open(tmp, "w", encoding="utf-8") as f:
-                json.dump(bk, f)
-            os.replace(tmp, BACKUP_FILE)
+        mpk_save(p, d)
         new = MIDI.write_prog(p, mpk_preset(d))
         with LOCK:
             lay = mpk_layout(new)
@@ -1880,7 +2151,8 @@ def do_action(body):
         bk = read_backup()
         if str(p) not in bk:
             raise ValueError(f"pas de sauvegarde du programme {p}")
-        back = MIDI.write_prog(p, bk[str(p)])
+        back = MIDI.write_prog(p, bk.pop(str(p)))
+        write_backup(bk)                                         # remis et relu : la prochaine écriture gardera celui-ci
         with LOCK:
             if entry("mpk2")["layout"].get("source", "").endswith(f"(programme {p} du MPK mini)"):   # suivait le préréglage
                 mpk_follow(mpk_layout(back))
@@ -1934,7 +2206,7 @@ class Page(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(min(max(n, 0), 4096)) or b"{}")
             if not isinstance(body, dict):
                 raise ValueError("JSON invalide")
-            if body.get("action") in ("read", "adapt", "write", "restore"):
+            if body.get("action") in ("read", "adapt", "write", "restore", "call"):
                 if S["busy"]:
                     return self.send(409, {"error": "une opération sur le MPK mini est en cours"})
                 S["busy"] = body["action"]
@@ -1975,7 +2247,16 @@ def main():
     threading.Thread(target=siren_keeper, daemon=True).start()
     threading.Thread(target=feedback_loop, daemon=True).start()
     threading.Thread(target=serve, daemon=True).start()
-    while not ap.stopping.wait(2):
+    beat = shown = 0
+    while not ap.stopping.wait(0.2):
+        act, beat = ap.command(), (beat + 1) % 10        # appui dans la console : pris en 0,2 s, état publié aussitôt
+        if act in ("mpk_synth", "mpk_siren", "mpk_main"):
+            mpk_press(act[4:], write=True)
+        elif beat:
+            if S["prog"] == shown:
+                continue
+        else:
+            mpk_poll()
         rec_refresh()
         if S["error"].startswith("égaliseur illisible"):          # réessaie : l'erreur s'efface d'elle-même
             eq_now()
@@ -1996,7 +2277,8 @@ def main():
             text, ok = f"{S['model'] or S['device']} prêt" + (" : apprentissage en cours" if S["learn"] else ""), True
         else:
             text, ok = "Aucun contrôleur MIDI : brancher un contrôleur USB (MPK mini, APC mini, nanoKONTROL2…)", None
-        ap.status(text, ok, data={"connected": bool(S["device"]), "synth": True}, **items)
+        shown = S["prog"]
+        ap.status(text, ok, data={"connected": bool(S["device"]), "synth": True, **mpk_data()}, **items)
 
 
 if __name__ == "__main__":
