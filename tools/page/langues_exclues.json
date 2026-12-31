@@ -7,7 +7,8 @@
   "Arrow(Up|Down)|Enter|End|Escape|Model|AbortError|TimeoutError|Content-Type|use strict",
   "apx_lang=.*",
   "\\(prefers-reduced-motion.*",
-  "calc\\(.*|translate\\(.*"
+  "calc\\(.*|translate\\(.*",
+  "kick1 kick2 snare1 .*|L160 50"
  ],
  "commandes, chemins et noms de programmes, les mêmes partout": [
   "sudo [^é]*",
