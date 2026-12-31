@@ -106,12 +106,12 @@
 .rst:hover{color:var(--text);background:rgba(255,255,255,.1)}
 .rst.arm{color:#1b1300;background:var(--warn);border-color:var(--warn);box-shadow:0 0 12px rgba(234,179,8,.5);animation:rstarm 1s ease-in-out infinite}
 @keyframes rstarm{50%{box-shadow:0 0 2px rgba(234,179,8,.2)}}
-/* appel d'un programme du MPK mini (cartes Synthé et Sirène) */
+/* appel d'un programme du MPK mini (cartes des instruments et de la sirène) */
 .mpkb{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 10px;border-radius:9px;border:1px solid var(--line);background:rgba(255,255,255,.05);
   color:var(--muted);font:700 11px system-ui,sans-serif;letter-spacing:.05em;cursor:pointer;transition:.15s;flex:none}
 .mpkb[hidden]{display:none}.mpkb svg{width:16px;height:16px}.mpkb:hover{color:var(--text);background:rgba(255,255,255,.1)}.mpkb:disabled{opacity:.5;cursor:default}
 .mpkb[aria-pressed=true]{color:var(--mc);border-color:var(--mc);box-shadow:0 0 10px -2px var(--mc)}
-#synCard .mpkb{--mc:#f0a43a}#sirCard .mpkb{--mc:#fb7185}
+#synCard .mpkb{--mc:#f0a43a}#sirCard .mpkb{--mc:#fb7185}#t8Card .mpkb{--mc:#ff6a2b}
 /* écho et réverbération (plugin) : réponse dans le temps, une section de boutons par effet */
 .fx{--c:#a78bfa}
 .fxlive{margin-left:10px;padding:2px 8px;border-radius:999px;font:600 10px/1.6 var(--mono);letter-spacing:.06em;color:#c4b5fd;

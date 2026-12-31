@@ -1681,9 +1681,10 @@ class H(BaseHTTPRequestHandler):
             self.send(200, read_eq())
         elif path == "/api/siren":
             self.send(200, SIREN.state())
-        elif path == "/api/synth":                # carte du synthé (plugin) : son état, tel qu'il le publie
-            st = plugins.synth_state()
-            self.send(200 if st else 409, st or {"error": "plugin « Synthé » non activé"})
+        elif path in plugins.INSTRUMENT_API:      # carte d'un instrument (plugin) : son état, tel qu'il le publie
+            pid = plugins.INSTRUMENT_API[path]
+            st = plugins.instrument_state(pid)
+            self.send(200 if st else 409, st or {"error": f"plugin « {plugins.INSTRUMENTS[pid]} » non activé"})
         elif path == "/api/level":
             self.stream_level()
         elif path == "/api/listen":
@@ -1703,7 +1704,7 @@ class H(BaseHTTPRequestHandler):
             except Exception as e:
                 self.send(500, {"error": str(e)})
         elif path == "/api/console":              # plugins qui ont une carte dans la console, s'ils sont en marche
-            self.send(200, {k: plugins.running(k) for k in ("recorder", "echo", "peq", "eq10", "filter", "delay", "siren", "synth", "mixer", "midi")})
+            self.send(200, {k: plugins.running(k) for k in ("recorder", "echo", "peq", "eq10", "filter", "delay", "siren", *plugins.INSTRUMENTS, "mixer", "midi")})
         elif path == "/api/storage":              # clé ou disque USB des plugins (Enregistreur)
             self.send(200, storage.info())
         elif path == "/api/plugins/image":
@@ -1886,14 +1887,15 @@ class H(BaseHTTPRequestHandler):
                 return self.send(400, {"error": "gate : 0 ou 1"})
             return self.send(200, SIREN.set(int(gate), body.get("mode", "hold")))
 
-        if self.path == "/api/synth":
-            # réglages, touches et préréglages du synthé : voir command() dans plugins/synth/main.py ; un datagramme par commande
+        if self.path in plugins.INSTRUMENT_API:
+            # réglages, touches, préréglages, motifs : voir command() dans plugins/ID/main.py ; un datagramme par commande
+            pid = plugins.INSTRUMENT_API[self.path]
             if len(json.dumps(body)) > 3000:
                 return self.send(400, {"error": "commande trop longue"})
             try:
-                plugins.synth_send(body)
+                plugins.instrument_send(pid, body)
             except OSError:
-                return self.send(409, {"error": "plugin « Synthé » non activé"})
+                return self.send(409, {"error": f"plugin « {plugins.INSTRUMENTS[pid]} » non activé"})
             return self.send(200, {"ok": True})
 
         if self.path == "/api/eq":

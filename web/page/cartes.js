@@ -42,8 +42,8 @@ document.addEventListener("click", e => {                  // clic sur l'en-têt
 /* ---------- Console : cartes déplaçables (poignée dans la marge gauche, ou flèches haut et bas sur elle), cartes
    des traitements du son repliables (clic sur le titre) ; ordre et cartes repliées retenus dans ce navigateur ---------- */
 const CON = $("#t-console"), CON_KEY = "audiopitx-console";
-const CON_IDS = ["recCard", "lvCard", "eqCard", "geqCard", "fltCard", "sirCard", "synCard", "dlyCard", "fxCard", "mixCard"];   // ordre par défaut
-const CON_FOLD = ["eqCard", "geqCard", "fltCard", "sirCard", "synCard", "dlyCard", "fxCard", "mixCard"];        // plus hautes que l'enregistreur
+const CON_IDS = ["recCard", "lvCard", "eqCard", "geqCard", "fltCard", "sirCard", "synCard", "t8Card", "dlyCard", "fxCard", "mixCard"];   // ordre par défaut
+const CON_FOLD = ["eqCard", "geqCard", "fltCard", "sirCard", "synCard", "t8Card", "dlyCard", "fxCard", "mixCard"];        // plus hautes que l'enregistreur
 const CON_ST = {order: [], folded: []};
 try {
   const j = JSON.parse(localStorage.getItem(CON_KEY) || "{}");

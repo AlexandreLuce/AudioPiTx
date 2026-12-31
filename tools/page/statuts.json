@@ -427,5 +427,18 @@
   "data": {
    "preset": 4
   }
+ },
+ "tr808": {
+  "text": "Prêt",
+  "ok": true,
+  "items": [
+   [
+    "Programme",
+    "4. House"
+   ]
+  ],
+  "data": {
+   "prog": 4
+  }
  }
 }

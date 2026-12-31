@@ -30,7 +30,7 @@ async function api(path, body) {
   const wait = path === "/api/wifi/scan" ? 60000 : path.startsWith("/api/status") ? 8000 : 20000;
   // commandes : seules celles des réglages en direct sont abandonnées (les suivantes attendent leur tour derrière elles) ;
   // les autres peuvent être longues (services, clé USB à réparer) : abandonnées seulement si le Pi a disparu
-  const live = {"/api/eq": 10000, "/api/siren": 5000, "/api/synth": 5000, "/api/storage": 660000}[path] || 180000;
+  const live = {"/api/eq": 10000, "/api/siren": 5000, "/api/synth": 5000, "/api/tr808": 5000, "/api/storage": 660000}[path] || 180000;
   const opt = body === undefined ? {cache: "no-store", signal: within(wait)}
     : {method: "POST", headers: {"Content-Type": "application/json", "X-AudioPiTx": "1"}, body: JSON.stringify(body), signal: within(live)};
   let r;
