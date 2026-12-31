@@ -1346,20 +1346,27 @@ GitHub ; `FIN=1` : grilles plus serrées. Les filtres du moteur y sont vus comme
   −12 à +12 dB, −7,7 → −44 dBFS ; une bande, −60 → −94. Préréglage « loudness » : plus grand saut 16 fois plus haut que la normale → 1,7 ;
 - `design_eq` peut retomber sur le filtre d'origine (kill de l'aigu vers 13 kHz, Q 2, 96 kHz) : stable et sans conséquence.
 
-**Amélioration du limiteur** (chantier 38 ; faite le 2026-12-31 sur la branche `limiteur`, moteur 2.18.0, page 2.56.0 ; pas essayée sur un Pi) :
+**Amélioration du limiteur** (chantier 38 ; faite le 2026-12-31 sur la branche `limiteur`, moteur 2.18.0, page 2.56.0 ; mesurée sur le Pi 3 le même jour) :
 - [x] détection True Peak : 8x en 44,1 et 48 kHz, 4x en 88,2 et 96, 2x en 176,4 et 192 (toujours vers 384 kHz) ;
 - [x] mesure du facteur de crête : carte Niveaux, entrée et sortie, sur 3 secondes (« crête/RMS ») ;
 - [x] tests de signaux complexes : `LIM_ONLY=1 test_dsp`, crête vraie mesurée à part du moteur (16x) ;
-- [ ] mesure de la distorsion en conditions réelles : faite par calcul seulement, à refaire sur un Pi avec le disque de test.
+- [x] mesure de la distorsion en conditions réelles : disque de test enregistré sur le Pi 3.
 
 Mesures (calcul sur PC, son poussé 6 dB trop fort, 44,1 à 192 kHz) : crête vraie au pire à −0,95 dBTP, contre +2,0 dBTP avant (sinus à
 fs/4) et +0,1 (musique écrêtée, 48 kHz). Retard : 1,4 à 1,8 ms au lieu de 1,3 à 1,4. Aucune distorsion ajoutée : intermodulation 60 Hz + 7 kHz sous −150 dB ;
 accords et multitons au niveau de l'ancien limiteur (−34 à −45 dB à plus de 25 Hz des raies, dus aux mouvements du gain). Un relâchement de
 300 ms au lieu de 150 y gagnerait 1 à 3 dB, mais laisserait le son plus bas après chaque crête : à juger à l'oreille, pas changé.
 
-**Reste à faire** : contrôles GitHub (armhf, arm64) ; charge sur le Pi 3 avec le synthé, la TB-303 et la TR-808 en marche, puis sur un Pi 2 ;
-distorsion et écoute sur le Pi 3. Wiki en trois langues : fait le 2026-12-31 ; à y corriger, la précision des égaliseurs (0,6 dB en 44,1 kHz),
-et à y ajouter, `test_filtres` (pages Participer et Fonctionnement interne).
+**Mesures sur le Pi 3 B** (2026-12-31, 96 kHz, périodes de 256, PCM1802) :
+- charge du limiteur seul, en % d'un cœur (temps de calcul de chaque période) : 2,4 % éteint, 3,1 % son faible, 6,4 % son poussé de 12 dB ; période la plus
+  chargée 5,4, 8,0 et 11,0 %. En 48 kHz : 1,2, 1,6 et 5,1 %. Avec synthé, TB-303 et TR-808 à 300 bpm : moteur 38,7 % éteint, 39,7 % allumé,
+  45 % au plus, aucune coupure ;
+- distorsion : un tour du disque de test (860 s, aucun paquet perdu), repassé dans le moteur avec 0, 6 et 12 dB de gain. Crête vraie −0,92 dBTP au pire, contre
+  +0,22 pour l'ancien limiteur. THD des sons purs inchangée. THD+N à +12 dB, prise / ancien / nouveau : 8 kHz, −71 / −40 / −66 dB ; 16 kHz,
+  −70 / −28 / −53. Multiton de 31 raies : −20 dB comme l'ancien (−26 écrêté) : le gain y bouge sans cesse, à revoir avec le relâchement.
+
+**Reste à faire** : écoute sur le Pi 3 ; charge sur un Pi 2. Wiki à corriger : la précision des égaliseurs (0,6 dB en 44,1 kHz), et à y ajouter,
+`test_filtres` (pages Participer et Fonctionnement interne).
 
 **Validation de la phase** :
 - [x] réponse de phase de chaque filtre ;
