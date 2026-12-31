@@ -83,8 +83,9 @@ Hors chantiers :
     −44 quand les 10 bandes bougent ensemble), selon la charge ;
   - [x] reçu : leur mesure de quatre limiteurs sur un Pi 3 B (musique, +12 dB, en % d'un cœur, ancien / nouveau / allégé) : 96 kHz, 5,2 / 11,9 / 8,1 ;
     48 kHz, 2,6 / 12,6 / 4,8 ;
-  - [ ] à étudier : leur version allégée du limiteur (`engine/limiter.h`, branche `limiteur` d'AudioPiRx, 17eee05), même résultat annoncé : la crête vraie
-    n'est calculée que là où elle peut changer le gain. Essai à reprendre aussi : la plus haute crête de la fenêtre, trame par trame, contre le calcul complet.
+  - [x] repris : leur version allégée du limiteur (moteur 2.18.2, 2026-12-31) : la crête vraie n'est calculée que là où elle peut changer le gain. Le
+    disque de test entier (14 min), à +6 et +12 dB et à quatre fréquences, sort identique au bit près au moteur 2.18.1 ; essai repris aussi : plus haute crête
+    de la fenêtre, trame par trame, contre le calcul complet. Charge sur notre Pi 3 à mesurer à la prochaine mise à jour.
 - [ ] **Publier Mixage, les pastilles des flux et les sons 8 bits** (noté le 2026-12-29 ; publiés en 0.9.6 le 2026-12-31, restent le Pi 2 et l'appli). `main` et le wiki sont sur GitHub depuis le
   2026-12-29, contrôles réussis. Reste, dans l'ordre :
   1. écouter Mixage et les sons 8 bits, mesurer leur charge sur le Pi 2 ;

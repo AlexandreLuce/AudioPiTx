@@ -1433,6 +1433,61 @@ static void lim_true_peak_tests(void)
     }
 }
 
+/* Crêtes cherchées seulement là où elles comptent : à chaque trame, la plus haute de la fenêtre du minimum (dès qu'elle dépasse
+ * le plafond) est exactement celle du calcul complet. Le son sorti ne suffit pas à le voir : après une crête, le gain qui
+ * remonte cache les plus petites. */
+static double lim_between(long n, long per)          /* pics espacés de per trames ; au milieu, bouffée entre les échantillons */
+{
+    const long a = n % per;
+    return a == 0 ? 3.0 : labs(a - per / 2) < 8 ? 1.5 * sin(M_PI / 2 * (double)(n % 4) + M_PI / 4) : 0.0;
+}
+static void lim_partial_tests(void)
+{
+    enum { PN = 400000 };
+    static const double RATES[] = { 44100, 48000, 96000, 192000 };
+    static lim_t part, full;
+    static float pk[2][PN + 2 * BLOCK + 4];
+    static double x[2][BLOCK];
+    char name[120]; unsigned r; uint32_t s = 11;
+    for (r = 0; r < sizeof RATES / sizeof RATES[0]; r++) {
+        double low[2] = { 0, 0 }, gain = 1.0; long n, bad = 0, over = 0, spared = 0; int i, k;
+        lim_init(&part, RATES[r], 1);
+        lim_init(&full, RATES[r], 1);
+        full.quiet = 0.0;                             /* aucune économie : filtre calculé pour chaque trame */
+        full.w2 = 1e9;
+        for (n = 0; n < PN; ) {
+            const int kind = (int)(n / 5000) % 6; int len = BLOCK;
+            s ^= s << 13; s ^= s >> 17; s ^= s << 5;
+            if (s % 3 == 0) len = 1 + (int)(s / 3 % BLOCK);
+            if (kind == 5) gain = 1.0;
+            else if ((s >> 12) % 8 == 0) gain = pow(10.0, (s >> 16) / 65536.0 * 0.8 - 0.1);
+            for (i = 0; i < len; i++)
+                for (k = 0; k < 2; k++) {
+                    const double u = 2 * M_PI * (double)(n + i) / RATES[r]; double w;
+                    s ^= s << 13; s ^= s >> 17; s ^= s << 5;
+                    w = s / 4294967296.0 * 2 - 1;
+                    x[k][i] = gain * (kind == 0 ? w : kind == 1 ? 0.6 * sin(80 * u) + 0.4 * sin(440.3 * u) :
+                                      kind == 2 ? 0.5 * sin(9000 * u + k) + 0.5 * sin(15300.7 * u) :
+                                      kind == 3 ? (fabs(w) > 0.997 ? w : 0.02 * w) :
+                                      kind == 5 ? lim_between(n + i, part.win + 6) : (low[k] = 0.98 * low[k] + 0.1 * w) + 0.05 * w);
+                }
+            lim_peaks(&part, x, len, pk[0] + n);
+            lim_peaks(&full, x, len, pk[1] + n);
+            n += len;
+        }
+        for (n = part.win; n < PN; n++) {
+            float a = (float)LIM_CEIL, c = a;
+            for (i = 0; i < (int)part.win; i++) { a = fmaxf(a, pk[0][n - i]); c = fmaxf(c, pk[1][n - i]); }
+            bad += a != c;
+            over += c > (float)LIM_CEIL;
+            spared += pk[0][n] != pk[1][n];
+        }
+        snprintf(name, sizeof name, "%.0f Hz : recherche des crêtes allégée, mêmes crêtes retenues que le calcul complet", RATES[r]);
+        printf("%s : %ld trames fausses, %ld au-dessus du plafond, %ld crêtes épargnées\n", name, bad, over, spared);
+        TRUE(name, bad == 0 && over > PN / 4 && spared > PN / 10);
+    }
+}
+
 /* Pi 2 : limiteur sans crête vraie */
 static void lim_simple_tests(void)
 {
@@ -1564,6 +1619,7 @@ static void lim_tests(void)
         TRUE("réglage lu, éteint par défaut", e.lim_on == 1 && EQ_DEFAULT.lim_on == 0);
     }
     lim_true_peak_tests();
+    lim_partial_tests();
     lim_simple_tests();
 }
 

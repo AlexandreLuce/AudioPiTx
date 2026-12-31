@@ -94,7 +94,7 @@
 #include <arm_neon.h>                                /* indicateurs de bandes : 4 filtres par instruction */
 #endif
 
-#define VERSION "2.18.1"
+#define VERSION "2.18.2"
 
 static volatile sig_atomic_t running = 1;
 static void on_signal(int s) { (void)s; running = 0; }
@@ -1585,6 +1585,29 @@ static void meter4(const mcoef4_t *c, mstate4_t *s, const float *x, int n, doubl
 #endif
 }
 
+/* Quatre nombres à la fois (sur ARM, gcc ne le fait pas de lui-même pour un maximum) */
+#if defined(__ARM_NEON) || defined(__ARM_NEON__)
+typedef float32x4_t lim_v4;
+#define LIM_LD(p)     vld1q_f32(p)
+#define LIM_ST(p, v)  vst1q_f32(p, v)
+#define LIM_MAX(a, b) vmaxq_f32(a, b)
+#define LIM_ABS(a)    vabsq_f32(a)
+#define LIM_BEND(a, b, c) vabdq_f32(vaddq_f32(a, c), vaddq_f32(b, b))
+#else
+typedef struct { float f[4]; } lim_v4;
+static inline lim_v4 LIM_LD(const float *p) { lim_v4 v; memcpy(&v, p, sizeof v); return v; }
+static inline void LIM_ST(float *p, lim_v4 v) { memcpy(p, &v, sizeof v); }
+static inline lim_v4 LIM_MAX(lim_v4 a, lim_v4 b) { int i; for (i = 0; i < 4; i++) a.f[i] = a.f[i] > b.f[i] ? a.f[i] : b.f[i]; return a; }
+static inline lim_v4 LIM_ABS(lim_v4 a) { int i; for (i = 0; i < 4; i++) a.f[i] = fabsf(a.f[i]); return a; }
+static inline lim_v4 LIM_BEND(lim_v4 a, lim_v4 b, lim_v4 c)
+{
+    int i;
+    for (i = 0; i < 4; i++)
+        a.f[i] = fabsf(a.f[i] + c.f[i] - 2 * b.f[i]);
+    return a;
+}
+#endif
+
 /* ------------------------------------------------------------------ Limiteur
  *
  * Dernier traitement, après le gain général : aucune crête ne dépasse LIM_CEIL. Sans lui, un son poussé au-delà de
@@ -1609,7 +1632,6 @@ static void meter4(const mcoef4_t *c, mstate4_t *s, const float *x, int n, doubl
 #define LIM_NMAX   128
 #define LIM_RING   512                  /* puissance de 2, > 2 LIM_NMAX + LIM_TAPS / 2 */
 #define LIM_TAPS   32                   /* filtre de mesure, le plus long */
-#define LIM_CHUNK  32                   /* multiple de 4 ; son faible sur tout le morceau : pas de crête à chercher */
 
 static int lim_simple;                  /* Pi 2 : échantillons seuls, sans suréchantillonnage ; fixé au démarrage */
 
@@ -1618,7 +1640,9 @@ typedef struct {
     int      taps, np;                  /* filtre de mesure : longueur ; couples de points (p et L - p), le milieu en dernier */
     float    he[4][LIM_TAPS / 2], ho[4][LIM_TAPS / 2];  /* parties paire et impaire de chaque point */
     double   quiet;                     /* sous ce niveau, aucune crête entre les échantillons n'atteint le plafond */
-    float    x[2][LIM_TAPS + BLOCK];    /* son reçu, précédé des taps - 1 dernières trames */
+    double   w1, w2;                    /* crête entre deux échantillons : au plus le plus haut des deux, plus w2 fois la plus
+                                           forte courbure du son sous le filtre, plus w1 fois son niveau */
+    float    x[2][LIM_TAPS + BLOCK + 4];                /* son reçu, précédé des taps - 1 dernières trames */
     uint32_t win, delay;                /* fenêtre du minimum, retard du son (trames) */
     double   y[2][LIM_RING];            /* son retardé */
     uint32_t w;                         /* trames reçues */
@@ -1649,7 +1673,7 @@ static void lim_init(lim_t *l, double fs, int on)
     const int over = fs > 150000 ? 2 : fs > 70000 ? 4 : 8;
     const double beta = over == 8 ? 4.5 : 5.0;       /* fenêtre : écart sous 0,07 dB jusqu'à 20 kHz (0,45 fs à 44,1 kHz) */
     double top = 1.0;
-    int i, p, half;
+    int i, k, p, half;
 
     memset(l, 0, sizeof *l);
     l->sh = fs > 150000 ? 7 : fs > 70000 ? 6 : 5;
@@ -1667,6 +1691,17 @@ static void lim_init(lim_t *l, double fs, int on)
         for (i = 0; i < l->taps; i++)
             l1 += fabs(h[i] / sum);
         top = fmax(top, l1);
+        for (k = 0; k < 2; k++) {                    /* le filtre moins la droite entre les deux échantillons, sommé deux fois */
+            const double u = k ? 1.0 - (double)p / over : (double)p / over;
+            double s1 = 0.0, s2 = 0.0, w = 0.0;
+            for (i = 0; i < l->taps - 1; i++) {
+                s1 += h[k ? l->taps - 1 - i : i] / sum - (i == half - 1 ? 1.0 - u : i == half ? u : 0.0);
+                s2 += s1;
+                w += i < l->taps - 2 ? fabs(s2) : 0.0;
+            }
+            l->w1 = fmax(l->w1, 2.0 * fabs(s2));
+            l->w2 = fmax(l->w2, w);
+        }
         for (i = 0; i < half; i++) {
             l->he[p - 1][i] = (float)((h[i] + h[l->taps - 1 - i]) / (2.0 * sum));
             l->ho[p - 1][i] = (float)((h[i] - h[l->taps - 1 - i]) / (2.0 * sum));
@@ -1720,36 +1755,101 @@ static inline void lim_peak4(const lim_t *l, const float *x, float *pk)
 #endif
 }
 
+/* Maximum de w valeurs qui se suivent (v[i] à v[i + w - 1]), pour i de 0 à n - 1 ; v perdu, 4 cases de trop à la fin. */
+static void lim_slide(float *v, int n, int w)
+{
+    int i, k = 1;
+    for (; 2 * k <= w; k *= 2)
+        for (i = 0; i < n + w - 2 * k; i += 4)
+            LIM_ST(v + i, LIM_MAX(LIM_LD(v + i), LIM_LD(v + i + k)));
+    for (i = 0; k < w && i < n; i += 4)
+        LIM_ST(v + i, LIM_MAX(LIM_LD(v + i), LIM_LD(v + i + w - k)));
+}
+
+/* Maximum de chaque groupe de 4 : g[k] = max(v[4 k] à v[4 k + 3]) ; ng groupes, un de trop si ng est impair. */
+static void lim_quads(const float *v, float *g, int ng)
+{
+    int k;
+    for (k = 0; k < ng; k += 2, v += 8) {
+#if defined(__ARM_NEON) || defined(__ARM_NEON__)
+        const float32x4_t a = vld1q_f32(v), b = vld1q_f32(v + 4);
+        vst1_f32(g + k, vpmax_f32(vpmax_f32(vget_low_f32(a), vget_high_f32(a)), vpmax_f32(vget_low_f32(b), vget_high_f32(b))));
+#else
+        int i;
+        for (i = 0; i < 2; i++) {
+            const float *q = v + 4 * i, a = q[0] > q[1] ? q[0] : q[1], b = q[2] > q[3] ? q[2] : q[3];
+            g[k + i] = a > b ? a : b;
+        }
+#endif
+    }
+}
+
 /* Crête vraie des deux voies après chaque trame, jusqu'à la suivante : pk[i], pour la trame reçue taps / 2 plus tôt.
- * Pi 2 : la crête des deux échantillons de la trame. */
+ * Le filtre de mesure coûte cher : il n'est calculé, par groupes de 4 trames, que là où il peut changer le gain. Ailleurs, pk
+ * garde la crête des échantillons, et le gain est le même au bit près :
+ * - la crête possible (w1, w2) reste sous le plafond : rien à retenir ;
+ * - ou des échantillons au moins aussi hauts la précèdent et la suivent, dans la même fenêtre du minimum : elle ne le fixe jamais. */
 static void lim_peaks(lim_t *l, double (*y)[BLOCK], int n, float *pk)
 {
-    const int keep = l->taps - 1, mid = l->taps / 2 - 1;
-    int ch, i, j;
+    enum { GRP = BLOCK / 4, NEAR = LIM_NMAX / 4, LEN = LIM_TAPS + BLOCK };   /* groupes ; portée des voisins ; trames, au plus */
+    const int keep = l->taps - 1, mid = l->taps / 2 - 1, ng = (n + 3) / 4, near = (int)l->win / 8 - 1, nc = l->taps / 4 + 1;
+    const int nx = (keep + n + 3) / 4;
+    const float quiet = (float)l->quiet, low = (float)(0.999 * LIM_CEIL), w1 = (float)(1.001 * l->w1), w2 = (float)(1.001 * l->w2);
+    float top[2], ends[2][GRP + 4], before[GRP + NEAR + 8], after[GRP + NEAR + 8], ax[LEN + 8], v[LEN + 8], q[LEN / 4 + 8];
+    int ch, i, g;
 
-    memset(pk, 0, (BLOCK + 4) * sizeof *pk);
-    if (!l->np) {
+    if (!l->np) {                                    /* Pi 2 : la plus haute des deux voies */
         for (i = 0; i < n; i++)
             pk[i] = (float)fmax(fabs(y[0][i]), fabs(y[1][i]));
         return;
     }
+    memset(pk, 0, (BLOCK + 4) * sizeof *pk);
     for (ch = 0; ch < 2; ch++) {
         float *x = l->x[ch];
         for (i = 0; i < n; i++)
             x[keep + i] = (float)y[ch][i];
-        for (i = 0; i < n; i += LIM_CHUNK) {
-            const int e = i + LIM_CHUNK < n ? i + LIM_CHUNK : n;
-            float top = 0;
-            for (j = i; j < keep + e; j++)
-                if (fabsf(x[j]) > top)
-                    top = fabsf(x[j]);
-            if (top <= l->quiet)
-                continue;
-            for (j = i; j < e; j++)
-                if (fabsf(x[mid + j]) > pk[j])
-                    pk[j] = fabsf(x[mid + j]);
-            for (j = i; j < e; j += 4)               /* fin de bloc : jusqu'à 3 trames de trop, sans usage */
-                lim_peak4(l, x + j, pk + j);
+        memset(x + keep + n, 0, (size_t)(LEN + 4 - keep - n) * sizeof *x);   /* dernier groupe : trames de trop, sans usage */
+        for (i = 0; i < 4 * nx; i += 4)
+            LIM_ST(ax + i, LIM_ABS(LIM_LD(x + i)));
+        memset(ax + 4 * nx, 0, 8 * sizeof *ax);
+        lim_quads(ax, q, nx);
+        for (g = 0, top[ch] = 0; g < nx; g++)
+            top[ch] = q[g] > top[ch] ? q[g] : top[ch];
+        if (top[ch] <= quiet)
+            continue;
+        for (i = 0; i < 4 * ng; i += 4) {
+            const lim_v4 a = LIM_LD(ax + mid + i);
+            LIM_ST(pk + i, LIM_MAX(LIM_LD(pk + i), a));
+            LIM_ST(v + i, LIM_MAX(a, LIM_LD(ax + mid + i + 1)));
+        }
+        memset(v + 4 * ng, 0, 4 * sizeof *v);
+        lim_quads(v, ends[ch], ng);
+    }
+    if (top[0] > quiet || top[1] > quiet) {
+        memset(before, 0, sizeof before);            /* avant et après l'appel : inconnus, donc calculés */
+        lim_quads(pk, before + near, ng);
+        before[near + ng] = 0;
+        memcpy(after, before + near, sizeof before - (size_t)near * sizeof *before);
+        memset(after + (GRP + NEAR + 8 - near), 0, (size_t)near * sizeof *after);
+        lim_slide(before, ng, near);                 /* groupes g - near à g - 1 */
+        lim_slide(after + 1, ng, near);              /* groupes g + 1 à g + near : after[g + 1] */
+    }
+    for (ch = 0; ch < 2; ch++) {
+        float *x = l->x[ch];
+        if (top[ch] > quiet) {
+            const float add = w1 * top[ch];
+            for (i = 0; i < 4 * (ng + nc - 1); i += 4)   /* courbure du son */
+                LIM_ST(v + i, LIM_BEND(LIM_LD(x + i), LIM_LD(x + i + 1), LIM_LD(x + i + 2)));
+            for (i = keep + n - 2; i < LEN + 8; i++)
+                v[i] = 0;
+            lim_quads(v, q, ng + nc - 1);
+            memset(q + ng + nc - 1, 0, 4 * sizeof *q);
+            lim_slide(q, ng, nc);
+            for (g = 0; g < ng; g++) {
+                const float m = 1.001f * ends[ch][g] + w2 * q[g] + add;
+                if (m > low && !(before[g] >= m && after[g + 1] >= m))
+                    lim_peak4(l, x + 4 * g, pk + 4 * g);
+            }
         }
         memmove(x, x + n, (size_t)keep * sizeof *x);
     }
