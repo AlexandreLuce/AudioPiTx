@@ -1,7 +1,7 @@
 {
   "id": "midi",
   "name": "Surface de contrôle MIDI",
-  "version": "2.7.0",
+  "version": "2.9.0",
   "author": "AudioPiTx",
   "category": "control",
   "description": "Un contrôleur MIDI règle les égaliseurs, les deux filtres résonants (kills, balayage DJ), le délai, l'écho, la réverbération et le mixage, joue la sirène dub et les sons 8 bits, rappelle les préréglages et pilote l'enregistreur. Profils prêts : Akai MPK mini, APC mini, Novation Launch Control XL et Launchkey Mini, Korg nanoKONTROL2, Behringer X-Touch Mini, Arturia MiniLab 3, Mackie Control ; encodeurs relatifs, voyants, moteurs et écran suivis. Tout autre contrôleur s'associe par apprentissage.",
@@ -12,6 +12,7 @@
   "actions": [
     {"id": "mpk_synth", "label": "MPK mini : programme Synthé", "confirm": "Appeler le programme Synthé du MPK mini mk2 ? S'il n'y est pas encore, il remplace un programme inutilisé ; l'original est sauvegardé (page du plugin : « Remettre l'original »)."},
     {"id": "mpk_siren", "label": "MPK mini : programme Sirène", "confirm": "Appeler le programme Sirène du MPK mini mk2 ? S'il n'y est pas encore, il remplace un programme inutilisé ; l'original est sauvegardé (page du plugin : « Remettre l'original »)."},
+    {"id": "mpk_acid", "label": "MPK mini : programme TB-303 + TR-808", "confirm": "Appeler le programme TB-303 + TR-808 du MPK mini mk2 ? S'il n'y est pas encore, il remplace un programme inutilisé ; l'original est sauvegardé (page du plugin : « Remettre l'original »)."},
     {"id": "mpk_main", "label": "MPK mini : programme principal"}
   ],
   "settings": [

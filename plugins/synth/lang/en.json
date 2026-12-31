@@ -165,5 +165,7 @@
  "Bulles": "Bubbles",
  "associer": "assign",
  "tourner…": "turn…",
- "Joue la note {0}": "Playing note {0}"
+ "Joue la note {0}": "Playing note {0}",
+ "Moteur audio à mettre à jour : il attend un plugin plus ancien": "Audio engine to be updated: it expects an older plugin",
+ "Plugin à mettre à jour : le moteur audio en attend un plus récent": "Plugin to be updated: the audio engine expects a newer one"
 }

@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Basse acid · AudioPiTx</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23d3d5d7'/%3E%3Ccircle cx='16' cy='14' r='8.5' fill='%23fff' stroke='%2385898d'/%3E%3Cpath d='M16 14l4-6' stroke='%23222' stroke-width='2.4' stroke-linecap='round'/%3E%3Cpath d='M5 27h22' stroke='%23e5231b' stroke-width='2.4' stroke-dasharray='3 3.3'/%3E%3C/svg%3E">
+<style>
+:root{--bg:#101113;--line:rgba(235,240,245,.14);--text:#eef0f2;--muted:#a4a9ae;--dim:#a4a9ae;--c:#ff6a5c;--mono:ui-monospace,"SF Mono","Cascadia Mono","Roboto Mono",Menlo,Consolas,monospace;color-scheme:dark}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--text);min-height:100vh;background:radial-gradient(1100px 560px at 50% -12%,rgba(220,228,235,.13),transparent 62%),var(--bg)}
+button{font:inherit;color:inherit}a{color:var(--c)}
+main{max-width:1120px;margin:0 auto;padding:18px 14px 34px}
+header{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;margin-bottom:14px}
+h1{margin:0;font:italic 800 25px/1.2 "Arial Narrow",Arial,sans-serif;color:#f4f5f6}
+.tools{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.btn{font-size:13px;font-weight:600;background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:9px;padding:6px 11px;cursor:pointer}.btn:hover{border-color:var(--c)}.btn.arm{color:#220503;background:var(--c)}
+.hpre{display:flex;flex-wrap:wrap;gap:2px;padding:3px;border-radius:9px;background:rgba(0,0,0,.35);border:1px solid var(--line)}
+.hpre button{border:1px solid transparent;background:none;padding:5px 0;min-width:28px;border-radius:7px;cursor:pointer;color:var(--dim);font:700 12px var(--mono)}
+.hpre button:hover{color:var(--text)}.hpre [aria-current="true"]{color:var(--c);border-color:var(--c);background:rgba(255,106,92,.14)}
+.hpre .prerec{display:flex;align-items:center;gap:6px;padding:5px 9px}.hpre .prerec i{width:8px;height:8px;border-radius:50%;background:#ef4444}.hpre.arm [data-n]{color:#fca5a5}.hpre .prerec[aria-pressed="true"]{color:#fff;background:#b91c1c}
+#err{margin:0 0 12px;padding:9px 14px;border-radius:10px;background:rgba(239,68,68,.14);border:1px solid rgba(239,68,68,.4);color:#fca5a5;font-size:14px}
+.card{margin-top:16px;padding:16px 18px;border:1px solid var(--line);border-radius:14px;background:rgba(235,240,245,.04)}
+h2{margin:0 0 6px;font:600 13px system-ui,sans-serif;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+.hint{margin:0 0 12px;font-size:13px;color:var(--muted)}
+#ccs{display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:6px}
+#ccs div{display:flex;align-items:center;gap:8px;padding:5px 6px 5px 11px;border-radius:9px;background:rgba(0,0,0,.25);font-size:13px}
+#ccs span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ccs button{border:1px solid var(--line);border-radius:7px;background:none;padding:3px 8px;cursor:pointer;font:600 12px var(--mono);color:var(--muted)}#ccs button.set{color:var(--c)}#ccs button.on{color:#220503;background:var(--c)}
+:focus-visible{outline:2px solid var(--c);outline-offset:2px}
+/* panneau.css */
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Basse acid</h1>
+    <div class="tools"><div class="hpre" id="pre" role="group" aria-label="Sons de la basse"></div>
+      <button class="btn" type="button" id="reset" title="Remettre tous les réglages à leur valeur de départ, sauf le volume et le tempo (deux appuis)">Réglages par défaut</button></div></header>
+  <div id="err" hidden></div>
+  <div id="tb303"></div>
+  <div class="card">
+    <h2>Boutons du contrôleur</h2>
+    <p class="hint" id="ccHint"></p>
+    <div id="ccs"></div>
+  </div>
+</main>
+<script>
+"use strict";
+/* panneau.js */
+const $ = s => document.querySelector(s);
+async function api(body) {
+  const c = new AbortController(), t = setTimeout(() => c.abort(), 5000);
+  try {
+    const r = await fetch("/api/tb303", {signal: c.signal, cache: "no-store", ...(body && {method: "POST", headers: {"Content-Type": "application/json", "X-Tb303": "1"}, body: JSON.stringify(body)})});
+    if (r.status === 401) throw new Error("mot de passe demandé : rechargez la page");
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || "HTTP " + r.status);
+    $("#err").hidden = true;
+    return j;
+  } catch (e) { throw e.name === "AbortError" || e instanceof TypeError ? new Error("le Raspberry Pi ne répond pas") : e; } finally { clearTimeout(t); }
+}
+const fail = e => { $("#err").textContent = e.message; $("#err").hidden = false; };
+const acid = Acid($("#tb303"), {send: api, pre: $("#pre"), fail});
+$("#ccs").innerHTML = Object.keys(TB_P).map(k => `<div><span title="${TB_P[k][1]}">${TB_P[k][1]}</span><button type="button" data-cc="${k}"></button></div>`).join("");
+let S = null;
+for (const b of document.querySelectorAll("[data-cc]")) {
+  b.onclick = () => run({learn: S && S.learn === b.dataset.cc ? null : b.dataset.cc});
+  b.oncontextmenu = e => { e.preventDefault(); run({cc: {[b.dataset.cc]: null}}); };
+}
+const run = c => api(c).then(show, fail);
+function show(s) {
+  S = s;
+  acid.update(s);
+  $("#ccs").hidden = !s.own;
+  $("#ccHint").textContent = s.own ? "Cliquer sur une case, puis tourner le bouton voulu du contrôleur. Clic droit : retirer l'association."
+    : s.kbd_on ? "Les boutons se règlent dans la page du plugin Surface de contrôle MIDI, groupe « Basse acid »." : s.kbd;
+  for (const b of document.querySelectorAll("[data-cc]")) {
+    const n = s.cc[b.dataset.cc], on = s.learn === b.dataset.cc;
+    b.textContent = on ? "tourner…" : n === undefined ? "associer" : "CC " + n;
+    b.className = on ? "on" : n === undefined ? "" : "set";
+  }
+}
+let armT = 0;
+$("#reset").onclick = () => {
+  const b = $("#reset"), on = b.classList.toggle("arm");
+  clearTimeout(armT);
+  if (on) armT = setTimeout(() => b.classList.remove("arm"), 3000); else acid.push({reset: 1});
+};
+async function poll() {
+  if (!document.hidden) await api().then(show, fail);
+  setTimeout(poll, document.hidden ? 1000 : 300);
+}
+poll();
+</script>
+</body>
+</html>

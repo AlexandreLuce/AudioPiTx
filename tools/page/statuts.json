@@ -198,10 +198,12 @@
   "data": {
    "connected": true,
    "synth": true,
+   "tb303": true,
    "mpk_prog": 2,
    "mpk_main": 4,
    "mpk_synth": 2,
-   "mpk_siren": -3
+   "mpk_siren": -3,
+   "mpk_acid": -1
   }
  },
  "peq": {
@@ -411,6 +413,20 @@
    "p3d": "entrée 0 dB, écho 10 %, réverb 30 % ; sirène 0 dB, écho 30 %, réverb 60 %"
   }
  },
+ "tb303": {
+  "text": "Motif 1 en marche, 128 BPM",
+  "ok": true,
+  "items": [
+   [
+    "Clavier",
+    "Par la surface de contrôle MIDI"
+   ],
+   [
+    "Son",
+    "1. Acide classique"
+   ]
+  ]
+ },
  "synth": {
   "text": "Prêt",
   "ok": true,
@@ -426,6 +442,19 @@
   ],
   "data": {
    "preset": 4
+  }
+ },
+ "tr808": {
+  "text": "Prêt",
+  "ok": true,
+  "items": [
+   [
+    "Programme",
+    "4. House"
+   ]
+  ],
+  "data": {
+   "prog": 4
   }
  }
 }

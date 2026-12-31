@@ -32,7 +32,7 @@ function renderEq() {
   }
   const pOn = !!EQ.eq_on, byp = !!EQ.bypass, mix = mixOn(), gOn = geqOn() || fltOn() || fxOn() || dlyOn() || mix;
   $("#eqCard").style.display = pOn ? "" : "none";
-  $("#dspHint").hidden = pOn || !!EQ.geq_on || !!EQ.flt_on || !!EQ.fx_on || !!EQ.dly_on || !!EQ.sir_on || !!EQ.mix_on || SYN.on;
+  $("#dspHint").hidden = pOn || !!EQ.geq_on || !!EQ.flt_on || !!EQ.fx_on || !!EQ.dly_on || !!EQ.sir_on || !!EQ.mix_on || SYN.on || TBC.on || T8.on;
   $("#eqCard").classList.toggle("byp", byp);
   $("#bypass").setAttribute("aria-checked", byp);
   $("#geqCard").style.display = EQ.geq_on ? "" : "none";

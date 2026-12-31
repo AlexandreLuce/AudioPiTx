@@ -477,8 +477,8 @@ def load_manifest(d):
                 out["hardware"][k][field] = ref
 
     acts = m.get("actions") or []
-    if not isinstance(acts, list) or len(acts) > 16:
-        raise ValueError("plugin.json : « actions » : liste de 16 boutons max")
+    if not isinstance(acts, list) or len(acts) > 32:
+        raise ValueError("plugin.json : « actions » : liste de 32 boutons max")
     out["actions"] = []
     for a in acts:
         if not isinstance(a, dict) or not isinstance(a.get("id"), str) or not ACT_RX.match(a["id"]):
@@ -550,7 +550,9 @@ def _groups_present(groups):
     return out
 
 
-LIVE = ("midi", "synth")                                 # plugins joués en direct
+INSTRUMENTS = {"synth": "Synthé", "tb303": "Basse acid", "tr808": "Boîte à rythmes 808"}  # joués par le moteur audio, une carte chacun dans la console
+INSTRUMENT_API = {f"/api/{k}": k for k in INSTRUMENTS}
+LIVE = ("midi", *INSTRUMENTS)                            # plugins joués en direct
 
 
 def unit_text(m):
@@ -900,18 +902,20 @@ def web_port(m, conf):
     return wp
 
 
-def synth_state():
-    """État du plugin « Synthé » (réglages, préréglages, touches), pour sa carte dans la console ; None s'il ne tourne pas."""
-    raw = read_from_plugin(f"{RUN_ROOT}/{PREFIX}synth/state.json")
+def instrument_state(pid):
+    """État d'un instrument (INSTRUMENTS), tel qu'il le publie, pour sa carte dans la console ; None s'il ne tourne pas. age :
+    ancienneté de cet état, en secondes (l'heure du navigateur n'est pas celle du Pi)."""
+    raw = read_from_plugin(f"{RUN_ROOT}/{PREFIX}{pid}/state.json")
     st = parse_state(raw.decode("utf-8", "replace")) if raw else None
-    return st if st and state_age(st) < 5 else None
+    age = state_age(st) if st else math.inf
+    return {**st, "age": max(0.0, age)} if age < 5 else None
 
 
-def synth_send(body):
-    """Commande de la carte, remise au plugin « Synthé » par sa prise locale ; il la vérifie lui-même. OSError : pas remise."""
+def instrument_send(pid, body):
+    """Commande de la carte, remise à l'instrument par sa prise locale ; il la vérifie lui-même. OSError : pas remise."""
     with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as s:
         s.setblocking(False)                 # plugin figé, file pleine : refusé tout de suite
-        s.sendto(b"j" + json.dumps(body).encode(), f"{RUN_ROOT}/{PREFIX}synth/keys.sock")
+        s.sendto(b"j" + json.dumps(body).encode(), f"{RUN_ROOT}/{PREFIX}{pid}/keys.sock")
 
 
 def running(pid):

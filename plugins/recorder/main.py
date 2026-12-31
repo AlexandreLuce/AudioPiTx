@@ -34,6 +34,7 @@ MIN_FREE = int(ap.setting("MIN_FREE_MB", 500.0, float) * 1e6)
 # Taille d'un fichier : sous 4 Gio, limite d'un fichier WAV (tailles sur 32 bits) et des clés en FAT32 ; au-delà,
 # l'enregistrement continue dans un nouveau fichier (720 min en WAV 96 kHz · 24 bits : près de 25 Go). Et la moitié de la place permise au plus : un seul fichier n'efface jamais tous les anciens
 FILE_MAX = min(4_000_000_000, MAX_BYTES // 2)
+RETRY_S = 30.0                              # s avant un nouvel essai sur une carte SD qui refuse l'écriture
 SAFE_S = 5.0                                # s entre deux écritures forcées sur le support
 WEB_PORT = ap.setting("WEB_PORT", 8940, int)
 SD_DIR = os.path.join(ap.STATE_DIR, "enregistrements")
@@ -480,6 +481,8 @@ def main():
     want = False
     next_seq = None
     shown = checked = cleaned = 0.0
+    retry = 0.0                             # carte SD en erreur : pas de nouvel essai avant cet instant
+    failed = -1e9                           # dernière écriture refusée
     freed = -60.0                           # dernier ménage pour support presque plein
     note = ""                               # événement (arrêt forcé…), effacé à la commande suivante
     cond = ""                               # situation en cours (clé absente, support plein), recalculée
@@ -516,7 +519,7 @@ def main():
     # Boucle dans sa propre fonction : l'arrêt (exception levée par le signal) peut tomber au retour en haut d'une boucle,
     # et Python 3.13 saute alors le « finally » écrit dans la même fonction : le fichier en cours n'était pas refermé
     def listen(audio):
-        nonlocal checked, cleaned, cond, freed, last_loud, next_seq, note, pre_bytes, rec, saved, shown, split, want
+        nonlocal checked, cleaned, cond, failed, freed, last_loud, next_seq, note, pre_bytes, rec, retry, saved, shown, split, want
         while not ap.stopping.is_set():
             pkt = audio.read()
             now = time.monotonic()
@@ -529,7 +532,7 @@ def main():
             for act in acts:
                 sound = now - last_loud < SILENCE_STOP
                 if act == "start":
-                    STATE["forced"], STATE["hold"] = True, False
+                    STATE["forced"], STATE["hold"], retry = True, False, 0.0
                     ap.log("Démarrage demandé")
                 elif act == "stop":
                     STATE["forced"] = False
@@ -546,7 +549,7 @@ def main():
                         note = "« Nouveau fichier » : aucun enregistrement en cours"
                 elif act in ("auto_on", "auto_off"):
                     STATE["auto"] = act == "auto_on"
-                    STATE["hold"] = False
+                    STATE["hold"], retry = False, 0.0
                     ap.log("Démarrage automatique " + ("repris" if STATE["auto"] else "suspendu"))
                 elif act in ("eject", "usb_mount"):
                     if act == "eject" and rec and rec.sup == "usb":
@@ -580,7 +583,7 @@ def main():
                     cleanup(d, STORAGE, rec.name if rec else "", MIN_FREE - free + MIN_FREE // 10)
                     free = free_bytes(d)
                     full = free is not None and free < MIN_FREE
-                want = wanted and d is not None and not full
+                want = wanted and d is not None and not full and now >= retry
                 if not d:
                     cond = f"clé USB : {usb_text(u)}, rien n'est enregistré"
                 elif full and (wanted or rec):
@@ -626,6 +629,8 @@ def main():
                         rec.sync()
                         safe.ask(rec)
                 except OSError as e:                    # support plein ou disparu, flac arrêté…
+                    # panne passagère : reprise aussitôt ; répétée : attendre, sinon quatre essais, fichiers et lignes au journal par seconde
+                    retry, failed = now + (RETRY_S if now - failed < 2 * RETRY_S else 0.0), now
                     # clé arrachée : l'écriture échoue en général avant que la page web ne voie le retrait
                     lost("clé USB retirée sans être éjectée ? Écriture impossible, enregistrement arrêté"
                          if STORAGE == "usb" else f"écriture impossible sur la carte SD ({e.strerror or e}) : "

@@ -139,7 +139,7 @@ def load_conf():
             CONF.update(clean_conf(json.load(f)))
     except FileNotFoundError:
         pass
-    except (OSError, ValueError, AttributeError, TypeError, KeyError) as e:
+    except (OSError, ValueError, AttributeError, TypeError, KeyError, OverflowError, RecursionError) as e:
         ap.log("Configuration illisible, repartie de zéro :", e)
 
 
@@ -564,9 +564,12 @@ class HomeAssistant:
         self.published = set()
         try:
             with open(HA_FILE, encoding="utf-8") as f:
-                self.published = set(json.load(f).get("topics", []))
-        except (OSError, ValueError):
+                topics = json.load(f)["topics"]
+            self.published = {t for t in topics if isinstance(t, str)} if isinstance(topics, list) else set()
+        except FileNotFoundError:
             pass
+        except (OSError, ValueError, TypeError, KeyError, RecursionError) as e:
+            ap.log("Entités de Home Assistant illisibles, liste refaite :", e)
         self.sound = None
 
     def start(self):
