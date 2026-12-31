@@ -1,6 +1,6 @@
 {
  "source": "AP-Plugins",
- "commit": "dd370fa67613455ceafe0c4d55132764c0bb5ae9+modifié",
+ "commit": "02df5802e6b9a52cae9848025ba6f43907c27eb9",
  "fichiers": {
   "analyzer/image.svg": "9814207ed1ae753b83ecaecf93a072b862f04f16af35cf66fdb3bb3be2aaed2f",
   "analyzer/lang/de.json": "503d087826304f2f013511f2570fa2955079d2e425f6d065965264dd435d021f",
@@ -35,10 +35,10 @@
   "ir/irproto.py": "d18e2355be7d7c1625ad2c117165e5ecd80142ea41ca00d2741b362410b3c31a",
   "ir/lang/de.json": "5f5f960509d07693a046950234cbcf8601e431cdb5e9bded4f204e4491ba865b",
   "ir/lang/en.json": "25e15a992fdcb11f713b703549f18ecf866136438e229e14ecb6ca221406bf19",
-  "ir/main.py": "e863651b86107b875a1a0f7c45ebfc2d1b14595c1301f7c2e481cb5f5a1fd887",
+  "ir/main.py": "93e0a80c7651c57dfcffeead17a52bbc10152e61b36b5a934cfc65da990bfa5a",
   "ir/mqtt.py": "b9172476b4b1480cbb3652c020f5cb126f592bfa9e55a8c3348c2f9ae48efd16",
   "ir/page.html": "d3e447d4a7ab0b1c0d11a048d6ec96c63a949f42da4deada1c21dfdc373b61b3",
-  "ir/plugin.json": "5359ff2991c8d633027a042f265284bfd386857ea3dac95c5ab79ee07ec104b0",
+  "ir/plugin.json": "28ccd8ff46194f285faf47c75cd78ef701f0c8a2abcbe49cfaf92118a26e703f",
   "midi/image.svg": "83ac15909ebe41690950f40368a47e7eae6c081f02dc1167179b43c03f98cb8a",
   "midi/lang/de.json": "9a1a40fad31a9137f24c4b7a9baaa7498fba7b5824363e20a5c6a8171b9be0ed",
   "midi/lang/en.json": "782caa1fc35b4622c09c5bd57c75057d7fc33e14f74dba922b486541e67e874e",
@@ -97,11 +97,5 @@
   "zerotier/image.svg": "82f74545d8b95ab7bc661250ba54be219a3d0db80f7b317599e21a54df1130f8",
   "zerotier/main.py": "35828d411a82839e7cc6c53e4e09b4303588bfc95672ce7ce5561b062eef0c53",
   "zerotier/plugin.json": "f1f18e7c2f9d9be92df8d683a352a53f2a0bef14452623073962a1350af7685a"
- },
- "non_approuves": [
-  "midi",
-  "synth",
-  "tb303",
-  "tr808"
- ]
+ }
 }

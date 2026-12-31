@@ -1,7 +1,7 @@
 {
   "id": "ir",
   "name": "Télécommande infrarouge",
-  "version": "1.1.3",
+  "version": "1.1.4",
   "author": "AudioPiTx",
   "category": "control",
   "description": "Pilote l'ampli, le préampli ou le lecteur CD par une LED infrarouge (broche 32) : codes de 14 marques (Yamaha, Marantz, Sony, Pioneer, Denon…), apprentissage avec un récepteur, allumage quand le son arrive et extinction après un silence, entités Home Assistant (MQTT). Sa page « Télécommande » rassemble les touches.",
