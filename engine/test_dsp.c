@@ -1139,7 +1139,7 @@ static void chp_tests(void)
         TRUE("son joué une fois : le son maintenu ne reprend pas", !s.chp.loop);
     }
     {   /* relevé : toutes les valeurs les plus longues tiennent dans le fichier */
-        static char buf[8192]; dsp_t d; meters_t m; stats_t st = { 0 }; FILE *f; size_t len = 0;
+        static char buf[8192]; dsp_t d; meters_t m; stats_t st = { 0 }; static tb3_t t3; FILE *f; size_t len = 0;
         e = EQ_DEFAULT; e.gain = e.in_gain = -24; e.eq_on = e.geq_on = e.flt_on = e.fx_on = e.dly_on = e.sir_on = 1;
         for (i = 0; i < NB; i++) { e.b[i].gain = -12; e.b[i].freq = 20000; }
         for (i = 0; i < NG; i++) e.geq[i] = -12;
@@ -1149,6 +1149,7 @@ static void chp_tests(void)
         e.sir_attack = 2000; e.sir_release = 8000; e.sir_level = e.chp_level = -60; e.chp_slide = -48; e.chp_len = 3000; e.chp_hold = 100;
         eq_sanitize(&e, fs); dsp_init(&d, fs, &e); memset(&m, 0, sizeof m); d.bands_on = 1;
         st.eq_src = "default"; st.bus = BUS_PATH; st.xruns = st.lr_switches = st.blown = 0xFFFFFFFFul; st.frames = 0xFFFFFFFFu;
+        t3.act = 1; t3.at_pos = 1e10; t3.pat = 0xFFFFFFFFu; t3.at = t3.first = INT64_MIN; st.tb3 = &t3;
         write_levels("/tmp/test_dsp_level", &m, &d, &st, 192000, 1024, 4096, SND_PCM_FORMAT_S32_LE);
         if ((f = fopen("/tmp/test_dsp_level", "r"))) { len = fread(buf, 1, sizeof buf - 1, f); fclose(f); }
         remove("/tmp/test_dsp_level");
@@ -1662,7 +1663,30 @@ static void synth_tests(void)
     int32_t in[2 * 256] = { 0 }, out[2 * 256];
     char name[96];
     int i, k, n;
-    printf("\n--- synthé ---\n");
+    printf("\n--- instruments des plugins ---\n");
+    {   /* somme des instruments : au bit près, un seul inchangé, aucun : rien */
+        static double a[64], b2[64];
+        double *b[INS_N] = { a, b2 };
+        int on[INS_N] = { 0, 0 }, ok = 1;
+        for (i = 0; i < 64; i++) { a[i] = i / 128.0; b2[i] = -i / 512.0; }
+        TRUE("instruments muets : rien à ajouter", ins_sum(b, on, 64) == NULL);
+        on[INS_TB303] = 1;
+        TRUE("un seul instrument : sa période telle quelle", ins_sum(b, on, 64) == b2 && b2[4] == -4 / 512.0 && a[4] == 4 / 128.0);
+        on[INS_SYNTH] = 1;
+        ok = ins_sum(b, on, 64) == a;
+        for (i = 0; i < 64; i++) ok &= a[i] == i / 128.0 - i / 512.0;
+        TRUE("deux instruments : additionnés", ok);
+    }
+    {   /* basse acid : relevé, silence sans plugin */
+        static tb3_t t;
+        static double o[256];
+        char js[96];
+        tb3_init(&t, 48000);
+        for (i = 0; i < 256; i++) o[i] = 7;
+        TRUE("basse acid sans plugin : muette, tampon intact", !tb3_render(&t, o, 256) && o[0] == 7 && o[255] == 7);
+        snprintf(js, sizeof js, TB3_JSON, TB3_JSON_ARGS(&t));
+        TRUE("basse acid : relevé au repos", !strncmp(js, "[0,-1.000,", 10));
+    }
     for (i = 0; i < L; i++)
         y[i] = 0.25 * sin(2 * M_PI * 440 * i / fs);
     for (k = 0; k < 3; k++) {
