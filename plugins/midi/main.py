@@ -10,7 +10,8 @@ disposition d'usine et ses associations par défaut ; l'apprentissage depuis la 
 tout est gardé dans STATE_DIR, un jeu d'associations par profil. Le retour vers le contrôleur (voyants, anneaux,
 curseurs motorisés, écran Mackie) montre l'état des réglages, même changés ailleurs (page web, appli).
 Les touches du clavier (hors pads et commandes associées), ses molettes et sa pédale partent vers le plugin « Synthé
-analogique » s'il tourne : un périphérique MIDI n'a qu'un lecteur à la fois.
+analogique » ou « Basse acid » s'il tourne (table INSTR) : un périphérique MIDI n'a qu'un lecteur à la fois. Les
+changements de programme (Program Change) non associés choisissent les motifs et les sons de la basse.
 Pour un Akai MPK mini mk2, la page lit ses 4 programmes et peut écrire un préréglage « AudioPiTx » (SysEx).
 """
 import errno, gc, glob, json, math, os, queue, re, select, socket, struct, threading, time, unicodedata
@@ -172,13 +173,35 @@ _f("syn_lr", SYN_G, "Synthé : vitesse de l'oscillateur lent", "knob", key="syn_
 _f("syn_mod", SYN_G, "Synthé : dose de l'oscillateur lent", "knob", key="syn_mod", lo=0.0, hi=100.0, step=1.0, unit="%")
 _f("syn_level", SYN_G, "Synthé : niveau", "knob", key="syn_level", lo=-60.0, hi=-3.0, step=0.5, unit="dB")
 for _n in range(1, 9):
-    _f(f"syn_preset{_n}", SYN_G, f"Synthé : préréglage {_n}", "button", syn={"preset": _n})
-_f("syn_prev", SYN_G, "Synthé : préréglage précédent", "button", syn={"step": -1})
-_f("syn_next", SYN_G, "Synthé : préréglage suivant", "button", syn={"step": 1})
-_f("syn_panic", SYN_G, "Synthé : tout relâcher", "button", syn={"panic": 1})
+    _f(f"syn_preset{_n}", SYN_G, f"Synthé : préréglage {_n}", "button", to=("synth", {"preset": _n}))
+_f("syn_prev", SYN_G, "Synthé : préréglage précédent", "button", to=("synth", {"step": -1}))
+_f("syn_next", SYN_G, "Synthé : préréglage suivant", "button", to=("synth", {"step": 1}))
+_f("syn_panic", SYN_G, "Synthé : tout relâcher", "button", to=("synth", {"panic": 1}))
+TB_G = "Basse acid (plugin)"
+_f("tb_cut", TB_G, "Basse acid : coupure du filtre", "knob", key="tb_cut", lo=100.0, hi=5000.0, log=True, unit="Hz")
+_f("tb_res", TB_G, "Basse acid : résonance", "knob", key="tb_res", lo=0.0, hi=100.0, step=1.0, unit="%")
+_f("tb_env", TB_G, "Basse acid : ouverture du filtre par l'enveloppe", "knob", key="tb_env", lo=0.0, hi=100.0, step=1.0, unit="%")
+_f("tb_decay", TB_G, "Basse acid : déclin", "knob", key="tb_decay", lo=100.0, hi=3000.0, log=True, unit="ms")
+_f("tb_acc", TB_G, "Basse acid : force des accents", "knob", key="tb_acc", lo=0.0, hi=100.0, step=1.0, unit="%")
+_f("tb_drive", TB_G, "Basse acid : saturation", "knob", key="tb_drive", lo=0.0, hi=100.0, step=1.0, unit="%")
+_f("tb_slide", TB_G, "Basse acid : durée du glissé", "knob", key="tb_slide", lo=10.0, hi=400.0, log=True, unit="ms")
+_f("tb_tempo", TB_G, "Basse acid : tempo", "knob", key="tb_tempo", lo=40.0, hi=240.0, step=0.5, unit="BPM")
+_f("tb_shuf", TB_G, "Basse acid : shuffle", "knob", key="tb_shuf", lo=50.0, hi=75.0, step=1.0, unit="%")
+_f("tb_trans", TB_G, "Basse acid : transposition du motif", "knob", key="tb_trans", lo=-24.0, hi=24.0, step=1.0, unit="dt")
+_f("tb_level", TB_G, "Basse acid : volume", "knob", key="tb_level", lo=-60.0, hi=-3.0, step=0.5, unit="dB")
+_f("tb_run", TB_G, "Basse acid : marche / arrêt du motif", "button", to=("tb303", {"run": "toggle"}))
+_f("tb_prev", TB_G, "Basse acid : motif précédent", "button", to=("tb303", {"pstep": -1}))
+_f("tb_next", TB_G, "Basse acid : motif suivant", "button", to=("tb303", {"pstep": 1}))
+for _n in range(1, 17):
+    _f(f"tb_pat{_n}", TB_G, f"Basse acid : motif {_n}", "button", to=("tb303", {"pattern": _n}))
+for _n in range(1, 9):
+    _f(f"tb_preset{_n}", TB_G, f"Basse acid : son {_n}", "button", to=("tb303", {"preset": _n}))
+_f("tb_wave", TB_G, "Basse acid : dent de scie / carré", "button", to=("tb303", {"wave": "toggle"}))
+_f("tb_panic", TB_G, "Basse acid : tout arrêter", "button", to=("tb303", {"panic": 1}))
 MPK_G = "Programmes du MPK mini"
 _f("mpk_synth", MPK_G, "MPK mini : programme Synthé", "button", mpk="synth")
 _f("mpk_siren", MPK_G, "MPK mini : programme Sirène", "button", mpk="siren")
+_f("mpk_acid", MPK_G, "MPK mini : programme TB-303 + TR-808", "button", mpk="acid")
 _f("mpk_main", MPK_G, "MPK mini : programme principal", "button", mpk="main")
 _f("rec_toggle", "Enregistreur", "Enregistrement : démarrer / arrêter", "button", rec=True)
 _f("rec_auto", "Enregistreur", "Démarrage automatique : marche / arrêt", "button", rec=True)
@@ -216,7 +239,13 @@ SHORT.update({"syn_cut": "Synthé : coupure", "syn_res": "Synthé : résonance",
               "syn_aa": "Synthé : attaque", "syn_ar": "Synthé : relâche", "syn_glide": "Synthé : glissé", "syn_drive": "Synthé : saturation",
               "syn_lr": "Synthé : vitesse", "syn_mod": "Synthé : modulation", "syn_level": "Synthé : niveau", "syn_prev": "Synthé : précédent",
               "syn_next": "Synthé : suivant", "syn_panic": "Synthé : relâcher"})
-SHORT.update({"mpk_synth": "MPK : Synthé", "mpk_siren": "MPK : Sirène", "mpk_main": "MPK : principal"})
+SHORT.update({f"tb_pat{_n}": f"Basse : motif {_n}" for _n in range(1, 17)})
+SHORT.update({f"tb_preset{_n}": f"Basse : son {_n}" for _n in range(1, 9)})
+SHORT.update({"tb_cut": "Basse : coupure", "tb_res": "Basse : résonance", "tb_env": "Basse : enveloppe", "tb_decay": "Basse : déclin",
+              "tb_acc": "Basse : accent", "tb_drive": "Basse : saturation", "tb_slide": "Basse : glissé", "tb_tempo": "Basse : tempo",
+              "tb_shuf": "Basse : shuffle", "tb_trans": "Basse : transposer", "tb_level": "Basse : volume", "tb_run": "Basse : marche",
+              "tb_prev": "Basse : précédent", "tb_next": "Basse : suivant", "tb_wave": "Basse : onde", "tb_panic": "Basse : arrêter"})
+SHORT.update({"mpk_synth": "MPK : Synthé", "mpk_siren": "MPK : Sirène", "mpk_acid": "MPK : 303 + 808", "mpk_main": "MPK : principal"})
 SHORT.update({f"chip_{_n}": f"Son 8 bits {_n}" for _n in range(1, 9)})
 SHORT.update({"chip_hold": "Son 8 bits maintenu", "chp_level": "Sons 8 bits : niveau", "chp_pitch": "Son 8 bits : hauteur",
               "chp_rate": "Son 8 bits : vitesse", "mix_bypass": "Bypass mixage"})
@@ -243,7 +272,9 @@ ABBR = {"in_gain": "Entree", "gain": "Gain", "sel_gain": "Sel dB", "sel_freq": "
         "flt2_freq": "F2 Hz", "flt2_res": "F2 Res", "flt2_gain": "F2 dB", "sir_pitch": "SirHz", "sir_rate": "SirVit",
         "sir_depth": "SirPrf", "sir_sweep": "SirGli", "sir_release": "SirRel", "sir_tone": "SirTon", "sir_level": "SirNiv",
         "syn_cut": "SynHz", "syn_res": "SynRes", "syn_env": "SynEnv", "syn_fd": "SynDec", "syn_aa": "SynAtt", "syn_ar": "SynRel",
-        "syn_glide": "SynGli", "syn_drive": "SynSat", "syn_lr": "SynVit", "syn_mod": "SynMod", "syn_level": "SynNiv"}
+        "syn_glide": "SynGli", "syn_drive": "SynSat", "syn_lr": "SynVit", "syn_mod": "SynMod", "syn_level": "SynNiv",
+        "tb_cut": "BasHz", "tb_res": "BasRes", "tb_env": "BasEnv", "tb_decay": "BasDec", "tb_acc": "BasAcc", "tb_drive": "BasSat",
+        "tb_slide": "BasGli", "tb_tempo": "BasBPM", "tb_shuf": "BasShu", "tb_trans": "BasTrp", "tb_level": "BasNiv"}
 ABBR.update({"chp_level": "8bNiv", "chp_pitch": "8bHz", "chp_rate": "8bVit", "mix_in_level": "Entree", "mix_sir_level": "Sirene",
              "mix_flt_ret": "RetFlt", "mix_dly_ret": "RetDly", "mix_echo_ret": "RetEch", "mix_rev_ret": "RetRev"})
 ABBR.update({f"mix_{_c}_{_e}": f"{_a}>{_b}" for _c, _a in (("in", "En"), ("sir", "Si"))
@@ -306,7 +337,7 @@ def mpk_preset(base):
 
 # Programmes dédiés du MPK mini mk2. Chacun a son canal (clavier et boutons) et ses notes de pads (canal 10) : ses commandes
 # sont reconnues sans demander au MPK quel programme est choisi, et ne touchent pas aux associations des autres programmes.
-# Canal 15 du clavier : la sirène joue la note ; canal 16 : le synthé. slot : emplacement proposé pour l'écrire.
+# Clavier : canal 14, la basse ; 15, la sirène joue la note ; 16, le synthé. slot : emplacement proposé pour l'écrire.
 MPK_KINDS = {
     "synth": {"name": "Synthé", "slot": 2, "ch": 15, "pad": 52,
               "knobs": ["syn_cut", "syn_res", "syn_env", "syn_fd", "syn_aa", "syn_ar", "syn_glide", "syn_level"],
@@ -316,11 +347,14 @@ MPK_KINDS = {
               "knobs": ["sir_pitch", "sir_rate", "sir_depth", "sir_sweep", "sir_release", "sir_tone", "mix_sir_echo", "sir_level"],
               "pads": [*(f"chip_{n}" for n in range(1, 9)),
                        "sir_play", "sir_latch", "sir_wave", "sir_lfo", "chip_hold", "echo_tap", "mpk_synth", "mpk_main"]},
+    # commun à la basse (clavier et boutons) et à la boîte à rythmes TR-808 (pads, sans fonction tant qu'elle n'existe pas)
+    "acid": {"name": "TB-303 + TR-808", "slot": 1, "ch": 13, "pad": 100,
+             "knobs": ["tb_cut", "tb_res", "tb_env", "tb_decay", "tb_acc", "tb_drive", "tb_tempo", "tb_level"], "pads": [None] * 16},
 }
 
 
 def mpk_program(kind, base):
-    """Programme dédié (« synth » ou « siren ») tiré d'un programme existant (octave et arpégiateur gardés)."""
+    """Programme dédié (« synth », « siren » ou « acid ») tiré d'un programme existant (octave et arpégiateur gardés)."""
     k, d = MPK_KINDS[kind], mpk_preset(base)
     d[2] = k["ch"]
     for i in range(16):
@@ -541,6 +575,10 @@ def fmt_value(fn, v):
         return fr(v / 1000, 2) + " s" if v >= 1000 else f"{round(v)} ms"
     if f.get("unit") == "s":
         return fr(v, 2) + " s"
+    if f.get("unit") == "BPM":
+        return fr(v, 1 if v % 1 else 0) + " BPM"
+    if f.get("unit") == "dt":
+        return ("+" if v > 0 else "") + f"{round(v)} dt"
     return fr(v, 2)
 
 
@@ -599,79 +637,119 @@ CAUGHT = {}                               # commande -> bouton « accroché » �
 LASTX = {}
 
 
-# ------------------------------------------------------------------ synthé (autre plugin)
-SYN_RUN = os.path.join(os.path.dirname(ap.RUN_DIR.rstrip("/\\")), "audiopitx-plugin-synth")
-SYN = {"v": {}, "t": 0.0, "set": 0.0, "on": False, "look": 0.0, "preset": 0, "sock": None, "held": set(), "lost": False}
-SYN_LOCK = threading.Lock()                              # à part : une touche n'attend ni un enregistrement ni la page
+# ------------------------------------------------------------------ instruments (autres plugins : synthé, basse acid)
+class Instrument:
+    """Plugin qui joue des notes : il les reçoit, avec ses réglages, par sa prise locale, et publie son état en mémoire vive.
+    pre : début du nom de ses réglages ici ; kind : son programme du MPK mini ; pads : prend les notes du canal 10 et les
+    changements de programme de ce canal ; progs : prend ceux des autres canaux."""
 
+    def __init__(self, pid, pre, name, kind=None, pads=False, progs=False):
+        self.pid, self.pre, self.name, self.kind, self.pads, self.progs = pid, pre, name, kind, pads, progs
+        self.run = os.path.join(os.path.dirname(ap.RUN_DIR.rstrip("/\\")), "audiopitx-plugin-" + pid)
+        self.v, self.state, self.t, self.set_t, self.alive, self.look = {}, {}, 0.0, 0.0, False, 0.0
+        self.sock, self.lost, self.held = None, False, set()
+        self.lock = threading.Lock()                     # à part : une touche n'attend ni un enregistrement ni la page
 
-def syn_on():
-    """Le plugin « Synthé » tourne-t-il ? (sa prise, regardée une fois par seconde)"""
-    now = time.monotonic()
-    if now - SYN["look"] >= 1:
-        SYN["look"], SYN["on"] = now, hasattr(socket, "AF_UNIX") and os.path.exists(os.path.join(SYN_RUN, "keys.sock"))
-    return SYN["on"]
+    def on(self):
+        """Tourne-t-il ? (sa prise, regardée une fois par seconde)"""
+        now = time.monotonic()
+        if now - self.look >= 1:
+            self.look, self.alive = now, hasattr(socket, "AF_UNIX") and os.path.exists(os.path.join(self.run, "keys.sock"))
+        return self.alive
 
-
-def syn_send(data):
-    """Un datagramme pour le synthé ; False s'il ne l'a pas eu. Un message perdu était peut-être un relâchement : tout est
-    relâché avant le suivant, aucune note ne reste bloquée."""
-    try:
-        with SYN_LOCK:
-            if SYN["sock"] is None:
-                SYN["sock"] = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
-                # file pleine (accord et boutons à la fois) : le temps qu'elle se vide, 50 ms au plus
-                SYN["sock"].setsockopt(socket.SOL_SOCKET, socket.SO_SNDTIMEO, struct.pack("ll", 0, 50000))
-            to = os.path.join(SYN_RUN, "keys.sock")
-            if SYN["lost"]:
-                SYN["sock"].sendto(b"m\xb0\x7b\x00", to)
-                SYN["lost"] = False
-            SYN["sock"].sendto(data, to)
-        return True
-    except (OSError, AttributeError):                    # AttributeError : Windows (essais)
-        SYN["on"], SYN["lost"] = False, True
-        return False
-
-
-def syn_now():
-    """Réglages du synthé (clés syn_…), lus dans l'état qu'il publie en mémoire vive ; vide s'il ne tourne pas."""
-    now = time.monotonic()
-    if now - SYN["t"] >= 0.15 and now - SYN["set"] >= 0.4:         # juste après un envoi : son état n'est pas encore à jour
-        SYN["t"] = now
+    def send(self, data):
+        """Un datagramme ; False s'il ne l'a pas eu. Un message perdu était peut-être un relâchement : tout est relâché avant
+        le suivant, aucune note ne reste bloquée."""
         try:
-            with open(os.path.join(SYN_RUN, "state.json"), encoding="utf-8") as f:
-                d = json.load(f)
-            SYN["v"], SYN["preset"] = {f"syn_{k}": v for k, v in d["v"].items()}, d.get("preset", 0)
-        except (OSError, ValueError, KeyError, AttributeError, TypeError):
-            SYN["v"], SYN["preset"] = {}, 0
-    return SYN["v"]
+            with self.lock:
+                if self.sock is None:
+                    self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+                    # file pleine (accord et boutons à la fois) : le temps qu'elle se vide, 50 ms au plus
+                    self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_SNDTIMEO, struct.pack("ll", 0, 50000))
+                to = os.path.join(self.run, "keys.sock")
+                if self.lost:
+                    self.sock.sendto(b"m\xb0\x7b\x00", to)
+                    self.lost = False
+                self.sock.sendto(data, to)
+            return True
+        except (OSError, AttributeError):                # AttributeError : Windows (essais)
+            self.alive, self.lost = False, True
+            return False
+
+    def ask(self, body):
+        return self.send(b"j" + json.dumps(body).encode())
+
+    def now(self):
+        """Ses réglages (clés précédées de pre), lus dans l'état qu'il publie ; vide s'il ne tourne pas."""
+        now = time.monotonic()
+        if now - self.t >= 0.15 and now - self.set_t >= 0.4:       # juste après un envoi : son état n'est pas encore à jour
+            self.t = now
+            try:
+                with open(os.path.join(self.run, "state.json"), encoding="utf-8") as f:
+                    d = json.load(f)
+                self.v, self.state = {self.pre + k: v for k, v in d["v"].items()}, d
+            except (OSError, ValueError, KeyError, AttributeError, TypeError):
+                self.v, self.state = {}, {}
+        return self.v
+
+    def set(self, patch):
+        self.v, self.set_t = {**self.v, **patch}, time.monotonic()
+        if not self.ask({"set": {k[len(self.pre):]: v for k, v in patch.items()}}):
+            S["last"] = (time.time(), f"{self.name} : plugin arrêté")
+
+    def release(self):
+        """Touches encore tenues : relâchées une à une."""
+        for key in list(self.held):
+            self.held.discard(key)
+            self.send(b"m" + bytes((0x80 | key[1], key[2], 0)))
 
 
-def syn_set(patch):
-    SYN["v"], SYN["set"] = {**SYN["v"], **patch}, time.monotonic()
-    if not syn_send(b"j" + json.dumps({"set": {k[4:]: v for k, v in patch.items()}}).encode()):
-        S["last"] = (time.time(), "Synthé : plugin arrêté")
+INSTR = {x.pid: x for x in (Instrument("synth", "syn_", "Synthé", "synth"),        # dans l'ordre où ils prennent un clavier
+                            Instrument("tb303", "tb_", "Basse acid", "acid", progs=True))}
 
 
-def syn_key(key, ev):
-    """Message du clavier pour le synthé : touche hors du canal 10 (pads), molettes, pédale, ni dans la disposition du
-    contrôleur, ni associé. Une touche transmise enfoncée l'est toujours relâchée. Renvoie True s'il a été transmis."""
+def player(key):
+    """L'instrument à qui revient ce message du clavier, ou None. Le canal d'un programme dédié va au sien, même arrêté ;
+    les autres canaux, au premier qui tourne."""
     typ, ch, num = key
-    if key in SYN["held"] and ev[0] in (0x80, 0x90):
+    if typ == "pc":
+        return next((x for x in INSTR.values() if (x.pads if ch == 9 else x.progs) and x.on()), None) \
+            or next((x for x in INSTR.values() if x.progs and x.on()), None)
+    if typ == "note" and ch == 9:
+        return next((x for x in INSTR.values() if x.pads and x.on()), None)
+    if not (typ in ("note", "pb") or typ == "cc" and num in (1, 64, 120, 123)):
+        return None
+    own = next((x for x in INSTR.values() if x.kind and ch == MPK_KINDS[x.kind]["ch"] and S["slots"].get(x.kind)), None)
+    if own:
+        return own if own.on() else None
+    return next((x for x in INSTR.values() if x.on()), None)
+
+
+def ins_key(key, ev):
+    """Message pour un instrument : touche, molettes, pédale, changement de programme, ni dans la disposition du contrôleur,
+    ni associé. Une touche transmise enfoncée l'est toujours relâchée. Renvoie l'instrument qui l'a eu, ou None."""
+    typ, ch, num = key
+    x = next((x for x in INSTR.values() if key in x.held), None) if ev[0] in (0x80, 0x90) else None
+    if x:
         if ev[0] == 0x80 or not ev[3]:
-            SYN["held"].discard(key)
-    elif not (typ == "note" and ch != 9 or typ == "pb" or typ == "cc" and num in (1, 64, 120, 123)) or not syn_on() \
-            or find(key, CTL) or find(key, MIDX) or sir_ch(ch):
-        return False
-    elif ev[0] == 0x90 and ev[3]:
-        SYN["held"].add(key)
+            x.held.discard(key)
+    else:
+        x = player(key)
+        pad = typ == "pc" or typ == "note" and ch == 9   # pad sans fonction, même dessiné : à l'instrument
+        if x is None or find(key, MIDX) or not pad and (find(key, CTL) or sir_ch(ch)):
+            return None
+        if ev[0] == 0x90 and ev[3]:
+            x.held.add(key)
     if ev[0] == "cc14":
         ev = (0xB0, ch, num, ev[3] >> 7)
-    return syn_send(b"m" + bytes((ev[0] | ch, *ev[2:])))
+    return x if x.send(b"m" + bytes((ev[0] | ch, *ev[2:]))) else None
 
 
 def eq_now():
-    return {**eq_read(), **syn_now()}
+    out = eq_read()
+    for x in INSTR.values():
+        out.update(x.now())
+    return out
 
 
 def eq_read():
@@ -695,9 +773,10 @@ def eq_read():
 
 def eq_set(patch):
     with LOCK:
-        syn = {k: patch.pop(k) for k in list(patch) if k.startswith("syn_")}
-        if syn:
-            syn_set(syn)
+        for x in INSTR.values():
+            own = {k: patch.pop(k) for k in list(patch) if k.startswith(x.pre)}
+            if own:
+                x.set(own)
         if not patch:
             return
         PENDING.update(patch)
@@ -864,9 +943,10 @@ def press(fn):
     if "mpk" in f:                                       # échange avec le MPK : pas dans le fil qui lit ses messages
         threading.Thread(target=mpk_press, args=(f["mpk"],), daemon=True).start()
         return
-    if "syn" in f:
-        SYN["set"] = 0.0
-        note(fn, "envoyé" if syn_send(b"j" + json.dumps(f["syn"]).encode()) else "plugin arrêté")
+    if "to" in f:
+        x = INSTR[f["to"][0]]
+        x.set_t = 0.0
+        note(fn, "envoyé" if x.ask(f["to"][1]) else "plugin arrêté")
         return
     if f.get("rec"):
         threading.Thread(target=rec_press, args=(fn,), daemon=True).start()
@@ -1327,8 +1407,10 @@ class Midi:
                 S["device"], S["model"], S["programs"], S["slots"], S["prog"] = None, "", {}, {}, 0
                 SIREN["keys"].clear()
                 siren_hold(False)                         # débranché pendant l'appui : relâchement jamais reçu
-                SYN["held"].clear()
-                syn_send(b"m\xb0\x7b\x00")
+                for x in INSTR.values():
+                    x.held.clear()
+                    if x.on():
+                        x.send(b"m\xb0\x7b\x00")
                 continue
             for ev in pair14(parser.feed(buf)):
                 if ev[0] == "sysex":
@@ -1408,7 +1490,7 @@ class Midi:
 MIDI = Midi()
 
 
-# ------------------------------------------------------------------ programmes dédiés du MPK mini (Synthé, Sirène)
+# ------------------------------------------------------------------ programmes dédiés du MPK mini (Synthé, Sirène, 303 + 808)
 def is_mk2():
     return S["model"].startswith("Akai MPK mini mk2")
 
@@ -1436,9 +1518,8 @@ def mpk_changed(prog=None):
         SIREN["keys"].clear()
         if SIREN["key"] == KEYB:
             siren_hold(False)
-        for key in list(SYN["held"]):
-            SYN["held"].discard(key)
-            syn_send(b"m" + bytes((0x80 | key[1], key[2], 0)))
+        for x in INSTR.values():
+            x.release()
 
 
 def mpk_main():
@@ -1451,9 +1532,10 @@ def mpk_main():
 
 
 def mpk_free(kind):
-    """Emplacement où écrire un programme dédié : ni le programme choisi, ni le principal, ni l'autre programme dédié."""
+    """Emplacement où écrire un programme dédié, 0 s'il n'y en a plus : ni le programme choisi, ni le principal, ni un autre
+    programme dédié, et jamais le 4 (à écrire à la main, si on y tient)."""
     keep = {S["prog"], mpk_main(), *(p for k, p in S["slots"].items() if k != kind)}
-    return next(p for p in (MPK_KINDS[kind]["slot"], 2, 3, 1, 4) if p not in keep)
+    return next((p for p in (MPK_KINDS[kind]["slot"], 2, 3, 1) if p not in keep), 0)
 
 
 def mpk_save(p, d):
@@ -1473,7 +1555,7 @@ def mpk_write(kind, p):
 
 
 def mpk_call(kind, write=False):
-    """Choisit sur le MPK mini le programme « synth », « siren » ou « main » (principal). write : l'écrit s'il n'y est pas."""
+    """Choisit sur le MPK mini un programme dédié (MPK_KINDS) ou le principal (« main »). write : l'écrit s'il n'y est pas."""
     if not is_mk2():
         raise ValueError("fonction réservée à l'Akai MPK mini mk2 (pas reconnu)")
     with MIDI.xlock:
@@ -1487,6 +1569,9 @@ def mpk_call(kind, write=False):
             if not write:
                 raise ValueError(f"programme {MPK_KINDS[kind]['name']} pas encore écrit dans le MPK mini (à faire depuis la console)")
             p = mpk_free(kind)
+            if not p:
+                raise ValueError(f"pas d'emplacement libre pour le programme {MPK_KINDS[kind]['name']} : choisir d'abord son programme "
+                                 "principal sur le MPK mini (PROG SELECT), ou remettre un original (page du plugin)")
             mpk_write(kind, p)
         MIDI.select(p)
     S["last"] = (time.time(), f"MPK mini : programme {p} ({MPK_KINDS[kind]['name'] if kind in MPK_KINDS else 'principal'})")
@@ -1517,7 +1602,7 @@ def mpk_poll():
 
 def mpk_data():
     """Pour les cartes de la console : programme choisi, principal, et emplacement des dédiés (négatif : pas encore écrit,
-    emplacement où il le serait)."""
+    emplacement où il le serait ; 0 : plus de place)."""
     if not is_mk2() or len(S["programs"]) < 4 or not S["prog"]:
         return {}
     return {"mpk_prog": S["prog"], "mpk_main": mpk_main(), **{f"mpk_{k}": S["slots"].get(k) or -mpk_free(k) for k in MPK_KINDS}}
@@ -1619,9 +1704,11 @@ def handle(ev):
     if sir_key(key, ev):
         S["monitor"].appendleft((time.time(), f"canal {ch + 1} · {desc}", "joué par la sirène"))
         return
-    if (not S["learn"] or key in SYN["held"]) and syn_key(key, ev):          # sans passer par seen_add : pas une commande à associer
-        S["monitor"].appendleft((time.time(), f"canal {ch + 1} · {desc}", "joué par le synthé"))
-        return
+    if not S["learn"] or any(key in x.held for x in INSTR.values()):         # sans passer par seen_add : pas une commande à associer
+        x = ins_key(key, ev)
+        if x:
+            S["monitor"].appendleft((time.time(), f"canal {ch + 1} · {desc}", f"joué par : {x.name}"))
+            return
     if not release:
         seen_add(key, val)
     with LOCK:
@@ -1761,8 +1848,10 @@ def fn_state(fn, e):
         return bool(REC["active"] and REC["data"].get("recording"))
     if fn == "rec_auto":
         return bool(REC["active"] and REC["data"].get("auto"))
-    if "syn" in f:
-        return SYN["preset"] == f["syn"]["preset"] if "preset" in f["syn"] else None
+    if "to" in f:
+        st, want = INSTR[f["to"][0]].state, f["to"][1]
+        return bool(st.get("run")) if "run" in want else st.get("preset") == want["preset"] if "preset" in want \
+            else st.get("pat") == want["pattern"] if "pattern" in want else None
     if "arm" in f:
         return time.monotonic() < ARM.get(f["arm"], 0)
     if "fxp" in f:
@@ -1790,7 +1879,7 @@ def fn_color(fn):
         return APC_COLORS["red"]
     if fn.startswith("chip_"):
         return APC_COLORS["pink"]
-    return APC_COLORS["purple"] if fn.startswith(("flt_", "flt2_", "echo_", "dly_", "sir_", "syn_")) else APC_COLORS["green"]
+    return APC_COLORS["purple"] if fn.startswith(("flt_", "flt2_", "echo_", "dly_", "sir_", "syn_", "tb_")) else APC_COLORS["green"]
 
 
 def centred(fn):
@@ -2250,7 +2339,7 @@ def main():
     beat = shown = 0
     while not ap.stopping.wait(0.2):
         act, beat = ap.command(), (beat + 1) % 10        # appui dans la console : pris en 0,2 s, état publié aussitôt
-        if act in ("mpk_synth", "mpk_siren", "mpk_main"):
+        if act in ("mpk_main", *(f"mpk_{k}" for k in MPK_KINDS)):
             mpk_press(act[4:], write=True)
         elif beat:
             if S["prog"] == shown:
@@ -2278,7 +2367,7 @@ def main():
         else:
             text, ok = "Aucun contrôleur MIDI : brancher un contrôleur USB (MPK mini, APC mini, nanoKONTROL2…)", None
         shown = S["prog"]
-        ap.status(text, ok, data={"connected": bool(S["device"]), "synth": True, **mpk_data()}, **items)
+        ap.status(text, ok, data={"connected": bool(S["device"]), **dict.fromkeys(INSTR, True), **mpk_data()}, **items)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,35 @@
+{
+  "id": "tb303",
+  "name": "Basse acid",
+  "version": "1.0.0",
+  "author": "AudioPiTx",
+  "category": "effects",
+  "description": "Une ligne de basse dans l'esprit de la TB-303 : dent de scie ou carré, filtre à diodes résonant, accent et glissé, et un séquenceur de 16 pas calculé par le moteur audio, avec 16 motifs et huit sons. Les motifs s'écrivent sur sa façade, dans la console ; ils se choisissent aussi par changement de programme MIDI, et un clavier (Akai MPK mini…) les transpose ou joue la basse. Le son part dans le délai, l'écho et le mixage, avec la sirène. Demande un moteur audio qui connaît la basse acid.",
+  "exec": ["python3", "main.py"],
+  "groups": ["audio"],
+  "web_port": "WEB_PORT",
+  "settings": [
+    {"key": "DEVICE", "label": "Clavier MIDI", "type": "text", "default": "auto",
+     "help": "auto : le premier branché ; sinon une partie de son nom, par exemple MPK. Si le plugin Surface de contrôle MIDI tourne, c'est lui qui tient le clavier et qui transmet les touches"},
+    {"key": "CHANNEL", "label": "Canal MIDI du clavier", "type": "select", "default": "auto",
+     "options": [["auto", "Tous, sauf le 10 (pads)"], ["0", "Tous"], ["1", "1"], ["2", "2"], ["3", "3"], ["4", "4"], ["5", "5"], ["6", "6"],
+                 ["7", "7"], ["8", "8"], ["9", "9"], ["10", "10"], ["11", "11"], ["12", "12"], ["13", "13"], ["14", "14"], ["15", "15"], ["16", "16"]]},
+    {"key": "WEB_PORT", "label": "Port de la page de la basse", "type": "number", "min": 1024,
+     "max": 65535, "step": 1, "default": 8945}
+  ],
+  "actions": [
+    {"id": "run", "label": "Marche / arrêt du motif"},
+    {"id": "prev", "label": "Motif précédent"},
+    {"id": "next", "label": "Motif suivant"},
+    {"id": "preset1", "label": "Son 1"},
+    {"id": "preset2", "label": "Son 2"},
+    {"id": "preset3", "label": "Son 3"},
+    {"id": "preset4", "label": "Son 4"},
+    {"id": "preset5", "label": "Son 5"},
+    {"id": "preset6", "label": "Son 6"},
+    {"id": "preset7", "label": "Son 7"},
+    {"id": "preset8", "label": "Son 8"},
+    {"id": "panic", "label": "Tout arrêter"},
+    {"id": "factory", "label": "Sons et motifs d'usine", "confirm": "Remettre les huit sons et les seize motifs d'usine ? Ceux qui sont enregistrés seront perdus."}
+  ]
+}

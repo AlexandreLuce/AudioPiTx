@@ -40,7 +40,8 @@
  * - Sirène dub et sons 8 bits, tant que le plugin « Sirène dub » est activé (SIR_ON, écrit par la page web) : générés ici,
  *   seulement sur un geste, avant le délai et l'écho (voir « Sirène dub »).
  * - Synthé (plugin « Synthé », plugins/synth/synth.h) : note et réglages lus à chaque période dans le dossier du plugin, son
- *   ajouté à la voie de la sirène.
+ *   ajouté à la voie de la sirène. Basse acid et boîte à rythmes 808 (plugins/tb303/tb303.h, plugins/tr808/tr808.h) : de
+ *   même, avec leur séquenceur, compté en trames ; les instruments sont additionnés (ins_sum).
  * - Mixage, en service tant que le plugin « Mixage » est activé (MIX_ON, écrit par la page web), avec son bypass : l'entrée
  *   son et la sirène deviennent deux voies (fader, coupure, un départ vers chaque effet), le filtre, le délai, l'écho et la
  *   réverbération quatre effets avec leur retour ; routage réglable (voir « Mixage »).
@@ -85,6 +86,8 @@
 #include "audiobus.h"
 #include "watchdog.h"
 #include "../plugins/synth/synth.h"
+#include "../plugins/tb303/tb303.h"
+#include "../plugins/tr808/tr808.h"
 #if defined(__ARM_NEON) || defined(__ARM_NEON__)
 #include <arm_neon.h>                                /* indicateurs de bandes : 4 filtres par instruction */
 #endif
@@ -946,7 +949,7 @@ typedef struct {
     int    act;             /* en calcul : sirène ou son 8 bits */
     int    osc;             /* sirène en calcul : déclenchée, ou relâchement pas fini */
     chp_t  chp;             /* son 8 bits */
-    const double *ext;      /* synthé (plugin « Synthé », synth.h) : la suite de sa période, NULL s'il se tait */
+    const double *ext;      /* instruments des plugins (ins_sum) : la suite de leur période, NULL s'ils se taisent */
     double env;             /* enveloppe, 0 à 1 */
     double ph, lph;         /* phases de l'oscillateur et de la modulation, 0 à 1 */
     double sw;              /* glissé en cours, demi-tons */
@@ -1182,7 +1185,26 @@ static int sir_osc(sir_t *s, const eq_t *t, double fs, double (*y)[BLOCK], int n
     return 1;
 }
 
-/* Sirène, son 8 bits et synthé, ajoutés aux deux voies de y. Renvoie 1 si l'un d'eux a sonné pendant ce bloc. */
+/* Instruments des plugins (synthé, basse acid) : chacun calcule sa période dans son tampon b[k], on[k] : il l'a remplie.
+ * Renvoie leur somme, dans le premier qui sonne ; un seul sonne : son tampon tel quel ; aucun : NULL. */
+enum { INS_SYNTH, INS_TB303, INS_TR808, INS_N };
+static double *ins_sum(double *const *b, const int *on, int n)
+{
+    double *sum = NULL;
+    int k, i;
+    for (k = 0; k < INS_N; k++) {
+        if (!on[k])
+            continue;
+        if (!sum)
+            sum = b[k];
+        else
+            for (i = 0; i < n; i++)
+                sum[i] += b[k][i];
+    }
+    return sum;
+}
+
+/* Sirène, son 8 bits et instruments, ajoutés aux deux voies de y. Renvoie 1 si l'un d'eux a sonné pendant ce bloc. */
 static int sir_block(sir_t *s, const eq_t *t, double fs, double (*y)[BLOCK], int n)
 {
     int on = sir_osc(s, t, fs, y, n);
@@ -2961,13 +2983,15 @@ typedef struct {
     const char *bus;                                 /* flux commun */
     uint32_t frames;                                 /* trames écrites dans le flux commun */
     unsigned long blown;                             /* remises à zéro après une valeur non finie */
-    int synth;              /* synthé : il sonne */
+    int synth;                                       /* synthé : il sonne */
+    const tb3_t *tb3;                                /* basse acid : elle sonne, pas en cours */
+    const tr8_t *tr8;                                /* boîte à rythmes : de même */
 } stats_t;
 
 static void write_levels(const char *path, meters_t *m, const dsp_t *d, const stats_t *s, unsigned rate,
                          snd_pcm_uframes_t period, snd_pcm_uframes_t buffer, snd_pcm_format_t fmt)
 {
-    char buf[7200], eqs[4800], bands[256], pbands[96], mix[96];
+    char buf[7500], eqs[4800], bands[256], pbands[96], mix[96];
     struct timespec ts;
     const eq_t *e = &d->tgt;
     double v[2][2][2];
@@ -3078,11 +3102,11 @@ static void write_levels(const char *path, meters_t *m, const dsp_t *d, const st
         "{\"t\":%.3f,\"pid\":%d,\"version\":\"" VERSION "\",\"engine\":1,\"rate\":%u,\"bits\":%d,\"ch\":2,"
         "\"bus\":\"%s\",\"frames\":%lu,"
         "\"period\":%lu,\"buffer\":%lu,\"fmt\":\"%s\",\"xrun\":%lu,\"blown\":%lu,\"stall\":%d,\"mix\":%.3f,"
-        "\"mclk\":%d,\"adc\":%d,\"lr_fix\":%d,\"lr_switches\":%lu,\"eq_src\":\"%s\",\"eq\":%s,\"gmix\":%.3f,\"fmix\":%.3f,\"fmix2\":%.3f,\"sir\":%d,\"synth\":%d,\"fx\":[%d,%d],\"dly\":%d,\"lim\":%.1f,\"mixer\":%s,\"bitperfect\":%d,\"bands\":%s,\"pbands\":%s,"
+        "\"mclk\":%d,\"adc\":%d,\"lr_fix\":%d,\"lr_switches\":%lu,\"eq_src\":\"%s\",\"eq\":%s,\"gmix\":%.3f,\"fmix\":%.3f,\"fmix2\":%.3f,\"sir\":%d,\"synth\":%d,\"tb303\":" TB3_JSON ",\"tr808\":" TR8_JSON ",\"fx\":[%d,%d],\"dly\":%d,\"lim\":%.1f,\"mixer\":%s,\"bitperfect\":%d,\"bands\":%s,\"pbands\":%s,"
         "\"in\":[[%.1f,%.1f,%d],[%.1f,%.1f,%d]],\"out\":[[%.1f,%.1f,%d],[%.1f,%.1f,%d]]}\n",
         ts.tv_sec + ts.tv_nsec / 1e9, (int)getpid(), rate, BUS_VALID_BITS, s->bus, (unsigned long)s->frames,
         (unsigned long)period, (unsigned long)buffer, snd_pcm_format_name(fmt),
-        s->xruns, s->blown, s->stall, d->mix, s->mclk, s->adc, s->lr_fix, s->lr_switches, s->eq_src, eqs, d->gmix, d->fu[0].mix, d->fu[1].mix, d->sir.act, s->synth, d->fx.eact, d->fx.ract, d->dly.act, -20.0 * log10(fmax(1.0 - m->lim, 1e-6)), mix, !s->stall && m->frames && !m->processed, bands, pbands,
+        s->xruns, s->blown, s->stall, d->mix, s->mclk, s->adc, s->lr_fix, s->lr_switches, s->eq_src, eqs, d->gmix, d->fu[0].mix, d->fu[1].mix, d->sir.act, s->synth, TB3_JSON_ARGS(s->tb3), TR8_JSON_ARGS(s->tr8), d->fx.eact, d->fx.ract, d->dly.act, -20.0 * log10(fmax(1.0 - m->lim, 1e-6)), mix, !s->stall && m->frames && !m->processed, bands, pbands,
         v[0][0][0], v[0][0][1], m->in[0].clip, v[0][1][0], v[0][1][1], m->in[1].clip,
         v[1][0][0], v[1][0][1], m->out[0].clip, v[1][1][0], v[1][1][1], m->out[1].clip);
     if (n > 0 && n < (int)sizeof buf)
@@ -3416,7 +3440,10 @@ int main(int argc, char **argv)
     const char *bands_flag = BANDS_FLAG, *sir_path = RUN_DIR "/siren", *chp_path = RUN_DIR "/chip";
     sirwatch_t sirw = { 0 }, chpw = { 0 };
     syn_t syn;
-    double *synbuf;                                  /* synthé : sa période */
+    tb3_t tb3;
+    tr8_t tr8;
+    double *ins[INS_N];                              /* instruments : leur période */
+    int ins_on[INS_N];
     unsigned rate = 48000, bufsize = 1024, persize = 0;
     int mclk = 2, adc = 0, verifying = 0, stall_logged = 0, c;
     struct sigaction sa;
@@ -3427,7 +3454,7 @@ int main(int argc, char **argv)
     int32_t *cap;
     dsp_t dsp;
     meters_t meters;
-    stats_t stats = { 0, 0, "default", 0, 0, 0, 0, BUS_PATH, 0, 0, 0 };
+    stats_t stats = { 0, 0, "default", 0, 0, 0, 0, BUS_PATH, 0, 0, 0, NULL, NULL };
     lrfix_t lrz;
     eqwatch_t watch;
     bus_t bus;
@@ -3544,9 +3571,15 @@ int main(int argc, char **argv)
         logmsg("Essai : trame I2S décalée simulée (AUDIOPITX_TEST_SLIP=1)");
     raw = malloc(period * 2 * 4);
     cap = malloc(period * 2 * sizeof(int32_t));
-    synbuf = malloc(period * sizeof(double));
+    ins[0] = malloc(period * INS_N * sizeof(double));
+    for (c = 1; c < INS_N; c++)
+        ins[c] = ins[0] ? ins[0] + c * period : NULL;
     syn_init(&syn, rate);
-    if (!raw || !cap || !synbuf) {
+    tb3_init(&tb3, rate);
+    stats.tb3 = &tb3;
+    tr8_init(&tr8, rate);
+    stats.tr8 = &tr8;
+    if (!raw || !cap || !ins[0]) {
         snd_pcm_close(pcm);
         mclk_off();
         bus_close(&bus);
@@ -3644,10 +3677,14 @@ int main(int argc, char **argv)
         stats.lr_fix = lrz.fix;
         stats.lr_switches = lrz.switches;
 
-        /* synthé (plugin) : note relue à chaque période, son ajouté à la voie de la sirène */
+        /* instruments (plugins) : note relue à chaque période, son ajouté à la voie de la sirène */
         syn_poll(&syn, SYN_FILE, t_cap);
-        stats.synth = syn_render(&syn, synbuf, (int)got);
-        dsp.sir.ext = stats.synth ? synbuf : NULL;
+        tb3_poll(&tb3, TB3_FILE, t_cap);
+        tr8_poll(&tr8, TR8_FILE, t_cap);
+        stats.synth = ins_on[INS_SYNTH] = syn_render(&syn, ins[INS_SYNTH], (int)got);
+        ins_on[INS_TB303] = tb3_render(&tb3, ins[INS_TB303], (int)got);
+        ins_on[INS_TR808] = tr8_render(&tr8, ins[INS_TR808], (int)got);
+        dsp.sir.ext = ins_sum(ins, ins_on, (int)got);
 
         /* traitement écrit directement dans l'anneau (en deux fois s'il en atteint la fin), puis publié */
         while (off < got) {

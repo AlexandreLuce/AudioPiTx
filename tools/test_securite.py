@@ -64,6 +64,9 @@ check("apt « sudo- » (désinstaller un paquet du système) refusé", refused(l
 for field, value in (("id", "piege\n"), ("apt", ["flac\n"]), ("requires", ["flac\n"]),
                      ("actions", [{"id": "go\n"}]), ("settings", [{"key": "PATH\n"}])):
     check(f"retour à la ligne final refusé : {field}", refused(lambda f=field, v=value: manifest(**{f: v})))
+boutons = [{"id": f"b{i}"} for i in range(33)]
+check("32 boutons : tous gardés", len(manifest(actions=boutons[:32])["actions"]) == 32)
+check("33 boutons : refusé", refused(lambda: manifest(actions=boutons)))
 check("catégorie connue gardée", manifest(category="effects")["category"] == "effects")
 for value in ("zzz", "effects\n", 7, ["effects"], {}, None):
     check(f"catégorie {value!r} : « other », sans refus", manifest(category=value)["category"] == "other")

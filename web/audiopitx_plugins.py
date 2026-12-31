@@ -477,8 +477,8 @@ def load_manifest(d):
                 out["hardware"][k][field] = ref
 
     acts = m.get("actions") or []
-    if not isinstance(acts, list) or len(acts) > 16:
-        raise ValueError("plugin.json : « actions » : liste de 16 boutons max")
+    if not isinstance(acts, list) or len(acts) > 32:
+        raise ValueError("plugin.json : « actions » : liste de 32 boutons max")
     out["actions"] = []
     for a in acts:
         if not isinstance(a, dict) or not isinstance(a.get("id"), str) or not ACT_RX.match(a["id"]):

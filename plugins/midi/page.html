@@ -144,9 +144,11 @@ footer{max-width:1180px;margin:0 auto;padding:0 16px 30px;color:var(--faint);fon
     <div class="calls" role="group" aria-label="Appeler un programme sur le MPK mini"><span>Appeler :</span>
       <button class="btn sm" type="button" data-call="main">Principal</button>
       <button class="btn sm" type="button" data-call="synth">Synthé</button>
-      <button class="btn sm" type="button" data-call="siren">Sirène</button></div>
+      <button class="btn sm" type="button" data-call="siren">Sirène</button>
+      <button class="btn sm" type="button" data-call="acid">TB-303 + TR-808</button></div>
     <div class="progs" id="progs"></div>
-    <p class="hint"><b>Programme Synthé</b> : le clavier joue le synthé ; boutons : coupure, résonance, enveloppe, déclin, attaque, relâchement, glissé, niveau ; pads A : préréglages 1 à 8. <b>Programme Sirène</b> : le clavier joue la sirène, à la hauteur de la touche ; boutons : hauteur, vitesse, profondeur, glissé, relâchement, tonalité, départ vers l'écho, niveau ; pads A : sons 8 bits 1 à 8. Le dessin ci-dessus montre le programme choisi, pads B compris. Ces deux programmes ont leurs propres canaux : ils ne changent rien aux correspondances des autres. Ils s'appellent ici, depuis les cartes Synthé et Sirène de la console, ou d'un pad (B7 et B8).</p>
+    <p class="hint"><b>Programme Synthé</b> : le clavier joue le synthé ; boutons : coupure, résonance, enveloppe, déclin, attaque, relâchement, glissé, niveau ; pads A : préréglages 1 à 8. <b>Programme Sirène</b> : le clavier joue la sirène, à la hauteur de la touche ; boutons : hauteur, vitesse, profondeur, glissé, relâchement, tonalité, départ vers l'écho, niveau ; pads A : sons 8 bits 1 à 8. <b>Programme TB-303 + TR-808</b> : le clavier joue ou transpose la basse acid ; boutons : coupure, résonance, enveloppe, déclin, accent, saturation, tempo, volume ; les pads sont réservés à la boîte à rythmes. Le dessin ci-dessus montre le programme choisi, pads B compris. Ces trois programmes ont leurs propres canaux : ils ne changent rien aux correspondances des autres. Ils s'appellent ici, depuis leurs cartes dans la console, ou d'un pad associé à leur fonction (B7 et B8 sur les programmes Synthé et Sirène).</p>
+    <p class="hint"><b>Changements de programme reçus</b> (Program Change, sans fonction associée) : 1 à 16, motifs de la basse acid ; 17 à 24, ses sons. Sur le MPK mini, le bouton PROG CHANGE les fait envoyer par les pads.</p>
     <p class="hint"><b>Préréglage AudioPiTx</b> : pads sur le canal 10 (notes 36 à 51, sans maintien), boutons rotatifs en CC 70 à 77 ; le clavier garde son canal et son octave. Ainsi les pads ne jouent pas de notes du clavier, et le joystick (modulation, CC 1) ne tourne pas de bouton. L'original de chaque programme est sauvegardé avant la première écriture (« Remettre l'original »). Écrire ou remettre un programme le rend actif sur le MPK mini. Pour en changer : maintenir <b>PROG SELECT</b> et toucher le pad du même numéro (le bouton PROG CHANGE, lui, fait envoyer des changements de programme par les pads).</p>
   </section>
 </main>
@@ -260,7 +262,7 @@ function drawRows() {
   }
 }
 
-const OWN = {synth: "Synthé", siren: "Sirène"};                            // programmes dédiés du MPK mini
+const OWN = {synth: "Synthé", siren: "Sirène", acid: "TB-303 + TR-808"};                            // programmes dédiés du MPK mini
 function drawCalls() {
   const at = Object.fromEntries(Object.entries(ST.programs).filter(([, g]) => g.own).map(([p, g]) => [g.own, +p]));
   $$("[data-call]").forEach(b => {
