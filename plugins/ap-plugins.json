@@ -1,6 +1,6 @@
 {
  "source": "AP-Plugins",
- "commit": "0b46c77e9c3554ee5bf88465b2eb8a1bf5650945",
+ "commit": "485888f845afeac425aefd2fb957a1f9f848598a",
  "fichiers": {
   "analyzer/image.svg": "9814207ed1ae753b83ecaecf93a072b862f04f16af35cf66fdb3bb3be2aaed2f",
   "analyzer/lang/de.json": "503d087826304f2f013511f2570fa2955079d2e425f6d065965264dd435d021f",
@@ -106,7 +106,7 @@
   "sampler/panneau.css": "4a47154aa5445fb29b5eb725a600528c460c5dd662efe6abca7f9d51cbba4390",
   "sampler/panneau.js": "e467fc1c59d2a4712de1326cc05f81b61dd1587881b5fbb9ff29135de35fbc7b",
   "sampler/plugin.json": "e4144091f60bbee6ed4b372a7b929c82e9153c2243de77ea40cf1973ec9fdf11",
-  "sampler/sampler.h": "6fe98906533c36809cad6b01b07a9f0dd8195afb23dbd04e77f32f1f3c3cf1e5"
+  "sampler/sampler.h": "a5ed39176b76e251968c29aee8a4762f369076f3e7b04056a89ddd146cd6ea48"
  },
  "non_approuves": [
   "sampler"

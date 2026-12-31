@@ -413,7 +413,26 @@ static inline void smp_voice(smp_t *s, smp_v_t *v, float *out, int n)
         left = (v->end - pos + step - 1) / step;     /* trames avant la fin : au moins une */
         if (left < (uint64_t)m)
             m = (int)left;
-        for (j = 0; j < m; j++) {
+        for (j = 0; j + 4 <= m; j += 4) {            /* quatre trames à la fois : mêmes opérations, dans le même ordre pour chacune */
+            float a[4], b[4], c[4], d[4], t[4], e[4], y[4];
+            int k;
+            for (k = 0; k < 4; k++) {
+                const int16_t *const q = pcm + (uint32_t)(pos >> 32);
+                t[k] = (float)(uint32_t)pos * (1.0f / 4294967296.0f);
+                a[k] = q[-1]; b[k] = q[0]; c[k] = q[1]; d[k] = q[2];
+                e[k] = g;
+                g += dg;
+                pos += step;
+            }
+            for (k = 0; k < 4; k++) {
+                const float c1 = 0.5f * (c[k] - a[k]), c3 = 1.5f * (b[k] - c[k]) + 0.5f * (d[k] - a[k]), c2 = c[k] - b[k] - c1 - c3;
+                y[k] = (((c3 * t[k] + c2) * t[k] + c1) * t[k] + b[k]) * e[k];
+            }
+            for (k = 0; k < 4; k++)
+                out[i + j + k] += y[k];
+            w = y[3];
+        }
+        for (; j < m; j++) {
             const int16_t *const q = pcm + (uint32_t)(pos >> 32);
             const float t = (float)(uint32_t)pos * (1.0f / 4294967296.0f);
             const float a = q[-1], b = q[0], c = q[1], d = q[2];
