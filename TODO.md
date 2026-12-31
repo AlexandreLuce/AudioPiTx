@@ -76,7 +76,7 @@ Hors chantiers :
   - [ ] reçu, `web/audiopitx_wifi.py` : `write_atomic` se sert d'un fichier provisoire au nom fixe ; deux coupures du Wi-Fi « pour un temps » demandées
     à la fois peuvent se gêner. Nom propre à chaque demande, et `fsync` du dossier après le remplacement. Vu à la lecture, pas reproduit ;
   - [ ] à étudier : plus aucun calcul du limiteur en silence (`lim_quiet` chez eux) ;
-  - [ ] à décider par l'utilisateur : plafond de sûreté à −0,1 dBFS, limiteur éteint, quand un traitement modifie le son (1,3 ms de retard en plus) ;
+  - [x] plafond de sûreté à −0,1 dBFS, limiteur éteint : refusé par l'utilisateur le 2026-12-31 pour AudioPiTx, ne plus le proposer ;
   - [x] transmis : limiteur True Peak, `test_filtres.c`, claquement des égaliseurs (même défaut chez eux, corrigé dans leur `main`),
     mesures sur le Pi 3 et fusion dans `main` (4554cff), que leur version 0.4.3 attendait ;
   - [ ] à étudier, d'après leurs mesures : réglages de l'égaliseur suivis par pas plus fins qu'un bloc de 256 trames (chez eux 32 : −66 dBFS au lieu de
