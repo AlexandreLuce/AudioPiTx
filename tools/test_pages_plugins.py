@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pages propres des plugins (Surface MIDI, Télécommande, Analyse audio, Enregistreur, Synthé) dans un navigateur sans écran.
+"""Pages propres des plugins (Surface MIDI, Télécommande, Analyse audio, Enregistreur, Synthé, Basse acid) dans un navigateur sans écran.
 
 Chaque plugin est chargé pour de vrai, dans un programme à part, avec sa vraie page et ses vraies réponses ; seul le
 matériel manque : son état est rempli à la main, dans plusieurs situations (contrôleur branché ou non, chaque profil,
@@ -162,7 +162,28 @@ def scenes_synth(m):
     return [play, learn, changed]
 
 
-SCENES = {"midi": scenes_midi, "ir": scenes_ir, "analyzer": scenes_analyzer, "recorder": scenes_recorder, "synth": scenes_synth}
+def scenes_tb303(m):
+    """Motif en marche, un autre choisi ; apprentissage d'un bouton, moteur arrêté ; motif retouché, réglage modifié."""
+    m.load()
+    m.save = lambda *a, **k: None
+
+    def play():
+        m.S.update(device="MPK mini 2", engine="ok", hint="", last="")
+        m.command({"run": 1})
+        m.command({"pattern": 4})
+
+    def learn():
+        m.stop()
+        m.S.update(device=None, learn="res", engine="off", hint="Moteur audio arrêté", last="")
+
+    def changed():
+        m.S.update(learn=None, fwd={"tb303": True, "connected": True}, engine="ok", hint="")
+        m.command({"set": {"cut": 5000, "res": 80, "wave": 1}})
+        m.command({"edit": {"n": 4, "len": 12, "steps": [36 | 256 | 1024, 48 | 256 | 2048, 36, 36 | 512] * 4}})
+    return [play, learn, changed]
+
+
+SCENES = {"midi": scenes_midi, "ir": scenes_ir, "analyzer": scenes_analyzer, "recorder": scenes_recorder, "synth": scenes_synth, "tb303": scenes_tb303}
 
 
 def child(pid):
@@ -223,7 +244,7 @@ WORDS = """AudioPiTx Akai APC mini MPK Arturia MiniLab Behringer Touch Korg nano
   configuration yaml Home Assistant rest command ampli marche url http api send method POST headers rack power Arcam Aux Video Box Pause Stop
   Cambridge Code Denon Kaseikyo Sharp Harman Kardon JVC Kenwood Marantz NAD NEC NECx Samsung Onkyo Panasonic Technics Philips Phono Pioneer Pronto
   content type application json payload true title name yaml Rotel Silence Sony bits TEAC Topics Tuner Volume Yamaha audiopitx received gpio recv page plugin
-  Lead Mod Octave Triangle oct"""
+  Lead Mod Octave Triangle oct Accent Shuffle Transpose"""
 SAME = {w.lower() for w in WORDS.split()}
 SAID = re.compile(r"(?<![\w-])(Graves|Aigus|Bas-médium|Haut-médium|passe-(haut|bas|bande)|Diaphonie|Molette|Curseurs?|Niveaux|fois|actif|oui)(?![\w-])")
 FRENCH = {}                             # (plugin, situation) -> textes de la page française

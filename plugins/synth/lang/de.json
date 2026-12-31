@@ -165,5 +165,7 @@
  "Bulles": "Blasen",
  "associer": "zuweisen",
  "tourner…": "drehen…",
- "Joue la note {0}": "Spielt Note {0}"
+ "Joue la note {0}": "Spielt Note {0}",
+ "Moteur audio à mettre à jour : il attend un plugin plus ancien": "Audio-Engine aktualisieren: Sie erwartet ein älteres Plugin",
+ "Plugin à mettre à jour : le moteur audio en attend un plus récent": "Plugin aktualisieren: Die Audio-Engine erwartet ein neueres"
 }
