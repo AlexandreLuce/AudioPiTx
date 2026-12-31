@@ -27,7 +27,7 @@ function synPoll(ms) {
   b.onclick = () => { if (!t) { b.classList.add("arm"); t = setTimeout(disarm, 3000); return; } disarm(); synMoog.push({reset: 1}); };
   b.addEventListener("blur", disarm);
 })();
-/* ---------- MPK mini mk2 : programme Synthé, Sirène ou TB-303 + TR-808 appelé depuis la carte ----------
+/* ---------- MPK mini : programme Synthé, Sirène ou TB-303 + TR-808 appelé depuis la carte ----------
  * Données du plugin Surface de contrôle MIDI (/api/console) : mpk_prog, programme choisi ; mpk_main, le principal ;
  * mpk_synth, mpk_siren et mpk_acid, leur emplacement (négatif : pas encore écrit, il le serait là). Bouton caché sans MPK mini. */
 const MPK = {d: null}, MPK_NAMES = {synth: "Synthé", siren: "Sirène", acid: "TB-303 + TR-808"};
