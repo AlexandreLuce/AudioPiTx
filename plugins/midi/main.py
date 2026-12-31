@@ -13,9 +13,12 @@ Les touches du clavier (hors pads et commandes associées), ses molettes et sa p
 analogique » ou « Basse acid » s'il tourne, les pads sans fonction (canal 10) vers « Boîte à rythmes 808 » (table INSTR) : un
 périphérique MIDI n'a qu'un lecteur à la fois. Les changements de programme (Program Change) non associés choisissent les
 programmes de la boîte à rythmes (canal 10), ou les motifs et les sons de la basse.
-Pour un Akai MPK mini mk2, la page lit ses 4 programmes et peut écrire un préréglage « AudioPiTx » (SysEx).
+Pour un Akai MPK mini (premier modèle, 2010), la page lit ses 4 programmes et peut écrire un préréglage « AudioPiTx » (SysEx).
+Le contrôleur peut aussi être branché sur un PC ou une tablette : la page, ouverte là-bas en HTTPS (réglage FAR, éteint
+d'origine, port FAR_PORT), envoie son MIDI ici (distance.py) ; il passe alors devant un contrôleur branché sur le Pi.
+« Jouer avec » (LAYER) donne au contrôleur les fonctions d'un programme dédié, sans rien y écrire.
 """
-import errno, gc, glob, json, math, os, queue, re, select, socket, struct, threading, time, unicodedata
+import errno, gc, glob, json, math, os, queue, re, select, socket, struct, threading, time, unicodedata, urllib.parse
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import audiopitx_plugin as ap
@@ -24,6 +27,8 @@ import profiles as PR
 DEVICE = (ap.setting("DEVICE", "auto") or "auto").strip()
 PICKUP = ap.setting("KNOB_MODE", "direct") == "pickup"
 WEB_PORT = ap.setting("WEB_PORT", 8942, int)
+FAR_ON = ap.setting("FAR", False, bool)
+FAR_PORT = ap.setting("FAR_PORT", 8948, int)            # la même page en HTTPS, pour un contrôleur branché ailleurs
 MAP_FILE = os.path.join(ap.STATE_DIR, "mapping.json")
 BACKUP_FILE = os.path.join(ap.STATE_DIR, "mpk-sauvegarde.json")
 PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "page.html")
@@ -327,7 +332,7 @@ MODES = {"auto": "Auto (relatif reconnu seul)", "abs": "Absolu", "rel": "Relatif
 BTN_MODES = {"toggle": "Appui : bascule", "follow": "Suit la commande (maintien)"}
 REL_TRIG = {1, 2, 3, 61, 62, 63, 65, 66, 67, 125, 126}   # valeurs répétées par un encodeur relatif, jamais par un absolu
 
-# Disposition d'un MPK mini mk2 avec le préréglage AudioPiTx : 8 boutons (CC 70 à 77) sur le canal du clavier,
+# Disposition d'un MPK mini avec le préréglage AudioPiTx : 8 boutons (CC 70 à 77) sur le canal du clavier,
 # 16 pads (notes 36 à 51, banque A puis B) sur le canal 10. Rangée du haut K1-K4, du bas K5-K8 ; pads 1-4 en bas.
 PRESET_KNOB_CC = list(range(70, 78))
 PRESET_PAD_NOTES = list(range(36, 52))
@@ -339,16 +344,22 @@ def default_layout(key_ch=0):
             "source": "préréglage AudioPiTx"}
 
 
-# ------------------------------------------------------------------ Akai MPK mini mk2 (SysEx)
-MPK_HEAD = [0x47, 0x7F, 0x7C]           # Akai, tous appareils, MPK mini mk2
+# ------------------------------------------------------------------ Akai MPK mini, premier modèle (SysEx)
+MPK = "Akai MPK mini mk1"                # famille 7C ; essayé avec le vrai (2010) ; aucun mk2 essayé
+MPK_HEAD = [0x47, 0x7F, 0x7C]           # Akai, tous appareils, MPK mini
 MPK_LEN = 0x66                           # 102 octets : programme, canaux, arpégiateur, 16 pads, 8 boutons
+
+MPK_DIV = ("1/4", "1/4T", "1/8", "1/8T", "1/16", "1/16T", "1/32", "1/32T")      # arpégiateur, dans l'ordre de ses octets
+MPK_ARP = ("UP", "DOWN", "EXCL", "INCL", "RAND", "ORDER")      # d'après une source non officielle ; sur les touches, ORDER est avant RAND
 
 
 def mpk_decode(d):
-    """Programme du MPK mini mk2 (102 octets) -> dictionnaire lisible."""
+    """Programme du MPK mini (102 octets) -> dictionnaire lisible."""
     pads = [{"note": d[14 + 4 * i], "cc": d[15 + 4 * i], "pc": d[16 + 4 * i], "toggle": d[17 + 4 * i]} for i in range(16)]
     knobs = [{"cc": d[78 + 3 * i], "min": d[79 + 3 * i], "max": d[80 + 3 * i]} for i in range(8)]
-    return {"prog": d[0], "pad_ch": d[1], "key_ch": d[2], "octave": d[3] - 4, "tempo": d[11] * 128 + d[12],
+    return {"prog": d[0], "pad_ch": d[1], "key_ch": d[2], "octave": d[3] - 4, "transpose": d[4] - 12 if d[4] <= 24 else "?", "tempo": d[11] * 128 + d[12],
+            "arp": [MPK_DIV[d[6]] if d[6] < 8 else "?", MPK_ARP[d[7]] if d[7] < 6 else "?", d[13] if d[13] < 4 else "?"],
+            "arp_ext": bool(d[5]) if d[5] < 2 else "?",               # « ? » : octet hors de ce que la notice prévoit
             "pads": pads, "knobs": knobs}
 
 
@@ -373,7 +384,7 @@ def mpk_preset(base):
     return d
 
 
-# Programmes dédiés du MPK mini mk2. Chacun a son canal (clavier et boutons) et ses notes de pads (canal 10) : ses commandes
+# Programmes dédiés du MPK mini. Chacun a son canal (clavier et boutons) et ses notes de pads (canal 10) : ses commandes
 # sont reconnues sans demander au MPK quel programme est choisi, et ne touchent pas aux associations des autres programmes.
 # Clavier : canal 14, la basse ; 15, la sirène joue la note ; 16, le synthé. slot : emplacement proposé pour l'écrire.
 MPK_KINDS = {
@@ -414,13 +425,16 @@ S = {
     "device": None, "devices": [], "error": "", "model": "", "learn": None, "sel": 1,
     "monitor": deque(maxlen=40), "last": None, "flash": {}, "programs": {}, "busy": "",
     "active": "mpk2", "detected": None, "tpl": None, "sections": [],
+    "far": None,                                         # contrôleur à distance : d'où il est joué
     "slots": {}, "prog": 0, "main": 0, "evt": 0.0,       # MPK mini : emplacement des programmes dédiés, programme choisi, le principal
 }
 # Associations, un jeu par profil : {"profile": "auto" ou identifiant, "last": dernier profil actif,
 # "entries": {profil: {"mapping": [...], "feedback": None/bool, "seen": [...], "layout" (mpk2)}}}
-MAP = {"profile": "auto", "last": "mpk2", "entries": {}, "legacy": False}
+# "layer" : programme dédié joué sans être écrit dans le contrôleur, ou None
+MAP = {"profile": "auto", "last": "mpk2", "entries": {}, "legacy": False, "layer": None}
 CTL = {}                                  # (type, canal, numéro) -> commande du profil actif
 MIDX = {}                                 # (type, canal, numéro) -> association du profil actif
+OVER = {}                                 # celles du programme joué par « Jouer avec » : elles passent devant
 SEEN = {}                                 # commandes reçues : (type, canal, numéro) -> {"mid": valeur entre 1 et 126 vue}
 EQC = {"eq": {}, "t": 0.0}               # derniers réglages connus de l'égaliseur
 REC = {"t": 0.0, "installed": False, "active": False, "data": {}, "until": 0.0, "error": ""}
@@ -484,9 +498,46 @@ def entry(pid=None):
     return e
 
 
+def phys():
+    """Boutons rotatifs et pads du contrôleur, dans leur ordre : {"knobs": [clé…], "pads": [clé…]}. Ceux du programme choisi sur
+    un MPK mini, quel que soit le profil ; sinon ceux du profil d'un clavier connu ; None pour les autres."""
+    g = S["programs"].get(S["prog"]) if is_mpk() else None
+    if g:
+        return {"knobs": [("cc", g["key_ch"], x["cc"]) for x in g["knobs"]], "pads": [("note", g["pad_ch"], x["note"]) for x in g["pads"]]}
+    if S["active"] not in PR.KEYBOARDS:
+        return None
+    out = {"knobs": [], "pads": []}
+    for sec in sections(S["active"], entry()):
+        for c in sorted(sec["controls"], key=lambda c: int(re.sub(r"\D", "", c["label"]) or 0)):
+            if c["kind"] in ("knob", "pad"):
+                out[c["kind"] + "s"].append((c["type"], c["ch"], c["num"]))
+    return out
+
+
+def set_layer(kind):
+    """« Jouer avec » : le clavier, les boutons et les pads prennent les fonctions d'un programme dédié (MPK_KINDS), sans rien
+    écrire dans le contrôleur ; None : retour aux associations. Les touches tenues sont relâchées."""
+    with LOCK:
+        if kind == MAP["layer"]:
+            return
+        MAP["layer"] = kind
+        save_map()
+    let_go()
+    S["last"] = (time.time(), f"Jouer avec : {MPK_KINDS[kind]['name'] if kind else 'mes associations'}")
+
+
+def let_go():
+    """Touches encore tenues : relâchées partout (la commande qui les relâchera n'aura plus le même rôle)."""
+    SIREN["keys"].clear()
+    if SIREN["key"] == KEYB:
+        siren_hold(False)
+    for x in INSTR.values():
+        x.release()
+
+
 def rebuild():
     """Index du profil actif, après un changement de profil ou d'associations."""
-    global CTL, MIDX
+    global CTL, MIDX, OVER
     e = entry()
     S["sections"] = sections(S["active"], e)
     ctl = {(c["type"], c["ch"], c["num"]): c for s in S["sections"] for c in s["controls"]}
@@ -501,7 +552,14 @@ def rebuild():
         if slot == S["prog"]:                                # le dessin montre le programme choisi
             S["sections"] = secs
     CTL = ctl
-    MIDX = {**ded, **{mkey(m): m for m in e["mapping"]}}     # une association faite à la main passe devant
+    over, ph = {}, phys() if MAP["layer"] else None
+    if ph:
+        k = MPK_KINDS[MAP["layer"]]
+        for key, fn in (*zip(ph["knobs"], k["knobs"]), *zip(ph["pads"], k["pads"])):
+            if fn in FUNCS:
+                over[key] = {"fn": fn, "type": key[0], "ch": key[1], "num": key[2], "mode": "abs"}
+    OVER = over
+    MIDX = {**ded, **{mkey(m): m for m in e["mapping"]}, **over}     # une association faite à la main passe devant un programme
     FB_SENT.clear()
     if SIREN["held"] and SIREN["key"] != KEYB and MIDX.get(SIREN["key"], {}).get("fn") != "sir_play":   # associée ailleurs pendant l'appui :
         siren_hold(False)                                    # son relâchement ne serait plus reconnu
@@ -515,6 +573,7 @@ def load_map():
             MAP["profile"] = d.get("profile") if d.get("profile") in (*PR.PROFILES, "auto") else "auto"
             MAP["last"] = d.get("last") if d.get("last") in PR.PROFILES else "mpk2"
             MAP["legacy"] = bool(d.get("legacy"))
+            MAP["layer"] = d.get("layer") if d.get("layer") in tuple(MPK_KINDS) else None
             for pid, e in d["entries"].items():
                 if pid in PR.PROFILES and isinstance(e, dict):
                     ne = {"mapping": [m for m in e.get("mapping") or [] if valid_map(m)],
@@ -759,6 +818,9 @@ def player(key):
         return next((x for x in INSTR.values() if x.pads and x.on()), None)
     if not (typ in ("note", "pb") or typ == "cc" and num in (1, 64, 120, 123)):
         return None
+    if MAP["layer"]:                                     # « Jouer avec » : le clavier est à ce programme, quel que soit son canal
+        x = next((x for x in INSTR.values() if x.kind == MAP["layer"]), None)
+        return x if x and x.on() else None
     own = next((x for x in INSTR.values() if x.kind and ch == MPK_KINDS[x.kind]["ch"] and S["slots"].get(x.kind)), None)
     if own:
         return own if own.on() else None
@@ -1128,7 +1190,9 @@ KEYB = ("clavier", 0, 0)                                 # SIREN["key"] : la sir
 
 
 def sir_ch(ch):
-    """Canal du clavier du programme Sirène, si le MPK mini l'a."""
+    """Canal du clavier du programme Sirène, si le MPK mini l'a ; « Jouer avec » : tous, sauf celui des pads."""
+    if MAP["layer"]:
+        return MAP["layer"] == "siren" and ch != PRESET_PAD_CH
     return ch == MPK_KINDS["siren"]["ch"] and bool(S["slots"].get("siren"))
 
 
@@ -1264,6 +1328,31 @@ def rec_press(fn):
 
 
 # ------------------------------------------------------------------ MIDI
+LIVE = {"n": int(time.time() * 1000), "ev": deque(maxlen=200), "v": {}}       # pour le dessin de la page, aussitôt
+LIVE_CV = threading.Condition()
+
+
+def live(key, val):
+    """Commande reçue : montrée tout de suite par les pages qui attendent (/api/live)."""
+    with LIVE_CV:
+        LIVE["n"] += 1
+        LIVE["ev"].append((LIVE["n"], kstr(key), val))
+        if key[0] in ("cc", "pb") and (key in LIVE["v"] or len(LIVE["v"]) < 256):
+            LIVE["v"][key] = val
+        LIVE_CV.notify_all()
+
+
+def live_since(n, wait=10.0):
+    """{"n": repère, "ev": [[commande, valeur 0 à 127]…]} depuis le repère n ; attend le prochain message. Repère inconnu : la
+    position des boutons."""
+    with LIVE_CV:
+        if n > LIVE["n"] or n < LIVE["n"] - LIVE["ev"].maxlen:
+            return {"n": LIVE["n"], "ev": [[kstr(k), v] for k, v in LIVE["v"].items()]}
+        if n == LIVE["n"]:
+            LIVE_CV.wait(wait)
+        return {"n": LIVE["n"], "ev": [[k, v] for i, k, v in LIVE["ev"] if i > n]}
+
+
 def list_devices():
     """Périphériques MIDI bruts : [(chemin, numéro de carte, nom)]."""
     names = {}
@@ -1369,7 +1458,9 @@ def pair14(evs):
 
 class Midi:
     def __init__(self):
+        # fd : descripteur ALSA, ou liaison d'un contrôleur à distance (distance.Link) ; next : liaison qui vient d'arriver
         self.fd, self.dev, self.wlock, self.sysq = None, None, threading.Lock(), deque(maxlen=8)
+        self.next, self.turn = None, 0               # turn : numéro du branchement en cours
         self.sysev = threading.Event()
         self.xlock = threading.RLock()        # un échange SysEx à la fois
 
@@ -1377,6 +1468,8 @@ class Midi:
         with self.wlock:
             if self.fd is None:
                 raise OSError("contrôleur non branché")
+            if not isinstance(self.fd, int):
+                return self.fd.send(data)
             data, t0 = bytes(data), time.monotonic()
             while data:
                 try:
@@ -1401,37 +1494,53 @@ class Midi:
                         return s
             return None
 
+    def attach(self, link):
+        """Contrôleur à distance : il prend la place du contrôleur en cours, sur le Pi ou ailleurs."""
+        with self.wlock:
+            old, self.next = self.next, link
+        if old:
+            old.free()
+
     def run(self):
         last_scan = 0.0
         while not ap.stopping.is_set():
             if self.fd is None:
-                if time.monotonic() - last_scan < 2:
+                if self.next is None and time.monotonic() - last_scan < 2:
                     time.sleep(0.2)
                     continue
                 last_scan = time.monotonic()
                 devs = list_devices()
                 S["devices"] = [d[2] for d in devs]
-                d = pick(devs)
-                if not d:
-                    S["device"], S["model"] = None, ""
-                    continue
-                try:
-                    fd = os.open(d[0], os.O_RDWR | os.O_NONBLOCK)
-                except OSError as e:
-                    S["error"] = f"{d[2]} : " + ("utilisé par un autre programme" if e.errno == errno.EBUSY else e.strerror)
-                    continue
+                with self.wlock:
+                    fd, self.next = self.next, None
+                if fd:
+                    d = ("à distance", -1, fd.name)
+                else:
+                    d = pick(devs)
+                    if not d:
+                        S["device"], S["model"] = None, ""
+                        continue
+                    try:
+                        fd = os.open(d[0], os.O_RDWR | os.O_NONBLOCK)
+                    except OSError as e:
+                        S["error"] = f"{d[2]} : " + ("utilisé par un autre programme" if e.errno == errno.EBUSY else e.strerror)
+                        continue
                 with self.wlock:
                     self.fd = fd
+                    self.turn += 1
                 self.dev, S["device"], S["error"], S["tpl"] = d, d[2], "", None
+                S["far"] = None if isinstance(fd, int) else fd.where
                 S["detected"] = PR.detect(d[2])
                 ap.log(f"Contrôleur MIDI : {d[2]} ({d[0]}), profil d'après son nom : {PR.PROFILES[S['detected']]['name']}")
                 parser = Parser()                         # profil choisi après l'identification (identify)
-                threading.Thread(target=self.identify, daemon=True).start()
+                threading.Thread(target=self.identify, args=(self.turn,), daemon=True).start()
             try:
-                r, _, _ = select.select([self.fd], [], [], 1.0)
+                if self.next is not None:
+                    raise OSError(errno.ENODEV, "remplacé par un contrôleur à distance")
+                r, _, _ = select.select([self.fd], [], [], 0.5)
                 if not r:
                     continue
-                buf = os.read(self.fd, 512)
+                buf = os.read(self.fd, 512) if isinstance(self.fd, int) else self.fd.recv(512)
                 if not buf:
                     raise OSError(errno.ENODEV, "débranché")
             except OSError as e:
@@ -1440,11 +1549,12 @@ class Midi:
                 ap.log(f"Contrôleur MIDI perdu ({self.dev[2]} : {e.strerror or e})")
                 with self.wlock:
                     try:
-                        os.close(self.fd)
+                        os.close(self.fd) if isinstance(self.fd, int) else self.fd.free("remplacé par un autre contrôleur" if self.next else "")
                     except OSError:
                         pass
                     self.fd = None
-                S["device"], S["model"], S["programs"], S["slots"], S["prog"] = None, "", {}, {}, 0
+                last_scan = 0.0
+                S["device"], S["model"], S["programs"], S["slots"], S["prog"], S["far"] = None, "", {}, {}, 0, None
                 SIREN["keys"].clear()
                 siren_hold(False)                         # débranché pendant l'appui : relâchement jamais reçu
                 for x in INSTR.values():
@@ -1465,25 +1575,29 @@ class Midi:
                     except Exception as e:            # un message mal venu ne doit pas arrêter la lecture
                         ap.log("Message MIDI non traité :", ev, e)
 
-    def identify(self):
-        """Demande d'identité (SysEx universel), puis choix du profil : le nom ALSA ne suffit pas toujours (un MPK
-        mini mk2 s'appelle « MPK mini »). Sans réponse au bout de 1,5 s, le profil d'après le nom est gardé."""
+    def identify(self, turn):
+        """Demande d'identité (SysEx universel), puis choix du profil : le nom ALSA ne suffit pas toujours
+        (« MPK mini », sans le modèle). Sans réponse au bout de 1,5 s, le profil d'après le nom est gardé."""
         time.sleep(0.3)
+        if self.turn != turn or self.fd is None:              # débranché entre-temps : la suite est à un autre contrôleur
+            return
         try:
             r = self.sysex([0x7E, 0x7F, 0x06, 0x01], [0x7E])
         except OSError:
             r = None
+        if self.turn != turn:
+            return
         if r and len(r) >= 8 and r[2:4] == [0x06, 0x02]:
             maker, fam = r[4], r[5:7]
-            S["model"] = "Akai MPK mini mk2" if maker == 0x47 and fam == [0x7C, 0x00] else \
+            S["model"] = MPK if maker == 0x47 and fam == [0x7C, 0x00] else \
                 "Akai " + " ".join(f"{b:02X}" for b in fam) if maker == 0x47 else ""
             if S["model"]:
                 ap.log(f"Modèle reconnu : {S['model']}")
-            if S["model"] == "Akai MPK mini mk2":
+            if is_mpk():
                 S["detected"] = "mpk2"
         if self.fd is not None:
             activate(choose_profile(), from_device=True)
-        if S["model"] == "Akai MPK mini mk2":
+        if is_mpk():
             try:                                              # quels programmes contient-il, et lequel est choisi ?
                 for p in range(1, 5):
                     self.read_prog(p)
@@ -1491,7 +1605,7 @@ class Midi:
             except OSError as e:
                 ap.log(f"Programmes du MPK mini non lus : {e}")
 
-    # -------- programmes du MPK mini mk2
+    # -------- programmes du MPK mini
     def read_prog(self, p):
         r = self.sysex([*MPK_HEAD, 0x63, 0x00, 0x01, p], [*MPK_HEAD, 0x63, 0x00, MPK_LEN, p])
         if not r or len(r) != 6 + MPK_LEN:
@@ -1510,7 +1624,7 @@ class Midi:
         return p
 
     def select(self, p):
-        """Choisit un programme du MPK mini, comme PROG SELECT et son pad."""
+        """Choisit un programme du MPK mini, comme PROGRAM et sa touche."""
         with self.xlock:
             self.send([0xF0, *MPK_HEAD, 0x62, 0x00, 0x01, p, 0xF7])
             if self.read_active() != p:
@@ -1531,8 +1645,12 @@ MIDI = Midi()
 
 
 # ------------------------------------------------------------------ programmes dédiés du MPK mini (Synthé, Sirène, 303 + 808)
-def is_mk2():
-    return S["model"].startswith("Akai MPK mini mk2")
+MPK_GUESS = ("Ce modèle de MPK mini n'a pas été essayé : sa disposition est supposée, celle du préréglage AudioPiTx. Ses programmes "
+             "ne sont ni lus ni écrits.")
+
+
+def is_mpk():
+    return S["model"] == MPK
 
 
 def mpk_changed(prog=None):
@@ -1554,12 +1672,14 @@ def mpk_changed(prog=None):
             return
         S["slots"], S["prog"] = slots, now
         rebuild()
+        if moved and kinds.get(now) and MAP["layer"]:        # programme dédié choisi sur le MPK : il l'emporte
+            MAP["layer"] = None
+            try:
+                save_map()
+            except OSError as e:
+                ap.log("Associations non enregistrées :", e)
     if moved:
-        SIREN["keys"].clear()
-        if SIREN["key"] == KEYB:
-            siren_hold(False)
-        for x in INSTR.values():
-            x.release()
+        let_go()
 
 
 def mpk_main():
@@ -1596,8 +1716,8 @@ def mpk_write(kind, p):
 
 def mpk_call(kind, write=False):
     """Choisit sur le MPK mini un programme dédié (MPK_KINDS) ou le principal (« main »). write : l'écrit s'il n'y est pas."""
-    if not is_mk2():
-        raise ValueError("fonction réservée à l'Akai MPK mini mk2 (pas reconnu)")
+    if not is_mpk():
+        raise ValueError("fonction réservée à l'Akai MPK mini de 2010 (pas reconnu)")
     with MIDI.xlock:
         if len(S["programs"]) < 4:
             for p in range(1, 5):
@@ -1611,7 +1731,7 @@ def mpk_call(kind, write=False):
             p = mpk_free(kind)
             if not p:
                 raise ValueError(f"pas d'emplacement libre pour le programme {MPK_KINDS[kind]['name']} : choisir d'abord son programme "
-                                 "principal sur le MPK mini (PROG SELECT), ou remettre un original (page du plugin)")
+                                 "principal sur le MPK mini (PROGRAM + PROG 1 à 4), ou remettre un original (page du plugin)")
             mpk_write(kind, p)
         MIDI.select(p)
     S["last"] = (time.time(), f"MPK mini : programme {p} ({MPK_KINDS[kind]['name'] if kind in MPK_KINDS else 'principal'})")
@@ -1619,7 +1739,9 @@ def mpk_call(kind, write=False):
 
 
 def mpk_press(kind, write=False):
-    """Depuis un pad ou la console : le refus est montré, pas levé."""
+    """Depuis un pad ou la console : le refus est montré, pas levé. Pendant « Jouer avec », un pad en change, sans toucher au MPK."""
+    if MAP["layer"] and not write:
+        return set_layer(kind if kind in MPK_KINDS else None)
     try:
         mpk_call(kind, write)
     except (ValueError, OSError) as e:
@@ -1628,8 +1750,8 @@ def mpk_press(kind, write=False):
 
 
 def mpk_poll():
-    """Programme changé à la main (PROG SELECT) : relevé de temps en temps, jamais pendant qu'on joue."""
-    if not is_mk2() or S["busy"] or time.monotonic() - S["evt"] < 1 \
+    """Programme changé à la main (PROGRAM + touche) : relevé de temps en temps, jamais pendant qu'on joue."""
+    if not is_mpk() or S["busy"] or time.monotonic() - S["evt"] < 1 \
             or not MIDI.xlock.acquire(blocking=False):
         return
     try:
@@ -1643,7 +1765,7 @@ def mpk_poll():
 def mpk_data():
     """Pour les cartes de la console : programme choisi, principal, et emplacement des dédiés (négatif : pas encore écrit,
     emplacement où il le serait ; 0 : plus de place)."""
-    if not is_mk2() or len(S["programs"]) < 4 or not S["prog"]:
+    if not is_mpk() or len(S["programs"]) < 4 or not S["prog"]:
         return {}
     return {"mpk_prog": S["prog"], "mpk_main": mpk_main(), **{f"mpk_{k}": S["slots"].get(k) or -mpk_free(k) for k in MPK_KINDS}}
 
@@ -1740,6 +1862,7 @@ def handle(ev):
         S["tpl"] = ch
         FB_SENT.clear()
     S["evt"] = time.monotonic()
+    live(key, val if key[0] != "note" else ev[3] if typ == 0x90 else 0)
     release = key[0] == "note" and val == 0
     if sir_key(key, ev):
         S["monitor"].appendleft((time.time(), f"canal {ch + 1} · {desc}", "joué par la sirène"))
@@ -1755,6 +1878,9 @@ def handle(ev):
         learn = S["learn"]
         if learn and not release:
             knobf = FUNCS[learn]["kind"] == "knob"
+            if key in OVER:
+                S["monitor"].appendleft((time.time(), f"canal {ch + 1} · {desc}", "ignoré : commande prise par « Jouer avec »"))
+                return
             if (key[0] in ("cc", "pb")) if knobf else (key[0] in ("note", "pc", "cc")):
                 if not knobf and key[0] == "cc" and val < 64:      # relâchement d'un bouton en CC
                     return
@@ -2093,6 +2219,30 @@ def surface(e, now):
     return out
 
 
+def board(e):
+    """Reproduction du MPK mini dans la page : ce que commande chaque élément, avec le programme choisi. None : autre contrôleur."""
+    if not is_mpk() and S["active"] != "mpk3" or S["active"] in PR.KEYBOARDS and S["active"] not in ("mpk2", "mpk3"):
+        return None
+    ph, g = phys(), S["programs"].get(S["prog"]) if is_mpk() else None
+    if not ph or len(ph["knobs"]) < 8 or len(ph["pads"]) < 16:
+        return None
+    kch = g["key_ch"] if g else 0
+
+    def item(key, label, kind):
+        m = find(key, MIDX)
+        fn = m["fn"] if m else None
+        return {"key": kstr(key), "label": label, "kind": kind, "accept": accept(key[0]), "fn": fn, "fixed": key in OVER,
+                "short": SHORT[fn] if fn else "", "value": fn_text(fn, e) if fn else "", "v": LIVE["v"].get(key)}
+    ins = next((x.name for x in INSTR.values() if x is player(("note", kch, 0))), "") if not sir_ch(kch) else "Sirène"
+    return {"model": "mk1" if is_mpk() else "mk3", "prog": S["prog"], "ch": kch, "pad_ch": ph["pads"][0][1], "low": 48 + (12 * g["octave"] + (g["transpose"] if g["transpose"] != "?" else 0) if g else 0),
+            "pad_cc": [x["cc"] for x in g["pads"]] if g else [],
+            "plays": ins, "knobs": [item(k, f"K{i + 1}", "knob") for i, k in enumerate(ph["knobs"][:8])],
+            "pads": [item(k, f"Pad {i + 1}", "pad") for i, k in enumerate(ph["pads"][:16])],
+            "bend": item(("pb", kch, 0), "Manette ◀ ▶", "fader") if not is_mpk() else None,       # le premier modèle n'a pas de manette
+            "mod": item(("cc", kch, 1), "Manette ▲ ▼", "knob") if not is_mpk() else None,
+            "sustain": item(("cc", kch, 64), "Pédale", "button")}
+
+
 def state_json():
     rec_refresh()
     e = eq_now()
@@ -2100,7 +2250,7 @@ def state_json():
         mp = {m["fn"]: m for m in entry()["mapping"]}
         rows = []
         for fid, f in FUNCS.items():
-            if "mpk" in f and not is_mk2():
+            if "mpk" in f and not is_mpk():
                 continue
             m = mp.get(fid)
             mk = None
@@ -2116,10 +2266,11 @@ def state_json():
         recent = [x for x in list(S["monitor"]) if now - x[0] < 60 and "relâchée" not in x[1]]
         hint = ""
         pid, p = S["active"], profile()
+        guess = pid == "mpk2" and S["device"] is not None and not is_mpk()        # un autre MPK mini, pris d'après son nom
         if len(recent) >= 3 and not any(x[2] for x in recent) and pid != "generic":
             chans = sorted({x[1].split(" · ")[0] for x in recent})
             hint = f"Le contrôleur envoie sur le {', '.join(chans)}, mais rien n'y est associé"
-            if pid == "mpk2" and S["model"].startswith("Akai MPK mini mk2"):
+            if pid == "mpk2" and is_mpk():
                 hint += (" : il est sans doute sur un autre programme que la disposition retenue. Choisir « Utiliser ce "
                          "programme » ou « Écrire le préréglage AudioPiTx » ci-dessous, ou associer les commandes une à une.")
             else:
@@ -2131,10 +2282,12 @@ def state_json():
             "setting": DEVICE, "pickup": PICKUP, "learn": S["learn"], "sel": S["sel"], "bands": BANDS,
             "last": [round(now - S["last"][0]), S["last"][1]] if S["last"] else None,
             "monitor": [[round(now - t, 1), a, b] for t, a, b in list(S["monitor"])[:25]],
-            "surface": surface(e, now),
+            "surface": surface(e, now), "board": board(e), "layer": MAP["layer"],
+            "layers": [[k, v["name"]] for k, v in MPK_KINDS.items()],
+            "far": {"port": FAR_PORT, "on": FAR_ON, "error": FAR["error"], "from": S["far"]},
             "profile": MAP["profile"], "active": pid, "detected": S["detected"],
             "profiles": [[k, v["name"], bool(v.get("checked"))] for k, v in PR.PROFILES.items()],
-            "pname": p["name"], "pnote": p.get("note", ""), "checked": bool(p.get("checked")),
+            "pname": p["name"], "pnote": MPK_GUESS if guess else p.get("note", ""), "checked": bool(p.get("checked")) and not guess, "guess": guess,
             "feedback": fb_on(), "fbable": fb_able(), "modes": MODES, "btnmodes": BTN_MODES,
             "rows": rows, "layout": entry("mpk2")["layout"] if pid == "mpk2" else None,
             "funcs": {k: v["label"] for k, v in FUNCS.items()},
@@ -2164,7 +2317,7 @@ def write_backup(bk):
 
 
 def mpk_follow(layout):
-    """Disposition du MPK mini mk2 changée : associations par défaut sur cette disposition."""
+    """Disposition du MPK mini changée : associations par défaut sur cette disposition."""
     e = entry("mpk2")
     e["layout"] = layout
     e["mapping"] = default_mapping("mpk2", e)
@@ -2174,6 +2327,11 @@ def mpk_follow(layout):
 def do_action(body):
     act = body.get("action")
     p = body.get("prog")
+    if act == "layer":
+        if body.get("kind") not in (*MPK_KINDS, None):
+            raise ValueError("programme inconnu")
+        set_layer(body.get("kind"))
+        return {"ok": True}
     if act == "call":
         if body.get("kind") not in (*MPK_KINDS, "main"):
             raise ValueError("programme inconnu")
@@ -2181,10 +2339,10 @@ def do_action(body):
     if act in ("read", "adapt", "write", "restore"):
         if not isinstance(p, int) or not 1 <= p <= 4:
             raise ValueError("programme 1 à 4")
-        if not S["model"].startswith("Akai MPK mini mk2"):
-            raise ValueError("fonction réservée à l'Akai MPK mini mk2 (pas reconnu)")
+        if not is_mpk():
+            raise ValueError("fonction réservée à l'Akai MPK mini de 2010 (pas reconnu)")
         if S["active"] != "mpk2" and (act == "adapt" or act == "write" and body.get("kind") is None):   # suivis par ses associations
-            raise ValueError("choisir d'abord le profil Akai MPK mini mk2")
+            raise ValueError("choisir d'abord le profil Akai MPK mini")
     if act == "profile":
         pid = body.get("id")
         if pid not in (*PR.PROFILES, "auto"):
@@ -2204,6 +2362,8 @@ def do_action(body):
             fn = body.get("fn") or None
             if not key or (fn and fn not in FUNCS):
                 raise ValueError("commande ou fonction inconnue")
+            if key in OVER:
+                raise ValueError("commande prise par « Jouer avec » : choisir d'abord « Mes associations »")
             if fn and (FUNCS[fn]["kind"] == "knob") != (key[0] in ("cc", "pb")) and key[0] != "cc":
                 raise ValueError("cette commande ne peut pas régler cette fonction")
             e = entry()
@@ -2302,12 +2462,21 @@ class Page(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
+    def handle(self):
+        try:
+            super().handle()
+        except OSError:                     # visiteur parti avant la réponse ; en HTTPS : certificat refusé, ou pas de TLS
+            pass
+
     def send(self, code, body, ctype="application/json"):
         data = body if isinstance(body, bytes) else json.dumps(body, ensure_ascii=False).encode()
         self.send_response(code)
         self.send_header("Content-Type", ctype + "; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
+        if code >= 400:                     # corps de la requête peut-être pas lu : la connexion ne peut plus servir
+            self.send_header("Connection", "close")
+            self.close_connection = True
         for k, v in ap.SEC_HEADERS:
             self.send_header(k, v)
         self.end_headers()
@@ -2326,6 +2495,9 @@ class Page(BaseHTTPRequestHandler):
                 return self.send(500, b"page absente", "text/plain")
         if path == "/api/state":
             return self.send(200, state_json())
+        if path == "/api/live":
+            mt = re.search(r"[?&]n=(\d{1,15})\b", self.path)
+            return self.send(200, live_since(int(mt[1]) if mt else 0))
         self.send(404, {"error": "introuvable"})
 
     def do_POST(self):
@@ -2357,6 +2529,58 @@ class Page(BaseHTTPRequestHandler):
             return self.send(400, {"error": str(e)})
 
 
+FAR = {"error": ""}
+
+
+class FarPage(Page):
+    """La même page en HTTPS : un navigateur ne donne le MIDI qu'à une page sûre. Et la liaison WebSocket du contrôleur.
+    L'accès est vérifié à l'ouverture de la liaison : ouverte, elle dure jusqu'à sa coupure, même si le mot de passe change."""
+    timeout = 15                            # négociation TLS et requête : un visiteur muet est renvoyé, sans gêner les autres
+    protocol_version = "HTTP/1.1"           # connexion gardée : pas une négociation TLS à chaque relevé
+    disable_nagle_algorithm = True          # une note part aussitôt
+
+    def do_GET(self):
+        path, _, query = self.path.partition("?")
+        if path == "/ws":
+            return self.link(query)
+        if path == "/" and query != "r" and self.headers.get("Sec-Fetch-Site") == "cross-site":
+            # venu de la page en HTTP : le navigateur n'envoie pas la session d'AudioPiTx ; la page se redemande elle-même
+            return self.send(200, b'<!DOCTYPE html><title>MIDI</title><script>location.replace("/?r")</script>', "text/html")
+        super().do_GET()
+
+    def link(self, query):
+        import distance
+        if not ap.web_guard(self):
+            return
+        h = self.headers
+        if h.get("Upgrade", "").lower() != "websocket" or h.get("Sec-WebSocket-Version") != "13" or not h.get("Sec-WebSocket-Key") \
+                or h.get("Origin") != "https://" + h.get("Host", ""):          # requête venue d'un autre site
+            return self.send(403, {"error": "liaison refusée"})
+        q = urllib.parse.parse_qs(query[:600])
+        name, where = ("".join(c for c in q.get(k, [""])[0] if c.isprintable()).strip()[:60] for k in ("name", "by"))
+        self.close_connection = True
+        self.send_response(101)
+        for k, v in (("Upgrade", "websocket"), ("Connection", "Upgrade"), ("Sec-WebSocket-Accept", distance.accept_key(h["Sec-WebSocket-Key"]))):
+            self.send_header(k, v)
+        self.end_headers()
+        ln = distance.Link(self.connection, name or "Contrôleur MIDI", where or "un autre appareil")
+        ap.log(f"Contrôleur à distance : {ln.name} ({ln.where}, {self.client_address[0]})")
+        MIDI.attach(ln)
+        ln.run()
+        ap.log(f"Contrôleur à distance parti : {ln.name}" + (f" ({ln.why})" if ln.why else ""))
+
+
+def serve_far():
+    try:
+        import distance                              # ssl : en mémoire seulement si on s'en sert
+        srv = distance.secure(ap.web_server(FAR_PORT, FarPage, 16), ap.STATE_DIR)
+    except (OSError, AttributeError) as e:           # AttributeError : SDK d'avant 1.4.2
+        FAR["error"] = f"Port {FAR_PORT} impossible : {e}"
+        return ap.log(f"Contrôleur à distance : port {FAR_PORT} impossible : {e}")
+    ap.log(f"Contrôleur à distance : page HTTPS sur le port {FAR_PORT}")
+    srv.serve_forever()
+
+
 def serve():
     try:
         if hasattr(ap, "web_server"):
@@ -2381,6 +2605,8 @@ def main():
     threading.Thread(target=siren_keeper, daemon=True).start()
     threading.Thread(target=feedback_loop, daemon=True).start()
     threading.Thread(target=serve, daemon=True).start()
+    if FAR_ON:
+        threading.Thread(target=serve_far, daemon=True).start()
     beat = shown = 0
     while not ap.stopping.wait(0.2):
         act, beat = ap.command(), (beat + 1) % 10        # appui dans la console : pris en 0,2 s, état publié aussitôt
@@ -2400,6 +2626,10 @@ def main():
                  "Commandes associées": n}
         if S["model"]:
             items["Modèle"] = S["model"]
+        if S["far"]:
+            items["Branché sur"] = S["far"]
+        if MAP["layer"]:
+            items["Jouer avec"] = MPK_KINDS[MAP["layer"]]["name"]
         if S["last"]:
             items["Dernière commande"] = f"{S['last'][1]} (il y a {round(time.time() - S['last'][0])} s)"
         items["Enregistreur"] = ("non installé" if not REC["installed"] else "arrêté" if not REC["active"] else
