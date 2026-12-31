@@ -104,7 +104,7 @@ Le pas à pas complet, avec les schémas : **[Démarrage rapide](https://github.
 <table>
   <tr valign="top">
     <td width="50%"><img src="docs/img/plugin-sirene.png" alt="Carte Sirène dub : courbe de hauteur à glisser, réglages de l'oscillateur, de la modulation et de l'enveloppe, huit sons 8 bits"><br><b>Sirène dub et sons 8 bits</b> : joués en direct, depuis la page, le téléphone ou des pads MIDI</td>
-    <td width="50%"><img src="docs/img/plugin-mixage.png" alt="Carte Mixage : voies de l'entrée son et de la sirène avec départs d'effets, retours du filtre, du délai, de l'écho et de la réverbération"><br><b>Mixage</b> : départs et retours d'effets, un fader et un vumètre par voie</td>
+    <td width="50%"><img src="docs/img/plugin-mixage.png" alt="Carte Mixage : voies de l'entrée son et des instruments avec départs d'effets, retours du filtre, du délai, de l'écho et de la réverbération"><br><b>Mixage</b> : départs et retours d'effets, un fader et un vumètre par voie</td>
   </tr>
   <tr valign="top">
     <td><a href="docs/img/interface-flux.png"><img src="docs/img/apercu-flux.png" alt="Onglet Flux & réglages : chaîne audio, source audio, flux VBAN, Sendspin et DLNA"></a><br><b>Flux & réglages</b> : chaîne audio, chaque flux en marche ou à l'arrêt en un clic</td>

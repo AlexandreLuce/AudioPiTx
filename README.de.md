@@ -105,7 +105,7 @@ Schritt für Schritt, mit Schaltbildern: **[Schnellstart](https://github.com/Ale
 <table>
   <tr valign="top">
     <td width="50%"><img src="docs/img/de/plugin-sirene.png" alt="Karte Dub-Sirene: ziehbare Tonhöhenkurve, Einstellungen für Oszillator, Modulation und Hüllkurve, acht 8-Bit-Klänge"><br><b>Dub-Sirene und 8-Bit-Klänge</b>: live gespielt, von der Seite, dem Smartphone oder MIDI-Pads</td>
-    <td width="50%"><img src="docs/img/de/plugin-mixage.png" alt="Karte Mixer: Kanäle für Audioeingang und Sirene mit Effekt-Sends, Returns von Filter, Delay, Echo und Hall"><br><b>Mixer</b>: Effekt-Sends und -Returns, ein Fader und eine Pegelanzeige pro Kanal</td>
+    <td width="50%"><img src="docs/img/de/plugin-mixage.png" alt="Karte Mixer: Kanäle für Audioeingang und Instrumente mit Effekt-Sends, Returns von Filter, Delay, Echo und Hall"><br><b>Mixer</b>: Effekt-Sends und -Returns, ein Fader und eine Pegelanzeige pro Kanal</td>
   </tr>
   <tr valign="top">
     <td><a href="docs/img/de/interface-flux.png"><img src="docs/img/de/apercu-flux.png" alt="Tab Streams und Einstellungen: Audiokette, Audioquelle, VBAN-, Sendspin- und DLNA-Stream"></a><br><b>Streams</b>: die ganze Audiokette, jeder Stream mit einem Klick ein oder aus</td>

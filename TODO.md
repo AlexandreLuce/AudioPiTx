@@ -60,8 +60,8 @@ Après ces chantiers :
 - [ ] **38. Limiteur de sortie** (2026-12-28 ; fait, publié en 0.9.3, mesuré sur le Pi 3 ; dans l'appli Companion 0.9.4 ; écoute à faire)
 - [ ] **39. Égaliseur automatique** (2026-12-28 ; « Régler maintenant » publié en 0.9.3, essayé sur le Pi 3 avec de la musique, à juger à l'oreille)
 - [ ] **40. Mixage : départs et retours d'effets** (2026-12-29 ; fait, essayé sur le Pi 3, publié en 0.9.6, à juger à l'oreille)
-  - [ ] Mixage 1.0.1, voie « Sirène » renommée « Instruments » (2026-12-31) : refaire les images `docs/img/plugin-mixage.png` (et `en`, `de`)
-    avec leur texte de remplacement dans les README, et la page du Mixage dans le wiki, en trois langues
+  - [ ] Mixage 1.0.1, voie « Sirène » renommée « Instruments » (2026-12-31 ; images du README refaites) : reste la page du Mixage dans le wiki,
+    en trois langues
 - [ ] **41. Sons 8 bits dans le plugin Sirène dub** (2026-12-29 ; fait, essayé sur le Pi 3, publié en 0.9.6, à juger à l'oreille)
 - [x] **42. Synthé analogique et programmes du MPK mini** (2026-12-31 ; plugins Synthé analogique 1.0.0 et Surface MIDI 2.7.0, moteur 2.16.0, page 2.53.0 ; installé et écouté sur le Pi 3, publié en 0.9.6)
 - [ ] **43. Plan d'amélioration DSP : validation mathématique, limiteur, phase** (ajouté le 2026-12-31 ; à faire)
