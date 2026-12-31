@@ -1187,7 +1187,7 @@ static int sir_osc(sir_t *s, const eq_t *t, double fs, double (*y)[BLOCK], int n
     return 1;
 }
 
-/* Instruments des plugins (synthé, basse acid) : chacun calcule sa période dans son tampon b[k], on[k] : il l'a remplie.
+/* Instruments des plugins (synthé, basse acid, boîte à rythmes) : chacun calcule sa période dans son tampon b[k], on[k] : il l'a remplie.
  * Renvoie leur somme, dans le premier qui sonne ; un seul sonne : son tampon tel quel ; aucun : NULL. */
 enum { INS_SYNTH, INS_TB303, INS_TR808, INS_N };
 static double *ins_sum(double *const *b, const int *on, int n)
