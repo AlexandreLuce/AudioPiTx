@@ -1,9 +1,11 @@
-/* ---------- Mixage : deux voies (entrée son, sirène) et leurs départs vers les effets, un retour par effet ---------- */
+/* ---------- Mixage : deux voies (entrée son, instruments) et leurs départs vers les effets, un retour par effet ---------- */
 const MIX_OFF = -40, MIX_MAX = 6;                       // fader tout en bas : fermé
 const MIX_CH = [
   {id: "in", name: "Entrée son", of: "de l'entrée son", c: "#34d399"},
-  {id: "sir", name: "Sirène", of: "de la sirène", c: "#fb7185", plug: "Sirène dub"},
+  {id: "sir", name: "Instruments", of: "des instruments", c: "#fb7185"},
 ];
+// Plugins entendus par la voie des instruments (« sir » : le nom d'origine de ses réglages) : en ajouter un ici
+const MIX_INS = [() => EQ.sir_on, () => SYN.on, () => TBC.on, () => T8.on];
 const MIX_FX = [
   {id: "flt", name: "Filtre", to: "le filtre résonant", of: "du filtre résonant", c: "#f472b6", plug: "Filtre résonant"},
   {id: "dly", name: "Délai", to: "le délai", of: "du délai", c: "#fbbf24", plug: "Délai analogique"},
@@ -99,8 +101,8 @@ function drawMix(t) {
 }
 function mixRouting() {                                  // routage en service, en clair
   const out = [], pre = MIX_CH.filter(c => EQ[`mix_${c.id}_pre`]);
-  out.push(pre.length === 2 ? "Départs avant les faders" : pre.length ? `Départs ${pre[0].of} avant son fader` : "Départs après les faders");
-  if (EQ.mix_flt_pos) out.push(EQ.mix_flt_pos === 1 ? "filtre en série sur l'entrée son" : "filtre en série sur la sirène");
+  out.push(pre.length === 2 ? "Départs avant les faders" : pre.length ? `Départs ${pre[0].of} avant le fader` : "Départs après les faders");
+  if (EQ.mix_flt_pos) out.push(EQ.mix_flt_pos === 1 ? "filtre en série sur l'entrée son" : "filtre en série sur les instruments");
   MIX_FX.forEach((a, i) => MIX_FX.slice(i + 1).forEach(b => { if (EQ[`mix_${a.id}_${b.id}`] && !(a.id === "flt" && EQ.mix_flt_pos)) out.push(`retour ${a.of} dans ${b.to}`); }));
   return out.join(" · ");
 }
@@ -118,9 +120,9 @@ function renderMix() {
   if (!EQ.mix_on) return;
   for (const b of $$("[data-mix]", c)) b.setAttribute("aria-pressed", !!EQ[b.dataset.mix]);
   const note = (el, txt) => { const n = $(".mnote", el); n.hidden = !txt; if (n.textContent !== txt) n.textContent = txt; };
-  const sir = $(`#mst-${MIX_CH[1].id}`);
-  sir.classList.toggle("off", !EQ.sir_on);
-  note(sir, EQ.sir_on ? "" : "plugin arrêté");
+  const ins = $("#mst-sir"), heard = MIX_INS.some(f => f());
+  ins.classList.toggle("off", !heard);
+  note(ins, heard ? "" : "aucun plugin activé");
   for (const e of MIX_FX) {
     const el = $(`#mst-${e.id}`), led = $(".led", el), [has, on] = MIX_ST[e.id].map(f => !!f()), s = e.id === "flt" && ser;
     el.classList.toggle("off", !on);
@@ -130,7 +132,7 @@ function renderMix() {
     led.textContent = !has ? "—" : on ? "ON" : "BYP";
     led.title = !has ? `Plugin « ${e.plug} » arrêté` : on ? "En service ; un appui : bypass" : "En bypass, l'effet reste muet ; un appui : en service";
     led.setAttribute("aria-label", `Mise en service ${e.of}`);
-    note(el, s ? (EQ.mix_flt_pos === 1 ? "en série sur l'entrée" : "en série sur la sirène") : "");
+    note(el, s ? (EQ.mix_flt_pos === 1 ? "en série sur l'entrée" : "en série sur les instruments") : "");
     for (const ch of MIX_CH) $(`[data-k="mix_${ch.id}_${e.id}"]`, c).classList.toggle("off", !on || s);
   }
   $("#mixInfo").textContent = mixRouting();

@@ -53,7 +53,7 @@ function renderEq() {
   if (EQ.dly_on) L.push(EQ.dly_bypass ? "Délai en bypass" : `Délai ${EQ.dly_mode ? "BBD" : "bande"} ${fmtMs(EQ.dly_time).join(" ")}`);
   if (EQ.fx_on) L.push(EQ.fx_bypass ? "Effets en bypass" : [(mix || EQ.echo_level > 0) && `Écho ${fmtMs(EQ.echo_time).join(" ")}`,
     (mix || EQ.rev_level > 0) && `Réverb ${fmtS(EQ.rev_time).join(" ")}`].filter(Boolean).join(" · ") || "Effets à 0 %");
-  if (EQ.mix_on) L.push(mix ? "Mixage : entrée, sirène, effets" : "Mixage en bypass");
+  if (EQ.mix_on) L.push(mix ? "Mixage : entrée, instruments, effets" : "Mixage en bypass");
   if (EQ.gain) L.push(`Sortie ${sdb(EQ.gain)}`);                 // gain général : en fin de chaîne
   if (EQ.lim_on) L.push("Limiteur −1 dBFS");
   $("#fEq").innerHTML = (L.length ? L : ["Aucun traitement"]).map(t => `<span>${esc(t)}</span>`).join("");

@@ -390,7 +390,7 @@
     "−1,5 dB, délai 25 %, réverb 10 %"
    ],
    [
-    "Sirène",
+    "Instruments",
     "0 dB, délai 60 %, réverb 35 %"
    ],
    [
@@ -406,11 +406,11 @@
    "bypass": false,
    "preset": 0,
    "p1": "Dub",
-   "p1d": "entrée 0 dB, délai 25 %, réverb 10 % ; sirène 0 dB, délai 60 %, réverb 35 %",
+   "p1d": "entrée 0 dB, délai 25 %, réverb 10 % ; instruments 0 dB, délai 60 %, réverb 35 %",
    "p2": "Sirène dans l'écho",
-   "p2d": "entrée 0 dB ; sirène −3 dB, écho 75 %, réverb 40 %",
+   "p2d": "entrée 0 dB ; instruments −3 dB, écho 75 %, réverb 40 %",
    "p3": "Ambiance",
-   "p3d": "entrée 0 dB, écho 10 %, réverb 30 % ; sirène 0 dB, écho 30 %, réverb 60 %"
+   "p3d": "entrée 0 dB, écho 10 %, réverb 30 % ; instruments 0 dB, écho 30 %, réverb 60 %"
   }
  },
  "tb303": {
