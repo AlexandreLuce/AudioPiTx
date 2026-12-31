@@ -110,9 +110,14 @@ def clean_pattern(d):
     return {"len": d["len"], "steps": list(d["steps"])}
 
 
+def number(x):
+    """Un nombre utilisable : ni booléen, ni infini, ni entier démesuré (JSON les laisse passer, les calculs non)."""
+    return type(x) is int and abs(x) < 1 << 53 or isinstance(x, float) and math.isfinite(x)
+
+
 def clean(k, v):
     """Valeur d'un réglage, bornée et au pas ; ValueError si ce n'en est pas une."""
-    if k not in PARAMS or isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+    if k not in PARAMS or not number(v):
         raise ValueError(f"réglage invalide : {str(k)[:20]}")
     lo, hi, curve, step, _ = PARAMS[k]
     v = min(hi, max(lo, v))
@@ -128,6 +133,8 @@ def from_pos(k, x):
 
 # ------------------------------------------------------------------ état
 LOCK = threading.RLock()
+SAVING = threading.Lock()                                # un enregistrement à la fois
+UNSAVED = [""]                                           # l'erreur affichée quand il a échoué
 V = dict(DEFAULT)                                        # réglages en cours
 PRESETS = []                                             # sons : [{"name", "values"}]
 PATS = []                                                # motifs : [{"len", "steps"}]
@@ -162,29 +169,41 @@ def load():
         CC.update({k: int(n) for k, n in d["cc"].items() if k in PARAMS and 0 <= int(n) <= 127})
     except FileNotFoundError:
         V.update(PRESETS[0]["values"])
-    except (OSError, ValueError, TypeError, KeyError, AttributeError) as e:
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError, RecursionError) as e:
         ap.log("Réglages illisibles, repris en partie :", e)
         CC.update({} if CC else CC_DEFAULT)
     current()
 
 
 def save():
+    with SAVING:                                         # jamais appelé avec LOCK : une note n'attend pas la carte SD
+        write_file()
+
+
+def write_file():
     with LOCK:
         S["dirty"] = 0.0
         txt = json.dumps({"v": V, "presets": PRESETS, "pats": PATS, "pat": S["pat"], "cc": CC}, ensure_ascii=False)
     try:
         with open(SAVE_FILE, encoding="utf-8") as f:
             if f.read() == txt:                          # inchangé : carte SD ménagée
-                return
+                return saved()
     except (OSError, ValueError):
         pass
     try:
         with open(SAVE_FILE + ".tmp", "w", encoding="utf-8") as f:
             f.write(txt)
         os.replace(SAVE_FILE + ".tmp", SAVE_FILE)
+        saved()
     except OSError as e:
-        S["error"] = f"réglages non enregistrés : {e.strerror or e}"
+        S["error"] = UNSAVED[0] = f"réglages non enregistrés : {e.strerror or e}"
         ap.log("Réglages non enregistrés :", e)
+
+
+def saved():
+    if UNSAVED[0] and S["error"] == UNSAVED[0]:          # une autre erreur, plus récente, reste affichée
+        S["error"] = ""
+    UNSAVED[0] = ""
 
 
 def touched():
@@ -431,7 +450,7 @@ def command(d):
         notes, who, vel = d["keys"], d.get("id"), d.get("vel", .8)
         if not isinstance(notes, list) or len(notes) > 16 or not all(type(n) is int and 0 <= n <= 127 for n in notes) \
                 or not isinstance(who, str) or not re.fullmatch(r"[\w-]{1,24}", who) or who == "midi" \
-                or isinstance(vel, bool) or not isinstance(vel, (int, float)) or not math.isfinite(vel):
+                or not number(vel):
             raise ValueError("touches invalides")
         web_keys(who, notes, vel)
     if "set" in d:
@@ -674,11 +693,11 @@ def listener():
     while not ap.stopping.is_set():
         try:
             datagram(s.recv(4096))
-        except (ValueError, TypeError, RecursionError) as e:
-            ap.log("Commande ignorée :", e)
         except OSError as e:
             ap.log("Liaison avec la console :", e)
             ap.stopping.wait(1)
+        except Exception as e:                           # aucun message ne doit arrêter ce fil : plus de carte ni de touches
+            ap.log("Commande ignorée :", e)
 
 
 # ------------------------------------------------------------------ état publié
@@ -704,7 +723,7 @@ def engine():
 def listen():
     """Position relevée par le moteur, pendant que le motif tourne : [sonne, pas, motif joué, instant, pas où il a commencé]."""
     x = (ap.level() or {}).get("tb303")
-    if isinstance(x, list) and len(x) == 5 and all(isinstance(v, (int, float)) for v in x):
+    if isinstance(x, list) and len(x) == 5 and all(number(v) for v in x):
         with LOCK:
             CLOCK["eng"] = x if CLOCK["run"] else None
 
@@ -834,7 +853,7 @@ class Page(BaseHTTPRequestHandler):
                 raise ValueError("commande vide ou trop longue")
             command(json.loads(raw))
             return self.send(200, state())
-        except (TypeError, KeyError, AttributeError, RecursionError):
+        except (TypeError, KeyError, AttributeError, OverflowError, RecursionError):
             return self.send(400, {"error": "requête invalide"})
         except ValueError as e:
             return self.send(400, {"error": str(e)})
