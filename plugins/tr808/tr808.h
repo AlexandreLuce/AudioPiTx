@@ -506,11 +506,14 @@ static inline void tr8_go(tr8_t *s, int64_t late)                  /* le repère
 
 static inline void tr8_anchor(tr8_t *s, int64_t now)               /* nouveau repère */
 {
-    const int64_t n = llround((double)(s->m.start - now) * s->fs / 1e9);
+    int64_t n;
     s->pend = 0;
-    if (!s->m.run)
+    if (!s->m.run) {                                 /* à l'arrêt, « start » n'est pas vérifié : pas de calcul dessus */
         s->run = 0;
-    else if (n > 0) {
+        return;
+    }
+    n = llround((double)(s->m.start - now) * s->fs / 1e9);
+    if (n > 0) {
         s->pend = 1;
         s->wait = n;
     } else
@@ -551,7 +554,7 @@ static inline int tr8_take(tr8_t *s, const tr8_msg_t *in, int64_t now)
     s->m.bar = in->bar < 1 || in->bar > 16 ? 16 : in->bar;
     s->m.parts = in->parts == 2 ? 2 : 1;
     s->m.div = in->div < 1 || in->div > 8 ? 4 : in->div;
-    if (s->m.run && (!(in->tempo >= TR8_TEMPO_LO && in->tempo <= TR8_TEMPO_HI) || in->start - now > TR8_AHEAD_NS || in->start < 0)) {
+    if (s->m.run && (!(in->tempo >= TR8_TEMPO_LO && in->tempo <= TR8_TEMPO_HI) || in->start < 0 || in->start - now > TR8_AHEAD_NS)) {
         s->bad++;                                    /* repère absurde : celui d'avant reste, le reste du bloc sert */
         s->m.run = first ? 0 : old.run;
         s->m.start = old.start;
@@ -700,9 +703,9 @@ static inline void tr8_poll(tr8_t *s, const char *path, int64_t now)
     }
     if (s->fd >= 0) {
         if (pread(s->fd, &in, sizeof in, 0) == (ssize_t)sizeof in && (!s->have || in.seq != s->m.seq)
-            && now - in.beat < TR8_STALE_NS && in.beat - now < TR8_STALE_NS)
+            && fabs((double)now - (double)in.beat) < TR8_STALE_NS)      /* en double : une date extrême ne déborde pas */
             tr8_take(s, &in, now);
-        s->live = s->have && now - s->m.beat < TR8_STALE_NS && s->m.beat - now < TR8_STALE_NS;
+        s->live = s->have && fabs((double)now - (double)s->m.beat) < TR8_STALE_NS;
         if (!s->live && !s->lost)
             tr8_halt(s);
     }

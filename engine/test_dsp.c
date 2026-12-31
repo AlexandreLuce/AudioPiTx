@@ -1634,8 +1634,9 @@ static void mix_tests(void)
         const char *path = "/tmp/test_dsp_lvl.json";
         static char buf[8192]; stats_t s; FILE *f; size_t got = 0; double *p;
         memset(&s, 0, sizeof s); s.eq_src = "enregistré"; s.bus = "/run/audiopitx/audio";
-        static tb3_t t3;
+        static tb3_t t3; static tr8_t t8;
         t3.act = 1; t3.at_pos = 1e10; t3.pat = 0xFFFFFFFFu; t3.at = t3.first = INT64_MIN; s.tb3 = &t3;
+        t8.act = 1; t8.pos = 1e10; t8.pat = t8.pat0 = 0xFFFFFFFFu; t8.now = INT64_MIN; s.tr8 = &t8;
         e = EQ_DEFAULT; e.mix_on = 1; e.mix_bypass = 0;
         for (p = &e.mix_level[0]; p < &e.mix_level[MX_CH]; p++) *p = MIX_OFF + 0.25;
         for (k = 0; k < 8; k++) e.mix_send[k / 4][k % 4] = 99.99;
