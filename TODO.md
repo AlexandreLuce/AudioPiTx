@@ -62,9 +62,18 @@ Après ces chantiers :
 - [ ] **40. Mixage : départs et retours d'effets** (2026-12-29 ; fait, essayé sur le Pi 3, publié en 0.9.6, à juger à l'oreille)
 - [ ] **41. Sons 8 bits dans le plugin Sirène dub** (2026-12-29 ; fait, essayé sur le Pi 3, publié en 0.9.6, à juger à l'oreille)
 - [x] **42. Synthé analogique et programmes du MPK mini** (2026-12-31 ; plugins Synthé analogique 1.0.0 et Surface MIDI 2.7.0, moteur 2.16.0, page 2.53.0 ; installé et écouté sur le Pi 3, publié en 0.9.6)
-- [ ] **43. Plan d'amélioration DSP : validation mathématique, limiteur, phase** (ajouté le 2026-12-31 ; à faire)
+- [ ] **43. Plan d'amélioration DSP : validation mathématique, limiteur, phase** (ajouté le 2026-12-31 ; calcul fait sur la branche `limiteur`, restent les Pi)
 
 Hors chantiers :
+- [ ] **Travaux communs avec AudioPiRx** (règle de l'utilisateur, 2026-12-31 : les deux cœurs se transmettent ce qui peut servir à l'autre ; chacun ne
+  modifie que son dépôt) :
+  - [x] reçu : retour du limiteur à 1 après une crête (corrigé, voir 43) ;
+  - [ ] reçu, `web/audiopitx_wifi.py` : `write_atomic` se sert d'un fichier provisoire au nom fixe ; deux coupures du Wi-Fi « pour un temps » demandées
+    à la fois peuvent se gêner. Nom propre à chaque demande, et `fsync` du dossier après le remplacement. Vu à la lecture, pas reproduit ;
+  - [ ] à étudier : plus aucun calcul du limiteur en silence (`lim_quiet` chez eux) ;
+  - [ ] à décider par l'utilisateur : plafond de sûreté à −0,1 dBFS, limiteur éteint, quand un traitement modifie le son (1,3 ms de retard en plus) ;
+  - [ ] à transmettre : limiteur True Peak, `test_filtres.c`, claquement des égaliseurs, puis les mesures sur le Pi 3. Leur contrainte : jusqu'à
+    4 limiteurs sur un Pi 3, et des périodes de 128 trames chargées à 77 % : mesurer la pointe d'une période, pas seulement la moyenne.
 - [ ] **Publier Mixage, les pastilles des flux et les sons 8 bits** (noté le 2026-12-29 ; publiés en 0.9.6 le 2026-12-31, restent le Pi 2 et l'appli). `main` et le wiki sont sur GitHub depuis le
   2026-12-29, contrôles réussis. Reste, dans l'ordre :
   1. écouter Mixage et les sons 8 bits, mesurer leur charge sur le Pi 2 ;
@@ -1311,7 +1320,7 @@ aucune coupure.
 
 ## 43. Plan d'amélioration DSP
 
-**Ajouté le 2026-12-31, à faire.** Concerne le moteur (`engine/audiopitx_engine.c`), donc ce dépôt.
+**Ajouté le 2026-12-31 ; calcul fait, restent les essais sur les Pi.** Concerne le moteur (`engine/audiopitx_engine.c`), donc ce dépôt.
 
 **Validation mathématique indépendante** (par un calcul qui ne reprend pas le code du moteur) :
 - [x] balayage fréquentiel très fin des biquads ;
@@ -1346,7 +1355,24 @@ distorsion et écoute sur le Pi 3. Wiki en trois langues : fait le 2026-12-31 ; 
 et à y ajouter, `test_filtres` (pages Participer et Fonctionnement interne).
 
 **Validation de la phase** :
-- [ ] réponse de phase de chaque filtre ;
-- [ ] retard de groupe ;
-- [ ] comportement des filtres en cascade ;
-- [ ] vérification des transitions.
+- [x] réponse de phase de chaque filtre ;
+- [x] retard de groupe ;
+- [x] comportement des filtres en cascade ;
+- [x] vérification des transitions.
+
+Faite le 2026-12-31 par calcul, sur la branche `limiteur` : parties 8 et 9 de `engine/test_filtres.c`, contre les filtres analogiques.
+- **Égaliseurs** : la phase s'écarte de l'analogique en montant vers l'aigu. Sous 5 kHz, 13 degrés au pire en 44,1 kHz, 3 en 88,2 et 96, 1,4 en 192 ;
+  à 20 kHz, 80 degrés en 44,1 kHz (plateau aigu, Q 2), 14 en 88,2, 6 en 192. C'est le prix de courbes de niveau justes ; la transformation bilinéaire
+  courante fait 88 degrés en 44,1 kHz, mais moins que nous dès 88,2 kHz pour les cloches (6 contre 14). Retard de groupe à 30 µs près
+  en 44,1 kHz, 2,2 µs dès 88,2 kHz ; il va jusqu'à 119 ms (cloche à 20 Hz, Q 5), comme sur un filtre analogique.
+- **Filtre résonant** : phase exacte à la fréquence réglée, sans retour en arrière. **Voies** gauche et droite : même phase.
+  **Chaîne** : retard de groupe égal à la somme de ceux des filtres (l'écart, 0,1 ms sur 37, vient de l'arrondi à 24 bits). **Limiteur** : retard pur, qu'il retienne ou non.
+- **Transitions** : aucun saut de phase ni creux pour les égaliseurs et le filtre 12 dB. Deux creux brefs, laissés tels quels car ils viennent du fondu
+  de 20 ms entre deux sons décalés : bypass du passe-bas 24 dB (à sa fréquence de coupure, −30 dB, 12 ms sous −3 dB) et mise en service du
+  limiteur (−10 dB à 1 kHz, 13 ms).
+
+**Défauts trouvés et corrigés en chemin** :
+- limiteur, présent aussi dans la 0.9.6 (signalé par AudioPiRx) : après une crête, le gain restait bloqué à 0,998 (−0,017 dB) ; le son n'était plus au bit
+  près et le calcul du gain ne s'arrêtait plus. Il revient à 1 en 2 s environ ; essai au bit près ajouté à `test_dsp` ;
+- indicateur du plateau grave, faussé par l'arrondi en simple précision (calcul : jusqu'à 0,6 dB en 96 kHz, 3 dB en 192) : 0,13 dB jusqu'à 96 kHz ;
+  en 192 kHz, il reste 1 dB vers 20 Hz. Le son n'était pas touché.

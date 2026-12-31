@@ -1487,13 +1487,20 @@ static void fx_alloc(fx_t *x, double fs)
 }
 
 /* Indicateurs : quatre filtres de mesure à la fois (un par voie d'un vecteur), chacun appliqué deux fois ; énergie de
- * chacun ajoutée à e[0..3]. En simple précision, que NEON (Pi 2 et suivants) calcule quatre par quatre : l'écart avec
- * le calcul en double reste bien en dessous du dixième de dB affiché. Une voie sans filtre (coefficients nuls) donne 0. */
+ * chacun ajoutée à e[0..3]. En simple précision, que NEON (Pi 2 et suivants) calcule quatre par quatre : écarts mesurés par
+ * test_filtres.c, les plus grands vers 20 Hz à 192 kHz. Une voie sans filtre (coefficients nuls) donne 0. */
 typedef struct { float b0[4], b1[4], b2[4], a1[4], a2[4]; } mcoef4_t;
 typedef struct { float p1[4], p2[4], q1[4], q2[4]; } mstate4_t;
 
+/* Dans le grave, le gain d'un passe-bas tient à 1 + a1 + a2, minuscule (4e-7 à 20 Hz et 192 kHz) : arrondis en simple précision, a1 et a2
+ * le faussaient, jusqu'à 3 dB. Les b sont donc recalés sur les a arrondis : passe-bas (b1 > 0) à 0 Hz, passe-bande (b1 nul) à son sommet. */
 static void meter_set(mcoef4_t *c, int lane, coef_t k)
 {
+    const double a1 = (float)k.a1, a2 = (float)k.a2;
+    const double g = k.b1 > 0 ? (1 + a1 + a2) / (1 + k.a1 + k.a2) : k.b1 == 0 && k.b0 != 0 ? (1 - a2) / (1 - k.a2) : 1;
+    k.b0 *= g;
+    k.b1 *= g;
+    k.b2 *= g;
     c->b0[lane] = (float)k.b0;
     c->b1[lane] = (float)k.b1;
     c->b2[lane] = (float)k.b2;
@@ -1759,7 +1766,7 @@ static double lim_block(lim_t *l, int on, double fs, double (*y)[BLOCK], int n)
                 l->r = lo;
                 l->hold = hold;
             } else if (l->r < 1.0) {
-                if (lo < l->r * 1.002)               /* crêtes de même hauteur (son tenu) : le gain ne bouge pas */
+                if (lo < 1.0 && lo < l->r * 1.002)    /* crêtes de même hauteur (son tenu) : le gain ne bouge pas */
                     l->hold = hold;
                 else if (l->hold > 0)
                     l->hold--;

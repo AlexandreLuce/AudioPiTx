@@ -4,7 +4,7 @@
 #                        [release]      (rien : tout)
 # c       : moteur audio et flux VBAN compilés avec les options d'install.sh, avertissements bloquants ; overlays
 #           de la carte ADC (dtc) ; test_dsp, test_filtres (validation mathématique des filtres, indépendante du moteur : courbes,
-#           pôles et zéros, cascades, valeurs extrêmes, changements rapides), test_bus et test_vban (réseau du Pi qui change). Réglables par l'environnement : CC (compilateur, croisé ou
+#           pôles et zéros, phase et retard de groupe, cascades, valeurs extrêmes, changements rapides), test_bus et test_vban (réseau du Pi qui change). Réglables par l'environnement : CC (compilateur, croisé ou
 #           non), CPU_FLAGS (sinon ceux d'install.sh), RUN (lanceur des tests, par exemple « qemu-arm -L / »).
 # strict  : test_dsp, test_filtres, test_bus et test_vban avec le détecteur de comportements indéfinis du compilateur (débordements, décalages,
 #           accès mal alignés) : arrêt à la première faute.

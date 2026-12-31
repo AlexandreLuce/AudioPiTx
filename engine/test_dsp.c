@@ -1497,6 +1497,23 @@ static void lim_tests(void)
         }
         printf("crête de 2 ms à +4,6 dB : plus grand pas du gain %.4f par trame\n", dg);
         TRUE("crête brève : gain sans marche", dg < 0.012);
+        for (k = 0; k < 2; k++) {                    /* 2,5 s après la crête : gain revenu à 1, son au bit près, calcul du gain arrêté */
+            static dsp_t d; meters_t m; static int32_t in[2 * 256], out[2 * 256], past[1024]; const double fs = k ? 96000 : 48000;
+            eq_t e = EQ_DEFAULT; long n, bad = 0, seen = 0; int j;
+            e.bypass = 1; e.lim_on = 1; e.gain = 12; eq_sanitize(&e, fs); dsp_init(&d, fs, &e); e.gain = 0;
+            for (n = 0; n < (long)(3 * fs); n += 256) {
+                if (n >= (long)(0.4 * fs)) { d.tgt.gain = 0; memset(&m, 0, sizeof m); }
+                for (j = 0; j < 256; j++)            /* fort pendant 0,3 s, puis petit son */
+                    in[2 * j] = in[2 * j + 1] = past[(n + j) & 1023] =
+                        (int32_t)((uint32_t)(int32_t)lrint((n < (long)(0.3 * fs) ? 0.9 : 0.05) * sin((double)(n + j) * (n + j) * 1e-6) * 8388608) << 8);
+                process(&d, &m, in, 256, out);
+                for (j = 0; j < 256 && n > (long)(2.9 * fs); j++, seen++)
+                    bad += out[2 * j] != past[(n + j - d.lim.delay) & 1023] || out[2 * j + 1] != out[2 * j];
+            }
+            printf("%.0f Hz, 2,5 s après une crête : gain %.6f, %ld trames différentes sur %ld\n", fs, d.lim.r, bad, seen);
+            snprintf(name, sizeof name, "%.0f Hz : après une crête, retour exact au son d'origine", fs);
+            TRUE(name, bad == 0 && seen > 1000 && d.lim.r == 1.0 && d.lim.busy == 0);
+        }
         for (i = 0; i < LIM_N; i++)                  /* allumé et éteint en pleine lecture (dont deux fois en 5 ms) */
             lim_x[0][i] = lim_x[1][i] = 0.4 * sin(2 * M_PI * fmod(200.0 * i / 96000, 1.0));
         lim_run(96000, 0, 0, flips, 4);
