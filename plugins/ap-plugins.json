@@ -1,6 +1,6 @@
 {
  "source": "AP-Plugins",
- "commit": "bdfe9b9214e19b0e36f113937ef7f8a6e4335568",
+ "commit": "0b46c77e9c3554ee5bf88465b2eb8a1bf5650945",
  "fichiers": {
   "analyzer/image.svg": "9814207ed1ae753b83ecaecf93a072b862f04f16af35cf66fdb3bb3be2aaed2f",
   "analyzer/lang/de.json": "503d087826304f2f013511f2570fa2955079d2e425f6d065965264dd435d021f",
@@ -98,7 +98,7 @@
   "zerotier/main.py": "35828d411a82839e7cc6c53e4e09b4303588bfc95672ce7ce5561b062eef0c53",
   "zerotier/plugin.json": "f1f18e7c2f9d9be92df8d683a352a53f2a0bef14452623073962a1350af7685a",
   "sampler/image.svg": "c7f9575b948cd85bbb075c9d03dc5b3e1fa7a45b8a2a12b002a4cf66bd4fa919",
-  "sampler/kit.py": "d38ea23c27de0777ba5590b847217e285b777ff0f59ff9449361bcb8407b3247",
+  "sampler/kit.py": "abaa228bfdb8551812732175eac7fbe68df882830d9c938a64dbb1ea1be0d0e1",
   "sampler/lang/de.json": "6cec8da5b73d9a5d6a001f20fa30715122df17e556f785d8cfcd23165a1a93b3",
   "sampler/lang/en.json": "3222279f7eb5eb12279e009f67eab6a9e3e08fa70155d97c720e14309f10f98d",
   "sampler/main.py": "06d9dbe422b698a3d2a3d08f10104f8e81c99ee6385780531d0d4619312973ae",

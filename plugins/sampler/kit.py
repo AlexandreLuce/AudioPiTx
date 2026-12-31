@@ -306,7 +306,7 @@ def sounds(bank):
 
 
 if __name__ == "__main__":
-    import os, time, wave
+    import os, wave
     t0 = time.process_time()
     bank_, list_ = build()
     print(f"{len(list_)} sons, {len(bank_) / 1e6:.2f} Mo, fabriqués en {time.process_time() - t0:.1f} s, numéro {struct.unpack_from('<I', bank_, 4)[0]:08x}")
