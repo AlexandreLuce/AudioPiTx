@@ -20,13 +20,14 @@
   "plugin:eq10": "1.2.0",
   "plugin:filter": "2.0.2",
   "plugin:ir": "1.1.3",
-  "plugin:midi": "2.7.0",
+  "plugin:midi": "2.8.0",
   "plugin:mixer": "1.0.0",
   "plugin:peq": "1.2.2",
   "plugin:recorder": "1.5.2",
   "plugin:signal-webhook": "1.0.3",
   "plugin:siren": "1.2.0",
-  "plugin:synth": "1.0.0",
+  "plugin:synth": "1.0.1",
+  "plugin:tb303": "1.0.0",
   "plugin:wled": "1.0.3",
   "plugin:zerotier": "0.1.1"
  },
@@ -55,6 +56,7 @@
   "plugin:signal-webhook": "plugin Alerte de signal",
   "plugin:siren": "plugin Sirène dub",
   "plugin:synth": "plugin Synthé analogique",
+  "plugin:tb303": "plugin Basse acid",
   "plugin:wled": "plugin WLED Audio Sync",
   "plugin:zerotier": "plugin Accès à distance ZeroTier"
  }
