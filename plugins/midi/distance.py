@@ -4,6 +4,7 @@ son MIDI (Web MIDI) et l'envoie ici ; main.Midi le traite comme un contrôleur U
 Un navigateur ne donne le MIDI qu'à une page sûre (HTTPS). Ce fichier apporte donc :
   certificate()  clé P-256 et certificat autosigné, fabriqués ici une fois pour toutes et gardés dans STATE_DIR (le
                  navigateur retient l'exception pour ce certificat : il ne change jamais) ;
+  lan_name()     le nom du Pi sur le réseau, car Firefox refuse le MIDI à une page ouverte par une adresse IP ;
   secure()       un serveur HTTP existant passe en TLS, la négociation dans le fil de chaque connexion ;
   Link           la liaison WebSocket : messages MIDI dans les deux sens, en binaire, et surveillance de la liaison.
 """
@@ -109,6 +110,18 @@ def context(folder):
             f.write(b"".join(make_certificate([host, host + ".local"])))
         os.replace(tmp, path)
     raise OSError("certificat illisible")
+
+
+def lan_name():
+    """Nom du Pi sur le réseau (mDNS), s'il mène bien à ce Pi ; "" sinon : inconnu, ou pris par un autre appareil."""
+    name = socket.gethostname().lower() + ".local"
+    try:
+        ip = socket.getaddrinfo(name, None, socket.AF_INET, socket.SOCK_DGRAM)[0][4][0]
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.bind((ip, 0))                 # refusé si l'adresse n'est pas à cette machine
+    except (OSError, UnicodeError):
+        return ""
+    return "" if ip.startswith("127.") else name
 
 
 def secure(srv, folder):

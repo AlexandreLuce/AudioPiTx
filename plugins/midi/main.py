@@ -2323,7 +2323,7 @@ def state_json():
             "monitor": [[round(now - t, 1), a, b] for t, a, b in list(S["monitor"])[:25]],
             "surface": surface(e, now), "board": board(e), "layer": MAP["layer"],
             "layers": [[k, v["name"]] for k, v in MPK_KINDS.items()],
-            "far": {"port": FAR_PORT, "on": FAR_ON, "error": FAR["error"], "from": S["far"]},
+            "far": {"port": FAR_PORT, "on": FAR_ON, "error": FAR["error"], "name": FAR["name"], "from": S["far"]},
             "profile": MAP["profile"], "active": pid, "detected": S["detected"],
             "profiles": [[k, v["name"], bool(v.get("checked"))] for k, v in PR.PROFILES.items()],
             "pname": p["name"], "pnote": MPK_GUESS if guess else p.get("note", ""), "checked": bool(p.get("checked")) and not guess, "guess": guess,
@@ -2568,7 +2568,7 @@ class Page(BaseHTTPRequestHandler):
             return self.send(400, {"error": str(e)})
 
 
-FAR = {"error": ""}
+FAR = {"error": "", "name": ""}                 # name : nom du Pi sur le réseau ; Firefox refuse le MIDI à une adresse IP
 
 
 class FarPage(Page):
@@ -2609,6 +2609,14 @@ class FarPage(Page):
         ap.log(f"Contrôleur à distance parti : {ln.name}" + (f" ({ln.why})" if ln.why else ""))
 
 
+def far_name(find):
+    """Le nom est cherché hors du fil de la page : la réponse peut tarder. Au démarrage, le réseau n'est pas toujours prêt."""
+    while True:
+        FAR["name"] = find()
+        if ap.stopping.wait(600 if FAR["name"] else 30):
+            return
+
+
 def serve_far():
     try:
         import distance                              # ssl : en mémoire seulement si on s'en sert
@@ -2617,6 +2625,7 @@ def serve_far():
         FAR["error"] = f"Port {FAR_PORT} impossible : {e}"
         return ap.log(f"Contrôleur à distance : port {FAR_PORT} impossible : {e}")
     ap.log(f"Contrôleur à distance : page HTTPS sur le port {FAR_PORT}")
+    threading.Thread(target=far_name, args=(distance.lan_name,), daemon=True).start()
     srv.serve_forever()
 
 

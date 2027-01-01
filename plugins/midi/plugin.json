@@ -1,7 +1,7 @@
 {
   "id": "midi",
   "name": "Surface de contrôle MIDI",
-  "version": "2.11.0",
+  "version": "2.12.0",
   "author": "AudioPiTx",
   "category": "control",
   "description": "Un contrôleur MIDI règle les égaliseurs, les deux filtres résonants (kills, balayage DJ), le délai, l'écho, la réverbération et le mixage, joue la sirène dub et les sons 8 bits, rappelle les préréglages et pilote l'enregistreur. Profils prêts : Akai MPK mini, APC mini, Novation Launch Control XL et Launchkey Mini, Korg nanoKONTROL2, Behringer X-Touch Mini, Arturia MiniLab 3, Mackie Control ; encodeurs relatifs, voyants, moteurs et écran suivis. Tout autre contrôleur s'associe par apprentissage.",

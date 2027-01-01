@@ -175,12 +175,16 @@ footer{max-width:1180px;margin:0 auto;padding:0 16px 30px;color:var(--faint);fon
   <section class="card" id="far">
     <div class="chead"><h2>Contrôleur branché sur cet appareil</h2><span class="pill"><i class="dot" id="farDot"></i><span id="farTxt">—</span></span></div>
     <div id="farOff" hidden><p class="hint">Un contrôleur branché sur ce PC, cette tablette ou ce téléphone Android peut jouer et régler comme s'il était branché sur le Pi. Pour cela, activer « Contrôleur branché sur un autre appareil » dans les réglages du plugin, sur la page d'AudioPiTx.</p></div>
-    <div id="farHttp" hidden><p class="hint">Un navigateur ne donne accès au MIDI qu'à une page sécurisée. À la première ouverture, il avertit que le certificat n'est pas reconnu, car le Pi l'a fabriqué lui-même : choisir « Avancé » (ou « Paramètres avancés »), puis « Continuer ».</p>
+    <div id="farIp" hidden><p class="hint">Firefox refuse le MIDI à une page ouverte par une adresse IP. Ce bouton ouvre donc la page par le nom du Pi ; s'il y a un mot de passe, il est à donner de nouveau. Si elle ne s'ouvre pas du premier coup, réessayer.</p></div>
+    <div id="farIpNo" hidden><p class="hint">Firefox refuse le MIDI à une page ouverte par une adresse IP, et le Pi n'a pas trouvé son nom sur ce réseau. Utiliser Chrome ou Edge, ou ouvrir cette page par le nom du Pi, si la box lui en donne un.</p></div>
+    <div id="farHttp" hidden><p class="hint" id="farCertFf" hidden>Un navigateur ne donne accès au MIDI qu'à une page sécurisée. À la première ouverture, Firefox avertit d'un risque de sécurité, car le Pi a fabriqué lui-même le certificat : choisir « Avancé », puis « Accepter le risque et poursuivre ».</p>
+      <p class="hint" id="farCert">Un navigateur ne donne accès au MIDI qu'à une page sécurisée. À la première ouverture, il avertit que le certificat n'est pas reconnu, car le Pi l'a fabriqué lui-même : choisir « Avancé » (ou « Paramètres avancés »), puis « Continuer ».</p>
       <p><a class="btn on" id="farLink">Ouvrir la page sécurisée</a></p></div>
     <div id="farHttps" hidden>
       <div class="seg"><button class="btn on" type="button" id="farGo">Connecter</button><select class="ctl" id="farSel" aria-label="Contrôleur" hidden></select></div>
-      <p class="hint" id="farHint">Brancher le contrôleur en USB sur cet appareil, puis « Connecter » et accepter la demande du navigateur. Garder cette page ouverte pendant qu'on joue.</p></div>
-    <div id="farNo" hidden><p class="hint">Ce navigateur ne donne pas accès au MIDI. Sur un PC, un Mac ou un appareil Android, utiliser Chrome ou Edge. Sur iPhone et iPad, Safari ne le permet pas : brancher le contrôleur sur le Pi ou sur un autre appareil.</p></div>
+      <p class="hint" id="farHint">Brancher le contrôleur en USB sur cet appareil, puis « Connecter » et accepter la demande du navigateur. Garder cette page ouverte pendant qu'on joue.</p>
+      <p class="hint" id="farMod" hidden>Firefox propose d'installer un « module complémentaire » : c'est seulement l'autorisation MIDI de cette page, rien n'est téléchargé. Choisir « Continuer l'installation », puis « Ajouter ». Elle se retire dans « Modules complémentaires et thèmes », « Autorisations de site ».</p></div>
+    <div id="farNo" hidden><p class="hint">Ce navigateur ne donne pas accès au MIDI. Sur un PC ou un Mac, utiliser Firefox, Chrome ou Edge ; sur un appareil Android, Chrome ou Edge. Sur iPhone et iPad, Safari ne le permet pas : brancher le contrôleur sur le Pi ou sur un autre appareil.</p></div>
     <p class="hint" id="farErr" hidden style="color:#fca5a5"></p>
   </section>
 
@@ -529,13 +533,19 @@ const HERE = (() => {
   const b = [[/Edg/, "Edge"], [/OPR/, "Opera"], [/Firefox/, "Firefox"], [/Chrome/, "Chrome"]].find(x => x[0].test(u));
   return [os && os[1], b && b[1]].filter(Boolean).join(", ");
 })();
+const FOX = /Firefox\//.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);              // celui d'Android n'a pas de Web MIDI
+const FOXIP = FOX && /^([\d.]+|\[.*\])$/.test(location.hostname);                                    // Firefox n'autorise le MIDI qu'à un nom, jamais à une adresse IP
 function drawFar() {
-  const f = ST.far, safe = location.protocol === "https:", can = !!navigator.requestMIDIAccess;
+  const f = ST.far, safe = location.protocol === "https:", can = !!navigator.requestMIDIAccess, go = FOXIP ? f.name : location.hostname;
   $("#farOff").hidden = safe || f.on;
-  $("#farHttp").hidden = safe || !f.on || !!f.error;
-  $("#farHttps").hidden = !safe || !can;
+  $("#farHttp").hidden = safe && !FOXIP || !f.on || !!f.error || !go;
+  $("#farIp").hidden = !FOXIP || $("#farHttp").hidden;
+  $("#farIpNo").hidden = !FOXIP || !f.on || !!f.error || !!go;
+  $("#farCert").hidden = FOX; $("#farCertFf").hidden = !FOX;
+  $("#farMod").hidden = !FOX || !!FAR.acc;
+  $("#farHttps").hidden = !safe || !can || FOXIP;
   $("#farNo").hidden = !safe || can;
-  $("#farLink").href = `https://${location.hostname}:${f.port}/`;
+  $("#farLink").href = `https://${go || location.hostname}:${f.port}/`;
   const err = f.error || FAR.err;
   $("#farErr").hidden = !err; $("#farErr").textContent = err;
   $("#farDot").className = "dot " + (FAR.on ? "ok" : FAR.want ? "warn" : "");
@@ -559,11 +569,14 @@ async function farStart() {
   try {
     if (!FAR.acc) {
       try { FAR.acc = await navigator.requestMIDIAccess({sysex: true}); }
-      catch (_) { FAR.acc = await navigator.requestMIDIAccess(); }          // sans SysEx : il joue, mais ses programmes ne sont pas lus
+      catch (e) {
+        if (FOX) throw e;                                                   // il demanderait une seconde fois la même chose
+        FAR.acc = await navigator.requestMIDIAccess();                      // sans SysEx : il joue, mais ses programmes ne sont pas lus
+      }
       let t = 0;                                                            // au rechargement, un port disparaît parfois un instant : revoir après
       FAR.acc.onstatechange = () => { farPorts(); clearTimeout(t); t = setTimeout(() => { if (FAR.want && farPorts()?.id !== FAR.port?.id) farLink(); }, 300); };
     }
-  } catch (_) { FAR.want = false; FAR.err = TR("Accès au MIDI refusé par le navigateur : l'autoriser dans les réglages du site, puis recommencer."); if (ST) drawFar(); return; }
+  } catch (_) { FAR.want = false; FAR.err = FOX ? TR("Accès au MIDI refusé par Firefox. Recommencer, et choisir « Continuer l'installation », puis « Ajouter ». Si Firefox ne demande plus rien, cliquer sur l'icône à gauche de l'adresse, effacer le blocage « Installer des modules complémentaires », puis recharger la page.") : TR("Accès au MIDI refusé par le navigateur : l'autoriser dans les réglages du site, puis recommencer."); if (ST) drawFar(); return; }
   farLink();
 }
 async function farLink() {
