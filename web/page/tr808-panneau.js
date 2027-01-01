@@ -33,6 +33,7 @@ const T8_P = {
   div: ["Division", "Pas par noire", 3, 8, 1, "", 4],
   var: ["Variation", "Variation jouée", 0, 2, 1, "", 0],
   keep: ["Tempo gardé", "Garder le même tempo quand on change de programme", 0, 1, 1, "", 0],
+  sync: ["Synchro", "Même tempo que les autres instruments synchronisés, et départ au début de leur mesure", 0, 1, 1, "", 0],
 };
 // voie : [sigle, nom, boutons, autre son : [réglage, sigle, nom, son, les deux noms]] ; dans l'ordre des motifs, l'accent en dernier
 const T8_V = {
@@ -127,7 +128,7 @@ function Tr808(root, opt) {
       <div class="t8-sw t8-edit" hidden><b title="Variation montrée par les touches">Édition</b><div role="group" aria-label="Variation montrée par les touches"><button type="button" data-part="0">A</button><button type="button" data-part="1">B</button></div></div>
       ${seg("div", T8_DIV)}
       <div class="t8-sw"><b title="${T8_P.bar[1]}">${T8_P.bar[0]}</b><div role="group" aria-label="${T8_P.bar[1]}"><button type="button" data-up="-1" aria-label="Moins">−</button><output data-o="bar"></output><button type="button" data-up="1" aria-label="Plus">+</button></div></div>
-      <div class="t8-acts">${act("rec", "<i></i>Rec", "Enregistrer au vol : les frappes s'inscrivent au pas le plus proche")}${act("tap", "Tap", "Taper au rythme : le tempo suit")}${act("keep", "Tempo gardé", T8_P.keep[1])}${act("grid", "Grille", "Montrer tous les instruments à la fois")}${act("clear", "Vider", "Vider la variation montrée (deux appuis)")}${act("dup", "A → B", "Copier la variation A dans la B (deux appuis)")}${act("copy", "Copier", "Copier ce programme : choisir ensuite le numéro où le ranger")}${act("restore", "Usine", "Remettre ce programme comme à l'usine (deux appuis)")}</div></div></div>`;
+      <div class="t8-acts">${act("rec", "<i></i>Rec", "Enregistrer au vol : les frappes s'inscrivent au pas le plus proche")}${act("tap", "Tap", "Taper au rythme : le tempo suit")}${act("keep", "Tempo gardé", T8_P.keep[1])}${act("sync", T8_P.sync[0], T8_P.sync[1])}${act("grid", "Grille", "Montrer tous les instruments à la fois")}${act("clear", "Vider", "Vider la variation montrée (deux appuis)")}${act("dup", "A → B", "Copier la variation A dans la B (deux appuis)")}${act("copy", "Copier", "Copier ce programme : choisir ensuite le numéro où le ranger")}${act("restore", "Usine", "Remettre ce programme comme à l'usine (deux appuis)")}</div></div></div>`;
   for (const el of qa(".t8-d")) { K[el.dataset.t8] = el; gesture(el, el.dataset.t8); }
   for (const b of qa("[data-sw]")) b.onclick = () => { set(b.dataset.sw, +b.dataset.v); if (b.dataset.sw === "var" && V.var < 2) part = V.var; paint(); };
   for (const b of qa("[data-up]")) b.onclick = () => { set("bar", lim(V.bar + +b.dataset.up, 1, 16)); paint(); };
@@ -197,7 +198,7 @@ function Tr808(root, opt) {
   q(".t8-lcd").onclick = () => { if (!st) return; const n = prompt("Nom du programme", st.names[st.prog - 1]); if (n && n.trim()) push({name: n.trim().slice(0, 24)}); };
   let armed = null, armT = 0;
   const arm = b => { clearTimeout(armT); if (armed) armed.classList.remove("arm"); armed = b; if (b) { b.classList.add("arm"); armT = setTimeout(() => arm(null), 3000); } };
-  const DO = {rec: () => push({rec: -1}), tap: () => push({tap: 1}), keep: () => { set("keep", V.keep ? 0 : 1); paint(); },
+  const DO = {rec: () => push({rec: -1}), tap: () => push({tap: 1}), keep: () => { set("keep", V.keep ? 0 : 1); paint(); }, sync: () => { set("sync", V.sync ? 0 : 1); paint(); },
     copy: () => { copy = !copy; mode = copy ? "prog" : "step"; paint(); },
     grid: () => { const g = q(".t8-grid"); g.hidden = !g.hidden; try { localStorage.setItem("t8-grid", g.hidden ? 0 : 1); } catch (_) { /* stockage refusé */ } paint(); }};
   for (const b of qa("[data-act]")) b.onclick = () => {
@@ -254,7 +255,7 @@ function Tr808(root, opt) {
     q(".t8-edit").hidden = V.var < 2;
     q(".t8-case").classList.toggle("copy", copy);
     q(".t8-go").setAttribute("aria-pressed", !!(st && st.run));
-    for (const [a, on] of [["rec", st && st.rec], ["keep", V.keep], ["copy", copy], ["grid", !q(".t8-grid").hidden]]) q(`[data-act="${a}"]`).setAttribute("aria-pressed", !!on);
+    for (const [a, on] of [["rec", st && st.rec], ["keep", V.keep], ["sync", V.sync], ["copy", copy], ["grid", !q(".t8-grid").hidden]]) q(`[data-act="${a}"]`).setAttribute("aria-pressed", !!on);
     q(".t8-name i").textContent = st && !copy ? st.prog : "";
     q(".t8-name span").textContent = copy ? "Copier vers…" : st ? names[st.prog - 1] : "";
     q(".t8-info").textContent = st ? st.hint || st.kbd : "";

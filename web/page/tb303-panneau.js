@@ -19,6 +19,7 @@ const TB_P = {
   kb: ["Clavier", "Ce que fait le clavier pendant que le motif tourne", 0, 1, "lin", 1, "", 1],
   oct: ["Octave", "Octave du clavier", -3, 3, "lin", 1, "±", -1],
   force: ["Seuil d'accent", "Force de frappe à partir de laquelle une touche est accentuée", 1, 127, "lin", 1, "", 105],
+  sync: ["Synchro", "Même tempo que les autres instruments synchronisés, et départ au début de leur mesure", 0, 1, "lin", 1, "", 0],
 };
 const TB_NOTES = "C C♯ D D♯ E F F♯ G G♯ A A♯ B".split(" "), TB_LOW = 24, TB_HIGH = 72, TB_REST = 0, TB_TIE = 2, TB_ACC = 1024, TB_GLI = 2048;
 const TB_KIND = [["Silence", "M5 5h6v2H5z"], ["Note", "M8 1a5 5 0 1 0 0 10A5 5 0 0 0 8 1z"], ["Prolongée : la note d'avant continue", "M0 4h16v4H0z"]];
@@ -124,7 +125,8 @@ function Acid(root, opt) {
       <div class="tb-seq">${steps}</div>
       <div class="tb-bed"><button class="tb-run" type="button" aria-pressed="false" title="Marche ou arrêt du motif"><i></i><b>Marche</b></button>
         <div class="tb-kb" tabindex="0" role="application" aria-label="Clavier de la basse : touches de l'ordinateur, de W à la virgule et de A à I" title="À la souris, au doigt, ou au clavier de l'ordinateur une fois cliqué (deux rangées de lettres)">${keys}</div>
-        <div class="tb-opt"><div class="tb-sw"><b title="${TB_P.kb[1]}">${TB_P.kb[0]}</b><div role="group" aria-label="${TB_P.kb[1]}"><button class="tb-b" type="button" data-sw="kb" data-v="1" title="Pendant que le motif tourne, une touche le transpose">Transpose</button><button class="tb-b" type="button" data-sw="kb" data-v="0" title="Une touche joue par-dessus le motif">Joue</button></div></div>
+        <div class="tb-opt"><div class="tb-sw"><b title="${TB_P.sync[1]}">${TB_P.sync[0]}</b><div role="group" aria-label="${TB_P.sync[1]}"><button class="tb-b" type="button" data-sw="sync" data-v="1">Oui</button><button class="tb-b" type="button" data-sw="sync" data-v="0">Non</button></div></div>
+          <div class="tb-sw"><b title="${TB_P.kb[1]}">${TB_P.kb[0]}</b><div role="group" aria-label="${TB_P.kb[1]}"><button class="tb-b" type="button" data-sw="kb" data-v="1" title="Pendant que le motif tourne, une touche le transpose">Transpose</button><button class="tb-b" type="button" data-sw="kb" data-v="0" title="Une touche joue par-dessus le motif">Joue</button></div></div>
           ${spin("trans")}${spin("oct")}<div class="tb-sw"><b title="Longueur du motif">Pas</b><div role="group" aria-label="Longueur du motif"><button class="tb-b" type="button" data-len="-1" aria-label="Moins">−</button><output class="tb-len"></output><button class="tb-b" type="button" data-len="1" aria-label="Plus">+</button></div></div></div></div></div>`;
   for (const el of qa(".tb-d")) { K[el.dataset.tb] = el; gesture(el, el.dataset.tb, 190); }
   for (const b of qa("[data-sw]")) b.onclick = () => set(b.dataset.sw, +b.dataset.v);
