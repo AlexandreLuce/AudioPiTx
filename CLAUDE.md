@@ -19,3 +19,12 @@ pour AudioPiRx. Règle fixée par l'utilisateur le 2026-12-31 ; lui seul peut y 
   l'utilisateur dans le doute.
 - `ADC_MCLK=1` force « sans quartz » (`adc` à 2) quelle que soit la carte : seul `auto` la détecte, et le changer redémarre le moteur.
 - Écrire la carte dans les relevés, et ne jamais comparer des mesures faites avec deux cartes différentes.
+
+## Échanges entre sessions
+
+Chaque message fait relire à la session qui le reçoit toute sa conversation.
+
+- N'écrire à une autre session que pour une décision, une relecture, un Pi pris ou rendu, ou un écart. Pas de simple accusé de réception.
+- Regrouper le reste : un seul message par étape ou par lot fini, avec commits, résultats et ce qui est attendu d'elle.
+- Un écart ou un danger pour un Pi se signale toujours tout de suite.
+- Quand un lot est fini, continuer dans une nouvelle session. Noter avant dans `TODO.md` les accords donnés et les décisions en attente.
