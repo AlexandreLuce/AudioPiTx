@@ -6,7 +6,7 @@ chantier est publié dans une version.
 Objectif : la **version 1.0**, prête pour la production, quand cette liste sera terminée et que le projet aura été
 essayé par d'autres sur diverses configurations. D'ici là, les versions sont numérotées 0.9.x.
 
-**Version publiée : 0.9.7** (2027-01-01 ; appli Companion : 0.9.4). La numérotation a été
+**Version publiée : 0.9.8** (2027-01-01 ; appli Companion : 0.9.4). La numérotation a été
 reprise à 0.9.0 et les versions précédentes ont été supprimées. Les numéros 0.9.2 à 0.9.8 cités plus bas pour des travaux d'avant le
 26 décembre sont ceux de ces anciennes versions ; tout leur contenu est dans la 0.9.0.
 
