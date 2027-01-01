@@ -266,7 +266,7 @@ WORDS = """AudioPiTx Akai APC mini MPK Arturia MiniLab Behringer Touch Korg nano
   configuration yaml Home Assistant rest command ampli marche url http api send method POST headers rack power Arcam Aux Video Box Pause Stop
   Cambridge Code Denon Kaseikyo Sharp Harman Kardon JVC Kenwood Marantz NAD NEC NECx Samsung Onkyo Panasonic Technics Philips Phono Pioneer Pronto
   content type application json payload true title name yaml Rotel Silence Sony bits TEAC Topics Tuner Volume Yamaha audiopitx received gpio recv page plugin
-  Lead Mod Octave Triangle oct Accent Shuffle Transpose clap maracas house rimshot claves start stop variation"""
+  Lead Mod Octave Triangle oct Accent Shuffle Transpose clap maracas house rimshot claves start stop variation Sampler"""
 SAME = {w.lower() for w in WORDS.split()}
 SAID = re.compile(r"(?<![\w-])(Graves|Aigus|Bas-médium|Haut-médium|passe-(haut|bas|bande)|Diaphonie|Molette|Curseurs?|Niveaux|fois|actif|oui)(?![\w-])")
 FRENCH = {}                             # (plugin, situation) -> textes de la page française
