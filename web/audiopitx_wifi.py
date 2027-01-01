@@ -14,7 +14,7 @@ retour de l'Ethernet, il le recoupe.
 
 Bibliothèque standard uniquement ; tourne en root (nmcli, iw, raspi-config).
 """
-import json, os, re, secrets, shutil, subprocess, sys, threading, time
+import json, os, re, secrets, shutil, subprocess, sys, tempfile, threading, time
 
 CONF = os.environ.get("AUDIOPITX_WIFI_CONF", "/etc/default/audiopitx-wifi")
 RUN = os.environ.get("AUDIOPITX_RUN", "/run/audiopitx")      # seul root y écrit (pas /dev/shm, partagé)
@@ -84,16 +84,26 @@ def terse(line):
     return out
 
 
-def write_atomic(path, txt, mode=0o644):
+def write_atomic(path, txt, mode=0o644, create=False):
+    """Fichier remplacé d'un coup. Le fichier provisoire est propre à chaque écriture : la page web, l'installation et
+    le service de surveillance peuvent écrire en même temps. create : FileExistsError si path existe déjà."""
     os.makedirs(os.path.dirname(path), mode=0o755, exist_ok=True)
-    tmp = path + ".tmp"
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        f.write(txt)
-        f.flush()
-        os.fsync(f.fileno())
-    os.chmod(tmp, mode)
-    os.replace(tmp, path)
+    fd, tmp = tempfile.mkstemp(prefix=os.path.basename(path) + ".", suffix=".tmp", dir=os.path.dirname(path))   # en 0600
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(txt)
+            f.flush()
+            os.fsync(f.fileno())
+        os.chmod(tmp, mode)
+        if create:
+            os.link(tmp, path)                                # refusé si un autre programme l'a créé entre-temps
+        else:
+            os.replace(tmp, path)
+    finally:
+        try:
+            os.unlink(tmp)
+        except FileNotFoundError:                             # cas normal : renommé
+            pass
 
 
 def _esc(v):
@@ -160,11 +170,11 @@ def read_conf():
     return out
 
 
-def write_conf(c):
+def write_conf(c, create=False):
     lines = ["# Point d'accès Wi-Fi de secours d'AudioPiTx (modifié par la page web)\n"]
     lines += [f"{k}={_esc(str(c.get(k, '1')))}\n" for k in ("WIFI_ENABLED", "WIFI_AP_ENABLED", "WIFI_AP_SSID", "WIFI_AP_PASSWORD",
                                                          "WIFI_AP_DELAY")]
-    write_atomic(CONF, "".join(lines), 0o600)                  # mot de passe : root seul
+    write_atomic(CONF, "".join(lines), 0o600, create)          # mot de passe : root seul
 
 
 def save_ap(d):
@@ -187,8 +197,12 @@ def ensure_conf(force=False):
     dev = wifi_device()
     if not dev:                                               # pas de Wi-Fi (Pi 2) : rien à régler
         return
+    create = not os.path.exists(CONF)
     kv, d = _parse(), defaults(dev)
-    write_conf({k: kv.get(k) or d[k] for k in d})
+    try:
+        write_conf({k: kv.get(k) or d[k] for k in d}, create)
+    except FileExistsError:                                   # à l'installation, la page web et « --init » le créent
+        pass                                                  # en même temps : le premier gagne, son mot de passe reste
 
 
 def clean_ap(body, cur):

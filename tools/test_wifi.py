@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Wi-Fi sans matériel : recherche pendant que le point d'accès est ouvert (sortie de « iw scan »), et point d'accès
 rouvert tout de suite après une connexion ratée. À lancer : python3 tools/test_wifi.py"""
-import atexit, os, shutil, sys, tempfile
+import atexit, os, shutil, subprocess, sys, tempfile, time
 
 T = tempfile.mkdtemp(prefix="audiopitx-wifi-")
 atexit.register(shutil.rmtree, T, True)
@@ -330,6 +330,38 @@ def refused(**body):
 
 check("mot de passe du point d'accès : retour à la ligne refusé, mot de passe normal accepté",
       refused(password="12345678\n") and not refused(password="12345678 ~"))
+
+# première installation : la page web et « --init » créent les réglages au même moment (deux programmes, aucun verrou commun)
+RACE = """import os, sys, time
+sys.path.insert(0, sys.argv[1])
+import audiopitx_wifi as w
+w.wifi_device = lambda: "wlan0"
+base = w.CONF
+print("pret", flush=True)
+start = float(sys.stdin.readline())
+for i in range(60):
+    w.CONF = f"{base}-{i}"
+    while time.time() < start + i * 0.02:
+        pass
+    w.ensure_conf()
+    print(w._parse().get("WIFI_AP_PASSWORD"))
+"""
+race_dir = os.path.join(T, "course")
+env = {**os.environ, "AUDIOPITX_WIFI_CONF": os.path.join(race_dir, "audiopitx-wifi"), "PYTHONUTF8": "1"}
+procs = [subprocess.Popen([sys.executable, "-c", RACE, os.path.dirname(w.__file__)], env=env, text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE) for _ in range(3)]
+for p in procs:
+    p.stdout.readline()
+start = time.time() + 0.5
+for p in procs:                              # tous prêts : même heure de départ pour les trois
+    p.stdin.write(f"{start}\n")
+    p.stdin.flush()
+res = [p.communicate(timeout=60) for p in procs]
+seen = [r[0].split() for r in res]
+check("réglages créés par trois programmes à la fois : aucune erreur", not any(p.returncode for p in procs),
+      [r[1][-300:] for r in res])
+check("… un seul mot de passe, le même pour tous", len(seen[0]) == 60 and seen[0] == seen[1] == seen[2] and "None" not in seen[0], seen)
+check("… aucun fichier provisoire laissé", not [f for f in os.listdir(race_dir) if f.endswith(".tmp")], os.listdir(race_dir))
 
 print("Wi-Fi : " + ("ÉCHEC" if BAD else "tout est bon"))
 sys.exit(1 if BAD else 0)
