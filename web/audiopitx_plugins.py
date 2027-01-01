@@ -1549,7 +1549,25 @@ def uninstall(pid):
     return name
 
 
-def _uninstall(pid):
+def _remove(p):
+    """Fichier, lien ou dossier retiré, s'il existe."""
+    if os.path.isdir(p) and not os.path.islink(p):
+        shutil.rmtree(p, ignore_errors=True)
+        return
+    try:
+        os.unlink(p)
+    except OSError:
+        pass
+
+
+def _forget(pid):
+    """Réglages et données d'un plugin."""
+    for p in (conf_path(pid), f"{DATA}/{PREFIX}{pid}", f"{DATA}/private/{PREFIX}{pid}"):
+        _remove(p)
+
+
+def _uninstall(pid, keep=False):
+    """keep : réglages et données laissés sur la carte (plugin remplacé, voir rename)."""
     with LOCK:
         pid = _on_disk(pid, installed_ids())
         try:
@@ -1558,7 +1576,7 @@ def _uninstall(pid):
             name = pid
         unit = unit_name(pid)
         run("systemctl", "disable", "--now", unit)
-        for p in (os.path.join(UNIT_DIR, unit), conf_path(pid), token_path(pid), zerotier_env_path(pid),
+        for p in (os.path.join(UNIT_DIR, unit), token_path(pid), zerotier_env_path(pid),
                   f"/dev/shm/audiopitx-monitor-plugin-{pid}"):
             try:
                 os.unlink(p)
@@ -1567,11 +1585,11 @@ def _uninstall(pid):
         run("systemctl", "daemon-reload")
         run("systemctl", "reset-failed", unit)
         shutil.rmtree(os.path.join(ROOT, pid), ignore_errors=True)
-        for p in (f"{DATA}/{PREFIX}{pid}", f"{DATA}/private/{PREFIX}{pid}"):   # données du plugin
-            if os.path.islink(p):
-                os.unlink(p)
-            else:
-                shutil.rmtree(p, ignore_errors=True)
+        if not keep:
+            _forget(pid)
+            for old, new in RENAMED.items():                  # et ce que son remplacement avait laissé
+                if new == pid and old not in installed_ids():
+                    _forget(old)
         remove_bus_user(pid)
         _MCACHE.pop(os.path.join(ROOT, pid, "plugin.json"), None)
         return name
@@ -1591,51 +1609,109 @@ def retire():
             print(f"Plugin {pid} : retiré d'AudioPiTx, désinstallé", flush=True)
 
 
+def _enabled(pid):
+    return run("systemctl", "is-enabled", unit_name(pid)).strip() == "enabled"
+
+
+def _renaming(new):
+    """Note d'un remplacement commencé : {"on": à remettre en marche, "had": ce que le nouveau plugin avait déjà}."""
+    return os.path.join(ROOT, f".reprise-{new}.json")
+
+
 def rename():
-    """Au démarrage de la page : un plugin maintenant fourni sous un autre identifiant (RENAMED) est remplacé par le nouveau, qui garde
-    ses réglages, ses données et son état marche / arrêt. Coupé en route, le travail reprend au démarrage suivant : l'ancien
-    n'est retiré qu'à la fin."""
+    """Un plugin maintenant fourni sous un autre identifiant (RENAMED) est remplacé par le nouveau, qui reçoit une copie de ses réglages
+    et de ses données, et son état marche / arrêt. Coupé en route, le travail reprend au démarrage suivant ; raté, l'ancien repart.
+    Les réglages et les données de l'ancien restent sur la carte : revenir à une version d'avant les retrouve. Vrai si un plugin a changé."""
+    done = False
     for old, new in RENAMED.items():
         try:
-            if old in installed_ids():
-                _rename(old, new)
-        except (OSError, ValueError, KeyError) as e:          # l'ancien reste, avec ses données
+            if old in installed_ids() or os.path.exists(_renaming(new)):
+                done = _rename(old, new) or done
+        except Exception as e:                                # l'ancien reste, avec ses données
             print(f"Plugin {old} : remplacement par {new} impossible : {e}", flush=True)
+    return done
+
+
+def rename_later(busy):
+    """rename, une fois la page ouverte et hors d'une mise à jour (busy) : tant qu'elle peut encore être annulée, rien n'est remplacé, et un
+    plugin long à s'arrêter ne retarde pas la réponse de la page."""
+    if not any(old in installed_ids() or os.path.exists(_renaming(new)) for old, new in RENAMED.items()):
+        return
+    while busy() or JOB.get("state") == "running":
+        time.sleep(2)
+    if rename():
+        _changed()
 
 
 def _rename(old, new):
-    m = load_manifest(os.path.join(CATALOG, new))
-    if load_manifest(os.path.join(ROOT, old))["author"] != m["author"]:
-        return                              # plugin d'un autre auteur, du même nom
-    dest, unit = os.path.join(ROOT, new), unit_name(new)
-    was, data = (os.path.join(DATA, "private", PREFIX + pid) for pid in (old, new))
+    note, unit = _renaming(new), unit_name(new)
     with LOCK:
-        if os.path.isdir(was) and os.path.isdir(data):
-            raise ValueError("les deux ont des données ; désinstaller celui qui ne sert pas")
-        on = run("systemctl", "is-enabled", unit_name(old)).strip() == "enabled"
-        run("systemctl", "stop", unit_name(old))
-        if not os.path.isdir(dest):
-            stage = tempfile.mkdtemp(dir=ROOT, prefix=".new-")
+        try:
+            with open(note, encoding="utf-8") as f:
+                st = json.load(f)
+            st = {"on": st["on"] is True, "had": list(st["had"])}
+        except (OSError, ValueError, KeyError, TypeError):
+            st = None
+        if old in installed_ids():
+            m = load_manifest(os.path.join(CATALOG, new))
+            if load_manifest(os.path.join(ROOT, old))["author"] != m["author"]:
+                return False                # plugin d'un autre auteur, du même nom
+            was, data = (os.path.join(DATA, "private", PREFIX + pid) for pid in (old, new))
+            made = {"program": os.path.join(ROOT, new), "conf": conf_path(new), "unit": os.path.join(UNIT_DIR, unit), "data": data}
+            if st is None:
+                if os.path.isdir(was) and os.path.isdir(data):
+                    raise ValueError("les deux ont des données ; désinstaller celui qui ne sert pas")
+                st = {"on": _enabled(old) or _enabled(new), "had": [k for k, p in made.items() if os.path.lexists(p)]}
+                write_atomic(note, json.dumps(st))
+            run("systemctl", "stop", unit_name(old), unit)
             try:
-                shutil.copytree(os.path.join(CATALOG, new), os.path.join(stage, "p"), ignore=shutil.ignore_patterns("__pycache__"))
-                _fix_perms(os.path.join(stage, "p"))
-                os.rename(os.path.join(stage, "p"), dest)
-            finally:
-                shutil.rmtree(stage, ignore_errors=True)
-        if not os.path.exists(conf_path(new)) and os.path.exists(conf_path(old)):
-            shutil.copyfile(conf_path(old), conf_path(new) + ".tmp")
-            os.chmod(conf_path(new) + ".tmp", 0o600)
-            os.replace(conf_path(new) + ".tmp", conf_path(new))
-        write_conf(m, merged_conf(m))
-        write_unit(m)
-        if os.path.isdir(was):              # systemd donne le dossier à l'utilisateur du nouveau service
-            os.rename(was, data)
-        if os.path.lexists(os.path.join(data, old + ".json")) and not os.path.lexists(os.path.join(data, new + ".json")):
-            os.rename(os.path.join(data, old + ".json"), os.path.join(data, new + ".json"))
-        run("systemctl", "daemon-reload")
-        if on:
+                _take_over(m, old, was, made, st["had"])
+            except Exception:               # carte pleine… : rien n'a bougé chez l'ancien, il repart
+                for k, p in made.items():
+                    if k not in st["had"]:
+                        _remove(p)
+                _remove(note)
+                run("systemctl", "daemon-reload")
+                if _enabled(old):
+                    run("systemctl", "start", unit_name(old))
+                raise
+            getattr(os, "sync", lambda: None)()               # la copie est sur la carte avant le retrait de l'ancien
+            _uninstall(old, keep=True)
+        if st is None:
+            return False
+        if st["on"] and new in installed_ids():
             run("systemctl", "enable", unit)
-        _uninstall(old)
-        if on:
             run("systemctl", "start", unit)
-    print(f"Plugin {old} : remplacé par {new} {m['version']}, réglages et données gardés", flush=True)
+        _remove(note)
+    print(f"Plugin {old} : remplacé par {new}, réglages et données copiés", flush=True)
+    return True
+
+
+def _take_over(m, old, was, made, had):
+    """Installe le nouveau plugin, avec les réglages et les données de l'ancien, sans rien changer à ceux-ci."""
+    new, dest, data = m["id"], made["program"], made["data"]
+    if not os.path.isdir(dest):
+        stage = tempfile.mkdtemp(dir=ROOT, prefix=".new-")
+        try:
+            shutil.copytree(os.path.join(CATALOG, new), os.path.join(stage, "p"), ignore=shutil.ignore_patterns("__pycache__"))
+            _fix_perms(os.path.join(stage, "p"))
+            os.rename(os.path.join(stage, "p"), dest)
+        finally:
+            shutil.rmtree(stage, ignore_errors=True)
+    if "conf" not in had and os.path.exists(conf_path(old)):
+        with open(conf_path(old), encoding="utf-8") as f:
+            write_atomic(made["conf"], f.read(), 0o600)
+    write_conf(m, merged_conf(m))
+    write_unit(m)
+    if "data" not in had and os.path.isdir(was):
+        part = data + ".reprise"            # copie coupée en route : jamais prise pour la bonne
+        _remove(part)
+        _remove(data)
+        try:
+            shutil.copytree(was, part, symlinks=True)         # systemd le donne à l'utilisateur du nouveau service
+            if os.path.lexists(os.path.join(part, old + ".json")):
+                os.rename(os.path.join(part, old + ".json"), os.path.join(part, new + ".json"))
+            os.rename(part, data)
+        finally:
+            _remove(part)
+    run("systemctl", "daemon-reload")

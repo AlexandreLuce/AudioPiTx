@@ -2288,10 +2288,6 @@ if __name__ == "__main__":
     except Exception as e:
         print("Plugins retirés :", e, flush=True)
     try:
-        plugins.rename()                    # plugins qui ont changé d'identifiant
-    except Exception as e:
-        print("Plugins renommés :", e, flush=True)
-    try:
         plugins.refresh_units()
     except Exception as e:                  # la page web doit démarrer même si un plugin est abîmé
         print("Plugins :", e, flush=True)
@@ -2309,6 +2305,8 @@ if __name__ == "__main__":
     except Exception as e:
         print("Wi-Fi :", e, flush=True)
     srv = Server(("0.0.0.0", PORT), H)
+    # Plugins qui ont changé d'identifiant : page ouverte, mise à jour finie (elle peut encore être annulée)
+    threading.Thread(target=plugins.rename_later, args=(lambda: update.job().get("state") == "running",), daemon=True).start()
     try:
         srv.serve_forever()
     finally:
