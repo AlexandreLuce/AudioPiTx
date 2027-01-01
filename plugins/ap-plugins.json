@@ -1,6 +1,6 @@
 {
  "source": "AP-Plugins",
- "commit": "3465d01e5b9e4ba51f36ec55819529e43346be16",
+ "commit": "5b1002e08ac5c217a30e949f52886b0a709c8ef7",
  "fichiers": {
   "analyzer/image.svg": "9814207ed1ae753b83ecaecf93a072b862f04f16af35cf66fdb3bb3be2aaed2f",
   "analyzer/lang/de.json": "503d087826304f2f013511f2570fa2955079d2e425f6d065965264dd435d021f",
@@ -108,12 +108,5 @@
   "zerotier/image.svg": "82f74545d8b95ab7bc661250ba54be219a3d0db80f7b317599e21a54df1130f8",
   "zerotier/main.py": "35828d411a82839e7cc6c53e4e09b4303588bfc95672ce7ce5561b062eef0c53",
   "zerotier/plugin.json": "f1f18e7c2f9d9be92df8d683a352a53f2a0bef14452623073962a1350af7685a"
- },
- "non_approuves": [
-  "bass33",
-  "beat88",
-  "midi",
-  "sampler",
-  "sdk"
- ]
+ }
 }
