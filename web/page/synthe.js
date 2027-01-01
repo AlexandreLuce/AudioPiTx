@@ -27,11 +27,11 @@ function synPoll(ms) {
   b.onclick = () => { if (!t) { b.classList.add("arm"); t = setTimeout(disarm, 3000); return; } disarm(); synMoog.push({reset: 1}); };
   b.addEventListener("blur", disarm);
 })();
-/* ---------- MPK mini : programme Synthé, Sirène, TB-303 + TR-808 ou Sampler appelé depuis la carte ----------
+/* ---------- MPK mini : programme Synthé, Sirène, Bass33 + Beat88 ou Sampler appelé depuis la carte ----------
  * Données du plugin Surface de contrôle MIDI (/api/console) : mpk_prog, programme choisi ; mpk_main, le principal ;
  * mpk_synth, mpk_siren, mpk_acid et mpk_sampler, leur emplacement (négatif : pas encore écrit, il le serait là ; 0 : plus de place).
  * Bouton caché sans MPK mini. */
-const MPK = {d: null}, MPK_NAMES = {synth: "Synthé", siren: "Sirène", acid: "TB-303 + TR-808", sampler: "Sampler"};
+const MPK = {d: null}, MPK_NAMES = {synth: "Synthé", siren: "Sirène", acid: "Bass33 + Beat88", sampler: "Sampler"};
 /* Bouton d'une carte : at, son emplacement ; by, joué par « Jouer avec » (mpk_play), qui passe devant le programme choisi ;
  * soft, le Sampler tant qu'il n'est pas dans le MPK mini : son bouton lance « Jouer avec » et n'écrit rien. */
 function mpkOf(b) {

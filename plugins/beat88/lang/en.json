@@ -1,6 +1,6 @@
 {
- "Boîte à rythmes 808 · AudioPiTx": "Drum machine 808 · AudioPiTx",
- "Boîte à rythmes 808": "Drum machine 808",
+ "Boîte à rythmes Beat88 · AudioPiTx": "Beat88 drum machine · AudioPiTx",
+ "Boîte à rythmes Beat88": "Beat88 drum machine",
  "Remettre les seize programmes d'usine ; les vôtres seront perdus (deux appuis)": "Restore the sixteen factory programs; yours will be lost (press twice)",
  "Programmes d'usine": "Factory programs",
  "Boutons du contrôleur": "Controller knobs",
@@ -108,7 +108,7 @@
  "associer": "assign",
  "tourner…": "turn…",
  "le synthé": "the synth",
- "la TB-303": "the TB-303",
+ "la Bass33": "the Bass33",
  "Hip-hop lent": "Slow hip-hop",
  "Grosse basse": "Big bass",
  "Soul lente": "Slow soul",
@@ -146,11 +146,16 @@
  "Aucun contrôleur MIDI branché": "No MIDI controller connected",
  "Mettre à jour le plugin Surface de contrôle MIDI : il ne transmet pas les pads": "Update the MIDI control surface plugin: it does not pass on the pads",
  "Par la surface de contrôle MIDI": "Through the MIDI control surface",
- "en-tête X-TR808 manquant": "X-TR808 header missing",
+ "en-tête X-Beat88 manquant": "X-Beat88 header missing",
  "commande vide ou trop longue": "empty or too long command",
  "requête invalide": "invalid request",
  "Prêt": "Ready",
  "Joue": "Playing",
  "Moteur audio à mettre à jour : il attend un plugin plus ancien": "Audio engine to be updated: it expects an older plugin",
- "Plugin à mettre à jour : le moteur audio en attend un plus récent": "Plugin to be updated: the audio engine expects a newer one"
+ "Plugin à mettre à jour : le moteur audio en attend un plus récent": "Plugin to be updated: the audio engine expects a newer one",
+ "Synchro": "Sync",
+ "Même tempo que les autres instruments synchronisés, et départ au début de leur mesure": "Same tempo as the other synced instruments, and starts at the beginning of their bar",
+ "Synchro coupée": "Sync off",
+ "Synchro : avec les autres instruments": "Sync: with the other instruments",
+ "Synchro : aucun autre instrument pour l'instant": "Sync: no other instrument yet"
 }

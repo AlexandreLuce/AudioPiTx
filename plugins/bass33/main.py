@@ -1,13 +1,14 @@
-"""Basse acid : une ligne de basse dans l'esprit de la TB-303, avec son séquenceur de 16 pas, jouée depuis sa page (port
+"""Basse acid Bass33 : une ligne de basse, avec son séquenceur de 16 pas, jouée depuis sa page (port
 8945), depuis sa carte dans la console d'AudioPiTx, ou au clavier d'un contrôleur MIDI USB (Akai MPK mini…).
 
-Le son et le séquenceur sont calculés par le moteur audio (tb303.h, dans ce dossier) : les pas y sont comptés en trames, rien
+Le son et le séquenceur sont calculés par le moteur audio (bass33.h, dans ce dossier) : les pas y sont comptés en trames, rien
 ici ne peut les faire trembler. Ici : le clavier, les motifs, les réglages, les préréglages et la page. La note, le motif et
 les réglages en cours sont écrits d'un bloc dans RUN_DIR/voice, que le moteur relit à chaque période ; sans signe de vie
 pendant 2 s, il se tait.
 
 Horloge, la même pour les plugins à séquenceur : un repère (start, pas, tempo), « ce pas tombe à cet instant », écrit un peu
-d'avance. Changer le tempo pose un nouveau repère sur un pas à venir : deux instruments au même repère restent calés.
+d'avance. Changer le tempo pose un nouveau repère sur un pas à venir. Synchro (réglage « sync ») : les instruments qui l'ont en
+service partagent leur tempo et leur mesure (ap.Tempo) ; un motif part alors au début de la mesure des autres.
 
 Un périphérique MIDI n'a qu'un lecteur à la fois : si le plugin « Surface de contrôle MIDI » tourne, c'est lui qui tient le
 clavier, et il transmet ici les touches, le joystick et les changements de programme. Sinon ce plugin le lit lui-même.
@@ -16,6 +17,7 @@ Changement de programme (Program Change) reçu : 1 à 16, motif ; 17 à 24, pré
 RUN_DIR/keys.sock (Unix, datagrammes) reçoit du plugin MIDI et de la page web d'AudioPiTx :
     m + octets MIDI          message du clavier
     j + JSON                 commande de la page (voir command())
+    h                        le tempo commun a changé (voir ap.Tempo)
 RUN_DIR/state.json : l'état complet, pour la carte de la console et le plugin MIDI.
 """
 import gc, glob, json, math, os, random, re, select, socket, struct, threading, time, zlib
@@ -26,7 +28,7 @@ DEVICE = (ap.setting("DEVICE", "auto") or "auto").strip()
 CHANNEL = ap.setting("CHANNEL", "auto")
 WEB_PORT = ap.setting("WEB_PORT", 8945, int)
 HERE = os.path.dirname(os.path.abspath(__file__))
-SAVE_FILE = os.path.join(ap.STATE_DIR, "tb303.json")
+SAVE_FILE = os.path.join(ap.STATE_DIR, "bass33.json")
 VOICE = os.path.join(ap.RUN_DIR, "voice")
 STATE = os.path.join(ap.RUN_DIR, "state.json")
 SOCK = os.path.join(ap.RUN_DIR, "keys.sock")
@@ -34,7 +36,7 @@ MIDI_RUN = os.environ.get("AUDIOPITX_MIDI_RUN") or os.path.join(os.path.dirname(
 
 # ------------------------------------------------------------------ réglages
 # clé -> (minimum, maximum, courbe d'un bouton, pas, valeur de départ) ; courbe : lin ou log (géométrique).
-# Les 11 premiers vont au moteur, dans cet ordre (enum de tb303.h) ; les autres restent ici.
+# Les 11 premiers vont au moteur, dans cet ordre (enum de bass33.h) ; les autres restent ici.
 PARAMS = {
     "level": (-60, -3, "lin", .5, -12), "tune": (-1200, 1200, "lin", 5, 0), "wave": (0, 1, "lin", 1, 0),
     "cut": (100, 5000, "log", 0, 420), "res": (0, 100, "lin", 1, 70), "env": (0, 100, "lin", 1, 50),
@@ -43,6 +45,7 @@ PARAMS = {
     # séquenceur et clavier
     "tempo": (40, 240, "lin", .5, 128), "trans": (-24, 24, "lin", 1, 0),
     "kb": (0, 1, "lin", 1, 1), "oct": (-3, 3, "lin", 1, -1), "force": (1, 127, "lin", 1, 105),
+    "sync": (0, 1, "lin", 1, 0),                         # tempo et mesure communs avec les autres instruments
 }
 ENGINE = list(PARAMS)[:11]
 PATCH = ("wave", "cut", "res", "env", "decay", "acc", "drive", "slide")        # dans un préréglage de son ; le reste ne bouge pas
@@ -55,7 +58,7 @@ FACTORY = [(n, dict(zip(PATCH, v))) for n, v in (
 CC_DEFAULT = {"cut": 70, "res": 71, "env": 72, "decay": 73, "acc": 74, "drive": 75, "tempo": 76, "level": 77}      # ceux du MPK mini
 
 # ------------------------------------------------------------------ motifs
-# Un pas, comme dans tb303.h : note MIDI, sorte << 8 (0 silence, 1 note, 2 note d'avant prolongée), accent 1024, glissé 2048
+# Un pas, comme dans bass33.h : note MIDI, sorte << 8 (0 silence, 1 note, 2 note d'avant prolongée), accent 1024, glissé 2048
 NOTE, TIE, ACC, SLIDE = 1 << 8, 2 << 8, 1 << 10, 1 << 11
 LOW, HIGH, NPAT = 24, 72, 16                             # do 1 à do 5
 STEP0 = 36                                               # note d'un pas jamais réglé
@@ -239,7 +242,12 @@ def position(now):
 
 def start():
     with LOCK:
-        CLOCK.update(run=1, ref=(time.monotonic_ns() + LEAD, 0, V["tempo"]), next=None, eng=None)
+        now = time.monotonic_ns()
+        at = now + LEAD
+        if V["sync"]:
+            at, bpm = SYNC.start(V["tempo"], now)
+            V["tempo"] = clean("tempo", bpm)
+        CLOCK.update(run=1, ref=(at, 0, V["tempo"]), next=None, eng=None)
         VOICE_OUT.write()
         CHANGED.set()
 
@@ -247,6 +255,7 @@ def start():
 def stop():
     with LOCK:
         CLOCK.update(run=0, next=None, eng=None)
+        SYNC.stop()
         VOICE_OUT.write()
         CHANGED.set()
 
@@ -272,6 +281,41 @@ def retime():
         return True
 
 
+def move(at, pas, bpm):
+    """Tempo commun changé, ici ou sur un autre instrument : le repère de tous."""
+    V["tempo"] = clean("tempo", bpm)
+    touched()
+    if CLOCK["run"]:
+        now = time.monotonic_ns()
+        position(now)
+        CLOCK["next" if now >= CLOCK["ref"][0] else "ref"] = (at, pas, V["tempo"])
+
+
+def jump(at, bpm):
+    """Mesure des autres instruments : le motif reprend au pas 1 à cet instant. Renvoie le pas donné à cet instant, assez loin pour
+    que le moteur y voie un autre départ (tb3_run)."""
+    now, n = time.monotonic_ns(), PATS[S["pat"] - 1]["len"]
+    p = max(0, position(now) + max(0, at - now) * rate(CLOCK["ref"]), CLOCK["next"][1] if CLOCK["next"] else 0)
+    k = (math.floor(p / n) + 3) * n
+    V["tempo"] = clean("tempo", bpm)
+    CLOCK["next"] = (at, k, V["tempo"])
+    touched()
+    return k
+
+
+def clock(now):
+    """Pour SYNC.join : repère, position relevée, début du motif."""
+    if not CLOCK["run"]:
+        return None
+    pos, n, e = position(now), PATS[S["pat"] - 1]["len"], CLOCK["eng"]
+    at, pas, _ = CLOCK["next"] or CLOCK["ref"]
+    first = int(e[4]) if e and e[1] >= 0 else 0
+    return at, pas, None if CLOCK["next"] or now < at else (now, pos), first + math.floor(max(0, pos - first) / n) * n
+
+
+SYNC = ap.Tempo(move, jump)
+
+
 def pacer():
     while not ap.stopping.is_set():
         if RETIME.wait(1):
@@ -282,7 +326,7 @@ def pacer():
 
 # ------------------------------------------------------------------ note et motif joués -> moteur
 class Voice:
-    """Le bloc lu par le moteur (tb3_msg_t de tb303.h) : écrit d'un seul appel, sa somme de contrôle écarte une lecture au
+    """Le bloc lu par le moteur (tb3_msg_t de bass33.h) : écrit d'un seul appel, sa somme de contrôle écarte une lecture au
     milieu d'une écriture."""
     FMT = "<IIqqIIfIIIIffI11f16I"
     MAGIC = 0x31334254
@@ -387,6 +431,16 @@ def web_keys(who, notes, vel):
 
 
 # ------------------------------------------------------------------ commandes : page, console, plugin MIDI
+def link(on):
+    """Synchro mise ou coupée."""
+    now = time.monotonic_ns()
+    if on:
+        SYNC.join(V["tempo"], now, clock(now))
+    else:
+        SYNC.leave()
+    S["last"] = "Synchro coupée" if not on else "Synchro : avec les autres instruments" if SYNC.others else "Synchro : aucun autre instrument pour l'instant"
+
+
 def put(patch):
     with LOCK:
         new = {k: clean(k, v) for k, v in patch.items()}
@@ -394,8 +448,13 @@ def put(patch):
             return
         V.update(new)
         current()
+        if "sync" in new:
+            link(new["sync"])
         if "tempo" in new:
-            RETIME.set()
+            if V["sync"]:                                # pour tous les instruments : move() donne le repère
+                V["tempo"] = clean("tempo", SYNC.set(V["tempo"], time.monotonic_ns()))
+            else:
+                RETIME.set()
         VOICE_OUT.write()
         touched()
 
@@ -490,7 +549,7 @@ def command(d):
         release()
         S["last"] = "Tout arrêté"
     if d.get("reset"):
-        put({k: DEFAULT[k] for k in PARAMS if k not in ("level", "tempo")})
+        put({k: DEFAULT[k] for k in PARAMS if k not in ("level", "tempo", "sync")})
         S["last"] = "Réglages par défaut"
     if d.get("factory"):
         with LOCK:
@@ -674,6 +733,18 @@ def datagram(buf):
             midi(ev, direct=False)
     elif buf[:1] == b"j":
         command(json.loads(buf[1:]))
+    elif buf == b"h":
+        together()
+
+
+def together():
+    """Ce que les autres instruments calés ont changé."""
+    with LOCK:
+        if V["sync"]:
+            was = CLOCK["ref"], CLOCK["next"], V["tempo"]
+            SYNC.follow(time.monotonic_ns())
+            if was != (CLOCK["ref"], CLOCK["next"], V["tempo"]):
+                VOICE_OUT.write()
 
 
 def listener():
@@ -706,10 +777,10 @@ def engine():
     lv = ap.level()
     if lv is None:
         return "off", "Moteur audio arrêté"
-    if "tb303" not in lv:
+    if "bass33" not in lv:
         return "old", "Moteur audio trop ancien : il ne connaît pas la basse acid, le mettre à jour"
     proto = lv.get("proto")                              # version du bloc attendue ; sans elle : moteur d'avant ce relevé
-    n = proto.get("tb303") if isinstance(proto, dict) else None
+    n = proto.get("bass33") if isinstance(proto, dict) else None
     if isinstance(n, int) and n != VOICE_OUT.MAGIC:      # bloc refusé sans un mot : muet. Le chiffre de version est l'octet de poids fort
         return ("old", "Moteur audio à mettre à jour : il attend un plugin plus ancien") if n < VOICE_OUT.MAGIC else ("plugin", "Plugin à mettre à jour : le moteur audio en attend un plus récent")
     if lv.get("stall"):
@@ -722,10 +793,18 @@ def engine():
 
 def listen():
     """Position relevée par le moteur, pendant que le motif tourne : [sonne, pas, motif joué, instant, pas où il a commencé]."""
-    x = (ap.level() or {}).get("tb303")
+    x = (ap.level() or {}).get("bass33")
     if isinstance(x, list) and len(x) == 5 and all(number(v) for v in x):
         with LOCK:
             CLOCK["eng"] = x if CLOCK["run"] else None
+            position(time.monotonic_ns())                # repère atteint : il n'attend plus
+            if CLOCK["run"] and not CLOCK["next"] and x[1] >= 0 and CLOCK["ref"][0] <= x[3] \
+                    and abs(x[1] - CLOCK["ref"][1] - (x[3] - CLOCK["ref"][0]) * rate(CLOCK["ref"])) < 2:
+                SYNC.mark(x[3], x[1])
+                n = PATS[S["pat"] - 1]["len"]
+                if V["sync"] and x[2] == S["pat"] and 16 % n == 0 and (x[4] + SYNC.base) % n:
+                    SYNC.again(time.monotonic_ns())      # suivait un motif d'une autre longueur : remis sur la mesure des autres
+                    VOICE_OUT.write()
 
 
 def keyboard():
@@ -735,7 +814,7 @@ def keyboard():
         return S["device"], True
     if mp is None:
         return "Aucun clavier MIDI branché", False
-    if not mp.get("tb303"):
+    if not mp.get("bass33"):
         return "Mettre à jour le plugin Surface de contrôle MIDI : il ne transmet pas les touches", False
     return ("Par la surface de contrôle MIDI", True) if mp.get("connected") else ("Aucun clavier MIDI branché", False)
 
@@ -778,6 +857,7 @@ def beat():
         if CLOCK["run"]:
             listen()
             CHANGED.set()
+        together()
         VOICE_OUT.write()
         if S["dirty"] and now - S["dirty"] > 5:
             save()
@@ -830,7 +910,7 @@ class Page(BaseHTTPRequestHandler):
             except OSError:
                 return self.send(500, b"page absente", "text/plain")
             return self.send(200, ap.web_lang(self, pg) if hasattr(ap, "web_lang") else pg, "text/html")
-        if path == "/api/tb303":
+        if path == "/api/bass33":
             return self.send(200, state())
         self.send(404, {"error": "introuvable"})
 
@@ -844,10 +924,10 @@ class Page(BaseHTTPRequestHandler):
             self.close_connection = n > 1 << 16 or self.headers.get("Connection", "").lower() == "close"
         except (ValueError, OSError):
             raw = b""
-        if self.path.split("?", 1)[0] != "/api/tb303":
+        if self.path.split("?", 1)[0] != "/api/bass33":
             return self.send(404, {"error": "introuvable"})
-        if self.headers.get("X-Tb303") != "1":           # requête venue d'un autre site
-            return self.send(403, {"error": "en-tête X-Tb303 manquant"})
+        if self.headers.get("X-Bass33") != "1":           # requête venue d'un autre site
+            return self.send(403, {"error": "en-tête X-Bass33 manquant"})
         try:
             if not 0 < len(raw) <= 4096:
                 raise ValueError("commande vide ou trop longue")
@@ -868,6 +948,9 @@ def serve():
 
 def main():
     load()
+    with LOCK:
+        if V["sync"]:
+            SYNC.join(V["tempo"], time.monotonic_ns())
     VOICE_OUT.write()
     ap.log(f"Basse acid : clavier {DEVICE}, canal {CHANNEL}, page sur le port {WEB_PORT}")
     gc.collect()
@@ -901,6 +984,7 @@ def main():
     finally:
         CLOCK["run"] = 0
         with LOCK:
+            SYNC.leave()
             STACK.clear()
             sound()
         if S["dirty"]:

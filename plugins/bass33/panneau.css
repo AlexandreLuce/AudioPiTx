@@ -1,4 +1,4 @@
-/* ---------- Basse acid (plugin) : façade gris argent, boutons blancs, voyants rouges (copie de plugins/tb303/panneau.css) ---------- */
+/* ---------- Basse acid (plugin) : façade gris argent, boutons blancs, voyants rouges (copie de plugins/bass33/panneau.css) ---------- */
 .tb{--tbk:#26282b;--tbl:rgba(38,40,43,.34);--tbr:#e5231b;container-type:inline-size;user-select:none;-webkit-user-select:none;color:var(--tbk)}
 .tb-defs{position:absolute}
 .tb-case{padding:10px 14px 14px;border-radius:10px;border:1px solid #8b8f93;box-shadow:0 12px 30px rgba(0,0,0,.45),inset 0 1px 0 #fff,inset 0 -3px 0 rgba(0,0,0,.18);

@@ -543,6 +543,73 @@ r = attempt(pl.retire)
 check("plugin d'un autre auteur, même nom : gardé", r is None and os.path.exists(old), r)
 shutil.rmtree(old, True)
 
+# ---------------------------------------------------------------- plugins qui ont changé d'identifiant
+def renamed(author, on):
+    """Un ancien plugin installé, réglé et avec ses données, et le nouveau au catalogue. Renvoie (ancien, nouveau)."""
+    a, b = next(iter(pl.RENAMED.items()))
+    for base, pid, v, who in ((pl.ROOT, a, "1.0.0", author), (pl.CATALOG, b, "1.1.0", "Auteur")):
+        d = os.path.join(base, pid)
+        shutil.rmtree(d, True)
+        os.makedirs(d)
+        with open(os.path.join(d, "plugin.json"), "w", encoding="utf-8") as f:
+            json.dump({"id": pid, "name": pid, "version": v, "author": who, "exec": ["python3", "main.py"],
+                       "settings": [{"key": "CANAL", "label": "Canal", "type": "text", "default": "auto"}]}, f)
+        open(os.path.join(d, "main.py"), "w").close()
+    shutil.rmtree(os.path.join(pl.ROOT, b), True)
+    shutil.rmtree(pl.DATA, True)
+    os.makedirs(os.path.join(pl.DATA, "private", pl.PREFIX + a))
+    with open(os.path.join(pl.DATA, "private", pl.PREFIX + a, a + ".json"), "w") as f:
+        f.write("mes motifs")
+    with open(pl.conf_path(a), "w") as f:
+        f.write('CANAL="7"\n')
+    if os.path.exists(pl.conf_path(b)):
+        os.unlink(pl.conf_path(b))
+    open(os.path.join(pl.UNIT_DIR, pl.unit_name(a)), "w").close()
+    CMDS.clear()
+    ON[:] = [on]
+    return a, b
+
+
+def kept_data(pid):
+    try:
+        with open(os.path.join(pl.DATA, "private", pl.PREFIX + pid, pid + ".json")) as f:
+            return f.read()
+    except OSError:
+        return None
+
+
+CMDS, ON = [], [True]
+_run, _data, pl.DATA = pl.run, pl.DATA, os.path.join(T, "var-lib")
+pl.run = lambda *c, **k: CMDS.append(c[1:]) or ("enabled" if "is-enabled" in c and ON[0] else "")
+try:
+    for on in (True, False):
+        a, b = renamed("Auteur", on)
+        pl.rename()
+        started = ("start", pl.unit_name(b)) in CMDS and ("enable", pl.unit_name(b)) in CMDS
+        check(f"plugin renommé, {'en marche' if on else 'arrêté'} : réglages, données et état repris, l'ancien retiré",
+              pl.installed_ids().count(a) == 0 and b in pl.installed_ids() and pl.read_conf(b) == {"CANAL": "7"} and kept_data(b) == "mes motifs"
+              and started == on and not os.path.exists(pl.conf_path(a)) and not os.path.exists(os.path.join(pl.UNIT_DIR, pl.unit_name(a))), CMDS)
+        n = len(CMDS)
+        pl.rename()
+        check("plugin renommé : plus rien à faire ensuite", len(CMDS) == n, CMDS)
+    a, b = renamed("Un autre", True)
+    pl.rename()
+    check("plugin d'un autre auteur sous l'ancien nom : gardé tel quel",
+          a in pl.installed_ids() and b not in pl.installed_ids() and kept_data(a) == "mes motifs" and not CMDS, CMDS)
+    # coupure de courant avant le retrait de l'ancien : repris au démarrage suivant
+    a, b = renamed("Auteur", True)
+    _un, pl._uninstall = pl._uninstall, lambda pid: 1 / 0
+    try:
+        pl.rename()
+    except ZeroDivisionError:
+        pass
+    pl._uninstall = _un
+    pl.rename()
+    check("plugin renommé, travail coupé : repris, rien de perdu",
+          a not in pl.installed_ids() and b in pl.installed_ids() and kept_data(b) == "mes motifs" and pl.read_conf(b) == {"CANAL": "7"}, CMDS)
+finally:
+    pl.run, pl.DATA = _run, _data
+
 # ---------------------------------------------------------------- plugins
 wh = load("wh", os.path.join(ROOT, "plugins", "signal-webhook", "main.py"))
 wh.URL_ON = "adresse-sans-http"
@@ -679,10 +746,10 @@ check("MIDI : chaque fonction a son étiquette, sa clé et ses bornes existent",
 synth = load("synth_reglages", os.path.join(ROOT, "plugins", "synth", "main.py")).PARAMS      # ceux du synthé : dans son plugin, pas dans la page
 syn = {i[4:]: (f["lo"], f["hi"]) for i, f in md.FUNCS.items() if i.startswith("syn_") and f["kind"] == "knob"}
 check("MIDI : boutons du synthé, mêmes bornes que son plugin", syn and all(synth.get(k, ())[:2] == v for k, v in syn.items()), syn)
-acid = load("tb303_reglages", os.path.join(ROOT, "plugins", "tb303", "main.py")).PARAMS
+acid = load("bass33_reglages", os.path.join(ROOT, "plugins", "bass33", "main.py")).PARAMS
 syn = {i[3:]: (f["lo"], f["hi"]) for i, f in md.FUNCS.items() if i.startswith("tb_") and f["kind"] == "knob"}
 check("MIDI : boutons de la basse acid, mêmes bornes que son plugin", syn and all(acid.get(k, ())[:2] == v for k, v in syn.items()), syn)
-drum = load("tr808_reglages", os.path.join(ROOT, "plugins", "tr808", "main.py")).PARAMS
+drum = load("beat88_reglages", os.path.join(ROOT, "plugins", "beat88", "main.py")).PARAMS
 syn = {i[3:]: (f["lo"], f["hi"]) for i, f in md.FUNCS.items() if i.startswith("tr_") and f["kind"] == "knob"}
 check("MIDI : boutons de la boîte à rythmes, mêmes bornes que son plugin", syn and all(drum.get(k, ())[:2] == v for k, v in syn.items()), syn)
 smp = load("sampler_reglages", os.path.join(ROOT, "plugins", "sampler", "main.py"))

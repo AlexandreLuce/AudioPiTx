@@ -40,7 +40,7 @@
  * - Sirène dub et sons 8 bits, tant que le plugin « Sirène dub » est activé (SIR_ON, écrit par la page web) : générés ici,
  *   seulement sur un geste, avant le délai et l'écho (voir « Sirène dub »).
  * - Synthé (plugin « Synthé », plugins/synth/synth.h) : note et réglages lus à chaque période dans le dossier du plugin, son
- *   ajouté à la voie de la sirène. Basse acid et boîte à rythmes 808 (plugins/tb303/tb303.h, plugins/tr808/tr808.h) : de
+ *   ajouté à la voie de la sirène. Basse acid et boîte à rythmes Beat88 (plugins/bass33/bass33.h, plugins/beat88/beat88.h) : de
  *   même, avec leur séquenceur, compté en trames ; les instruments sont additionnés (ins_sum).
  *   Sampler (plugins/sampler/sampler.h) : de même ; ses sons et ses séquences, trop longs à lire dans la boucle audio, sont lus et
  *   vérifiés par un second fil, sans priorité temps réel, créé avant elle et qui dort le reste du temps.
@@ -91,8 +91,8 @@
 #include "sampler_reader.h"
 #include "watchdog.h"
 #include "../plugins/synth/synth.h"
-#include "../plugins/tb303/tb303.h"
-#include "../plugins/tr808/tr808.h"
+#include "../plugins/bass33/bass33.h"
+#include "../plugins/beat88/beat88.h"
 #if defined(__ARM_NEON) || defined(__ARM_NEON__)
 #include <arm_neon.h>                                /* indicateurs de bandes : 4 filtres par instruction */
 #endif
@@ -1219,7 +1219,7 @@ static int sir_osc(sir_t *s, const eq_t *t, double fs, double (*y)[BLOCK], int n
 
 /* Instruments des plugins (synthé, basse acid, boîte à rythmes, sampler) : chacun calcule sa période dans son tampon b[k], on[k] : il l'a remplie.
  * Renvoie leur somme, dans le premier qui sonne ; un seul sonne : son tampon tel quel ; aucun : NULL. */
-enum { INS_SYNTH, INS_TB303, INS_TR808, INS_SAMPLER, INS_N };
+enum { INS_SYNTH, INS_BASS33, INS_BEAT88, INS_SAMPLER, INS_N };
 static double *ins_sum(double *const *b, const int *on, int n)
 {
     double *sum = NULL;
@@ -3388,7 +3388,7 @@ static void write_levels(const char *path, meters_t *m, const dsp_t *d, const st
         "{\"t\":%.3f,\"pid\":%d,\"version\":\"" VERSION "\",\"engine\":1,\"rate\":%u,\"bits\":%d,\"ch\":2,"
         "\"bus\":\"%s\",\"frames\":%lu,"
         "\"period\":%lu,\"buffer\":%lu,\"fmt\":\"%s\",\"xrun\":%lu,\"blown\":%lu,\"stall\":%d,\"mix\":%.3f,"
-        "\"mclk\":%d,\"adc\":%d,\"lr_fix\":%d,\"lr_switches\":%lu,\"eq_src\":\"%s\",\"eq\":%s,\"gmix\":%.3f,\"fmix\":%.3f,\"fmix2\":%.3f,\"sir\":%d,\"synth\":%d,\"tb303\":" TB3_JSON ",\"tr808\":" TR8_JSON ",\"sampler\":" SMP_JSON ",\"proto\":{\"synth\":%u,\"tb303\":%u,\"tr808\":%u,\"sampler\":%u},\"fx\":[%d,%d],\"dly\":%d,\"lim\":%.1f,\"mixer\":%s,\"bitperfect\":%d,\"bands\":%s,\"pbands\":%s,"
+        "\"mclk\":%d,\"adc\":%d,\"lr_fix\":%d,\"lr_switches\":%lu,\"eq_src\":\"%s\",\"eq\":%s,\"gmix\":%.3f,\"fmix\":%.3f,\"fmix2\":%.3f,\"sir\":%d,\"synth\":%d,\"bass33\":" TB3_JSON ",\"beat88\":" TR8_JSON ",\"sampler\":" SMP_JSON ",\"proto\":{\"synth\":%u,\"bass33\":%u,\"beat88\":%u,\"sampler\":%u},\"fx\":[%d,%d],\"dly\":%d,\"lim\":%.1f,\"mixer\":%s,\"bitperfect\":%d,\"bands\":%s,\"pbands\":%s,"
         "\"in\":[[%.1f,%.1f,%d],[%.1f,%.1f,%d]],\"out\":[[%.1f,%.1f,%d],[%.1f,%.1f,%d]]}\n",
         ts.tv_sec + ts.tv_nsec / 1e9, (int)getpid(), rate, BUS_VALID_BITS, s->bus, (unsigned long)s->frames,
         (unsigned long)period, (unsigned long)buffer, snd_pcm_format_name(fmt),
@@ -3983,8 +3983,8 @@ int main(int argc, char **argv)
         tr8_poll(&tr8, TR8_FILE, t_cap);
         smp_follow(&smr, t_cap);
         stats.synth = ins_on[INS_SYNTH] = syn_render(&syn, ins[INS_SYNTH], (int)got);
-        ins_on[INS_TB303] = tb3_render(&tb3, ins[INS_TB303], (int)got);
-        ins_on[INS_TR808] = tr8_render(&tr8, ins[INS_TR808], (int)got);
+        ins_on[INS_BASS33] = tb3_render(&tb3, ins[INS_BASS33], (int)got);
+        ins_on[INS_BEAT88] = tr8_render(&tr8, ins[INS_BEAT88], (int)got);
         ins_on[INS_SAMPLER] = smp_render(&smp, ins[INS_SAMPLER], (int)got);
         dsp.sir.ext = ins_sum(ins, ins_on, (int)got);
 

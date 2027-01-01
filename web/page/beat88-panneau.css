@@ -1,4 +1,4 @@
-/* ---------- Boîte à rythmes 808 (plugin) : façade charbon, seize touches de couleur (copie de plugins/tr808/panneau.css) ---------- */
+/* ---------- Boîte à rythmes Beat88 (plugin) : façade charbon, seize touches de couleur (copie de plugins/beat88/panneau.css) ---------- */
 .t8{--t8w:#eee6d6;--t8o:#ff6a2b;--t8l:rgba(238,230,214,.2);container-type:inline-size;user-select:none;-webkit-user-select:none}
 .t8 button{font:inherit;color:inherit}.t8 [hidden]{display:none!important}
 .t8-case{padding:14px 16px 16px;border-radius:9px;color:var(--t8w);background:linear-gradient(180deg,#45413d,#322f2c 9%,#2b2826 88%,#1f1d1b);box-shadow:0 12px 30px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.2),inset 0 0 0 1px #161412,inset 7px 0 0 #191715,inset -7px 0 0 #191715}

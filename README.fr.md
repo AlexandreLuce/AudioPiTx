@@ -51,8 +51,8 @@ AirPlay, navigateur et téléphone. Il suffit d'un Raspberry Pi, d'une carte ADC
   - **deux filtres résonants** en série (passe-bas, passe-haut ou passe-bande, 12 ou 24 dB par octave) ;
   - **délai analogique** à bande ou à BBD, **écho et réverbération**, **sirène dub** et **sons 8 bits** jouables en direct ;
   - **synthé analogique** dans l'esprit du Minimoog, joué au clavier d'un contrôleur MIDI USB (Akai MPK mini…) ou sur sa façade dans la console ;
-  - **basse acid** dans l'esprit de la TB-303, avec séquenceur de 16 pas : motifs écrits sur sa façade dans la console, choisis par changement de programme MIDI ;
-  - **boîte à rythmes** dans l'esprit de la TR-808, avec séquenceur de 16 pas, jouée depuis sa façade dans la console ou aux pads d'un contrôleur MIDI ;
+  - **basse acid Bass33**, avec séquenceur de 16 pas : motifs écrits sur sa façade dans la console, choisis par changement de programme MIDI ;
+  - **boîte à rythmes Beat88**, avec séquenceur de 16 pas, jouée depuis sa façade dans la console ou aux pads d'un contrôleur MIDI ;
   - **table de mixage** : départs et retours d'effets pour l'entrée son et les instruments.
 
   Tout se règle sans clic pendant l'écoute et se rappelle par préréglages, depuis le navigateur, le téléphone ou un

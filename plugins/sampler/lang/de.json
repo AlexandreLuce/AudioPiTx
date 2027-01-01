@@ -171,8 +171,8 @@
  "Start / Stop": "Start / Stop",
  "banque trop grande": "Bank zu groß",
  "le synthé": "den Synthesizer",
- "la TB-303": "die TB-303",
- "la TR-808": "die TR-808",
+ "la Bass33": "die Bass33",
+ "la Beat88": "die Beat88",
  "valeur invalide": "ungültiger Wert",
  "réglage invalide : {0}": "ungültige Einstellung: {0}",
  "Boom bap": "Boom Bap",
@@ -191,5 +191,10 @@
  "association invalide": "ungültige Zuordnung",
  "carte {0}": "Karte {0}",
  "{0} : utilisé par un autre programme ({1})": "{0}: von einem anderen Programm verwendet ({1})",
- "débranché": "abgezogen"
+ "débranché": "abgezogen",
+ "Synchro": "Sync",
+ "Même tempo que les autres instruments synchronisés, et départ au début de leur mesure": "Gleiches Tempo wie die anderen synchronisierten Instrumente, Start am Anfang ihres Taktes",
+ "Synchro coupée": "Sync aus",
+ "Synchro : avec les autres instruments": "Sync: mit den anderen Instrumenten",
+ "Synchro : aucun autre instrument pour l'instant": "Sync: noch kein anderes Instrument"
 }

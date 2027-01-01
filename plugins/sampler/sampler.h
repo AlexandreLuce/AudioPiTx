@@ -18,7 +18,7 @@
  * n'est jamais 0 et ne resert jamais pour un autre contenu, même après un redémarrage du plugin : le moteur ne relit que ce qui en a
  * changé. Banque 0 : plus de banque, voix coupées, mémoire rendue.
  *
- * Séquenceur : même horloge que tr808.h et tb303.h (repère « start », instant du pas « pas », en doubles croches) ; les
+ * Séquenceur : même horloge que beat88.h et bass33.h (repère « start », instant du pas « pas », en doubles croches) ; les
  * événements sont en 96es de noire depuis le début de la séquence, balancement et quantification déjà faits par le plugin.
  * Une séquence d'un autre motif (pat) attend le repère qui l'annonce ; le même motif, retouché, est pris aussitôt.
  *

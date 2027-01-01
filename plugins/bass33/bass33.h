@@ -1,5 +1,5 @@
 /*
- * tb303.h : ligne de basse du plugin « Basse acid » (esprit TB-303), calculée par le moteur audio d'AudioPiTx.
+ * bass33.h : ligne de basse du plugin « Basse acid » (Bass33), calculée par le moteur audio d'AudioPiTx.
  *
  * Un oscillateur (dent de scie ou carré, sans repliement : PolyBLEP) -> filtre en échelle à diodes, dont les étages se
  * chargent l'un l'autre, résonant jusqu'au bord de l'oscillation -> amplificateur -> saturation. Une enveloppe à chute seule
@@ -8,7 +8,7 @@
  *
  * Le séquenceur (16 pas) est ici aussi, compté en trames : aucune minuterie du plugin ne le fait trembler.
  *
- * Horloge commune aux instruments à séquenceur (tb303, tr808), pour qu'ils tombent sur la même trame : un repère, « le pas
+ * Horloge commune aux instruments à séquenceur (bass33, beat88), pour qu'ils tombent sur la même trame : un repère, « le pas
  * numéro pas tombe à l'instant start (CLOCK_MONOTONIC, ns), à ce tempo », écrit un peu d'avance. Il est converti en trames
  * quand il change, puis position = pas + trames x (tempo x 4 / 60 / fs). En retard : on reprend au pas entier suivant. Nouveau
  * repère en jouant : l'ancien compte jusqu'à lui, sans jouer un pas de numéro >= pas. Absurde : écarté.
@@ -20,8 +20,8 @@
  *
  * TB3_NO_FILE : la synthèse seule, sans la lecture du fichier (essais hors de Linux).
  */
-#ifndef TB303_H
-#define TB303_H
+#ifndef BASS33_H
+#define BASS33_H
 
 #include <math.h>
 #include <stddef.h>
@@ -33,7 +33,7 @@
 #endif
 #define TB3_NEVER    1e18                   /* position jamais atteinte */
 
-#define TB3_FILE     "/run/audiopitx-plugin-tb303/voice"
+#define TB3_FILE     "/run/audiopitx-plugin-bass33/voice"
 #define TB3_MAGIC    0x31334254u            /* « TB31 » : à changer avec tb3_msg_t ou l'ordre des réglages */
 #define TB3_STALE_NS 2000000000LL
 #define TB3_OPEN_NS  100000000LL            /* fichier absent ou remplacé : regardé tous les... */

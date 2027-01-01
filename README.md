@@ -49,8 +49,8 @@ equalizers and live effects if you don't.
   - **two resonant filters** in series (low-pass, high-pass or band-pass, 12 or 24 dB per octave);
   - tape or BBD **analog-style delay**, **echo and reverb**, and a **dub siren** with **8-bit sounds** you can play live;
   - Minimoog-style **analogue synth**, played from a USB MIDI keyboard such as the Akai MPK mini, or from its panel in the console;
-  - TB-303-style **acid bass** with a 16-step sequencer: patterns are written on its panel in the console and selected by MIDI program change;
-  - TR-808-style **drum machine** with a 16-step sequencer, played from its panel in the console or from the pads of a MIDI controller;
+  - **Bass33 acid bass** with a 16-step sequencer: patterns are written on its panel in the console and selected by MIDI program change;
+  - **Beat88 drum machine** with a 16-step sequencer, played from its panel in the console or from the pads of a MIDI controller;
   - MPC-style **sampler** with 64 pads in four banks, a built-in sound kit and a pattern sequencer, played from its panel in the console or from a MIDI controller;
   - a **mixer** with effect sends and returns.
 

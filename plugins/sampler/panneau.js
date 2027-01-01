@@ -7,6 +7,7 @@ const MP_P = {
   swing: ["Balancement", "Balancement : retard d'une croche ou d'une double croche sur deux ; 50, régulier ; 66, ternaire", 50, 75, 1, 50, "d"],
   level: ["Volume", "Volume du sampler (crête, dBFS)", -60, -3, 0.5, -12, "r"],
   keep: ["Tempo gardé", "Garder le même tempo quand on change de programme", 0, 1, 1, 0],
+  sync: ["Synchro", "Même tempo que les autres instruments synchronisés, et départ au début de leur mesure", 0, 1, 1, 0],
   quant: ["Quantification", "Les frappes sont ramenées sur cette grille à la lecture ; on peut en changer après coup", 0, 48, 1, 24],
   bars: ["Mesures", "Longueur de la séquence, en mesures à quatre temps", 1, 4, 1, 2],
 };
@@ -102,7 +103,7 @@ function Mpc(root, opt) {
     <div class="mp-seq"><button type="button" class="mp-go" aria-pressed="false" title="Lecture / arrêt"><i></i><b>Start / Stop</b></button>
       <button type="button" class="mp-go rec" data-act="rec" aria-pressed="false" title="Enregistrer : les frappes s'ajoutent à la séquence, avec leur force"><i></i><b>Rec</b></button>
       ${seg("quant", MP_Q)}${seg("bars", [[1, "1"], [2, "2"], [3, "3"], [4, "4"]])}
-      <div class="mp-acts">${act("undo", "Annuler", "Revenir à avant l'enregistrement ou le dernier changement d'ensemble ; un second appui le rétablit")}${act("tap", "Tap", "Taper au rythme : le tempo suit")}${act("keep", "Tempo gardé", MP_P.keep[1])}</div></div>
+      <div class="mp-acts">${act("undo", "Annuler", "Revenir à avant l'enregistrement ou le dernier changement d'ensemble ; un second appui le rétablit")}${act("tap", "Tap", "Taper au rythme : le tempo suit")}${act("keep", "Tempo gardé", MP_P.keep[1])}${act("sync", MP_P.sync[0], MP_P.sync[1])}</div></div>
     <div class="mp-gridbar"><div class="mp-sw"><b>Mesure montrée</b><div role="group" aria-label="Mesure montrée">${[0, 1, 2, 3].map(i => `<button type="button" data-bar="${i}">${i + 1}</button>`).join("")}</div></div>
       <div class="mp-sw"><b title="Force des frappes posées dans la grille">Force posée</b><div role="group" aria-label="Force des frappes posées dans la grille">${[[50, "Douce"], [100, "Moyenne"], [127, "Forte"]].map(([v, t]) => `<button type="button" data-force="${v}">${t}</button>`).join("")}</div></div>
       <div class="mp-acts">${act("erase", "Effacer le pad", "Retirer le pad choisi de toute la séquence (deux appuis)")}${act("clear", "Vider", "Vider la séquence (deux appuis)")}${act("double", "Doubler", "Deux fois plus de mesures, la seconde moitié copiée de la première")}</div></div>
@@ -235,7 +236,7 @@ function Mpc(root, opt) {
   for (const b of qa("[data-prog]")) b.onclick = () => { const n = +b.dataset.prog; last = -1e9; push(copy === "prog" ? {copy: n} : {prog: n}); copy = ""; paint(); };
   let armed = null, armT = 0;
   const arm = b => { clearTimeout(armT); if (armed) armed.classList.remove("arm"); armed = b; if (b) { b.classList.add("arm"); armT = setTimeout(() => arm(null), 3000); } };
-  const DO = {rec: () => push({rec: -1}), tap: () => push({tap: 1}), keep: () => { set("keep", V.keep ? 0 : 1); paint(); }, full: () => { full = !full; paint(); }, undo: () => { last = -1e9; push({undo: 1}); },
+  const DO = {rec: () => push({rec: -1}), tap: () => push({tap: 1}), keep: () => { set("keep", V.keep ? 0 : 1); paint(); }, sync: () => { set("sync", V.sync ? 0 : 1); paint(); }, full: () => { full = !full; paint(); }, undo: () => { last = -1e9; push({undo: 1}); },
     double: () => { last = -1e9; push({double: 1}); }, copy: () => { copy = copy === "prog" ? "" : "prog"; paint(); }, padcopy: () => { copy = copy === "pad" ? "" : "pad"; paint(); },
     loop: () => { const on = get("loop") < 0 || !get("hold"); last = performance.now(); if (on) set(".hold", 1); set(".loop", on ? get("start") : -1); paint(); }};
   const SURE = {slice: () => ({slice: [sel, +q(".mp-n").value, +q(".mp-to").value, 1]}), erase: () => ({erase: sel}), clear: () => ({clear: 1}), restore: () => ({restore: 1})};      // deux appuis
@@ -289,7 +290,7 @@ function Mpc(root, opt) {
     shape();
     q(".mp-case").classList.toggle("copy", copy === "prog"); q(".mp-case").classList.toggle("padcopy", copy === "pad");
     q(".mp-go").setAttribute("aria-pressed", !!(st && st.run));
-    for (const [a, on] of [["rec", st && st.rec], ["keep", V.keep], ["full", full], ["copy", copy === "prog"], ["padcopy", copy === "pad"], ["loop", get("hold") && get("loop") >= 0]]) q(`[data-act="${a}"]`).setAttribute("aria-pressed", !!on);
+    for (const [a, on] of [["rec", st && st.rec], ["keep", V.keep], ["sync", V.sync], ["full", full], ["copy", copy === "prog"], ["padcopy", copy === "pad"], ["loop", get("hold") && get("loop") >= 0]]) q(`[data-act="${a}"]`).setAttribute("aria-pressed", !!on);
     q('[data-act="undo"]').disabled = !(st && st.undo); q('[data-act="double"]').disabled = V.bars > 2;
     for (const b of qa("[data-prog]")) {
       const i = +b.dataset.prog, on = !!st && st.prog === i, playing = st && st.seq ? st.seq.prog : 0;

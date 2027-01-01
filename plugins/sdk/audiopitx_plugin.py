@@ -18,14 +18,15 @@ Un plugin tourne comme service systemd « audiopitx-plugin-ID », sous un utilis
     ap.web_guard(handler)                  # page du plugin : mêmes noms et même mot de passe que la page web
     ap.web_lang(handler, page)             # la page du plugin dans la langue choisie : dictionnaires lang/en.json, lang/de.json
     ap.Presets(…)  /  ap.effect(…)         # plugin d'effet : préréglages gardés dans un fichier, boucle de ses actions
+    ap.Tempo(…)                            # instrument à séquenceur : même tempo et même mesure que les autres
     ap.usb()                               # clé ou disque USB (manifeste : "storage": ["usb"]) : dossier, place
 
 Dossiers : ap.STATE_DIR (données conservées, /var/lib/private/audiopitx-plugin-ID), ap.RUN_DIR (tmpfs).
 """
-import _thread, http.client, json, math, os, re, signal, threading, time, urllib.error, urllib.request
+import _thread, glob, http.client, json, math, os, re, signal, socket, threading, time, urllib.error, urllib.request
 from collections import namedtuple
 
-__version__ = "1.7.2"
+__version__ = "1.8.0"
 
 PLUGIN_ID = os.environ.get("AUDIOPITX_PLUGIN_ID", "dev")
 PLUGIN_DIR = os.environ.get("AUDIOPITX_PLUGIN_DIR") or os.getcwd()
@@ -427,6 +428,221 @@ def effect(presets, actions, show, every=2.0):
             status(f"Préréglage non enregistré : {e}", False)
             last = time.monotonic()
         stopping.wait(0.2)
+
+
+class Tempo:
+    """Tempo et mesure communs aux instruments à séquenceur qui le veulent bien. Chacun garde sa lecture et son arrêt ; ceux qui
+    sont calés partagent un tempo et une ligne de temps, et l'un part au début de la mesure (16 doubles croches) des autres.
+
+    La ligne de temps est un repère : « le pas commun pas tombe à l'instant start (CLOCK_MONOTONIC, ns), au tempo bpm ». Chacun
+    la publie dans RUN_DIR/tempo.json, effacé quand il n'est plus calé, et prévient les autres (« h » dans leur keys.sock). La
+    dernière écrite gagne : n, un de plus que tout ce qui a été vu, puis by, l'auteur, s'il y a égalité. L'horloge de la carte son
+    n'est pas celle du Pi : ref est la position relevée par le moteur, le même pour tous ; les repères suivants en partent.
+
+    Un instrument compte ses pas depuis son propre départ : base est le pas commun de son pas 0. Il donne
+      move(start, pas, bpm)   nouveau repère, en pas à lui : même ligne, autre tempo ; à l'arrêt, start est None
+      jump(instant, bpm)      autre ligne de temps : reprendre un motif du début à cet instant ; renvoie le pas, à lui, qui y tombera
+    et appelle le reste sous son propre verrou."""
+    LOW, HIGH, BAR = 40, 240, 16            # bornes que tous les instruments acceptent ; une mesure
+    LEAD = 40_000_000                       # ns : un repère est lu par le moteur avant son échéance
+    FIRST = 80_000_000                      # départ du premier : un autre lancé avec lui a le temps de prendre la même mesure
+
+    def __init__(self, move, jump):
+        self.move, self.jump = move, jump
+        self.file, self.me = os.path.join(RUN_DIR, "tempo.json"), int.from_bytes(os.urandom(6), "little")
+        self.on, self.run, self.base, self.ref, self.others = False, 0, 0, None, 0
+        self.line = {"n": 0, "by": self.me, "bpm": 120.0, "id": 0, "start": 0, "pas": 0}          # id : 0, personne ne joue
+        self._unlink()                      # reste d'un arrêt brutal
+
+    # ---- fichiers
+    def _unlink(self):
+        try:
+            os.unlink(self.file)
+        except OSError:
+            pass
+
+    @staticmethod
+    def _valid(d):
+        ok = isinstance(d, dict) and all(type(d.get(k)) is int and abs(d[k]) < 1 << 62 for k in ("n", "by", "id", "start", "pas", "run"))
+        ref = d.get("ref") if ok else None
+        return ok and type(d.get("bpm")) in (int, float) and Tempo.LOW <= d["bpm"] <= Tempo.HIGH and abs(d["pas"]) < 1 << 40 \
+            and (ref is None or isinstance(ref, list) and len(ref) == 2 and type(ref[0]) is int and abs(ref[0]) < 1 << 62
+                 and type(ref[1]) in (int, float) and abs(ref[1]) < 1 << 40)
+
+    def peers(self):
+        """Ce que publient les autres instruments calés."""
+        out = []
+        for p in glob.glob(os.path.join(glob.escape(os.path.dirname(RUN_DIR.rstrip("/\\"))), "audiopitx-plugin-*", "tempo.json")):
+            if os.path.abspath(p) == os.path.abspath(self.file):
+                continue
+            try:
+                with open(p, encoding="utf-8") as f:
+                    d = json.loads(f.read(2000))
+                if self._valid(d):
+                    out.append(d)
+            except (OSError, ValueError, RecursionError):
+                pass
+        self.others = len(out)
+        return out
+
+    def _publish(self, tell=True):
+        try:
+            _write_atomic(self.file, json.dumps({**self.line, "run": self.run, "ref": self.ref}))
+        except OSError as e:
+            return log("Tempo commun non publié :", e)
+        if tell and hasattr(socket, "AF_UNIX"):
+            with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as s:
+                s.setblocking(False)
+                for p in glob.glob(os.path.join(glob.escape(os.path.dirname(RUN_DIR.rstrip("/"))), "audiopitx-plugin-*", "tempo.json")):
+                    if p != self.file:
+                        try:
+                            s.sendto(b"h", os.path.join(os.path.dirname(p), "keys.sock"))
+                        except OSError:     # arrêté, ou pas encore à l'écoute : il relit les fichiers deux fois par seconde
+                            pass
+
+    # ---- ligne de temps, en pas communs
+    @staticmethod
+    def _key(d):
+        return d["n"], d["by"]
+
+    def _take(self, d):
+        """La ligne d'un autre devient la nôtre ; sa position relevée avec."""
+        self.line = {k: d[k] for k in self.line}
+        self.ref = d.get("ref")
+
+    def _new(self, bpm, seen, **line):
+        self.line.update(line, n=max([d["n"] for d in seen] + [self.line["n"]]) + 1, by=self.me, bpm=float(bpm))
+
+    def _from(self):
+        x = self.line
+        return self.ref if self.ref and self.ref[0] >= x["start"] else (x["start"], x["pas"])
+
+    def at(self, t):
+        t0, p = self._from()
+        return p + (t - t0) * self.line["bpm"] / 15e9
+
+    def when(self, pas):
+        t0, p = self._from()
+        return round(t0 + (pas - p) * 15e9 / self.line["bpm"])
+
+    def bar(self, t):
+        """Première mesure qui commence à cet instant ou après."""
+        return math.ceil(self.at(max(t, self.line["start"])) / self.BAR - 1e-6) * self.BAR
+
+    def _apply(self):
+        """Le repère commun, donné à l'instrument."""
+        x = self.line
+        if not self.run:
+            return self.move(None, 0, x["bpm"])
+        pas = x["pas"] - self.base
+        self.move(*((x["start"], pas) if pas >= 0 else (self.when(self.base), 0)), x["bpm"])          # pas encore parti : son départ
+
+    def again(self, now):
+        """Son motif reprend à la prochaine mesure commune."""
+        p = self.bar(now + self.LEAD)
+        self.base = p - self.jump(self.when(p), self.line["bpm"])
+
+    # ---- appelé par l'instrument
+    def join(self, bpm, now, clock=None):
+        """Se caler. clock, s'il joue : (start, pas, position relevée [instant, pas] ou None, pas où son motif commence), en pas à lui."""
+        self.on, self.run = True, int(clock is not None)
+        seen = self.peers()
+        playing = [d for d in seen if d["run"]]
+        if playing:                         # eux jouent : on les suit
+            self._take(max(playing, key=self._key))
+            if clock:
+                self.again(now)
+            else:
+                self._apply()
+        elif clock:                         # seul à jouer : les autres suivront cette mesure-ci
+            start, pas, ref, self.base = clock[0], clock[1], clock[2], -clock[3]
+            self._new(bpm, seen, id=start, start=start, pas=pas + self.base)
+            self.ref = [ref[0], ref[1] + self.base] if ref else None
+            self.set(bpm, now)              # hors des bornes communes : ramené dedans au pas suivant
+        elif seen:
+            self._take(max(seen, key=self._key))
+            self._apply()
+        else:
+            self._new(min(self.HIGH, max(self.LOW, bpm)), seen, id=0, start=0, pas=0)
+            self.ref = None
+            self._apply()
+        self._publish()
+
+    def leave(self):
+        """Ne plus se caler : ce qui joue continue tout seul."""
+        if self.on:
+            self.on = False
+            self._unlink()
+
+    def start(self, bpm, now):
+        """Départ : (instant de son pas 0, tempo)."""
+        seen = self.peers()
+        playing = [d for d in seen if d["run"]]
+        if playing:
+            self._take(max(playing, key=self._key))
+            self.base = self.bar(now + self.LEAD)
+        else:
+            self._new(min(self.HIGH, max(self.LOW, bpm)), seen, id=now, start=now + self.FIRST, pas=0)
+            self.base, self.ref = 0, None
+        self.run = 1
+        self._publish()
+        return self.when(self.base), self.line["bpm"]
+
+    def stop(self):
+        if self.on and self.run:
+            self.run = 0
+            self._publish(tell=False)
+
+    def mark(self, t, pas):
+        """Position relevée par le moteur à l'instant t, en pas à lui. Pas pendant qu'un repère attend son heure."""
+        if self.on and self.run and t >= self.line["start"]:
+            self.ref = [int(t), pas + self.base]
+            self._publish(tell=False)
+
+    def set(self, bpm, now):
+        """Tempo choisi sur cet instrument, pour tous : au pas suivant, le même pour chacun. Renvoie celui retenu."""
+        bpm = min(self.HIGH, max(self.LOW, float(bpm)))
+        self.follow(now)
+        seen = self.peers()
+        playing = [d for d in seen if d["run"]]
+        if not self.run and playing:
+            self._take(max(playing, key=self._key))
+        if bpm != self.line["bpm"]:
+            if not self.run and not playing:
+                self._new(bpm, seen, id=0, start=0, pas=0)
+                self.ref = None
+            elif self.line["start"] - now > self.LEAD / 3:       # repère pas encore atteint : le même pas, à ce tempo
+                self._new(bpm, seen)
+            else:
+                pas = math.ceil(self.at(max(now + self.LEAD, self.line["start"])) - 1e-6)
+                self._new(bpm, seen, start=self.when(pas), pas=pas)
+                self.ref = None             # relevée avant ce repère
+            self._publish()
+            self._apply()
+        return self.line["bpm"]
+
+    def follow(self, now):
+        """Ce que les autres ont changé : à un « h » reçu, et deux fois par seconde."""
+        if not self.on:
+            return
+        seen = self.peers()
+        top = max(seen, key=self._key, default=None)
+        if not top or self._key(top) <= self._key(self.line):
+            return
+        mine = self.line["id"]
+        if self.run and top["id"] != mine and not top["run"]:    # tempo choisi par quelqu'un qui ne nous avait pas vus partir
+            self.line["n"] = top["n"] + 1
+            self.set(top["bpm"], now)
+            return
+        ref = self.ref
+        self._take(top)
+        if self.run and top["id"] != mine:  # partis en même temps, chacun de son côté : la mesure de l'autre
+            self.again(now)
+        else:
+            if self.run and ref and ref[0] >= self.line["start"]:
+                self.ref = ref
+            self._apply()
+        self._publish(tell=False)
 
 
 def plugins():

@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" width="320" height="200" role="img">
-<title>Boîte à rythmes 808 : boutons et seize touches de couleur</title>
+<title>Boîte à rythmes Beat88 : boutons et seize touches de couleur</title>
 <defs>
 <linearGradient id="bg" x2="0" y2="1"><stop stop-color="#1a2540"/><stop offset="1" stop-color="#0b1120"/></linearGradient>
 <radialGradient id="halo" gradientUnits="userSpaceOnUse" cx="160" cy="96" r="165"><stop stop-color="#ff6a2b" stop-opacity=".34"/><stop offset="1" stop-color="#ff6a2b" stop-opacity="0"/></radialGradient>
@@ -8,7 +8,7 @@
 <rect x="1.5" y="1.5" width="317" height="197" rx="22" fill="url(#bg)"/>
 <rect x="1.5" y="1.5" width="317" height="197" rx="22" fill="url(#halo)" stroke="#ff6a2b" stroke-opacity=".45" stroke-width="3"/>
 <rect x="34" y="34" width="252" height="132" rx="8" fill="url(#face)" stroke="#0e0d0c" stroke-width="2"/>
-<text x="46" y="60" font-family="Arial Black,Impact,sans-serif" font-size="24" font-weight="800" font-style="italic" fill="#ff6a2b">808</text>
+<text x="44" y="58" font-family="Arial Black,Impact,sans-serif" font-size="17" font-weight="800" font-style="italic" fill="#ff6a2b" textLength="60" lengthAdjust="spacingAndGlyphs">Beat88</text>
 <rect x="110" y="43" width="164" height="18" rx="3" fill="#1a0603"/>
 <path d="M118 52h34M158 52h22M186 52h12" stroke="#ff4a26" stroke-width="4" stroke-linecap="round"/>
 <path d="M44 68H276" stroke="#ff6a2b" stroke-width="2"/>

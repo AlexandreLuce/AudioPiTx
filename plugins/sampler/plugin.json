@@ -1,10 +1,10 @@
 {
   "id": "sampler",
   "name": "Sampler",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "AudioPiTx",
   "category": "effects",
-  "description": "Un sampler à pads dans l'esprit de la MPC1000 : 64 pads en quatre banques, seize voix jouées par le moteur audio, et un séquenceur qui enregistre les frappes avec leur force (quantification, balancement, une à quatre mesures). Par pad : volume, hauteur, début, fin, boucle, groupe ; une boucle se découpe en tranches. Kit d'usine de 31 sons, fabriqué au premier démarrage. Seize programmes appelés au MIDI. Le son part dans le délai, l'écho et le mixage. Demande un moteur audio qui le connaît.",
+  "description": "Un sampler à pads dans l'esprit de la MPC1000 : 64 pads en quatre banques, seize voix jouées par le moteur audio, et un séquenceur qui enregistre les frappes avec leur force. Par pad : volume, hauteur, début, fin, boucle, groupe ; une boucle se découpe en tranches. Kit d'usine de 31 sons, fabriqué au premier démarrage. Seize programmes appelés au MIDI. Le son part dans le délai, l'écho et le mixage. Synchro : tempo et mesure communs aux instruments. Demande un moteur audio qui le connaît.",
   "exec": ["python3", "main.py"],
   "groups": ["audio"],
   "web_port": "WEB_PORT",

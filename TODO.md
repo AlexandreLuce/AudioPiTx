@@ -63,7 +63,7 @@ Après ces chantiers :
   - [x] Mixage 1.0.1, voie « Sirène » renommée « Instruments » (2026-12-31, page 2.55.0) : images du README et pages du wiki refaites, en trois langues
   - [ ] **Appli Companion : même voie à renommer** (noté le 2026-12-31, dépôt AudioPiTx-AndroidCompanion, `ui/MixCard.kt`) : l'onglet et le
     sous-titre de la carte Mixage disent encore « Sirène » ; « Plugin Sirène dub arrêté » s'affiche dès que la sirène est éteinte, même si
-    un autre instrument joue : ne le dire que si aucun n'est activé (sirène, synthé, TB-303, TR-808), comme la page web
+    un autre instrument joue : ne le dire que si aucun n'est activé (sirène, synthé, Bass33, Beat88), comme la page web
 - [ ] **41. Sons 8 bits dans le plugin Sirène dub** (2026-12-29 ; fait, essayé sur le Pi 3, publié en 0.9.6, à juger à l'oreille)
 - [x] **42. Synthé analogique et programmes du MPK mini** (2026-12-31 ; plugins Synthé analogique 1.0.0 et Surface MIDI 2.7.0, moteur 2.16.0, page 2.53.0 ; installé et écouté sur le Pi 3, publié en 0.9.6)
 - [ ] **43. Plan d'amélioration DSP : validation mathématique, limiteur, phase** (ajouté le 2026-12-31 ; les trois parties faites, dans `main` (4554cff) et sur le
@@ -1369,7 +1369,7 @@ accords et multitons au niveau de l'ancien limiteur (−34 à −45 dB à plus d
 
 **Mesures sur le Pi 3 B** (2026-12-31, 96 kHz, périodes de 256, PCM1802) :
 - charge du limiteur seul, en % d'un cœur (temps de calcul de chaque période) : 2,4 % éteint, 3,1 % son faible, 6,4 % son poussé de 12 dB ; période la plus
-  chargée 5,4, 8,0 et 11,0 %. En 48 kHz : 1,2, 1,6 et 5,1 %. Avec synthé, TB-303 et TR-808 à 300 bpm : moteur 38,7 % éteint, 39,7 % allumé,
+  chargée 5,4, 8,0 et 11,0 %. En 48 kHz : 1,2, 1,6 et 5,1 %. Avec synthé, Bass33 et Beat88 à 300 bpm : moteur 38,7 % éteint, 39,7 % allumé,
   45 % au plus, aucune coupure ;
 - distorsion : un tour du disque de test (860 s, aucun paquet perdu), repassé dans le moteur avec 0, 6 et 12 dB de gain. Crête vraie −0,92 dBTP au pire, contre
   +0,22 pour l'ancien limiteur. THD des sons purs inchangée. THD+N à +12 dB, prise / ancien / nouveau : 8 kHz, −71 / −40 / −66 dB ; 16 kHz,
@@ -1381,7 +1381,7 @@ accords et multitons au niveau de l'ancien limiteur (−34 à −45 dB à plus d
   et ne mesure que les échantillons, comme l'ancien limiteur : plafond de −1 dBFS, la page 2.56.1 le dit. Vérifié par calcul, pas sur un vrai Pi 2 ;
 - [ ] à étudier : relâchement plus lent (300 ms au lieu de 150), pour les accords et le multiton ; à juger à l'oreille. Prévenir AudioPiRx s'il change ;
 - [x] wiki, trois langues : précision des égaliseurs en 44,1 kHz (0,6 dB, pas 0,5) ; `test_filtres` dans les pages Participer et Fonctionnement interne (2026-12-31) ;
-- [ ] publier une version avec le limiteur, la TB-303, la TR-808 et la voie « Instruments » du Mixage.
+- [ ] publier une version avec le limiteur, la Bass33, la Beat88 et la voie « Instruments » du Mixage.
 
 **Validation de la phase** :
 - [x] réponse de phase de chaque filtre ;

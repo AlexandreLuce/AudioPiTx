@@ -162,7 +162,7 @@ def scenes_synth(m):
     return [play, learn, changed]
 
 
-def scenes_tb303(m):
+def scenes_bass33(m):
     """Motif en marche, un autre choisi ; apprentissage d'un bouton, moteur arrêté ; motif retouché, réglage modifié."""
     m.load()
     m.save = lambda *a, **k: None
@@ -177,13 +177,13 @@ def scenes_tb303(m):
         m.S.update(device=None, learn="res", engine="off", hint="Moteur audio arrêté", last="")
 
     def changed():
-        m.S.update(learn=None, fwd={"tb303": True, "connected": True}, engine="ok", hint="")
+        m.S.update(learn=None, fwd={"bass33": True, "connected": True}, engine="ok", hint="")
         m.command({"set": {"cut": 5000, "res": 80, "wave": 1}})
         m.command({"edit": {"n": 4, "len": 12, "steps": [36 | 256 | 1024, 48 | 256 | 2048, 36, 36 | 512] * 4}})
     return [play, learn, changed]
 
 
-def scenes_tr808(m):
+def scenes_beat88(m):
     """Programme en marche, un autre choisi ; apprentissage d'un bouton, moteur arrêté ; programme retouché, réglages modifiés."""
     m.load()
     m.save = lambda *a, **k: None
@@ -198,14 +198,14 @@ def scenes_tr808(m):
         m.S.update(device=None, learn="bdd", engine="off", hint="Moteur audio arrêté", last="")
 
     def changed():
-        m.S.update(learn=None, fwd={"tr808": True, "connected": True}, engine="ok", hint="")
+        m.S.update(learn=None, fwd={"beat88": True, "connected": True}, engine="ok", hint="")
         m.command({"set": {"bdd": 90, "swing": 60, "ltc": 1}})
         m.command({"row": [0, "bd", 0x1115]})
     return [play, learn, changed]
 
 
-SCENES = {"midi": scenes_midi, "ir": scenes_ir, "analyzer": scenes_analyzer, "recorder": scenes_recorder, "synth": scenes_synth, "tb303": scenes_tb303,
-          "tr808": scenes_tr808}
+SCENES = {"midi": scenes_midi, "ir": scenes_ir, "analyzer": scenes_analyzer, "recorder": scenes_recorder, "synth": scenes_synth, "bass33": scenes_bass33,
+          "beat88": scenes_beat88}
 
 
 def child(pid):
@@ -260,7 +260,7 @@ ALL_JS = """(() => { const out = new Set(), skip = "script,style,textarea,pre,[t
     for (const t of n.nodeType === 3 ? [n.data] : ["title", "aria-label", "placeholder", "aria-valuetext", "label"].map(a => n.getAttribute(a) || ""))
       if (/\\p{L}{3}/u.test(t)) out.add(t.replace(/\\s+/g, " ").trim());
   } return [...out, ...(window.DRAWN || [])]; })()"""
-WORDS = """AudioPiTx Akai APC mini MPK Arturia MiniLab Behringer Touch Korg nanoKONTROL Novation Launch Launchkey XL Mackie MCU Pots rotation
+WORDS = """bass beat AudioPiTx Akai APC mini MPK Arturia MiniLab Behringer Touch Korg nanoKONTROL Novation Launch Launchkey XL Mackie MCU Pots rotation
   bank channel cycle control device focus gain marker MIDI mute master mode note pad pads ping pong pitch bend pot prog rec record arm select set
   shift solo tap tempo track transport rel auto audio max EBU ITU LUFS dBFS dBTP maxima RMS THD normal signal sinus FLAC WAV format kHz
   configuration yaml Home Assistant rest command ampli marche url http api send method POST headers rack power Arcam Aux Video Box Pause Stop

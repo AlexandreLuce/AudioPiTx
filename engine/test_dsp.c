@@ -1877,14 +1877,14 @@ static void synth_tests(void)
         int on[INS_N] = { 0 }, ok = 1;
         for (i = 0; i < 64; i++) { a[i] = i / 128.0; b2[i] = -i / 512.0; }
         TRUE("instruments muets : rien à ajouter", ins_sum(b, on, 64) == NULL);
-        on[INS_TB303] = 1;
+        on[INS_BASS33] = 1;
         TRUE("un seul instrument : sa période telle quelle", ins_sum(b, on, 64) == b2 && b2[4] == -4 / 512.0 && a[4] == 4 / 128.0);
         on[INS_SYNTH] = 1;
         ok = ins_sum(b, on, 64) == a;
         for (i = 0; i < 64; i++) ok &= a[i] == i / 128.0 - i / 512.0;
         TRUE("deux instruments : additionnés", ok);
         for (i = 0; i < 64; i++) { a[i] = i / 128.0; b3[i] = i / 1024.0; }
-        on[INS_TR808] = 1;
+        on[INS_BEAT88] = 1;
         ok = ins_sum(b, on, 64) == a;
         for (i = 0; i < 64; i++) ok &= a[i] == i / 128.0 - i / 512.0 + i / 1024.0;
         TRUE("trois instruments : additionnés", ok);

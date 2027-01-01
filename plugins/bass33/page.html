@@ -37,7 +37,7 @@ h2{margin:0 0 6px;font:600 13px system-ui,sans-serif;text-transform:uppercase;le
     <div class="tools"><div class="hpre" id="pre" role="group" aria-label="Sons de la basse"></div>
       <button class="btn" type="button" id="reset" title="Remettre tous les réglages à leur valeur de départ, sauf le volume et le tempo (deux appuis)">Réglages par défaut</button></div></header>
   <div id="err" hidden></div>
-  <div id="tb303"></div>
+  <div id="bass33"></div>
   <div class="card">
     <h2>Boutons du contrôleur</h2>
     <p class="hint" id="ccHint"></p>
@@ -51,7 +51,7 @@ const $ = s => document.querySelector(s);
 async function api(body) {
   const c = new AbortController(), t = setTimeout(() => c.abort(), 5000);
   try {
-    const r = await fetch("/api/tb303", {signal: c.signal, cache: "no-store", ...(body && {method: "POST", headers: {"Content-Type": "application/json", "X-Tb303": "1"}, body: JSON.stringify(body)})});
+    const r = await fetch("/api/bass33", {signal: c.signal, cache: "no-store", ...(body && {method: "POST", headers: {"Content-Type": "application/json", "X-Bass33": "1"}, body: JSON.stringify(body)})});
     if (r.status === 401) throw new Error("mot de passe demandé : rechargez la page");
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || "HTTP " + r.status);
@@ -60,7 +60,7 @@ async function api(body) {
   } catch (e) { throw e.name === "AbortError" || e instanceof TypeError ? new Error("le Raspberry Pi ne répond pas") : e; } finally { clearTimeout(t); }
 }
 const fail = e => { $("#err").textContent = e.message; $("#err").hidden = false; };
-const acid = Acid($("#tb303"), {send: api, pre: $("#pre"), fail});
+const acid = Acid($("#bass33"), {send: api, pre: $("#pre"), fail});
 $("#ccs").innerHTML = Object.keys(TB_P).map(k => `<div><span title="${TB_P[k][1]}">${TB_P[k][1]}</span><button type="button" data-cc="${k}"></button></div>`).join("");
 let S = null;
 for (const b of document.querySelectorAll("[data-cc]")) {

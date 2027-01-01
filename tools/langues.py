@@ -29,7 +29,7 @@ VOID = {"br", "input", "img", "meta", "link", "hr", "path", "circle", "rect", "l
 SAME = set("""audiopitx audiopi tx vban sendspin dlna snapcast airplay homepod apple snapserver snapweb music assistant wi-fi wifi ethernet raspberry pi bluetooth zerotier
  wled discord midi usb sd cpu ip udp tcp ssdp mdns http https url ssid ssh github pcm wav flac opus mp3 lpcm l16 aptx ldac sbc aac hd bit bits khz hz db dbfs dbtp lufs lu
  lra thd ms mhz ppm bpm mbit s mo go ko mio rms eq fx dsp led pwm gpio adc i2s bypass kill rec a b c d g l h q hp lp bp bbd wpa wpa2 wpa3 dhcp dns rtc ntp os web api bitperfect
- volumio foobar2000 vlc voicemeeter home android companion mqtt json zip x y z on off ok uuid mac min max""".split())
+ volumio foobar2000 bass33 beat88 vlc voicemeeter home android companion mqtt json zip x y z on off ok uuid mac min max""".split())
 
 
 def norm(s):

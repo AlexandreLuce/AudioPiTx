@@ -113,7 +113,7 @@
  "Aucun clavier MIDI branché": "Kein MIDI-Keyboard angeschlossen",
  "Mettre à jour le plugin Surface de contrôle MIDI : il ne transmet pas les touches": "Plugin MIDI-Steuergerät aktualisieren: Es gibt die Tasten nicht weiter",
  "Par la surface de contrôle MIDI": "Über das MIDI-Steuergerät",
- "en-tête X-Tb303 manquant": "Header X-Tb303 fehlt",
+ "en-tête X-Bass33 manquant": "Header X-Bass33 fehlt",
  "commande vide ou trop longue": "Befehl leer oder zu lang",
  "requête invalide": "ungültige Anfrage",
  "Motif {0} en marche, {1} BPM": "Pattern {0} läuft, {1} BPM",
@@ -129,5 +129,12 @@
  "Sous-marine": "U-Boot",
  "Caoutchouc": "Gummi",
  "associer": "zuweisen",
- "tourner…": "drehen…"
+ "tourner…": "drehen…",
+ "Synchro": "Sync",
+ "Même tempo que les autres instruments synchronisés, et départ au début de leur mesure": "Gleiches Tempo wie die anderen synchronisierten Instrumente, Start am Anfang ihres Taktes",
+ "Synchro coupée": "Sync aus",
+ "Synchro : avec les autres instruments": "Sync: mit den anderen Instrumenten",
+ "Synchro : aucun autre instrument pour l'instant": "Sync: noch kein anderes Instrument",
+ "Oui": "Ja",
+ "Non": "Nein"
 }

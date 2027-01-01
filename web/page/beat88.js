@@ -1,8 +1,8 @@
-/* ---------- Boîte à rythmes 808 (plugin) : sa carte dans la console tant qu'elle est en marche ; façade : tr808-panneau.js ----------
- * Commandes par /api/tr808, que la page web transmet au plugin ; état relu deux fois par seconde, carte visible */
+/* ---------- Boîte à rythmes Beat88 (plugin) : sa carte dans la console tant qu'elle est en marche ; façade : beat88-panneau.js ----------
+ * Commandes par /api/beat88, que la page web transmet au plugin ; état relu deux fois par seconde, carte visible */
 const T8 = {on: false, t: 0};
-const t8Box = Tr808($("#t8Box"), {fail: e => toast("Boîte à rythmes 808", e.message, "err"),
-  send: c => api("/api/tr808", c).then(() => { if (!c.set && !c.row && !c.hit) t8Poll(120); return null; })});
+const t8Box = Beat88($("#t8Box"), {fail: e => toast("Boîte à rythmes Beat88", e.message, "err"),
+  send: c => api("/api/beat88", c).then(() => { if (!c.set && !c.row && !c.hit) t8Poll(120); return null; })});
 function t8Render(p) {
   const was = T8.on;
   T8.on = !!p;
@@ -16,7 +16,7 @@ function t8Poll(ms) {
   T8.t = setTimeout(async () => {
     if (!T8.on) return;                                  // relancé par t8Render
     const see = !document.hidden && $("#t-console").classList.contains("on") && !$("#t8Card").classList.contains("folded");
-    if (see) try { t8Box.update(await api("/api/tr808")); } catch (_) {}
+    if (see) try { t8Box.update(await api("/api/beat88")); } catch (_) {}
     t8Poll(500);
   }, ms);
 }

@@ -10,7 +10,7 @@ disposition d'usine et ses associations par défaut ; l'apprentissage depuis la 
 tout est gardé dans STATE_DIR, un jeu d'associations par profil. Le retour vers le contrôleur (voyants, anneaux,
 curseurs motorisés, écran Mackie) montre l'état des réglages, même changés ailleurs (page web, appli).
 Les touches du clavier (hors pads et commandes associées), ses molettes et sa pédale partent vers le plugin « Synthé
-analogique » ou « Basse acid » s'il tourne, les pads sans fonction (canal 10) vers « Boîte à rythmes 808 » (table INSTR) : un
+analogique » ou « Basse acid » s'il tourne, les pads sans fonction (canal 10) vers « Boîte à rythmes Beat88 » (table INSTR) : un
 périphérique MIDI n'a qu'un lecteur à la fois. Les changements de programme (Program Change) non associés choisissent les
 programmes de la boîte à rythmes (canal 10), ou les motifs et les sons de la basse.
 Pour un Akai MPK mini (premier modèle, 2010), la page lit ses 4 programmes et peut écrire un préréglage « AudioPiTx » (SysEx).
@@ -195,46 +195,46 @@ _f("tb_tempo", TB_G, "Basse acid : tempo", "knob", key="tb_tempo", lo=40.0, hi=2
 _f("tb_shuf", TB_G, "Basse acid : shuffle", "knob", key="tb_shuf", lo=50.0, hi=75.0, step=1.0, unit="%")
 _f("tb_trans", TB_G, "Basse acid : transposition du motif", "knob", key="tb_trans", lo=-24.0, hi=24.0, step=1.0, unit="dt")
 _f("tb_level", TB_G, "Basse acid : volume", "knob", key="tb_level", lo=-60.0, hi=-3.0, step=0.5, unit="dB")
-_f("tb_run", TB_G, "Basse acid : marche / arrêt du motif", "button", to=("tb303", {"run": "toggle"}))
-_f("tb_prev", TB_G, "Basse acid : motif précédent", "button", to=("tb303", {"pstep": -1}))
-_f("tb_next", TB_G, "Basse acid : motif suivant", "button", to=("tb303", {"pstep": 1}))
+_f("tb_run", TB_G, "Basse acid : marche / arrêt du motif", "button", to=("bass33", {"run": "toggle"}))
+_f("tb_prev", TB_G, "Basse acid : motif précédent", "button", to=("bass33", {"pstep": -1}))
+_f("tb_next", TB_G, "Basse acid : motif suivant", "button", to=("bass33", {"pstep": 1}))
 for _n in range(1, 17):
-    _f(f"tb_pat{_n}", TB_G, f"Basse acid : motif {_n}", "button", to=("tb303", {"pattern": _n}))
+    _f(f"tb_pat{_n}", TB_G, f"Basse acid : motif {_n}", "button", to=("bass33", {"pattern": _n}))
 for _n in range(1, 9):
-    _f(f"tb_preset{_n}", TB_G, f"Basse acid : son {_n}", "button", to=("tb303", {"preset": _n}))
-_f("tb_wave", TB_G, "Basse acid : dent de scie / carré", "button", to=("tb303", {"wave": "toggle"}))
-_f("tb_panic", TB_G, "Basse acid : tout arrêter", "button", to=("tb303", {"panic": 1}))
-TR_G = "Boîte à rythmes 808 (plugin)"
-TR_KNOBS = (("tempo", "808 : tempo", "BPM"), ("swing", "808 : balancement", "Bal"), ("level", "808 : volume", "Niv"),
-            ("acc", "808 : force des accents", "Acc"), ("bdl", "808 : grosse caisse, niveau", "BDn"),
-            ("bdt", "808 : grosse caisse, tonalité", "BDt"), ("bdd", "808 : grosse caisse, déclin", "BDd"),
-            ("sdl", "808 : caisse claire, niveau", "SDn"), ("sdt", "808 : caisse claire, tonalité", "SDt"),
-            ("sds", "808 : caisse claire, timbre", "SDs"), ("ltl", "808 : tom grave, niveau", "LTn"),
-            ("ltt", "808 : tom grave, accord", "LTa"), ("mtl", "808 : tom médium, niveau", "MTn"),
-            ("mtt", "808 : tom médium, accord", "MTa"), ("htl", "808 : tom aigu, niveau", "HTn"),
-            ("htt", "808 : tom aigu, accord", "HTa"), ("rsl", "808 : rimshot, niveau", "RSn"), ("cpl", "808 : clap, niveau", "CPn"),
-            ("cbl", "808 : cloche, niveau", "CBn"), ("cyl", "808 : cymbale, niveau", "CYn"),
-            ("cyt", "808 : cymbale, tonalité", "CYt"), ("cyd", "808 : cymbale, déclin", "CYd"),
-            ("ohl", "808 : charleston ouvert, niveau", "OHn"), ("ohd", "808 : charleston ouvert, déclin", "OHd"),
-            ("chl", "808 : charleston fermé, niveau", "CHn"))
+    _f(f"tb_preset{_n}", TB_G, f"Basse acid : son {_n}", "button", to=("bass33", {"preset": _n}))
+_f("tb_wave", TB_G, "Basse acid : dent de scie / carré", "button", to=("bass33", {"wave": "toggle"}))
+_f("tb_panic", TB_G, "Basse acid : tout arrêter", "button", to=("bass33", {"panic": 1}))
+TR_G = "Boîte à rythmes Beat88 (plugin)"
+TR_KNOBS = (("tempo", "Beat88 : tempo", "BPM"), ("swing", "Beat88 : balancement", "Bal"), ("level", "Beat88 : volume", "Niv"),
+            ("acc", "Beat88 : force des accents", "Acc"), ("bdl", "Beat88 : grosse caisse, niveau", "BDn"),
+            ("bdt", "Beat88 : grosse caisse, tonalité", "BDt"), ("bdd", "Beat88 : grosse caisse, déclin", "BDd"),
+            ("sdl", "Beat88 : caisse claire, niveau", "SDn"), ("sdt", "Beat88 : caisse claire, tonalité", "SDt"),
+            ("sds", "Beat88 : caisse claire, timbre", "SDs"), ("ltl", "Beat88 : tom grave, niveau", "LTn"),
+            ("ltt", "Beat88 : tom grave, accord", "LTa"), ("mtl", "Beat88 : tom médium, niveau", "MTn"),
+            ("mtt", "Beat88 : tom médium, accord", "MTa"), ("htl", "Beat88 : tom aigu, niveau", "HTn"),
+            ("htt", "Beat88 : tom aigu, accord", "HTa"), ("rsl", "Beat88 : rimshot, niveau", "RSn"), ("cpl", "Beat88 : clap, niveau", "CPn"),
+            ("cbl", "Beat88 : cloche, niveau", "CBn"), ("cyl", "Beat88 : cymbale, niveau", "CYn"),
+            ("cyt", "Beat88 : cymbale, tonalité", "CYt"), ("cyd", "Beat88 : cymbale, déclin", "CYd"),
+            ("ohl", "Beat88 : charleston ouvert, niveau", "OHn"), ("ohd", "Beat88 : charleston ouvert, déclin", "OHd"),
+            ("chl", "Beat88 : charleston fermé, niveau", "CHn"))
 TR_RANGE = {"tempo": (30.0, 300.0, 0.5, "BPM"), "swing": (50.0, 75.0, 1.0, "%"), "level": (-60.0, -3.0, 0.5, "dB")}
 for _k, _b, _ in TR_KNOBS:
     _lo, _hi, _st, _u = TR_RANGE.get(_k, (0.0, 100.0, 1.0, ""))
     _f(f"tr_{_k}", TR_G, _b, "knob", key=f"tr_{_k}", lo=_lo, hi=_hi, step=_st, unit=_u)
-_f("tr_run", TR_G, "808 : lecture / arrêt", "button", to=("tr808", {"run": -1}))
-_f("tr_rec", TR_G, "808 : enregistrer les frappes (marche / arrêt)", "button", to=("tr808", {"rec": -1}))
-_f("tr_tap", TR_G, "808 : tap tempo", "button", to=("tr808", {"tap": 1}))
-_f("tr_prev", TR_G, "808 : programme précédent", "button", to=("tr808", {"step": -1}))
-_f("tr_next", TR_G, "808 : programme suivant", "button", to=("tr808", {"step": 1}))
+_f("tr_run", TR_G, "Beat88 : lecture / arrêt", "button", to=("beat88", {"run": -1}))
+_f("tr_rec", TR_G, "Beat88 : enregistrer les frappes (marche / arrêt)", "button", to=("beat88", {"rec": -1}))
+_f("tr_tap", TR_G, "Beat88 : tap tempo", "button", to=("beat88", {"tap": 1}))
+_f("tr_prev", TR_G, "Beat88 : programme précédent", "button", to=("beat88", {"step": -1}))
+_f("tr_next", TR_G, "Beat88 : programme suivant", "button", to=("beat88", {"step": 1}))
 for _n in range(1, 17):
-    _f(f"tr_prog{_n}", TR_G, f"808 : programme {_n}", "button", to=("tr808", {"prog": _n}))
+    _f(f"tr_prog{_n}", TR_G, f"Beat88 : programme {_n}", "button", to=("beat88", {"prog": _n}))
 # Sons, dans l'ordre des seize pads du programme commun ; joués avec la force de la frappe
-TR_HITS = (("bd", "808 : grosse caisse"), ("sd", "808 : caisse claire"), ("lt", "808 : tom grave"), ("mt", "808 : tom médium"),
-           ("ht", "808 : tom aigu"), ("rs", "808 : rimshot"), ("cp", "808 : clap"), ("cb", "808 : cloche"), ("cy", "808 : cymbale"),
-           ("oh", "808 : charleston ouvert"), ("ch", "808 : charleston fermé"), ("lc", "808 : conga grave"),
-           ("mc", "808 : conga médium"), ("hc", "808 : conga aigu"), ("cl", "808 : claves"), ("ma", "808 : maracas"))
+TR_HITS = (("bd", "Beat88 : grosse caisse"), ("sd", "Beat88 : caisse claire"), ("lt", "Beat88 : tom grave"), ("mt", "Beat88 : tom médium"),
+           ("ht", "Beat88 : tom aigu"), ("rs", "Beat88 : rimshot"), ("cp", "Beat88 : clap"), ("cb", "Beat88 : cloche"), ("cy", "Beat88 : cymbale"),
+           ("oh", "Beat88 : charleston ouvert"), ("ch", "Beat88 : charleston fermé"), ("lc", "Beat88 : conga grave"),
+           ("mc", "Beat88 : conga médium"), ("hc", "Beat88 : conga aigu"), ("cl", "Beat88 : claves"), ("ma", "Beat88 : maracas"))
 for _k, _b in TR_HITS:
-    _f(f"tr_hit_{_k}", TR_G, _b, "button", to=("tr808", {"hit": _k}))
+    _f(f"tr_hit_{_k}", TR_G, _b, "button", to=("beat88", {"hit": _k}))
 SMP_G = "Sampler (plugin)"
 _f("smp_pvol", SMP_G, "Sampler : volume du dernier pad frappé", "knob", key="smp_pvol", lo=0.0, hi=100.0, step=1.0, unit="%")
 _f("smp_ptune", SMP_G, "Sampler : hauteur du dernier pad frappé", "knob", key="smp_ptune", lo=-24.0, hi=24.0, step=1.0, unit="dt")
@@ -254,7 +254,7 @@ for _n in range(1, 17):                                  # pads de sa banque A :
 MPK_G = "Programmes du MPK mini"
 _f("mpk_synth", MPK_G, "MPK mini : programme Synthé", "button", mpk="synth")
 _f("mpk_siren", MPK_G, "MPK mini : programme Sirène", "button", mpk="siren")
-_f("mpk_acid", MPK_G, "MPK mini : programme TB-303 + TR-808", "button", mpk="acid")
+_f("mpk_acid", MPK_G, "MPK mini : programme Bass33 + Beat88", "button", mpk="acid")
 _f("mpk_sampler", MPK_G, "MPK mini : programme Sampler", "button", mpk="sampler")
 _f("mpk_main", MPK_G, "MPK mini : programme principal", "button", mpk="main")
 _f("rec_toggle", "Enregistreur", "Enregistrement : démarrer / arrêter", "button", rec=True)
@@ -300,16 +300,16 @@ SHORT.update({"tb_cut": "Basse : coupure", "tb_res": "Basse : résonance", "tb_e
               "tb_shuf": "Basse : shuffle", "tb_trans": "Basse : transposer", "tb_level": "Basse : volume", "tb_run": "Basse : marche",
               "tb_prev": "Basse : précédent", "tb_next": "Basse : suivant", "tb_wave": "Basse : onde", "tb_panic": "Basse : arrêter"})
 SHORT.update({f"tr_{_k}": _b for _k, _b, _ in TR_KNOBS})
-SHORT.update({f"tr_prog{_n}": f"808 : programme {_n}" for _n in range(1, 17)})
+SHORT.update({f"tr_prog{_n}": f"Beat88 : programme {_n}" for _n in range(1, 17)})
 SHORT.update({f"tr_hit_{_k}": _b for _k, _b in TR_HITS})
-SHORT.update({"tr_run": "808 : lecture", "tr_rec": "808 : enregistrer", "tr_tap": "808 : tap tempo", "tr_prev": "808 : précédent",
-              "tr_next": "808 : suivant"})
+SHORT.update({"tr_run": "Beat88 : lecture", "tr_rec": "Beat88 : enregistrer", "tr_tap": "Beat88 : tap tempo", "tr_prev": "Beat88 : précédent",
+              "tr_next": "Beat88 : suivant"})
 SHORT.update({f"smp_pad{_n}": f"Sampler : pad {_n}" for _n in range(1, 17)})
 SHORT.update({"smp_pvol": "Sampler : vol. du pad", "smp_ptune": "Sampler : haut. du pad", "smp_swing": "Sampler : balanc.", "smp_tempo": "Sampler : tempo",
               "smp_quant": "Sampler : quantif.", "smp_bars": "Sampler : mesures", "smp_level": "Sampler : volume", "smp_run": "Sampler : lecture",
               "smp_rec": "Sampler : enregistrer", "smp_undo": "Sampler : annuler", "smp_tap": "Sampler : tap tempo", "smp_prev": "Sampler : précédent",
               "smp_next": "Sampler : suivant"})
-SHORT.update({"mpk_synth": "MPK : Synthé", "mpk_siren": "MPK : Sirène", "mpk_acid": "MPK : 303 + 808", "mpk_sampler": "MPK : Sampler", "mpk_main": "MPK : principal"})
+SHORT.update({"mpk_synth": "MPK : Synthé", "mpk_siren": "MPK : Sirène", "mpk_acid": "MPK : Bass33 + Beat88", "mpk_sampler": "MPK : Sampler", "mpk_main": "MPK : principal"})
 SHORT.update({f"chip_{_n}": f"Son 8 bits {_n}" for _n in range(1, 9)})
 SHORT.update({"chip_hold": "Son 8 bits maintenu", "chp_level": "Sons 8 bits : niveau", "chp_pitch": "Son 8 bits : hauteur",
               "chp_rate": "Son 8 bits : vitesse", "mix_bypass": "Bypass mixage"})
@@ -341,7 +341,7 @@ ABBR = {"in_gain": "Entree", "gain": "Gain", "sel_gain": "Sel dB", "sel_freq": "
         "smp_level": "SmpNiv",
         "tb_cut": "BasHz", "tb_res": "BasRes", "tb_env": "BasEnv", "tb_decay": "BasDec", "tb_acc": "BasAcc", "tb_drive": "BasSat",
         "tb_slide": "BasGli", "tb_tempo": "BasBPM", "tb_shuf": "BasShu", "tb_trans": "BasTrp", "tb_level": "BasNiv",
-        **{f"tr_{_k}": "808" + _s for _k, _, _s in TR_KNOBS}}
+        **{f"tr_{_k}": "B88" + _s for _k, _, _s in TR_KNOBS}}
 ABBR.update({"chp_level": "8bNiv", "chp_pitch": "8bHz", "chp_rate": "8bVit", "mix_in_level": "Entree", "mix_sir_level": "Instru",
              "mix_flt_ret": "RetFlt", "mix_dly_ret": "RetDly", "mix_echo_ret": "RetEch", "mix_rev_ret": "RetRev"})
 ABBR.update({f"mix_{_c}_{_e}": f"{_a}>{_b}" for _c, _a in (("in", "En"), ("sir", "Is"))
@@ -420,8 +420,8 @@ MPK_KINDS = {
               "knobs": ["sir_pitch", "sir_rate", "sir_depth", "sir_sweep", "sir_release", "sir_tone", "mix_sir_echo", "sir_level"],
               "pads": [*(f"chip_{n}" for n in range(1, 9)),
                        "sir_play", "sir_latch", "sir_wave", "sir_lfo", "chip_hold", "echo_tap", "mpk_synth", "mpk_main"]},
-    # commun à la basse (clavier et boutons) et à la boîte à rythmes TR-808 (pads)
-    "acid": {"name": "TB-303 + TR-808", "slot": 1, "ch": 13, "pad": 100,
+    # commun à la basse (clavier et boutons) et à la boîte à rythmes Beat88 (pads)
+    "acid": {"name": "Bass33 + Beat88", "slot": 1, "ch": 13, "pad": 100,
              "knobs": ["tb_cut", "tb_res", "tb_env", "tb_decay", "tb_acc", "tb_drive", "tb_tempo", "tb_level"],
              "pads": [f"tr_hit_{k}" for k, _ in TR_HITS]},
     # pads A : ses huit premiers sons ; pads B : enregistrer sans toucher à l'écran ; clavier : ses 64 pads, note 36 pour le premier
@@ -833,8 +833,8 @@ class Instrument:
 
 
 INSTR = {x.pid: x for x in (Instrument("synth", "syn_", "Synthé", "synth"),        # dans l'ordre où ils prennent un clavier
-                            Instrument("tb303", "tb_", "Basse acid", "acid", progs=True),
-                            Instrument("tr808", "tr_", "Boîte à rythmes", pads=True),
+                            Instrument("bass33", "tb_", "Basse acid", "acid", progs=True),
+                            Instrument("beat88", "tr_", "Boîte à rythmes", pads=True),
                             Instrument("sampler", "smp_", "Sampler", "sampler", pads=True))}
 
 
@@ -1675,7 +1675,7 @@ class Midi:
 MIDI = Midi()
 
 
-# ------------------------------------------------------------------ programmes dédiés du MPK mini (Synthé, Sirène, 303 + 808, Sampler)
+# ------------------------------------------------------------------ programmes dédiés du MPK mini (Synthé, Sirène, Bass33 + Beat88, Sampler)
 MPK_GUESS = ("Ce modèle de MPK mini n'a pas été essayé : sa disposition est supposée, celle du préréglage AudioPiTx. Ses programmes "
              "ne sont ni lus ni écrits.")
 

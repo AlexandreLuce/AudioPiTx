@@ -8,8 +8,10 @@ sons). Sans signe de vie pendant 1,5 s, il s'arrête.
 
 Les sons viennent de kit.py, qui les calcule : une seule fois, au premier démarrage, puis gardés dans STATE_DIR/kit.bank.
 
-Horloge : la même que celle de la TR-808 et de la TB-303 (instant « start » du pas « pas », en doubles croches, et tempo), écrite AHEAD
+Horloge : la même que celle de la Beat88 et de la Bass33 (instant « start » du pas « pas », en doubles croches, et tempo), écrite AHEAD
 ns à l'avance. Un changement de tempo est un nouveau repère au pas suivant ; un changement de programme, à la mesure suivante.
+
+Synchro (réglage « sync ») : les instruments à séquenceur qui l'ont en service partagent leur tempo et leur mesure (ap.Tempo).
 
 Une frappe enregistrée est gardée telle que jouée, au 96e de noire près. Quantification et balancement s'appliquent à la lecture : on
 peut en changer après coup sans rien perdre.
@@ -19,6 +21,7 @@ Seize programmes : chacun a son nom, ses réglages, ses 64 pads et sa séquence.
 RUN_DIR/keys.sock (Unix, datagrammes) reçoit du plugin MIDI et de la page web d'AudioPiTx :
     m + octets MIDI          message du contrôleur
     j + JSON                 commande de la page (voir command())
+    h                        le tempo commun a changé (voir ap.Tempo)
 RUN_DIR/state.json : l'état complet, pour la carte de la console et le plugin MIDI.
 """
 import gc, glob, json, math, os, re, select, socket, struct, threading, time, zlib
@@ -39,7 +42,7 @@ STATE = os.path.join(ap.RUN_DIR, "state.json")
 SOCK = os.path.join(ap.RUN_DIR, "keys.sock")
 RUNS = os.path.dirname(ap.RUN_DIR.rstrip("/\\"))
 MIDI_RUN = os.environ.get("AUDIOPITX_MIDI_RUN") or os.path.join(RUNS, "audiopitx-plugin-midi")
-OTHERS = {"synth": "le synthé", "tb303": "la TB-303", "tr808": "la TR-808"}      # ils lisent eux aussi le contrôleur sans le plugin MIDI
+OTHERS = {"synth": "le synthé", "bass33": "la Bass33", "beat88": "la Beat88"}      # ils lisent eux aussi le contrôleur sans le plugin MIDI
 
 # ------------------------------------------------------------------ réglages : mêmes bornes que sampler.h et panneau.js
 NPROG, NPAD, NEVENT, BAR = 16, 64, 512, 384              # BAR : 96es de noire dans une mesure à quatre temps
@@ -47,10 +50,10 @@ FRAMES = 4 << 20                                         # trames d'un son, au p
 QUANTS = (0, 12, 16, 24, 32, 48)                         # 96es : libre, triples croches, doubles en triolet, doubles, croches en triolet, croches
 # clé -> (minimum, maximum, pas, valeur de départ)
 PARAMS = {
-    "level": (-60, -3, .5, -12), "keep": (0, 1, 1, 0),                                          # communs aux programmes
+    "level": (-60, -3, .5, -12), "keep": (0, 1, 1, 0), "sync": (0, 1, 1, 0),                    # communs aux programmes ; sync : tempo et mesure
     "tempo": (30, 300, .5, 90), "swing": (50, 75, 1, 50), "quant": (0, 48, 1, 24), "bars": (1, 4, 1, 2),
 }
-GLOBAL = ("level", "keep")
+GLOBAL = ("level", "keep", "sync")
 PATCH = [k for k in PARAMS if k not in GLOBAL]
 # Pad : son de la banque (-1 : aucun), volume, demi-tons, tenu, groupe ; début, fin (0 : celle du son) et retour de boucle (-1 : aucune) en trames
 PAD = {"sound": (-1, 127, 1, -1), "vol": (0, 100, 1, 80), "tune": (-24, 24, .1, 0), "hold": (0, 1, 1, 0), "group": (0, 16, 1, 0),
@@ -171,6 +174,11 @@ TAKES = {}                                               # notes tenues en cours
 CHANGED = threading.Event()                              # état à republier
 
 
+def kept():
+    """Le tempo ne suit pas les programmes : gardé, ou commun à plusieurs instruments."""
+    return V["keep"] or V["sync"]
+
+
 def cur():
     return PROGS[S["prog"] - 1]
 
@@ -198,7 +206,7 @@ def load():
         CC.update({} if CC else CC_DEFAULT)
     tempo = V["tempo"]
     V.update(cur()["values"])
-    if V["keep"]:
+    if kept():
         V["tempo"] = tempo
     SEQ.show()
 
@@ -250,7 +258,7 @@ def touched(heavy=True):
 # ------------------------------------------------------------------ séquenceur : repères donnés au moteur
 class Sequencer:
     """Le compte du temps est dans le moteur ; ici, le repère qu'on lui donne et la position qu'on en déduit (recalée sur son relevé),
-    pour les voyants, l'enregistrement et le début de la mesure suivante. Positions en doubles croches, comme sur la TR-808."""
+    pour les voyants, l'enregistrement et le début de la mesure suivante. Positions en doubles croches, comme sur la Beat88."""
     AHEAD = 40_000_000                                   # ns : le moteur l'a lu avant l'échéance
 
     def __init__(self):
@@ -285,10 +293,15 @@ class Sequencer:
         self.run, self.wait = int(on), None
         TAKES.clear()
         if on:
-            self.anchor(now + self.AHEAD, 0, self.want(0))
+            at = now + self.AHEAD
+            if V["sync"]:
+                at, bpm = SYNC.start(V["tempo"], now)
+                V["tempo"] = clean("tempo", bpm)
+            self.anchor(at, 0, self.want(0))
             self.ref, self.shape, self.wait = self.wait[:3], self.wait[3], None
         else:
             S["rec"] = False
+            SYNC.stop()
             self.show()
 
     def show(self):
@@ -300,19 +313,60 @@ class Sequencer:
         """Après un changement de tempo, ou de programme : nouveau repère."""
         if pattern:
             self.pat = self.pat + 1 & 0xFFFFFFFF
+        now = time.monotonic_ns()
+        if V["sync"] and not pattern:                    # pour tous les instruments : move() donne le repère
+            V["tempo"] = clean("tempo", SYNC.set(V["tempo"], now))
+            return self.show()
         if not self.run:
             return self.show()
-        now = time.monotonic_ns()
         self.follow(now)
         if self.wait and not pattern:                    # repère déjà en route : même instant, nouveau tempo
             return self.anchor(self.wait[0], self.wait[1], self.wait[3])
-        soon, sh = self.at(max(now + self.AHEAD, self.ref[0])), self.shape
-        if pattern:                                      # début de la mesure suivante
+        soon, sh, when = self.at(max(now + self.AHEAD, self.ref[0])), self.shape, self.when
+        if V["sync"]:                                    # mesure commune, même si un nouveau tempo attend son pas
+            pas = max(0, SYNC.bar(now + self.AHEAD) - SYNC.base)
+            sh, when = self.want(pas), lambda n: SYNC.when(n + SYNC.base)
+        elif pattern:                                    # début de la mesure suivante
             pas = sh["pat0"] + math.ceil((soon - sh["pat0"]) / 16 - 1e-6) * 16
             sh = self.want(pas)
         else:
             pas = math.ceil(soon - 1e-6)
-        self.anchor(self.when(pas), pas, sh)
+        self.anchor(when(pas), pas, sh)
+
+    def move(self, start, pas, bpm):
+        """Tempo commun changé, ici ou sur un autre instrument : le repère de tous."""
+        now = time.monotonic_ns()
+        V["tempo"] = clean("tempo", bpm)
+        touched(heavy=False)
+        if not self.run:
+            return self.show()
+        self.follow(now)
+        if self.wait and self.wait[3]["pat"] != self.shape["pat"]:         # séquence en attente : même pas, à son nouvel instant
+            p, sh = self.wait[1], self.wait[3]
+            return self.anchor(round(start + (p - pas) * 15e9 / bpm), p, sh)
+        early = now < self.ref[0]
+        self.anchor(start, pas, self.shape)
+        if early:                                        # pas encore parti
+            self.ref, self.wait = self.wait[:3], None
+
+    def jump(self, t, bpm):
+        """Mesure des autres instruments : la séquence reprend du début à cet instant. Renvoie le pas donné à cet instant."""
+        now = time.monotonic_ns()
+        self.follow(now)
+        V["tempo"] = clean("tempo", bpm)
+        self.pat = self.pat + 1 & 0xFFFFFFFF
+        pas = max(0, math.ceil(self.at(max(t, self.ref[0]))), self.wait[1] if self.wait else 0)
+        self.anchor(t, pas, self.want(pas))
+        touched(heavy=False)
+        return pas
+
+    def clock(self, now):
+        """Pour SYNC.join : repère, position relevée, début de la séquence."""
+        if not self.run:
+            return None
+        self.follow(now)
+        sh = self.wait[3] if self.wait else self.shape
+        return self.start, self.pas, None if self.wait or self.ref[0] < self.start else self.ref[:2], sh["pat0"]
 
     def reshape(self):
         """Nombre de mesures retouché pendant que ça joue : le moteur le prend aussitôt."""
@@ -321,7 +375,9 @@ class Sequencer:
 
     def tick(self, now):
         """Position dans la séquence qui joue, en 96es de noire, ou None. Juste avant le départ : la fin, donc le début une fois quantifié."""
-        return (self.at(now) - self.shape["pat0"]) * 24 % self.shape["len"] if self.run else None
+        if not self.run or now < self.ref[0] - 150e6:    # en synchro, la mesure des autres peut être loin
+            return None
+        return (self.at(now) - self.shape["pat0"]) * 24 % self.shape["len"]
 
     def sync(self, lv):
         """Relevé du moteur : [voix, position ou -1, séquence, instant, son début, banque]. Sa carte son n'a pas l'heure du Pi."""
@@ -332,9 +388,12 @@ class Sequencer:
         self.follow(now)
         if self.run and x[1] >= 0 and x[2] == self.shape["pat"] and self.ref[0] < x[3] <= now and abs(self.at(x[3]) - x[1]) < 2:
             self.ref = int(x[3]), float(x[1]), self.ref[2]
+            if not self.wait:
+                SYNC.mark(*self.ref[:2])
 
 
 SEQ = Sequencer()
+SYNC = ap.Tempo(SEQ.move, SEQ.jump)
 
 
 def grid(q):
@@ -547,12 +606,22 @@ def swap(p, what):
     """Le programme en cours remplacé en entier."""
     old = V["bars"]
     PROGS[S["prog"] - 1] = p
-    V.update({k: v for k, v in p["values"].items() if not (k == "tempo" and V["keep"])})
+    V.update({k: v for k, v in p["values"].items() if not (k == "tempo" and kept())})
     if V["bars"] != old:
         SEQ.reshape()
     SEQ.changed()
     TAKES.clear()
     S["last"] = what
+
+
+def link(on):
+    """Synchro mise ou coupée."""
+    now = time.monotonic_ns()
+    if on:
+        SYNC.join(V["tempo"], now, SEQ.clock(now))
+    else:
+        SYNC.leave()
+    S["last"] = "Synchro coupée" if not on else "Synchro : avec les autres instruments" if SYNC.others else "Synchro : aucun autre instrument pour l'instant"
 
 
 def put(patch):
@@ -561,7 +630,9 @@ def put(patch):
         if not new:
             return
         V.update(new)
-        cur()["values"].update({k: v for k, v in new.items() if k in PATCH and not (k == "tempo" and V["keep"])})
+        if "sync" in new:
+            link(new["sync"])
+        cur()["values"].update({k: v for k, v in new.items() if k in PATCH and not (k == "tempo" and kept())})
         if "bars" in new:
             SEQ.reshape()
         if "tempo" in new:
@@ -594,7 +665,7 @@ def program(n):
         if n == S["prog"]:
             return
         S["prog"] = n
-        V.update({k: v for k, v in PROGS[n - 1]["values"].items() if not (k == "tempo" and V["keep"])})
+        V.update({k: v for k, v in PROGS[n - 1]["values"].items() if not (k == "tempo" and kept())})
         TAKES.clear()
         SEQ.changed(pattern=True)
         ENGINE.write(song=True)
@@ -966,6 +1037,18 @@ def datagram(buf):
             midi(ev, direct=False)
     elif buf[:1] == b"j":
         command(json.loads(buf[1:]))
+    elif buf == b"h":
+        together()
+
+
+def together():
+    """Ce que les autres instruments calés ont changé."""
+    with LOCK:
+        if V["sync"]:
+            was = SEQ.start, SEQ.pas, SEQ.tempo, V["tempo"]
+            SYNC.follow(time.monotonic_ns())
+            if was != (SEQ.start, SEQ.pas, SEQ.tempo, V["tempo"]):
+                ENGINE.write(song=True)
 
 
 def listener():
@@ -1070,6 +1153,7 @@ def beat():
         with LOCK:
             for n in [n for n, t in DOWN.items() if t and time.monotonic() > t]:
                 hit(n, 0)
+        together()
         ENGINE.write()
         if S["dirty"] and time.monotonic() - S["dirty"] > 5:
             save()
@@ -1169,6 +1253,9 @@ ACTIONS = {"play": {"run": -1}, "rec": {"rec": -1}, "next": {"step": 1}, "prev":
 
 def main():
     load()
+    with LOCK:
+        if V["sync"]:
+            SYNC.join(V["tempo"], time.monotonic_ns())
     ENGINE.write(song=True)
     ap.log(f"Sampler : contrôleur {DEVICE}, canal {CHANNEL}, page sur le port {WEB_PORT}")
     gc.collect()
@@ -1201,6 +1288,7 @@ def main():
     finally:
         with LOCK:
             SEQ.play(0)
+            SYNC.leave()
             for n in list(DOWN):
                 hit(n, 0)
             SOUNDS["id"] = 0                             # le moteur rend la mémoire de la banque, s'il lit encore ce bloc

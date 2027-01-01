@@ -1,6 +1,6 @@
 {
- "Boîte à rythmes 808 · AudioPiTx": "Drumcomputer 808 · AudioPiTx",
- "Boîte à rythmes 808": "Drumcomputer 808",
+ "Boîte à rythmes Beat88 · AudioPiTx": "Drumcomputer Beat88 · AudioPiTx",
+ "Boîte à rythmes Beat88": "Drumcomputer Beat88",
  "Remettre les seize programmes d'usine ; les vôtres seront perdus (deux appuis)": "Die sechzehn Werksprogramme wiederherstellen; Ihre gehen verloren (zweimal drücken)",
  "Programmes d'usine": "Werksprogramme",
  "Boutons du contrôleur": "Regler des Controllers",
@@ -108,7 +108,7 @@
  "associer": "zuordnen",
  "tourner…": "drehen…",
  "le synthé": "dem Synth",
- "la TB-303": "der TB-303",
+ "la Bass33": "der Bass33",
  "Hip-hop lent": "Langsamer Hip-Hop",
  "Grosse basse": "Großer Bass",
  "Soul lente": "Langsamer Soul",
@@ -146,11 +146,16 @@
  "Aucun contrôleur MIDI branché": "Kein MIDI-Controller angeschlossen",
  "Mettre à jour le plugin Surface de contrôle MIDI : il ne transmet pas les pads": "Plugin MIDI-Steuerfläche aktualisieren: es leitet die Pads nicht weiter",
  "Par la surface de contrôle MIDI": "Über die MIDI-Steuerfläche",
- "en-tête X-TR808 manquant": "Header X-TR808 fehlt",
+ "en-tête X-Beat88 manquant": "Header X-Beat88 fehlt",
  "commande vide ou trop longue": "leerer oder zu langer Befehl",
  "requête invalide": "ungültige Anfrage",
  "Prêt": "Bereit",
  "Joue": "Spielt",
  "Moteur audio à mettre à jour : il attend un plugin plus ancien": "Audio-Engine aktualisieren: Sie erwartet ein älteres Plugin",
- "Plugin à mettre à jour : le moteur audio en attend un plus récent": "Plugin aktualisieren: Die Audio-Engine erwartet ein neueres"
+ "Plugin à mettre à jour : le moteur audio en attend un plus récent": "Plugin aktualisieren: Die Audio-Engine erwartet ein neueres",
+ "Synchro": "Sync",
+ "Même tempo que les autres instruments synchronisés, et départ au début de leur mesure": "Gleiches Tempo wie die anderen synchronisierten Instrumente, Start am Anfang ihres Taktes",
+ "Synchro coupée": "Sync aus",
+ "Synchro : avec les autres instruments": "Sync: mit den anderen Instrumenten",
+ "Synchro : aucun autre instrument pour l'instant": "Sync: noch kein anderes Instrument"
 }

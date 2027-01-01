@@ -2288,6 +2288,10 @@ if __name__ == "__main__":
     except Exception as e:
         print("Plugins retirés :", e, flush=True)
     try:
+        plugins.rename()                    # plugins qui ont changé d'identifiant
+    except Exception as e:
+        print("Plugins renommés :", e, flush=True)
+    try:
         plugins.refresh_units()
     except Exception as e:                  # la page web doit démarrer même si un plugin est abîmé
         print("Plugins :", e, flush=True)

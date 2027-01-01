@@ -1,10 +1,10 @@
 {
-  "id": "tb303",
+  "id": "bass33",
   "name": "Basse acid",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "AudioPiTx",
   "category": "effects",
-  "description": "Une ligne de basse dans l'esprit de la TB-303 : dent de scie ou carré, filtre à diodes résonant, accent et glissé, et un séquenceur de 16 pas calculé par le moteur audio, avec 16 motifs et huit sons. Les motifs s'écrivent sur sa façade, dans la console ; ils se choisissent aussi par changement de programme MIDI, et un clavier (Akai MPK mini…) les transpose ou joue la basse. Le son part dans le délai, l'écho et le mixage, avec la sirène. Demande un moteur audio qui connaît la basse acid.",
+  "description": "La Bass33, une ligne de basse acid : dent de scie ou carré, filtre à diodes résonant, accent et glissé, et un séquenceur de 16 pas calculé par le moteur audio, avec 16 motifs et huit sons. Les motifs s'écrivent sur sa façade, dans la console, ou s'appellent au MIDI ; un clavier les transpose ou joue la basse. Le son part dans le délai, l'écho et le mixage, avec la sirène. Synchro : tempo et mesure communs aux instruments. Demande un moteur audio qui connaît la basse acid.",
   "exec": ["python3", "main.py"],
   "groups": ["audio"],
   "web_port": "WEB_PORT",

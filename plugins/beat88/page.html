@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Boîte à rythmes 808 · AudioPiTx</title>
+<title>Boîte à rythmes Beat88 · AudioPiTx</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23322f2c'/%3E%3Cpath d='M4 8h24' stroke='%23ff6a2b' stroke-width='3'/%3E%3Cpath d='M5 14h4v11H5z' fill='%23c93322'/%3E%3Cpath d='M11 14h4v11h-4z' fill='%23ea7a26'/%3E%3Cpath d='M17 14h4v11h-4z' fill='%23ecc63a'/%3E%3Cpath d='M23 14h4v11h-4z' fill='%23ede6d6'/%3E%3C/svg%3E">
 <style>
 :root{--bg:#0f0b08;--line:rgba(255,235,210,.12);--text:#f3ece0;--muted:#a99c8a;--dim:#a99c8a;--c:#ff7a42;--mono:ui-monospace,"SF Mono","Cascadia Mono","Roboto Mono",Menlo,Consolas,monospace;color-scheme:dark}
@@ -29,10 +29,10 @@ h2{margin:0 0 6px;font:600 13px system-ui,sans-serif;text-transform:uppercase;le
 </head>
 <body>
 <main>
-  <header><h1>Boîte à rythmes 808</h1>
+  <header><h1>Boîte à rythmes Beat88</h1>
     <div class="tools"><button class="btn" type="button" id="reset" title="Remettre les seize programmes d'usine ; les vôtres seront perdus (deux appuis)">Programmes d'usine</button></div></header>
   <div id="err" hidden></div>
-  <div id="tr808"></div>
+  <div id="beat88"></div>
   <div class="card">
     <h2>Boutons du contrôleur</h2>
     <p class="hint" id="ccHint"></p>
@@ -46,7 +46,7 @@ const $ = s => document.querySelector(s);
 async function api(body) {
   const c = new AbortController(), t = setTimeout(() => c.abort(), 5000);
   try {
-    const r = await fetch("/api/tr808", {signal: c.signal, cache: "no-store", ...(body && {method: "POST", headers: {"Content-Type": "application/json", "X-TR808": "1"}, body: JSON.stringify(body)})});
+    const r = await fetch("/api/beat88", {signal: c.signal, cache: "no-store", ...(body && {method: "POST", headers: {"Content-Type": "application/json", "X-Beat88": "1"}, body: JSON.stringify(body)})});
     if (r.status === 401) throw new Error("mot de passe demandé : rechargez la page");
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || "HTTP " + r.status);
@@ -55,7 +55,7 @@ async function api(body) {
   } catch (e) { throw e.name === "AbortError" || e instanceof TypeError ? new Error("le Raspberry Pi ne répond pas") : e; } finally { clearTimeout(t); }
 }
 const fail = e => { $("#err").textContent = e.message; $("#err").hidden = false; };
-const box = Tr808($("#tr808"), {send: api, fail, grid: true});
+const box = Beat88($("#beat88"), {send: api, fail, grid: true});
 $("#ccs").innerHTML = Object.keys(T8_P).filter(k => T8_P[k][7]).map(k => `<div><span title="${T8_P[k][1]}">${T8_P[k][1]}</span><button type="button" data-cc="${k}"></button></div>`).join("");
 let S = null;
 for (const b of document.querySelectorAll("[data-cc]")) {

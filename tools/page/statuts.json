@@ -198,7 +198,7 @@
   "data": {
    "connected": true,
    "synth": true,
-   "tb303": true,
+   "bass33": true,
    "mpk_prog": 2,
    "mpk_main": 4,
    "mpk_synth": 2,
@@ -415,7 +415,7 @@
    "p3d": "entrée 0 dB, écho 10 %, réverb 30 % ; instruments 0 dB, écho 30 %, réverb 60 %"
   }
  },
- "tb303": {
+ "bass33": {
   "text": "Motif 1 en marche, 128 BPM",
   "ok": true,
   "items": [
@@ -446,7 +446,7 @@
    "preset": 4
   }
  },
- "tr808": {
+ "beat88": {
   "text": "Prêt",
   "ok": true,
   "items": [

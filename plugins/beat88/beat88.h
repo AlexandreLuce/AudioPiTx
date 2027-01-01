@@ -1,11 +1,11 @@
 /*
- * tr808.h : boîte à rythmes du plugin « Boîte à rythmes 808 » (esprit TR-808), calculée par le moteur audio d'AudioPiTx.
+ * beat88.h : boîte à rythmes du plugin « Boîte à rythmes Beat88 », calculée par le moteur audio d'AudioPiTx.
  *
  * Onze voies, seize sons, tous fabriqués (aucun échantillon) : oscillateurs amortis (grosse caisse, caisse claire, toms ou
  * congas, rimshot ou claves), bruit filtré (caisse claire, clap ou maracas), et six ondes carrées désaccordées à travers des
  * passe-bande (cymbale, charlestons ; deux d'entre elles pour la cloche).
  *
- * Séquenceur : compté en trames, ici ; même horloge que la TB-303 (tb303.h), pour jouer calées. Le plugin donne un repère un
+ * Séquenceur : compté en trames, ici ; même horloge que la Bass33 (bass33.h), pour jouer calées. Le plugin donne un repère un
  * peu à l'avance : « start », instant du pas « pas » (CLOCK_MONOTONIC, ns), et le tempo. Position, en doubles croches :
  * pas + trames depuis le repère x tempo x 4 / 60 / fs. Un repère n'est relu que s'il a changé ; l'ancien compte jusqu'à lui,
  * sans jouer de pas >= « pas ». En retard : la position où on devrait être est calculée, et on reprend au pas entier suivant.
@@ -19,8 +19,8 @@
  *
  * TR8_NO_FILE : la synthèse seule, sans la lecture du fichier (essais hors de Linux).
  */
-#ifndef TR808_H
-#define TR808_H
+#ifndef BEAT88_H
+#define BEAT88_H
 
 #include <math.h>
 #include <stddef.h>
@@ -31,7 +31,7 @@
 #define M_PI 3.14159265358979323846
 #endif
 
-#define TR8_FILE     "/run/audiopitx-plugin-tr808/voice"
+#define TR8_FILE     "/run/audiopitx-plugin-beat88/voice"
 #define TR8_MAGIC    0x31385254u            /* « TR81 » : à changer avec tr8_msg_t ou l'ordre des réglages */
 #define TR8_STALE_NS 2000000000LL
 #define TR8_OPEN_NS  100000000LL            /* fichier absent ou remplacé : regardé tous les... */

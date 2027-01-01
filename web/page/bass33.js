@@ -1,8 +1,8 @@
-/* ---------- Basse acid (plugin) : sa carte dans la console tant qu'il est en marche ; façade : tb303-panneau.js ----------
- * Réglages, motifs et touches passent par /api/tb303, que la page web transmet au plugin ; état relu deux fois par seconde, carte visible */
+/* ---------- Basse acid (plugin) : sa carte dans la console tant qu'il est en marche ; façade : bass33-panneau.js ----------
+ * Réglages, motifs et touches passent par /api/bass33, que la page web transmet au plugin ; état relu deux fois par seconde, carte visible */
 const TBC = {on: false, t: 0};
 const tbAcid = Acid($("#tbBox"), {pre: $("#tbPre"), fail: e => toast("Basse acid", e.message, "err"),
-  send: c => api("/api/tb303", c).then(() => { if (!c.keys && !c.set && !c.edit) tbPoll(120); return null; })});
+  send: c => api("/api/bass33", c).then(() => { if (!c.keys && !c.set && !c.edit) tbPoll(120); return null; })});
 function tbRender(p) {
   const was = TBC.on;
   TBC.on = !!p;
@@ -15,7 +15,7 @@ function tbPoll(ms) {
   clearTimeout(TBC.t);
   TBC.t = setTimeout(async () => {
     if (!TBC.on) return;                                 // relancé par tbRender
-    if (!document.hidden && $("#t-console").classList.contains("on") && !$("#tbCard").classList.contains("folded")) try { tbAcid.update(await api("/api/tb303")); } catch (_) { /* plugin en cours de redémarrage */ }
+    if (!document.hidden && $("#t-console").classList.contains("on") && !$("#tbCard").classList.contains("folded")) try { tbAcid.update(await api("/api/bass33")); } catch (_) { /* plugin en cours de redémarrage */ }
     tbPoll(500);
   }, ms);
 }

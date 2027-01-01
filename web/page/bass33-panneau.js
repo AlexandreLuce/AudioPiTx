@@ -1,5 +1,5 @@
 /* ---------- Basse acid (plugin) : façade dessinée ici, la même dans la page du plugin et dans la carte de la console ----------
- * Source : plugins/tb303/panneau.js et panneau.css d'AP-Plugins ; la console en a une copie (tests/test_tb303.py les compare).
+ * Source : plugins/bass33/panneau.js et panneau.css d'AP-Plugins ; la console en a une copie (tests/test_bass33.py les compare).
  * Acid(boîte, {send, pre, fail}) : send(commande) rend une promesse de l'état ; pre : groupe des sons ; .update(état) */
 // réglage : [nom, description, minimum, maximum, courbe, pas, unité, valeur par défaut] ; mêmes bornes que main.py (PARAMS)
 const TB_P = {
