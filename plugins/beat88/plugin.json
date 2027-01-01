@@ -1,7 +1,7 @@
 {
   "id": "beat88",
   "name": "Boîte à rythmes Beat88",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "author": "AudioPiTx",
   "category": "effects",
   "description": "La Beat88, une boîte à rythmes : seize sons fabriqués par le moteur audio, sans échantillon, séquenceur de 16 pas avec accent, balancement et variations A et B, seize programmes appelés au MIDI (Program Change), pads joués et enregistrés en direct. Sa carte rejoint la console. Le son part dans le délai, l'écho et le mixage, avec la sirène. Synchro : tempo et mesure communs aux instruments. Demande un moteur audio qui la connaît.",

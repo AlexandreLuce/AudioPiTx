@@ -267,7 +267,7 @@ static inline void syn_chunk(syn_t *s, double *out, int n)
     else                                             /* glissé : 98 % du chemin dans le temps réglé */
         s->note += (s->m.note - s->note) * (1.0 - exp(-4.0 * n / (p[SYP_GLIDE] * ms)));
 
-    lfo = syn_lfo(s, p[SYP_LR] * n / fs) * s->mod;
+    lfo = syn_lfo(s, (double)p[SYP_LR] * n / fs) * s->mod;
     semi = s->note - 69.0 + s->bend + p[SYP_TUNE] * 0.01 + lfo * p[SYP_LP];
     for (i = 0; i < 3; i++) {
         w[i] = (int)lrintf(p[i == 0 ? SYP_W1 : i == 1 ? SYP_W2 : SYP_W3]);

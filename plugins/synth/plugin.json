@@ -1,7 +1,7 @@
 {
   "id": "synth",
   "name": "Synthé analogique",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "author": "AudioPiTx",
   "category": "effects",
   "description": "Un petit synthé monophonique dans l'esprit du Minimoog, joué au clavier d'un contrôleur MIDI USB (Akai MPK mini…), à la souris ou au clavier de l'ordinateur : trois oscillateurs, bruit, filtre en échelle 24 dB résonant, deux enveloppes, oscillateur lent, glissé, huit préréglages. Sa carte rejoint la console. Le son part dans le délai, l'écho et le mixage, avec la sirène. Demande un moteur audio qui connaît le synthé.",

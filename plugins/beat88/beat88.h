@@ -474,7 +474,7 @@ static inline double tr8_grid(const tr8_t *s, int64_t n) { return s->pat0 + (dou
 
 static inline int tr8_index(const tr8_t *s, int64_t n)             /* sa place dans le motif, qui tourne en rond */
 {
-    const int64_t total = s->bar * s->parts;
+    const int64_t total = (int64_t)s->bar * s->parts;
     return (int)(((n % total) + total) % total);
 }
 
