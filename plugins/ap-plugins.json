@@ -1,6 +1,6 @@
 {
  "source": "AP-Plugins",
- "commit": "ff6336cdd2f910c4c620a98fe957c96fd22c34a7",
+ "commit": "86f380184019db497e8b75e6765b666562bffb29",
  "fichiers": {
   "analyzer/image.svg": "9814207ed1ae753b83ecaecf93a072b862f04f16af35cf66fdb3bb3be2aaed2f",
   "analyzer/lang/de.json": "503d087826304f2f013511f2570fa2955079d2e425f6d065965264dd435d021f",
@@ -58,6 +58,16 @@
   "recorder/lang/en.json": "ec9bda7bed07855eb5f895d4da64bae2373431d0fb30efb54f2048aca77171ce",
   "recorder/main.py": "650b5a4fb3d9b0505a4240785c558be12d8bf03227b57a038128a751120d2e4f",
   "recorder/plugin.json": "90636ecae92af36169ecb1f0ec4db5bda1d257db0d54e6e6a91955b63931719b",
+  "sampler/image.svg": "c7f9575b948cd85bbb075c9d03dc5b3e1fa7a45b8a2a12b002a4cf66bd4fa919",
+  "sampler/kit.py": "abaa228bfdb8551812732175eac7fbe68df882830d9c938a64dbb1ea1be0d0e1",
+  "sampler/lang/de.json": "6cec8da5b73d9a5d6a001f20fa30715122df17e556f785d8cfcd23165a1a93b3",
+  "sampler/lang/en.json": "3222279f7eb5eb12279e009f67eab6a9e3e08fa70155d97c720e14309f10f98d",
+  "sampler/main.py": "9a55a140b85cbf372dfb2d57dd8540252f448ed22f955ecedf9e2b8dd7a7247e",
+  "sampler/page.html": "76dae771a549c21785af4ae5f374763d3152386117929ecca3e45d86783fe905",
+  "sampler/panneau.css": "4a47154aa5445fb29b5eb725a600528c460c5dd662efe6abca7f9d51cbba4390",
+  "sampler/panneau.js": "e467fc1c59d2a4712de1326cc05f81b61dd1587881b5fbb9ff29135de35fbc7b",
+  "sampler/plugin.json": "e4144091f60bbee6ed4b372a7b929c82e9153c2243de77ea40cf1973ec9fdf11",
+  "sampler/sampler.h": "a5ed39176b76e251968c29aee8a4762f369076f3e7b04056a89ddd146cd6ea48",
   "sdk/audiopitx_plugin.py": "cebbe5b7778612de404998256c2313ab327543ceb185dbe224d78fdab7af155b",
   "signal-webhook/image.svg": "04743eafd94bf503e417ead652dbeb309437f81a2f16109c15a8d6e86b641c67",
   "signal-webhook/main.py": "7160c085011690d8cb7c6c4325985957a9c3f05b4ad9b1673af6a9e67d67130a",
@@ -97,20 +107,6 @@
   "wled/plugin.json": "ac11a065dbaaebcd24e39df507e163b03bf2e9024e0a4e726c1187df0e54410c",
   "zerotier/image.svg": "82f74545d8b95ab7bc661250ba54be219a3d0db80f7b317599e21a54df1130f8",
   "zerotier/main.py": "35828d411a82839e7cc6c53e4e09b4303588bfc95672ce7ce5561b062eef0c53",
-  "zerotier/plugin.json": "f1f18e7c2f9d9be92df8d683a352a53f2a0bef14452623073962a1350af7685a",
-  "sampler/image.svg": "c7f9575b948cd85bbb075c9d03dc5b3e1fa7a45b8a2a12b002a4cf66bd4fa919",
-  "sampler/kit.py": "abaa228bfdb8551812732175eac7fbe68df882830d9c938a64dbb1ea1be0d0e1",
-  "sampler/lang/de.json": "6cec8da5b73d9a5d6a001f20fa30715122df17e556f785d8cfcd23165a1a93b3",
-  "sampler/lang/en.json": "3222279f7eb5eb12279e009f67eab6a9e3e08fa70155d97c720e14309f10f98d",
-  "sampler/main.py": "9a55a140b85cbf372dfb2d57dd8540252f448ed22f955ecedf9e2b8dd7a7247e",
-  "sampler/page.html": "76dae771a549c21785af4ae5f374763d3152386117929ecca3e45d86783fe905",
-  "sampler/panneau.css": "4a47154aa5445fb29b5eb725a600528c460c5dd662efe6abca7f9d51cbba4390",
-  "sampler/panneau.js": "e467fc1c59d2a4712de1326cc05f81b61dd1587881b5fbb9ff29135de35fbc7b",
-  "sampler/plugin.json": "e4144091f60bbee6ed4b372a7b929c82e9153c2243de77ea40cf1973ec9fdf11",
-  "sampler/sampler.h": "a5ed39176b76e251968c29aee8a4762f369076f3e7b04056a89ddd146cd6ea48"
- },
- "non_approuves": [
-  "midi",
-  "sampler"
- ]
+  "zerotier/plugin.json": "f1f18e7c2f9d9be92df8d683a352a53f2a0bef14452623073962a1350af7685a"
+ }
 }

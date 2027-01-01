@@ -23,8 +23,8 @@ import audiopitx_update as update
 import audiopitx_watchdog as watchdog
 import audiopitx_wifi as wifi
 
-RELEASE = "0.9.6"   # version du projet (tags GitHub) ; VERSION est celle de la page web
-VERSION = "2.56.1"
+RELEASE = "0.9.7"   # version du projet (tags GitHub) ; VERSION est celle de la page web
+VERSION = "2.57.0"
 CONF = os.environ.get("AUDIOPITX_CONF", "/etc/default/audiopitx-emitter")
 # Fichiers de commande lus par des services root (émetteur, Wi-Fi) : dans un dossier où seul root écrit. Dans
 # /dev/shm, partagé avec les services sans droits (plugins, DLNA, Sendspin), ils pourraient être créés par eux.
